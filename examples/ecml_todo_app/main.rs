@@ -176,7 +176,7 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "ECML todos — edit examples/ecml_todo_app/todos.ecml",
         eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default().with_inner_size([520.0, 480.0]),
+            viewport: egui::ViewportBuilder::default().with_inner_size([640.0, 560.0]),
             ..Default::default()
         },
         Box::new(move |_| Ok(Box::new(app))),
@@ -202,7 +202,7 @@ mod tests {
                     events,
                     screen_rect: Some(egui::Rect::from_min_size(
                         Pos2::ZERO,
-                        egui::vec2(520.0, 480.0),
+                        egui::vec2(640.0, 560.0),
                     )),
                     ..Default::default()
                 },

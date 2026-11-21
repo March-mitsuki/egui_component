@@ -361,7 +361,7 @@ fn counter_example_buttons_fit_the_demo_window() {
             RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,
-                    egui::vec2(480.0, 360.0),
+                    egui::vec2(480.0, 460.0),
                 )),
                 ..Default::default()
             },
@@ -430,7 +430,7 @@ fn dotted_attributes_are_strict_and_aliases_are_rejected() {
                 .is_err()
         );
     }
-    for direction in ["horizontal", "vertical", "right_to_left", "bottom_up"] {
+    for direction in ["horizontal", "vertical", "rtl"] {
         assert!(
             builder()
                 .load(Source::inline(
@@ -2375,6 +2375,111 @@ fn icon_errors_have_source_locations() {
         ("<text :color=\"on\" />", "is a name"),
     ] {
         let error = liked_view(&format!("\n{source}")).err().expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
+#[test]
+fn layouts_take_every_egui_direction_and_max_width() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout cross_align="center">
+            <layout direction="right_to_left">
+                <button id="first">First</button>
+                <button id="second">Second</button>
+            </layout>
+            <layout max_width="200">
+                <text_edit id="boxed" e-model="name" />
+            </layout>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let rect = |id: &str| v.response(id).unwrap().rect;
+    // Right to left: the first child sits at the right edge, the next to its left.
+    assert!(
+        (rect("first").right() - 600.0).abs() < 1.0,
+        "{:?}",
+        rect("first")
+    );
+    assert!(rect("second").right() < rect("first").left());
+    // A capped layout is placed by the parent's cross_align, here centered.
+    assert!((rect("boxed").width() - 200.0).abs() < 1.0);
+    assert!((rect("boxed").center().x - 300.0).abs() < 1.0);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn bottom_up_layouts_stack_from_the_bottom() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout direction="bottom_up">
+            <button id="low">Low</button>
+            <button id="high">High</button>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let rect = |id: &str| v.response(id).unwrap().rect;
+    assert!(rect("high").bottom() <= rect("low").top());
+}
+
+#[test]
+fn cards_frame_their_children_and_separators_draw_lines() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout>
+            <card id="block" size="sm">
+                <text_edit id="inside" e-model="name" />
+                <separator />
+                <text>Below</text>
+            </card>
+            <layout direction="left_to_right">
+                <card :size="enabled ? 'lg' : 'sm'"><button id="small">Small</button></card>
+                <separator ratio="0.5" />
+            </layout>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let inside = v.response("inside").unwrap().rect;
+    // In a vertical parent a card spans the width, less its own padding.
+    assert!(
+        inside.width() > 500.0 && inside.width() < 600.0,
+        "{inside:?}"
+    );
+    assert!(inside.left() > 0.0, "the card pads its children");
+    // In a row it fits its content.
+    assert!(v.response("small").unwrap().rect.right() < 300.0);
+    let lines = out
+        .shapes
+        .iter()
+        .filter(|c| matches!(c.shape, egui::Shape::LineSegment { .. }))
+        .count();
+    assert!(lines >= 2, "both separators draw a line");
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn layout_card_and_separator_errors_have_source_locations() {
+    for (source, message) in [
+        ("<layout direction=\"up\" />", "must be one of"),
+        ("<layout wrap=\"true\" />", "unknown attribute"),
+        ("<layout max_width=\"-1\" />", "finite nonnegative"),
+        ("<card size=\"xl\" />", "must be one of"),
+        ("<card>Loose text</card>", "text content is only allowed"),
+        ("<separator ratio=\"2\" />", "between 0 and 1"),
+        (
+            "<separator><text /></separator>",
+            "only layout, fragment and card",
+        ),
+        ("<layout cross_justify=\"true\" />", "unknown attribute"),
+    ] {
+        let error = builder()
+            .load(Source::inline("bad.ecml", format!("\n{source}")))
+            .err()
+            .expect(source);
         assert!(error.message.contains(message), "{source}: {error}");
         assert_eq!(error.line, 2, "{source}");
     }

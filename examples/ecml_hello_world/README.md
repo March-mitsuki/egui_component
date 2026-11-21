@@ -20,7 +20,9 @@ cargo run --features ecml --example ecml_hello_world
 
 Enter a name, increment the counter, then edit [counter.ecml](counter.ecml) and
 save. Change text, button variants or layout spacing: the interface reloads and
-the name/count stay intact. The switch enables incrementing; the counter stops at
+the name/count stay intact. The interface is a `<card>` centered by a parent
+layout and capped with `max_width`; `<layout direction="right_to_left">` pushes
+the theme and Increment buttons to the right edge. The switch enables incrementing; the counter stops at
 10 and Reset clears it. The last button switches between the light and dark themes
 (see [Switch between light and dark themes](#switch-between-light-and-dark-themes)).
 See [main.rs](main.rs) for the example application.

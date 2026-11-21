@@ -1,45 +1,68 @@
-<layout item_spacing.y="12">
-    <layout direction="left_to_right" item_spacing.x="8" cross_align="center">
-        <text size="heading">Todos</text>
-        <!-- Edits a bool in the state; the Rust host picks the light or dark theme. -->
-        <switch id="dark" e-model="dark" aria_label="Dark mode" />
-        <text size="sm" color="$theme.colors.fg.subtle">Dark mode</text>
+<layout cross_align="center">
+    <!-- A centered column: the outer layout centers the capped one. -->
+    <layout max_width="560" item_spacing.y="16">
+        <layout direction="left_to_right" item_spacing.x="8" cross_align="center">
+            <text size="heading">Todos</text>
+            <!-- right_to_left pushes its children to the end of the row; the first one drawn
+                 is the rightmost. The switch edits a bool; the Rust host picks the theme. -->
+            <layout direction="right_to_left" item_spacing.x="8" cross_align="center">
+                <switch id="dark" size="sm" e-model="dark" aria_label="Dark mode" />
+                <text size="sm" color="$theme.colors.fg.subtle">Dark mode</text>
+            </layout>
+        </layout>
+        <card>
+            <layout item_spacing.y="12">
+                <layout direction="left_to_right" item_spacing.x="8" cross_align="center">
+                    <checkbox e-if="has_todos" id="toggle_all" e-model="all_done"
+                              aria_label="Mark all as complete" />
+                    <text_edit id="draft" e-model="draft" placeholder="What needs to be done?" width="360"
+                               autofocus="true" @submit="add" />
+                    <button id="add" :disabled="!can_add" @click="add">Add</button>
+                </layout>
+                <fragment e-if="has_todos">
+                    <layout e-for="todo in todos" id="todo" item_spacing.y="12">
+                        <separator />
+                        <layout direction="left_to_right" item_spacing.x="8" cross_align="center">
+                            <text_edit e-if="todo.editing" id="edit" e-model="todo.draft" autofocus="true"
+                                       @submit="todo.save" @blur="todo.save" @cancel="todo.cancel" />
+                            <!-- While editing, only the field is shown, as in TodoMVC. -->
+                            <fragment e-else>
+                                <checkbox id="done" e-model="todo.done" aria_label="{{ todo.title }}" />
+                                <text id="title" @double_click="todo.edit" truncate="true"
+                                      :color="todo.done ? $theme.colors.fg.subtle : $theme.colors.fg.base"
+                                      :strikethrough="todo.done">{{ todo.title }}</text>
+                                <!-- Row actions at the end of the row. right_to_left draws, and so
+                                     tabs through, Delete before Edit. Delete shows while the pointer
+                                     or keyboard focus is in the row, and keeps its space. -->
+                                <layout direction="right_to_left" item_spacing.x="4" cross_align="center">
+                                    <button id="remove" size="sm" variant="ghost" color="$theme.colors.red"
+                                            aria_label="Delete {{ todo.title }}"
+                                            :visible="$contains_pointer.todo || $contains_focus.todo"
+                                            @click="todo.remove">Delete</button>
+                                    <!-- Double-click cannot be done from the keyboard; the button can. -->
+                                    <button id="edit_button" size="sm" variant="ghost"
+                                            aria_label="Edit {{ todo.title }}" @click="todo.edit">Edit</button>
+                                </layout>
+                            </fragment>
+                        </layout>
+                    </layout>
+                    <separator />
+                    <layout direction="left_to_right" item_spacing.x="4" cross_align="center">
+                        <text size="sm" color="$theme.colors.fg.subtle">{{ remaining }}</text>
+                        <layout direction="right_to_left" item_spacing.x="4" cross_align="center">
+                            <button e-if="any_done" id="clear" size="sm" variant="ghost"
+                                    @click="clear_completed">Clear completed</button>
+                        </layout>
+                    </layout>
+                    <layout direction="left_to_right" item_spacing.x="4">
+                        <button id="all" size="sm" :variant="showing_all ? 'surface' : 'ghost'" @click="show_all">All</button>
+                        <button id="active" size="sm" :variant="showing_active ? 'surface' : 'ghost'" @click="show_active">Active</button>
+                        <button id="completed" size="sm" :variant="showing_completed ? 'surface' : 'ghost'" @click="show_completed">Completed</button>
+                    </layout>
+                </fragment>
+                <text e-else size="sm" color="$theme.colors.fg.subtle">Nothing to do yet. Add a todo above.</text>
+            </layout>
+        </card>
+        <text size="xs" color="$theme.colors.fg.subtle">Double-click a todo to edit it. Edit todos.ecml while this runs.</text>
     </layout>
-    <layout direction="left_to_right" item_spacing.x="8">
-        <text_edit id="draft" e-model="draft" placeholder="What needs to be done?" width="320"
-                   autofocus="true" @submit="add" />
-        <button id="add" :disabled="!can_add" @click="add">Add</button>
-    </layout>
-    <fragment e-if="has_todos">
-        <checkbox id="toggle_all" e-model="all_done">Mark all as complete</checkbox>
-        <layout e-for="todo in todos" id="todo" direction="left_to_right" item_spacing.x="8" cross_align="center">
-            <text_edit e-if="todo.editing" id="edit" e-model="todo.draft" width="300" autofocus="true"
-                       @submit="todo.save" @blur="todo.save" @cancel="todo.cancel" />
-            <!-- While editing, only the field is shown, as in TodoMVC. -->
-            <fragment e-else>
-                <checkbox id="done" e-model="todo.done" aria_label="{{ todo.title }}" />
-                <text id="title" @double_click="todo.edit"
-                      :color="todo.done ? $theme.colors.gray.l6 : $theme.colors.fg.base"
-                      :strikethrough="todo.done">{{ todo.title }}</text>
-                <!-- Double-click cannot be done from the keyboard; the button can. -->
-                <button id="edit_button" size="sm" variant="ghost" aria_label="Edit {{ todo.title }}"
-                        @click="todo.edit">Edit</button>
-                <!-- As in TodoMVC, Delete shows while the pointer is over the row, and while
-                     keyboard focus is in it so Tab reaches it; it keeps its space. -->
-                <button id="remove" size="sm" variant="ghost" aria_label="Delete {{ todo.title }}"
-                        :visible="$contains_pointer.todo || $contains_focus.todo"
-                        @click="todo.remove">Delete</button>
-            </fragment>
-        </layout>
-        <text>{{ remaining }}</text>
-        <layout direction="left_to_right" item_spacing.x="4">
-            <button id="all" size="sm" :variant="showing_all ? 'outline' : 'ghost'" @click="show_all">All</button>
-            <button id="active" size="sm" :variant="showing_active ? 'outline' : 'ghost'" @click="show_active">Active</button>
-            <button id="completed" size="sm" :variant="showing_completed ? 'outline' : 'ghost'" @click="show_completed">Completed</button>
-        </layout>
-        <layout direction="left_to_right" item_spacing.x="8">
-            <button e-if="any_done" id="clear" size="sm" variant="outline" @click="clear_completed">Clear completed</button>
-        </layout>
-    </fragment>
-    <text e-else>Nothing to do yet.</text>
 </layout>

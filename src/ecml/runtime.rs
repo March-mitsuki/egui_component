@@ -9,7 +9,7 @@ use super::Source;
 use super::template::{BoolExpr, Expr, Kind, Node, Ref, TextPart, TextSize};
 use super::{parser, source, template};
 use crate::{
-    components::{button, checkbox, switch, text, text_edit},
+    components::{button, card, checkbox, separator, switch, text, text_edit},
     theme::Theme,
 };
 use std::{
@@ -1019,8 +1019,9 @@ fn render<S: 'static>(
                     None
                 }
                 Kind::Layout {
-                    horizontal,
+                    direction,
                     cross_align,
+                    max_width,
                     item_spacing_x,
                     item_spacing_y,
                     children,
@@ -1033,25 +1034,57 @@ fn render<S: 'static>(
                     if let Some(y) = item_spacing_y {
                         ui.spacing_mut().item_spacing.y = *y;
                     }
+                    let layout =
+                        egui::Layout::from_main_dir_and_cross_align(*direction, *cross_align);
+                    let available = ui.available_size_before_wrap();
+                    let width = max_width.map_or(available.x, |max| max.min(available.x));
                     let contents = |ui: &mut egui::Ui| {
+                        if max_width.is_some() {
+                            ui.set_max_width(width);
+                        }
                         for child in children {
                             render(child, ui, theme, rt, access);
                         }
                     };
-                    if *horizontal {
+                    if direction.is_horizontal() {
                         // Match Ui::horizontal's initial height, not all remaining height.
-                        let initial_size = egui::vec2(
-                            ui.available_size_before_wrap().x,
-                            ui.spacing().interact_size.y,
-                        );
+                        let initial_size = egui::vec2(width, ui.spacing().interact_size.y);
+                        ui.allocate_ui_with_layout(initial_size, layout, contents);
+                    } else if max_width.is_some() {
+                        // A sized box, placed by the parent's cross_align (e.g. centered).
                         ui.allocate_ui_with_layout(
-                            initial_size,
-                            egui::Layout::left_to_right(*cross_align),
+                            egui::vec2(width, available.y),
+                            layout,
                             contents,
                         );
                     } else {
-                        ui.with_layout(egui::Layout::top_down(*cross_align), contents);
+                        ui.with_layout(layout, contents);
                     }
+                    None
+                }
+                Kind::Card { size, children } => {
+                    // Like a block element: in a vertical parent the card spans the width;
+                    // in a row it fits its content.
+                    let fill = ui.layout().main_dir().is_vertical();
+                    let style = card::Style::new(theme, rt.value(access, size));
+                    card::render(
+                        ui,
+                        |ui| {
+                            if fill {
+                                ui.set_min_width(ui.available_width());
+                            }
+                            ui.vertical(|ui| {
+                                for child in children {
+                                    render(child, ui, theme, rt, access);
+                                }
+                            });
+                        },
+                        style,
+                    );
+                    None
+                }
+                Kind::Separator { ratio } => {
+                    separator::render(ui, *ratio);
                     None
                 }
                 Kind::Text {

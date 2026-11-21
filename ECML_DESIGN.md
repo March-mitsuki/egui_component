@@ -94,23 +94,45 @@ both child placement and space allocation when adding a property.
 
 | Setting | Current behavior |
 | --- | --- |
-| `direction` | `top_down` by default; also supports `left_to_right` |
+| `direction` | `top_down` by default; also `bottom_up`, `left_to_right` and `right_to_left`, mapped to egui's `Direction` |
 | `cross_align` | `min` by default; also `center` and `max`, mapped to egui alignment |
 | `item_spacing.x`, `item_spacing.y` | Finite nonnegative logical points; omitted axes inherit independently from the parent Ui |
+| `max_width` | A maximum, not a fixed width: the layout is `min(max_width, available width)` wide, and the parent's `cross_align` places that box (center it with `cross_align="center"` on the parent) |
 | Scope | Spacing changes affect the layout and descendants, never siblings or the surrounding Rust Ui |
 | Horizontal allocation | Start at `ui.spacing().interact_size.y` height and grow with content, as `Ui::horizontal` does |
 | Vertical allocation | Use available width and report the used region to the parent; do not implicitly stretch all children |
 
-Axes remain physical x/y when direction changes. Main/cross justification and
-wrapping remain false. Layout adds no scrolling, clipping, or content shrinking;
+Axes remain physical x/y when direction changes. A `right_to_left` row takes the
+remaining width and draws its first child at the right edge, so nesting one at
+the end of a `left_to_right` row pushes its children to the end, as egui does.
+Drawing order is also Tab order, so a `right_to_left` group is tabbed through
+from right to left. `bottom_up` takes the remaining height, like egui's. Main/cross
+justification and wrapping remain false. Layout adds no scrolling, clipping, or content shrinking;
 egui overflow and the enclosing clip apply. A text_edit without an explicit width
 still uses available width. Do not accidentally give a horizontal row all the
 remaining height: this can move subsequent controls outside the viewport.
 
-Reverse directions, main alignment, justification, wrap and layout-container
-width/height are not supported yet. Before adding them, define whether a size is
-requested, minimum, maximum or fixed. Scroll areas, grids and panels need their
-own contracts rather than implicit behavior in `layout`.
+Main alignment, justification, wrap and fixed or minimum layout sizes are not
+supported yet. Before adding a size, define whether it is requested, minimum,
+maximum or fixed. Wrapping needs more than egui's `main_wrap`: every element is
+drawn inside its own scoped child Ui (for stable IDs), and egui only wraps when a
+widget asks the placer for a size, which a scope does not. Supporting it means
+remembering each child's last size and calling `Ui::end_row` before a child that
+would not fit. `cross_justify` was left out because the components size
+themselves (buttons exactly, text_edit to the available width), so it would have
+no visible effect. Scroll areas, grids and panels need their own contracts rather
+than implicit behavior in `layout`.
+
+`card` and `separator` are components with layout effects:
+
+- `<card size="sm|md|lg">` (default `md`, also `:size`) wraps its children in the
+  Rust `card` component's themed frame (padding, corner radius, background and
+  border) and stacks them top-down; nest a `layout` for another direction or for
+  spacing. Like a block element, a card in a vertical parent spans the available
+  width, and in a row it fits its content.
+- `<separator ratio="0.5" />` draws a line across the parent's main axis using
+  the Rust `separator` component, `ratio` (0 to 1, default 1) of the available
+  length. It takes no children.
 
 ## State, interaction and identity
 

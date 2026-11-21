@@ -54,7 +54,7 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "ECML prototype — edit examples/ecml_hello_world/counter.ecml",
         eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default().with_inner_size([480.0, 360.0]),
+            viewport: egui::ViewportBuilder::default().with_inner_size([480.0, 460.0]),
             ..Default::default()
         },
         Box::new(move |_| Ok(Box::new(app))),

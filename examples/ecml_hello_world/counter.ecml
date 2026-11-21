@@ -1,17 +1,31 @@
-<layout item_spacing.y="12">
-    <text size="heading">ECML live preview</text>
-    <text_edit id="name" e-model="name" placeholder="Your name" width="280" />
-    <text>Hello, {{ name }}</text>
-    <text>Count: {{ count }}</text>
-    <layout direction="left_to_right" item_spacing.x="8" cross_align="center">
-        <switch id="enabled" e-model="enabled" />
-        <text>Enable increment</text>
+<layout cross_align="center">
+    <!-- A centered card: the outer layout centers the capped one. -->
+    <layout max_width="400">
+        <card size="lg">
+            <layout item_spacing.y="12">
+                <layout direction="left_to_right" item_spacing.x="8" cross_align="center">
+                    <text size="heading">ECML live preview</text>
+                    <!-- right_to_left pushes the button to the end of the row. The handler flips
+                         a bool in the state; the Rust host picks the theme. -->
+                    <layout direction="right_to_left" cross_align="center">
+                        <button id="theme" size="sm" variant="ghost" @click="toggle_theme">{{ theme_label }}</button>
+                    </layout>
+                </layout>
+                <text size="sm" color="$theme.colors.fg.subtle">Edit and save counter.ecml while the app runs.</text>
+                <text_edit id="name" e-model="name" placeholder="Your name" />
+                <text>Hello, {{ name }}</text>
+                <separator />
+                <text size="sm" color="$theme.colors.fg.subtle">Count</text>
+                <text size="xl" font_weight="bold">{{ count }}</text>
+                <layout direction="left_to_right" item_spacing.x="8" cross_align="center">
+                    <switch id="enabled" size="sm" e-model="enabled" aria_label="Enable increment" />
+                    <text size="sm">Enable increment</text>
+                    <layout direction="right_to_left" item_spacing.x="8" cross_align="center">
+                        <button id="increment" :disabled="!can_increment" @click="increment">Increment</button>
+                        <button variant="outline" @click="reset">Reset</button>
+                    </layout>
+                </layout>
+            </layout>
+        </card>
     </layout>
-    <layout direction="left_to_right" item_spacing.x="8">
-        <button id="increment" :disabled="!can_increment" @click="increment">Increment</button>
-        <button variant="outline" @click="reset">Reset</button>
-        <!-- The handler flips a bool in the state; the Rust host picks the theme. -->
-        <button variant="ghost" @click="toggle_theme">{{ theme_label }}</button>
-    </layout>
-    <text>Edit and save this template while the app is running.</text>
 </layout>

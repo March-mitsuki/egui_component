@@ -255,12 +255,21 @@ pub(super) enum Kind {
         column: usize,
     },
     Layout {
-        horizontal: bool,
+        direction: egui::Direction,
         cross_align: egui::Align,
+        /// Caps the layout's width; the parent's `cross_align` places the narrower box.
+        max_width: Option<f32>,
         item_spacing_x: Option<f32>,
         item_spacing_y: Option<f32>,
         children: Vec<Node>,
     },
+    /// A themed frame around children stacked top-down, like the Rust `card` component.
+    Card {
+        size: Expr<theme::CardSize>,
+        children: Vec<Node>,
+    },
+    /// A line across the parent's main axis, like the Rust `separator` component.
+    Separator { ratio: f32 },
     Text {
         text: Vec<TextPart>,
         size: Expr<TextSize>,
@@ -1077,13 +1086,15 @@ impl<'r> Compiler<'r> {
         let allowed: &[&str] = match e.tag.as_str() {
             // Only id and directives, which are handled before reaching here.
             "fragment" => &[],
-            "layout" => &["direction", "cross_align", "item_spacing.x", "item_spacing.y"],
+            "layout" => &["direction", "cross_align", "max_width", "item_spacing.x", "item_spacing.y"],
+            "card" => &["size", ":size"],
+            "separator" => &["ratio"],
             "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "selectable", ":selectable", "@click", "@double_click"],
             "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", "disabled", ":disabled", "loading", ":loading", "aria_label", "@click"],
             "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", "placeholder", "disabled", ":disabled", "read_only", ":read_only", "input_type", ":input_type", "password_toggle_aria_label", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
             "switch" => &["size", ":size", "color", ":color", "disabled", ":disabled", "aria_label", "e-model"],
             "checkbox" => &["size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate", "aria_label", "e-model"],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout and fragment and components text, button, text_edit, switch, checkbox (no aliases)", e.tag))),
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout and fragment and components card, separator, text, button, text_edit, switch, checkbox (no aliases)", e.tag))),
         };
         // Every element may be hidden while keeping its space.
         for name in e.attrs.keys() {
@@ -1113,8 +1124,12 @@ impl<'r> Compiler<'r> {
             Some(id) => format!("id:{id}:{}", e.tag),
             None => format!("path:{path}:{}", e.tag),
         };
-        if !matches!(e.tag.as_str(), "layout" | "fragment") && !e.children.is_empty() {
-            return Err(self.error(&e, "", "only layout and fragment accept child components"));
+        if !matches!(e.tag.as_str(), "layout" | "fragment" | "card") && !e.children.is_empty() {
+            return Err(self.error(
+                &e,
+                "",
+                "only layout, fragment and card accept child components",
+            ));
         }
         if !matches!(e.tag.as_str(), "text" | "button" | "checkbox") && !e.text.trim().is_empty() {
             return Err(self.error(
@@ -1125,9 +1140,17 @@ impl<'r> Compiler<'r> {
         }
         let kind = match e.tag.as_str() {
             "layout" => {
-                let horizontal =
-                    self.choice(&e, "direction", "top_down", &["top_down", "left_to_right"])?
-                        == "left_to_right";
+                let direction = match self.choice(
+                    &e,
+                    "direction",
+                    "top_down",
+                    &["top_down", "bottom_up", "left_to_right", "right_to_left"],
+                )? {
+                    "bottom_up" => egui::Direction::BottomUp,
+                    "left_to_right" => egui::Direction::LeftToRight,
+                    "right_to_left" => egui::Direction::RightToLeft,
+                    _ => egui::Direction::TopDown,
+                };
                 let cross_align =
                     match self.choice(&e, "cross_align", "min", &["min", "center", "max"])? {
                         "center" => egui::Align::Center,
@@ -1136,10 +1159,12 @@ impl<'r> Compiler<'r> {
                     };
                 let item_spacing_x = self.number(&e, "item_spacing.x")?;
                 let item_spacing_y = self.number(&e, "item_spacing.y")?;
+                let max_width = self.number(&e, "max_width")?;
                 let children = self.children(e.children, &path)?;
                 Kind::Layout {
-                    horizontal,
+                    direction,
                     cross_align,
+                    max_width,
                     item_spacing_x,
                     item_spacing_y,
                     children,
@@ -1148,6 +1173,29 @@ impl<'r> Compiler<'r> {
             "fragment" => Kind::Fragment {
                 children: self.children(e.children, &path)?,
             },
+            "card" => Kind::Card {
+                size: self.value(
+                    &e,
+                    "size",
+                    theme::CardSize::Md,
+                    &words(
+                        "size",
+                        &[
+                            ("sm", theme::CardSize::Sm),
+                            ("md", theme::CardSize::Md),
+                            ("lg", theme::CardSize::Lg),
+                        ],
+                    ),
+                )?,
+                children: self.children(e.children, &path)?,
+            },
+            "separator" => {
+                let ratio = self.number(&e, "ratio")?.unwrap_or(1.0);
+                if ratio > 1.0 {
+                    return Err(self.error(&e, "ratio", "'ratio' must be between 0 and 1"));
+                }
+                Kind::Separator { ratio }
+            }
             "text" => {
                 let click = self.event(&e, "@click")?;
                 let double_click = self.event(&e, "@double_click")?;

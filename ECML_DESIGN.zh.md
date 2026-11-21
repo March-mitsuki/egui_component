@@ -45,16 +45,22 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 
 | 设置 | 当前行为 |
 | --- | --- |
-| `direction` | 默认 `top_down`，另支持 `left_to_right` |
+| `direction` | 默认 `top_down`，另支持 `bottom_up`、`left_to_right` 和 `right_to_left`，映射 egui 的 `Direction` |
 | `cross_align` | 默认 `min`，另支持 `center`、`max`，映射 egui 对齐 |
 | `item_spacing.x`、`item_spacing.y` | 有限非负逻辑点；未指定的轴分别继承父 Ui |
+| `max_width` | 最大宽度而非固定宽度：布局宽度为 `min(max_width, 可用宽度)`，由父布局的 `cross_align` 决定这个区域的位置（在父布局上写 `cross_align="center"` 即可居中） |
 | 作用域 | 间距修改仅影响当前布局及后代，不影响兄弟布局或外部 Rust Ui |
 | 横向空间分配 | 初始高度为 `ui.spacing().interact_size.y`，随内容增长，与 `Ui::horizontal` 一致 |
 | 纵向空间分配 | 使用可用宽度，向父级报告实际占用区域，不隐式拉伸全部子节点 |
 
-方向变化不改变物理 x/y 轴含义。主轴/交叉轴 justify 和 wrap 保持关闭。布局不额外增加滚动、裁剪或内容缩小，沿用 egui 溢出和父级裁剪行为。未指定宽度的 text_edit 仍使用可用宽度。不要误将全部剩余高度分给横向布局，否则可能把后续控件推到窗口外。
+方向变化不改变物理 x/y 轴含义。`right_to_left` 的横向布局会占满剩余宽度，并把第一个子元素画在最右侧，所以在 `left_to_right` 行的末尾嵌套一个它，就能像 egui 一样把子元素推到行尾。绘制顺序也是 Tab 顺序，因此 `right_to_left` 组内是从右往左依次 Tab。`bottom_up` 与 egui 相同，会占满剩余高度。主轴/交叉轴 justify 和 wrap 保持关闭。布局不额外增加滚动、裁剪或内容缩小，沿用 egui 溢出和父级裁剪行为。未指定宽度的 text_edit 仍使用可用宽度。不要误将全部剩余高度分给横向布局，否则可能把后续控件推到窗口外。
 
-反向排列、主轴对齐、justify、wrap 和布局容器 width/height 尚未支持。添加尺寸能力前，明确它表示期望、最小、最大还是固定尺寸。滚动区域、网格和面板需要独立约定，不应隐式塞进 `layout`。
+主轴对齐、justify、wrap 以及布局的固定或最小尺寸尚未支持。添加尺寸能力前，明确它表示期望、最小、最大还是固定尺寸。wrap 不能只靠 egui 的 `main_wrap`：为了保持 ID 稳定，每个元素都画在自己的 scope 子 Ui 里，而 egui 只有在控件向 placer 申请尺寸时才会换行，scope 不会这样做。要支持它，需要记住每个子元素上一帧的尺寸，在放不下的子元素之前调用 `Ui::end_row`。`cross_justify` 没有加入，因为组件会自己决定尺寸（button 用精确尺寸，text_edit 用可用宽度），加了也看不出效果。滚动区域、网格和面板需要独立约定，不应隐式塞进 `layout`。
+
+`card` 和 `separator` 是带布局效果的组件：
+
+- `<card size="sm|md|lg">`（默认 `md`，也支持 `:size`）用 Rust `card` 组件的主题边框（内边距、圆角、背景和描边）包住子元素，并从上到下排列；需要其他方向或间距时，在里面嵌套 `layout`。与块级元素类似，卡片在纵向父布局中占满可用宽度，在横向行里则贴合内容。
+- `<separator ratio="0.5" />` 使用 Rust `separator` 组件，沿父布局的主轴画一条线，长度为可用长度的 `ratio`（0 到 1，默认 1）。它不接受子元素。
 
 ## 状态、交互与身份
 

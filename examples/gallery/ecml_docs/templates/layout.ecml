@@ -9,8 +9,26 @@
         <button size="lg">Large</button>
         <button size="xs">Small</button>
     </layout>
-    <layout cross_align="center" item_spacing.y="4">
-        <text>top_down, cross_align = center</text>
-        <button variant="outline">Centered</button>
+    <!-- A right_to_left layout at the end of a row pushes its children to the end;
+         the first one drawn is the rightmost. -->
+    <layout direction="left_to_right" item_spacing.x="8" cross_align="center">
+        <text>Title on the left</text>
+        <layout direction="right_to_left" item_spacing.x="8" cross_align="center">
+            <button size="sm">Last</button>
+            <button size="sm" variant="outline">First</button>
+        </layout>
+    </layout>
+    <separator />
+    <!-- The parent centers a layout capped by max_width; a card frames its children. -->
+    <layout cross_align="center">
+        <layout max_width="320">
+            <card size="sm">
+                <layout item_spacing.y="8">
+                    <text font_weight="semi_bold">A card, at most 320 points wide</text>
+                    <separator />
+                    <text size="sm" color="$theme.colors.fg.subtle">Cards stack their children top-down.</text>
+                </layout>
+            </card>
+        </layout>
     </layout>
 </layout>
