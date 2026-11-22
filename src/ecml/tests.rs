@@ -2462,6 +2462,93 @@ fn cards_frame_their_children_and_separators_draw_lines() {
 }
 
 #[test]
+fn frames_take_egui_frame_fields_and_keep_the_parent_layout() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout><frame id="box" outer_margin="4" inner_margin="6" inner_margin.left="10"
+                fill="$theme.colors.gray.l1" stroke.width="2" stroke.color="$theme.colors.red.l6"
+                corner_radius="8" corner_radius.se="0">
+            <button id="a">A</button>
+        </frame>
+        <layout direction="left_to_right">
+            <frame :fill="enabled ? $theme.colors.blue.l2 : $theme.colors.gray.l2">
+                <button id="left">Left</button>
+                <button id="right">Right</button>
+            </frame>
+        </layout></layout>"#,
+    );
+    let mut state = State::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let a = v.response("a").unwrap().rect;
+    // outer_margin, the stroke, then inner_margin (left overridden), as egui's total_margin.
+    assert!((a.left() - 16.0).abs() < 0.5, "{a:?}");
+    assert!((a.top() - 12.0).abs() < 0.5, "{a:?}");
+    // The frame's response covers it all, outer margin included, like egui's.
+    let frame = v.response("box").unwrap().rect;
+    assert!(
+        frame.left().abs() < 0.5 && frame.top().abs() < 0.5,
+        "{frame:?}"
+    );
+    assert!(
+        (frame.bottom() - (a.bottom() + 12.0)).abs() < 0.5,
+        "{frame:?}"
+    );
+    // No layout of its own: inside a row, children still go left to right.
+    let (left, right) = (
+        v.response("left").unwrap().rect,
+        v.response("right").unwrap().rect,
+    );
+    assert!(right.left() > left.right() && (right.top() - left.top()).abs() < 0.5);
+    let theme = theme();
+    let rects: Vec<_> = out
+        .shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Rect(r) => Some(r.clone()),
+            _ => None,
+        })
+        .collect();
+    let boxed = rects
+        .iter()
+        .find(|r| r.fill == theme.colors.gray.l1)
+        .expect("the frame paints its fill");
+    assert_eq!(boxed.stroke.width, 2.0);
+    assert_eq!(boxed.stroke.color, theme.colors.red.l6);
+    assert_eq!(
+        boxed.corner_radius,
+        egui::CornerRadius {
+            nw: 8,
+            ne: 8,
+            sw: 8,
+            se: 0
+        }
+    );
+    assert!(
+        rects.iter().any(|r| r.fill == theme.colors.gray.l2),
+        ":fill follows state"
+    );
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn layouts_and_cards_report_their_response() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout id="outer" max_width="300">
+            <card id="card" size="sm"><button id="inside">Inside</button></card>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let outer = v.response("outer").unwrap().rect;
+    let card = v.response("card").unwrap().rect;
+    let inside = v.response("inside").unwrap().rect;
+    assert!((outer.width() - 300.0).abs() < 1.0, "{outer:?}");
+    assert!(outer.contains_rect(card) && card.contains_rect(inside));
+    assert!(card.height() > inside.height(), "the card adds its padding");
+}
+
+#[test]
 fn layout_card_and_separator_errors_have_source_locations() {
     for (source, message) in [
         ("<layout direction=\"up\" />", "must be one of"),
@@ -2472,9 +2559,20 @@ fn layout_card_and_separator_errors_have_source_locations() {
         ("<separator ratio=\"2\" />", "between 0 and 1"),
         (
             "<separator><text /></separator>",
-            "only layout, fragment and card",
+            "only layout, frame, fragment and card",
         ),
         ("<layout cross_justify=\"true\" />", "unknown attribute"),
+        ("<frame padding=\"4\" />", "unknown attribute"),
+        ("<frame inner_margin=\"200\" />", "integer from -128 to 127"),
+        (
+            "<frame inner_margin.top=\"1.5\" />",
+            "integer from -128 to 127",
+        ),
+        ("<frame corner_radius.nw=\"-1\" />", "integer from 0 to 255"),
+        ("<frame fill=\"red\" />", "is not a color"),
+        ("<frame stroke.width=\"-1\" />", "finite nonnegative"),
+        ("<frame direction=\"left_to_right\" />", "unknown attribute"),
+        ("<frame>Loose text</frame>", "text content is only allowed"),
     ] {
         let error = builder()
             .load(Source::inline("bad.ecml", format!("\n{source}")))

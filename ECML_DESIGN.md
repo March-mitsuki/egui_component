@@ -123,6 +123,34 @@ themselves (buttons exactly, text_edit to the available width), so it would have
 no visible effect. Scroll areas, grids and panels need their own contracts rather
 than implicit behavior in `layout`.
 
+## Frame contract
+
+`layout` and `frame` are the built-in containers. Each maps to one egui child Ui,
+and the attributes on the tag apply only to that Ui or frame: `layout` takes
+`Layout` fields and Ui settings such as spacing and size, `frame` takes only
+`egui::Frame` fields. Neither accepts the other's attributes; when you need both,
+nest them, as Rust code does with `Frame::show(ui, |ui| ui.with_layout(...))`.
+
+`<frame>` draws `egui::Frame::new()` with the given fields around its children.
+Like egui's, its content Ui keeps the parent's layout, so a frame inside a
+`left_to_right` row lays its children out left to right; nest a `layout` to change
+that. Each field defaults to `Frame::new()`: no margin, fill, stroke or rounding.
+
+| Attribute | egui field |
+| --- | --- |
+| `inner_margin`, `inner_margin.left`/`.right`/`.top`/`.bottom` | `inner_margin: Margin`. The bare name sets every side and a side attribute overrides it; integers from -128 to 127, as `Margin` uses `i8` |
+| `outer_margin`, `outer_margin.<side>` | `outer_margin: Margin`, the same way |
+| `fill`, `:fill` | `fill: Color32`, from a `$theme.colors…` path |
+| `stroke.width`, `stroke.color`, `:stroke.color` | `stroke: Stroke`. The width is a finite nonnegative number and egui counts it in the frame's total margin, between the outer and inner margins |
+| `corner_radius`, `corner_radius.nw`/`.ne`/`.sw`/`.se` | `corner_radius: CornerRadius`; integers from 0 to 255, as it uses `u8` |
+
+`shadow` is not supported yet. Numeric fields are constants: ECML has no numeric
+bindings yet.
+
+`layout`, `frame` and `card` with an `id` report their egui response to
+`View::response(id)`: the layout's allocated region, and for a frame or card the
+whole frame, outer margin included, as `Frame::show` reports it.
+
 `card` and `separator` are components with layout effects:
 
 - `<card size="sm|md|lg">` (default `md`, also `:size`) wraps its children in the

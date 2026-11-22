@@ -57,6 +57,24 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 
 主轴对齐、justify、wrap 以及布局的固定或最小尺寸尚未支持。添加尺寸能力前，明确它表示期望、最小、最大还是固定尺寸。wrap 不能只靠 egui 的 `main_wrap`：为了保持 ID 稳定，每个元素都画在自己的 scope 子 Ui 里，而 egui 只有在控件向 placer 申请尺寸时才会换行，scope 不会这样做。要支持它，需要记住每个子元素上一帧的尺寸，在放不下的子元素之前调用 `Ui::end_row`。`cross_justify` 没有加入，因为组件会自己决定尺寸（button 用精确尺寸，text_edit 用可用宽度），加了也看不出效果。滚动区域、网格和面板需要独立约定，不应隐式塞进 `layout`。
 
+## Frame 约定
+
+`layout` 和 `frame` 是内置容器。每个容器对应一个 egui 子 Ui，标签上的属性只作用于这个 Ui 或 frame：`layout` 接受 `Layout` 的字段以及间距、尺寸等 Ui 设置，`frame` 只接受 `egui::Frame` 的字段。两者都不接受对方的属性；两样都需要时就嵌套，与 Rust 里写 `Frame::show(ui, |ui| ui.with_layout(...))` 一样。
+
+`<frame>` 用给定字段绘制 `egui::Frame::new()`，包住子元素。与 egui 相同，它的内容 Ui 沿用父级布局，所以放在 `left_to_right` 行里的 frame 会从左到右排列子元素；要改变方向，在里面嵌套 `layout`。各字段的默认值与 `Frame::new()` 相同：没有边距、填充、描边和圆角。
+
+| 属性 | egui 字段 |
+| --- | --- |
+| `inner_margin`、`inner_margin.left`/`.right`/`.top`/`.bottom` | `inner_margin: Margin`。不带后缀的属性设置四边，带边名的属性覆盖对应一边；取值为 -128 到 127 的整数，因为 `Margin` 使用 `i8` |
+| `outer_margin`、`outer_margin.<边>` | `outer_margin: Margin`，规则相同 |
+| `fill`、`:fill` | `fill: Color32`，取自 `$theme.colors…` 路径 |
+| `stroke.width`、`stroke.color`、`:stroke.color` | `stroke: Stroke`。宽度为有限非负数，egui 把它计入 frame 的总边距，位于外边距和内边距之间 |
+| `corner_radius`、`corner_radius.nw`/`.ne`/`.sw`/`.se` | `corner_radius: CornerRadius`；取值为 0 到 255 的整数，因为它使用 `u8` |
+
+暂不支持 `shadow`。数值字段只能写常量：ECML 目前还没有数值 binding。
+
+带 `id` 的 `layout`、`frame` 和 `card` 会把 egui response 交给 `View::response(id)`：layout 是它分配到的区域，frame 和 card 是整个 frame（含外边距），与 `Frame::show` 返回的一致。
+
 `card` 和 `separator` 是带布局效果的组件：
 
 - `<card size="sm|md|lg">`（默认 `md`，也支持 `:size`）用 Rust `card` 组件的主题边框（内边距、圆角、背景和描边）包住子元素，并从上到下排列；需要其他方向或间距时，在里面嵌套 `layout`。与块级元素类似，卡片在纵向父布局中占满可用宽度，在横向行里则贴合内容。

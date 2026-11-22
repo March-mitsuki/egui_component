@@ -341,6 +341,9 @@ pub enum EcmlTopic {
     Switch,
     Checkbox,
     Layout,
+    Frame,
+    Card,
+    Separator,
     Fragment,
     Sources,
     Diagnostics,
@@ -362,6 +365,9 @@ impl EcmlTopic {
         Self::Switch,
         Self::Checkbox,
         Self::Layout,
+        Self::Frame,
+        Self::Card,
+        Self::Separator,
         Self::Fragment,
         Self::Sources,
         Self::Diagnostics,
@@ -377,6 +383,9 @@ impl EcmlTopic {
             Self::Switch => "switch",
             Self::Checkbox => "checkbox",
             Self::Layout => "layout",
+            Self::Frame => "frame",
+            Self::Card => "card",
+            Self::Separator => "separator",
             Self::Loops => "loops",
             Self::NestedLoops => "nested-loops",
             Self::Conditionals => "conditionals",
@@ -403,6 +412,9 @@ impl EcmlTopic {
             | Self::Switch
             | Self::Checkbox
             | Self::Layout
+            | Self::Frame
+            | Self::Card
+            | Self::Separator
             | Self::Fragment => EcmlGroup::Tags,
             Self::Sources | Self::Diagnostics => EcmlGroup::Runtime,
         }
@@ -424,6 +436,9 @@ impl EcmlTopic {
             Self::Fragment => "ecml.fragment:title",
             Self::TextEvents => "ecml.textEvents:title",
             Self::Layout => "ecml.layout:title",
+            Self::Frame => "ecml.frame:title",
+            Self::Card => "ecml.card:title",
+            Self::Separator => "ecml.separator:title",
             Self::Sources => "ecml.sources:title",
             Self::Diagnostics => "ecml.diagnostics:title",
         })
@@ -445,6 +460,9 @@ impl EcmlTopic {
             Self::Fragment => "ecml.fragment:body",
             Self::TextEvents => "ecml.textEvents:body",
             Self::Layout => "ecml.layout:body",
+            Self::Frame => "ecml.frame:body",
+            Self::Card => "ecml.card:body",
+            Self::Separator => "ecml.separator:body",
             Self::Sources => "ecml.sources:body",
             Self::Diagnostics => "ecml.diagnostics:body",
         })

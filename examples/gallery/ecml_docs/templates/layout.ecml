@@ -18,17 +18,10 @@
             <button size="sm" variant="outline">First</button>
         </layout>
     </layout>
-    <separator />
-    <!-- The parent centers a layout capped by max_width; a card frames its children. -->
+    <!-- The parent centers a layout capped by max_width; the input inside fills it. -->
     <layout cross_align="center">
         <layout max_width="320">
-            <card size="sm">
-                <layout item_spacing.y="8">
-                    <text font_weight="semi_bold">A card, at most 320 points wide</text>
-                    <separator />
-                    <text size="sm" color="$theme.colors.fg.subtle">Cards stack their children top-down.</text>
-                </layout>
-            </card>
+            <text_edit e-model="name" placeholder="At most 320 points wide" />
         </layout>
     </layout>
 </layout>

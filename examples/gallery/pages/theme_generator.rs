@@ -1410,11 +1410,17 @@ mod tests {
     fn color_presets_after_gallery_preset_update_both_preview_themes() {
         let base = UiTheme::from_json_bytes(include_bytes!("../../theme.json")).unwrap();
         let mut g = Generator::new(base.clone());
+        // The preset keeps theme.json's colors; its focus ring follows the generator's
+        // options, by default derived from primary, so theme.json may pick its own.
+        let mut preset = base.clone();
+        for t in [&mut preset.light, &mut preset.dark] {
+            theme_gen::apply_focus_ring(t, None, g.options.focus_ring_width);
+        }
         for hex in ["#6B65F5", "#1683BC", "#24845C", "#D44472"] {
             g.select_gallery_preset();
             assert_eq!(
                 serde_json::to_value(g.theme()).unwrap(),
-                serde_json::to_value(&base).unwrap()
+                serde_json::to_value(&preset).unwrap()
             );
             g.overrides
                 .insert("/light/corner_radius/md".into(), serde_json::json!(13.0));

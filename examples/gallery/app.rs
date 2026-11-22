@@ -1402,6 +1402,9 @@ mod layout_tests {
             Page::Ecml(EcmlTopic::Setup),
             Page::Ecml(EcmlTopic::Bindings),
             Page::Ecml(EcmlTopic::Layout),
+            Page::Ecml(EcmlTopic::Frame),
+            Page::Ecml(EcmlTopic::Card),
+            Page::Ecml(EcmlTopic::Separator),
             Page::ThemeGenerator,
             Page::Home,
         ] {

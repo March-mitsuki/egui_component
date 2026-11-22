@@ -518,13 +518,6 @@ mod tests {
         }
     }
     #[test]
-    fn gallery_theme_uses_the_derived_focus_color() {
-        let base = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json")).unwrap();
-        for t in [&base.light, &base.dark] {
-            assert_eq!(t.focus_ring.color, auto_focus_color(t));
-        }
-    }
-    #[test]
     fn focus_ring_options_override_the_derived_color() {
         let base = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json")).unwrap();
         let theme = generate(

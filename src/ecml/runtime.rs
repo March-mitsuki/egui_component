@@ -1046,28 +1046,52 @@ fn render<S: 'static>(
                             render(child, ui, theme, rt, access);
                         }
                     };
-                    if direction.is_horizontal() {
+                    let inner = if direction.is_horizontal() {
                         // Match Ui::horizontal's initial height, not all remaining height.
                         let initial_size = egui::vec2(width, ui.spacing().interact_size.y);
-                        ui.allocate_ui_with_layout(initial_size, layout, contents);
+                        ui.allocate_ui_with_layout(initial_size, layout, contents)
                     } else if max_width.is_some() {
                         // A sized box, placed by the parent's cross_align (e.g. centered).
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(width, available.y),
-                            layout,
-                            contents,
-                        );
+                        ui.allocate_ui_with_layout(egui::vec2(width, available.y), layout, contents)
                     } else {
-                        ui.with_layout(layout, contents);
-                    }
-                    None
+                        ui.with_layout(layout, contents)
+                    };
+                    Some(inner.response)
+                }
+                Kind::Frame {
+                    inner_margin,
+                    outer_margin,
+                    fill,
+                    stroke_width,
+                    stroke_color,
+                    corner_radius,
+                    children,
+                } => {
+                    let color = |c: &Option<Expr<template::ThemeColor>>| {
+                        c.as_ref().map_or(egui::Color32::TRANSPARENT, |c| {
+                            rt.value(access, c).get(theme)
+                        })
+                    };
+                    let frame = egui::Frame::new()
+                        .inner_margin(*inner_margin)
+                        .outer_margin(*outer_margin)
+                        .fill(color(fill))
+                        .stroke(egui::Stroke::new(*stroke_width, color(stroke_color)))
+                        .corner_radius(*corner_radius);
+                    // Frame's content Ui keeps the parent's layout, as in egui.
+                    let inner = frame.show(ui, |ui| {
+                        for child in children {
+                            render(child, ui, theme, rt, access);
+                        }
+                    });
+                    Some(inner.response)
                 }
                 Kind::Card { size, children } => {
                     // Like a block element: in a vertical parent the card spans the width;
                     // in a row it fits its content.
                     let fill = ui.layout().main_dir().is_vertical();
                     let style = card::Style::new(theme, rt.value(access, size));
-                    card::render(
+                    let inner = card::render(
                         ui,
                         |ui| {
                             if fill {
@@ -1081,7 +1105,7 @@ fn render<S: 'static>(
                         },
                         style,
                     );
-                    None
+                    Some(inner.response)
                 }
                 Kind::Separator { ratio } => {
                     separator::render(ui, *ratio);

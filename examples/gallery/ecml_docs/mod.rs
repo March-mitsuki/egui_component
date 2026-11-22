@@ -46,6 +46,9 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         | EcmlTopic::Switch
         | EcmlTopic::Checkbox
         | EcmlTopic::Layout
+        | EcmlTopic::Frame
+        | EcmlTopic::Card
+        | EcmlTopic::Separator
         | EcmlTopic::Conditionals
         | EcmlTopic::Styling
         | EcmlTopic::Fragment
@@ -62,6 +65,9 @@ pub enum Demo {
     Switch,
     Checkbox,
     Layout,
+    Frame,
+    Card,
+    Separator,
     Todos,
     Projects,
     Conditionals,
@@ -70,7 +76,7 @@ pub enum Demo {
     TextEvents,
 }
 impl Demo {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 16] = [
         Self::Counter,
         Self::Todos,
         Self::Projects,
@@ -83,6 +89,9 @@ impl Demo {
         Self::Switch,
         Self::Checkbox,
         Self::Layout,
+        Self::Frame,
+        Self::Card,
+        Self::Separator,
         Self::Fragment,
     ];
     /// The live demo on a topic page, if any.
@@ -95,6 +104,9 @@ impl Demo {
             EcmlTopic::Switch => Self::Switch,
             EcmlTopic::Checkbox => Self::Checkbox,
             EcmlTopic::Layout => Self::Layout,
+            EcmlTopic::Frame => Self::Frame,
+            EcmlTopic::Card => Self::Card,
+            EcmlTopic::Separator => Self::Separator,
             EcmlTopic::Loops => Self::Todos,
             EcmlTopic::NestedLoops => Self::Projects,
             EcmlTopic::Conditionals => Self::Conditionals,
@@ -115,6 +127,9 @@ impl Demo {
             Self::Switch => "switch.ecml",
             Self::Checkbox => "checkbox.ecml",
             Self::Layout => "layout.ecml",
+            Self::Frame => "frame.ecml",
+            Self::Card => "card.ecml",
+            Self::Separator => "separator.ecml",
             Self::Todos => "todos.ecml",
             Self::Projects => "projects.ecml",
             Self::Conditionals => "conditionals.ecml",
@@ -132,6 +147,9 @@ impl Demo {
             Self::Switch => include_str!("templates/switch.ecml"),
             Self::Checkbox => include_str!("templates/checkbox.ecml"),
             Self::Layout => include_str!("templates/layout.ecml"),
+            Self::Frame => include_str!("templates/frame.ecml"),
+            Self::Card => include_str!("templates/card.ecml"),
+            Self::Separator => include_str!("templates/separator.ecml"),
             Self::Todos => include_str!("templates/todos.ecml"),
             Self::Projects => include_str!("templates/projects.ecml"),
             Self::Conditionals => include_str!("templates/conditionals.ecml"),

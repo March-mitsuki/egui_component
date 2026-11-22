@@ -263,6 +263,17 @@ pub(super) enum Kind {
         item_spacing_y: Option<f32>,
         children: Vec<Node>,
     },
+    /// An `egui::Frame` around children, which keep the parent's layout. Every field
+    /// defaults to `Frame::new()`'s: no margin, fill, stroke or rounding.
+    Frame {
+        inner_margin: egui::Margin,
+        outer_margin: egui::Margin,
+        fill: Option<Expr<ThemeColor>>,
+        stroke_width: f32,
+        stroke_color: Option<Expr<ThemeColor>>,
+        corner_radius: egui::CornerRadius,
+        children: Vec<Node>,
+    },
     /// A themed frame around children stacked top-down, like the Rust `card` component.
     Card {
         size: Expr<theme::CardSize>,
@@ -580,6 +591,53 @@ impl<'r> Compiler<'r> {
                     })
             })
             .transpose()
+    }
+    /// An integer attribute that must fit the egui field it sets.
+    fn integer(&self, e: &Element, name: &str, min: i32, max: i32) -> Result<Option<i32>, Error> {
+        e.attrs
+            .get(name)
+            .map(|a| {
+                a.value
+                    .parse::<i32>()
+                    .ok()
+                    .filter(|n| (min..=max).contains(n))
+                    .ok_or_else(|| {
+                        self.error(
+                            e,
+                            name,
+                            format!("'{name}' must be an integer from {min} to {max}"),
+                        )
+                    })
+            })
+            .transpose()
+    }
+    /// An `egui::Margin` (`i8` sides): `name` sets every side, `name.<side>` overrides one.
+    fn margin(&self, e: &Element, name: &str) -> Result<egui::Margin, Error> {
+        let side = |s: &str| -> Result<Option<i8>, Error> {
+            Ok(self
+                .integer(e, s, i8::MIN.into(), i8::MAX.into())?
+                .map(|n| n as i8))
+        };
+        let all = side(name)?.unwrap_or(0);
+        Ok(egui::Margin {
+            left: side(&format!("{name}.left"))?.unwrap_or(all),
+            right: side(&format!("{name}.right"))?.unwrap_or(all),
+            top: side(&format!("{name}.top"))?.unwrap_or(all),
+            bottom: side(&format!("{name}.bottom"))?.unwrap_or(all),
+        })
+    }
+    /// An `egui::CornerRadius` (`u8` corners): `corner_radius` sets all, `.nw` etc. one.
+    fn corner_radius(&self, e: &Element) -> Result<egui::CornerRadius, Error> {
+        let corner = |s: &str| -> Result<Option<u8>, Error> {
+            Ok(self.integer(e, s, 0, u8::MAX.into())?.map(|n| n as u8))
+        };
+        let all = corner("corner_radius")?.unwrap_or(0);
+        Ok(egui::CornerRadius {
+            nw: corner("corner_radius.nw")?.unwrap_or(all),
+            ne: corner("corner_radius.ne")?.unwrap_or(all),
+            sw: corner("corner_radius.sw")?.unwrap_or(all),
+            se: corner("corner_radius.se")?.unwrap_or(all),
+        })
     }
     fn binding(
         &self,
@@ -1087,6 +1145,12 @@ impl<'r> Compiler<'r> {
             // Only id and directives, which are handled before reaching here.
             "fragment" => &[],
             "layout" => &["direction", "cross_align", "max_width", "item_spacing.x", "item_spacing.y"],
+            "frame" => &[
+                "inner_margin", "inner_margin.left", "inner_margin.right", "inner_margin.top", "inner_margin.bottom",
+                "outer_margin", "outer_margin.left", "outer_margin.right", "outer_margin.top", "outer_margin.bottom",
+                "fill", ":fill", "stroke.width", "stroke.color", ":stroke.color",
+                "corner_radius", "corner_radius.nw", "corner_radius.ne", "corner_radius.sw", "corner_radius.se",
+            ],
             "card" => &["size", ":size"],
             "separator" => &["ratio"],
             "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "selectable", ":selectable", "@click", "@double_click"],
@@ -1094,7 +1158,7 @@ impl<'r> Compiler<'r> {
             "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", "placeholder", "disabled", ":disabled", "read_only", ":read_only", "input_type", ":input_type", "password_toggle_aria_label", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
             "switch" => &["size", ":size", "color", ":color", "disabled", ":disabled", "aria_label", "e-model"],
             "checkbox" => &["size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate", "aria_label", "e-model"],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout and fragment and components card, separator, text, button, text_edit, switch, checkbox (no aliases)", e.tag))),
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame and fragment and components card, separator, text, button, text_edit, switch, checkbox (no aliases)", e.tag))),
         };
         // Every element may be hidden while keeping its space.
         for name in e.attrs.keys() {
@@ -1124,11 +1188,13 @@ impl<'r> Compiler<'r> {
             Some(id) => format!("id:{id}:{}", e.tag),
             None => format!("path:{path}:{}", e.tag),
         };
-        if !matches!(e.tag.as_str(), "layout" | "fragment" | "card") && !e.children.is_empty() {
+        if !matches!(e.tag.as_str(), "layout" | "frame" | "fragment" | "card")
+            && !e.children.is_empty()
+        {
             return Err(self.error(
                 &e,
                 "",
-                "only layout, fragment and card accept child components",
+                "only layout, frame, fragment and card accept child components",
             ));
         }
         if !matches!(e.tag.as_str(), "text" | "button" | "checkbox") && !e.text.trim().is_empty() {
@@ -1170,6 +1236,15 @@ impl<'r> Compiler<'r> {
                     children,
                 }
             }
+            "frame" => Kind::Frame {
+                inner_margin: self.margin(&e, "inner_margin")?,
+                outer_margin: self.margin(&e, "outer_margin")?,
+                fill: self.optional(&e, "fill", &color)?,
+                stroke_width: self.number(&e, "stroke.width")?.unwrap_or(0.0),
+                stroke_color: self.optional(&e, "stroke.color", &color)?,
+                corner_radius: self.corner_radius(&e)?,
+                children: self.children(e.children, &path)?,
+            },
             "fragment" => Kind::Fragment {
                 children: self.children(e.children, &path)?,
             },
