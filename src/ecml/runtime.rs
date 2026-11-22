@@ -6,7 +6,9 @@
 //! show submits edits immediately and then handlers in tree order. Later passes render the
 //! resulting state without resubmitting interactions. This is not rollback/transaction semantics.
 use super::Source;
-use super::template::{BoolExpr, Expr, Kind, Node, Ref, TextPart, TextSize};
+use super::template::{
+    BoolExpr, Expr, Float, Kind, Node, Num, Ref, Sides, TextExpr, TextPart, TextSize,
+};
 use super::{parser, source, template};
 use crate::{
     components::{button, card, checkbox, separator, switch, text, text_edit},
@@ -51,19 +53,43 @@ impl fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
+/// The Rust type of a registration. Templates check it exactly, as Rust does: an
+/// attribute that takes `i8` accepts only an `i8` binding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ValueKind {
     String,
     Bool,
-    Integer,
+    I8,
+    U8,
+    I32,
+    I64,
+    F32,
     /// An image for icon attributes such as button's `:icon_left`; never shown as text.
     Icon,
+}
+impl fmt::Display for ValueKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::String => "String",
+            Self::Bool => "bool",
+            Self::I8 => "i8",
+            Self::U8 => "u8",
+            Self::I32 => "i32",
+            Self::I64 => "i64",
+            Self::F32 => "f32",
+            Self::Icon => "icon",
+        })
+    }
 }
 #[derive(Clone, Debug)]
 pub enum Value {
     String(String),
     Bool(bool),
-    Integer(i64),
+    I8(i8),
+    U8(u8),
+    I32(i32),
+    I64(i64),
+    F32(f32),
     Icon(egui::ImageSource<'static>),
 }
 /// Icons compare by URI, as egui loads them; textures without one are never equal.
@@ -72,7 +98,11 @@ impl PartialEq for Value {
         match (self, other) {
             (Self::String(a), Self::String(b)) => a == b,
             (Self::Bool(a), Self::Bool(b)) => a == b,
-            (Self::Integer(a), Self::Integer(b)) => a == b,
+            (Self::I8(a), Self::I8(b)) => a == b,
+            (Self::U8(a), Self::U8(b)) => a == b,
+            (Self::I32(a), Self::I32(b)) => a == b,
+            (Self::I64(a), Self::I64(b)) => a == b,
+            (Self::F32(a), Self::F32(b)) => a == b,
             (Self::Icon(a), Self::Icon(b)) => a.uri().is_some() && a.uri() == b.uri(),
             _ => false,
         }
@@ -83,7 +113,11 @@ impl fmt::Display for Value {
         match self {
             Self::String(v) => v.fmt(f),
             Self::Bool(v) => v.fmt(f),
-            Self::Integer(v) => v.fmt(f),
+            Self::I8(v) => v.fmt(f),
+            Self::U8(v) => v.fmt(f),
+            Self::I32(v) => v.fmt(f),
+            Self::I64(v) => v.fmt(f),
+            Self::F32(v) => v.fmt(f),
             Self::Icon(v) => write!(f, "<icon {}>", v.uri().unwrap_or("texture")),
         }
     }
@@ -91,8 +125,9 @@ impl fmt::Display for Value {
 mod sealed {
     pub trait Sealed {}
 }
-/// The prototype accepts String, bool, i32, i64 and `egui::ImageSource<'static>` (icons,
-/// such as `icon::lucide::HEART`), without lossy coercions.
+/// The prototype accepts String, bool, i8, u8, i32, i64, f32 and
+/// `egui::ImageSource<'static>` (icons, such as `icon::lucide::HEART`). Each keeps its own
+/// type: there are no coercions, so a numeric attribute takes only its egui field's type.
 pub trait BindingValue: sealed::Sealed + Sized + 'static {
     const KIND: ValueKind;
     fn into_value(self) -> Value;
@@ -117,21 +152,12 @@ macro_rules! value_type {
 }
 value_type!(String, String);
 value_type!(bool, Bool);
-value_type!(i64, Integer);
+value_type!(i8, I8);
+value_type!(u8, U8);
+value_type!(i32, I32);
+value_type!(i64, I64);
+value_type!(f32, F32);
 value_type!(egui::ImageSource<'static>, Icon);
-impl sealed::Sealed for i32 {}
-impl BindingValue for i32 {
-    const KIND: ValueKind = ValueKind::Integer;
-    fn into_value(self) -> Value {
-        Value::Integer(i64::from(self))
-    }
-    fn from_value(value: Value) -> Self {
-        match value {
-            Value::Integer(v) => i32::try_from(v).expect("i32 binding range"),
-            _ => unreachable!(),
-        }
-    }
-}
 
 type Getter<S> = Box<dyn Fn(&S) -> Value>;
 type Setter<S> = Box<dyn Fn(&mut S, Value)>;
@@ -838,17 +864,60 @@ impl<S: 'static> Runtime<'_, S> {
             BoolExpr::All(terms) => terms.iter().all(|t| self.boolean(access, t)),
         }
     }
-    fn value<T: Copy>(&self, access: &Access<'_, S>, expr: &Expr<T>) -> T {
+    /// The value an expression picks this pass.
+    fn pick<'e, T>(&self, access: &Access<'_, S>, expr: &'e Expr<T>) -> &'e T {
         match expr {
-            Expr::Const(v) => *v,
+            Expr::Const(v) => v,
             Expr::If(condition, then, otherwise) => {
                 if self.boolean(access, condition) {
-                    *then
+                    then
                 } else {
-                    self.value(access, otherwise)
+                    self.pick(access, otherwise)
                 }
             }
         }
+    }
+    fn value<T: Copy>(&self, access: &Access<'_, S>, expr: &Expr<T>) -> T {
+        *self.pick(access, expr)
+    }
+    /// A numeric attribute: its literal, or its binding, whose type matches the field.
+    fn number<T: BindingValue + Copy>(&self, access: &Access<'_, S>, expr: &Expr<Num<T>>) -> T {
+        match self.value(access, expr) {
+            Num::Lit(v) => v,
+            Num::Bind(r) => T::from_value(self.get(access, r)),
+        }
+    }
+    fn sides<T: BindingValue + Copy>(&self, access: &Access<'_, S>, sides: &Sides<T>) -> [T; 4] {
+        sides.each_ref().map(|side| self.number(access, side))
+    }
+    /// An `f32` attribute; a binding outside the range egui allows is clamped and reported.
+    fn float(&mut self, access: &Access<'_, S>, float: &Float) -> f32 {
+        let value = self.number(access, &float.expr);
+        let clamped = if value.is_nan() {
+            float.min
+        } else {
+            value.clamp(float.min, float.max)
+        };
+        if clamped != value && self.runtime_error.is_none() {
+            let range = if float.max == f32::MAX {
+                format!("a finite number of at least {:?}", float.min)
+            } else {
+                format!("from {:?} to {:?}", float.min, float.max)
+            };
+            self.runtime_error = Some(Error {
+                file: self.file.into(),
+                line: float.line,
+                column: float.column,
+                message: format!(
+                    "'{}' is {value:?}, but must be {range}; drawn as {clamped:?}",
+                    float.attr
+                ),
+            });
+        }
+        clamped
+    }
+    fn text_expr(&self, access: &Access<'_, S>, expr: &TextExpr) -> String {
+        self.text(access, self.pick(access, expr))
     }
     fn text(&self, access: &Access<'_, S>, parts: &[TextPart]) -> String {
         parts
@@ -1029,11 +1098,12 @@ fn render<S: 'static>(
                     // This Ui is already scoped to the node. Overrides inherit into descendants,
                     // never into siblings or the parent. Missing axes retain host spacing.
                     if let Some(x) = item_spacing_x {
-                        ui.spacing_mut().item_spacing.x = *x;
+                        ui.spacing_mut().item_spacing.x = rt.float(access, x);
                     }
                     if let Some(y) = item_spacing_y {
-                        ui.spacing_mut().item_spacing.y = *y;
+                        ui.spacing_mut().item_spacing.y = rt.float(access, y);
                     }
+                    let max_width = max_width.as_ref().map(|max| rt.float(access, max));
                     let layout =
                         egui::Layout::from_main_dir_and_cross_align(*direction, *cross_align);
                     let available = ui.available_size_before_wrap();
@@ -1072,12 +1142,21 @@ fn render<S: 'static>(
                             rt.value(access, c).get(theme)
                         })
                     };
+                    let margin = |[left, right, top, bottom]: [i8; 4]| egui::Margin {
+                        left,
+                        right,
+                        top,
+                        bottom,
+                    };
+                    let [nw, ne, sw, se] = rt.sides(access, corner_radius);
                     let frame = egui::Frame::new()
-                        .inner_margin(*inner_margin)
-                        .outer_margin(*outer_margin)
+                        .inner_margin(margin(rt.sides(access, inner_margin)))
+                        .outer_margin(margin(rt.sides(access, outer_margin)))
                         .fill(color(fill))
-                        .stroke(egui::Stroke::new(*stroke_width, color(stroke_color)))
-                        .corner_radius(*corner_radius);
+                        .corner_radius(egui::CornerRadius { nw, ne, sw, se });
+                    let stroke_color = color(stroke_color);
+                    let stroke_width = stroke_width.as_ref().map_or(0.0, |w| rt.float(access, w));
+                    let frame = frame.stroke(egui::Stroke::new(stroke_width, stroke_color));
                     // Frame's content Ui keeps the parent's layout, as in egui.
                     let inner = frame.show(ui, |ui| {
                         for child in children {
@@ -1108,7 +1187,8 @@ fn render<S: 'static>(
                     Some(inner.response)
                 }
                 Kind::Separator { ratio } => {
-                    separator::render(ui, *ratio);
+                    let ratio = ratio.as_ref().map_or(1.0, |r| rt.float(access, r));
+                    separator::render(ui, ratio);
                     None
                 }
                 Kind::Text {
@@ -1198,9 +1278,9 @@ fn render<S: 'static>(
                         rt.value(access, variant),
                         icon(icon_left),
                         icon(icon_right),
-                    )
-                    .width(*width);
-                    let aria_label = aria_label.as_ref().map(|label| rt.text(access, label));
+                    );
+                    let style = style.width(width.as_ref().map(|w| rt.float(access, w)));
+                    let aria_label = aria_label.as_ref().map(|label| rt.text_expr(access, label));
                     let options = button::Options {
                         // Disabled wins over loading: neither can be activated, but only a
                         // loading button keeps focus.
@@ -1256,13 +1336,15 @@ fn render<S: 'static>(
                         color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
                         rt.value(access, size),
                         rt.value(access, variant),
-                    )
-                    .width(*width);
+                    );
+                    let style = style.width(width.as_ref().map(|w| rt.float(access, w)));
                     let read_only = rt.boolean(access, read_only);
-                    let placeholder = rt.text(access, placeholder);
+                    let placeholder = placeholder
+                        .as_ref()
+                        .map_or_else(String::new, |p| rt.text_expr(access, p));
                     let toggle_label = password_toggle_aria_label
                         .as_ref()
-                        .map(|label| rt.text(access, label));
+                        .map(|label| rt.text_expr(access, label));
                     let mut options = text_edit::Options::default()
                         .placeholder(&placeholder)
                         .input_type(rt.value(access, input_type))
@@ -1340,7 +1422,7 @@ fn render<S: 'static>(
                         "lg" => switch::Style::new_lg_color(theme, color),
                         _ => switch::Style::new_md_color(theme, color),
                     };
-                    let aria_label = aria_label.as_ref().map(|label| rt.text(access, label));
+                    let aria_label = aria_label.as_ref().map(|label| rt.text_expr(access, label));
                     let options = switch::Options {
                         disabled: rt.boolean(access, disabled),
                         aria_label: aria_label.as_deref(),
@@ -1371,7 +1453,7 @@ fn render<S: 'static>(
                         "lg" => checkbox::Style::new_lg_color(theme, color),
                         _ => checkbox::Style::new_md_color(theme, color),
                     };
-                    let aria_label = aria_label.as_ref().map(|label| rt.text(access, label));
+                    let aria_label = aria_label.as_ref().map(|label| rt.text_expr(access, label));
                     let options = checkbox::Options {
                         disabled: rt.boolean(access, disabled),
                         indeterminate: rt.boolean(access, indeterminate),

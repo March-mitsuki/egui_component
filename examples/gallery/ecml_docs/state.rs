@@ -49,6 +49,8 @@ pub fn builder() -> ecml::Builder<State> {
         .bind("can_increment", |s| s.enabled && s.count < 10)
         .bind("has_count", |s| s.count > 0)
         .bind("at_limit", |s| s.count >= 10)
+        // Numbers keep the type of the egui field they set: a margin is i8.
+        .bind("indent", |s| (s.count * 4).min(40) as i8)
         .bind("last_event", |s| s.last_event.clone())
         .bind("can_add", |s| !s.new_title.trim().is_empty())
         .bind("remaining", |s| {

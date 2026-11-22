@@ -96,7 +96,7 @@ both child placement and space allocation when adding a property.
 | --- | --- |
 | `direction` | `top_down` by default; also `bottom_up`, `left_to_right` and `right_to_left`, mapped to egui's `Direction` |
 | `cross_align` | `min` by default; also `center` and `max`, mapped to egui alignment |
-| `item_spacing.x`, `item_spacing.y` | Finite nonnegative logical points; omitted axes inherit independently from the parent Ui |
+| `item_spacing.x`, `item_spacing.y` | Finite nonnegative `f32` logical points, such as `8.0`; omitted axes inherit independently from the parent Ui |
 | `max_width` | A maximum, not a fixed width: the layout is `min(max_width, available width)` wide, and the parent's `cross_align` places that box (center it with `cross_align="center"` on the parent) |
 | Scope | Spacing changes affect the layout and descendants, never siblings or the surrounding Rust Ui |
 | Horizontal allocation | Start at `ui.spacing().interact_size.y` height and grow with content, as `Ui::horizontal` does |
@@ -141,11 +141,11 @@ that. Each field defaults to `Frame::new()`: no margin, fill, stroke or rounding
 | `inner_margin`, `inner_margin.left`/`.right`/`.top`/`.bottom` | `inner_margin: Margin`. The bare name sets every side and a side attribute overrides it; integers from -128 to 127, as `Margin` uses `i8` |
 | `outer_margin`, `outer_margin.<side>` | `outer_margin: Margin`, the same way |
 | `fill`, `:fill` | `fill: Color32`, from a `$theme.colors…` path |
-| `stroke.width`, `stroke.color`, `:stroke.color` | `stroke: Stroke`. The width is a finite nonnegative number and egui counts it in the frame's total margin, between the outer and inner margins |
+| `stroke.width`, `stroke.color`, `:stroke.color` | `stroke: Stroke`. The width is a finite nonnegative `f32` and egui counts it in the frame's total margin, between the outer and inner margins |
 | `corner_radius`, `corner_radius.nw`/`.ne`/`.sw`/`.se` | `corner_radius: CornerRadius`; integers from 0 to 255, as it uses `u8` |
 
-`shadow` is not supported yet. Numeric fields are constants: ECML has no numeric
-bindings yet.
+`shadow` is not supported yet. Every field also takes a `:` expression, so a
+margin or radius can come from a binding of its egui type (see Numbers).
 
 `layout`, `frame` and `card` with an `id` report their egui response to
 `View::response(id)`: the layout's allocated region, and for a frame or card the
@@ -159,7 +159,7 @@ whole frame, outer margin included, as `Frame::show` reports it.
   spacing. Like a block element, a card in a vertical parent spans the available
   width, and in a row it fits its content.
 - `<separator ratio="0.5" />` draws a line across the parent's main axis using
-  the Rust `separator` component, `ratio` (0 to 1, default 1) of the available
+  the Rust `separator` component, `ratio` (0.0 to 1.0, default 1.0) of the available
   length. It takes no children.
 
 ## State, interaction and identity
@@ -170,8 +170,9 @@ a getter returning a value and an owned-value setter; the getter either clones a
 field or computes a value (such as "all done", whose setter applies to every row),
 so reads cost one clone at most, as before, since a `Value` owns its data; `.bind()` registers a read-only getter;
 `.on()` registers an explicit handler. Validate types without evaluating getters.
-Current values are String, bool, i32, i64 and icons (`egui::ImageSource<'static>`,
-such as `icon::lucide::HEART`; see Icons); editable controls accept String for
+Current values are String, bool, i8, u8, i32, i64, f32 and icons
+(`egui::ImageSource<'static>`, such as `icon::lucide::HEART`; see Icons). Each keeps
+its Rust type, with no coercion between them (see Numbers); editable controls accept String for
 text_edit and bool for switch and checkbox. Getters are evaluated on demand without dependency
 tracking or caching and must not have business side effects. Setters should only
 synchronously update state. External effects belong in explicit handlers, which
@@ -247,7 +248,7 @@ this document first.
 ### Template syntax
 
 ```html
-<layout e-for="todo in todos" id="todo_row" direction="left_to_right" item_spacing.x="8">
+<layout e-for="todo in todos" id="todo_row" direction="left_to_right" item_spacing.x="8.0">
     <checkbox e-model="todo.done" />
     <text>{{ todo.title }}</text>
     <button variant="ghost" @click="todo.remove">Delete</button>
@@ -386,7 +387,7 @@ to that registration exactly as `group.name` resolves to a row binding.
 ## Conditionals (e-if) and fragments
 
 ```html
-<layout direction="left_to_right" item_spacing.x="8">
+<layout direction="left_to_right" item_spacing.x="8.0">
     <checkbox e-model="todo.done" />
     <fragment e-if="todo.editing">
         <text_edit id="edit" e-model="todo.draft" />
@@ -452,13 +453,14 @@ fragment.
 ```
 
 - A styling attribute is a constant or, with a `:` prefix, an expression. A
-  constant is a bare word (`variant="ghost"`) or a theme path
-  (`color="$theme.colors.gray.l6"`). An element cannot carry both `name` and
+  constant is a bare word (`variant="ghost"`), a theme path
+  (`color="$theme.colors.gray.l6"`) or a number (`width="120.0"`). An element cannot carry both `name` and
   `:name`.
 - The expression grammar is deliberately small:
   `expr := value | cond "?" value ":" expr`, where `value` is a quoted word
   (`'ghost'`, single quotes because the attribute uses double quotes), a theme
-  path, or a registered binding of the attribute's type (`my_icon`, `todo.icon`), and
+  path, a number (`4`, `8.0`), or a registered binding of the attribute's type
+  (`my_icon`, `todo.indent`), and
   `cond` is a condition as in `e-if` (terms joined with `&&` and `||`). An
   expression without `?` is one value; with `?`, the condition goes first and may
   start with a `$` name such as `$contains_pointer`. The value chosen when a condition holds is a single value;
@@ -476,9 +478,9 @@ fragment.
   Other `Theme` fields are not exposed yet.
 - Every value is type-checked at compile time against its attribute: words must
   be one of the attribute's choices, colors must be color paths and scales must
-  be scale paths, and a binding must have the attribute's value type. Only icons
-  can come from bindings so far; Rust bindings cannot return colors or variants
-  yet.
+  be scale paths, numbers must have the attribute's egui type, and a binding must
+  have the attribute's value type. Icons, numbers and text can come from
+  bindings; Rust bindings cannot return colors or variants yet.
 - Supported now, each as a constant or a `:` expression:
   - text `size` (the theme text sizes `xxs`–`xl`, or `heading`, the large bold
     preset), `font_weight` (`thin` … `black`, overriding the preset's weight),
@@ -488,18 +490,55 @@ fragment.
   - text_edit `size`, `variant`, `color`, `disabled`, `read_only`, `input_type`
     (`text`, `password`);
   - switch `size`, `color`, `disabled`; checkbox `size`, `color`, `disabled`,
-    `indeterminate`.
+    `indeterminate`;
+  - the numeric attributes: layout `item_spacing.x`, `item_spacing.y`,
+    `max_width`; frame margins, `corner_radius` and `stroke.width`; button and
+    text_edit `width`; separator `ratio`;
+  - the text attributes `placeholder`, `aria_label` and
+    `password_toggle_aria_label`.
 
   `color` on button, text_edit, switch and checkbox is a color scale, passed to
   the component's `_color` constructors. Text lines are 1 point wide in the text
-  color, mapping to `text::Style::underline`/`strikethrough`. Layout attributes,
-  `width` and text attributes (`placeholder`, `aria_label`,
-  `password_toggle_aria_label`, which interpolate) stay constant. Raw `Style`
+  color, mapping to `text::Style::underline`/`strikethrough`. `direction` and
+  `cross_align` stay constant. In a text attribute a static value is text as
+  written, with `{{ }}` interpolation, so it may start with `$` or a digit; in
+  `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` each quoted value is such
+  text, and a bare name shows one binding as text. `\'` and `\\` write a quote and
+  a backslash inside quotes; `&apos;` cannot, since the parser decodes entities
+  before the expression is read. Raw `Style`
   fields such as padding, corner radius or palettes are not exposed: the theme
   decides them, and per-template overrides would need a separate mechanism.
 - Expressions are evaluated each pass when the element is drawn, with the same
   read rules as `:disabled`: inside loops, buffered writes show on the next pass.
   Styling never changes identity.
+
+## Numbers
+
+Numeric attributes set egui fields and take exactly those fields' Rust types, as
+Rust code would:
+
+| Type | Attributes |
+| --- | --- |
+| `i8` (`egui::Margin`) | frame `inner_margin`, `outer_margin` and their sides |
+| `u8` (`egui::CornerRadius`) | frame `corner_radius` and its corners |
+| `f32` | layout `item_spacing.x`, `item_spacing.y`, `max_width`; frame `stroke.width`; button and text_edit `width`; separator `ratio` |
+
+- Literals are Rust decimal literals: `4`, `-4`, `1_000`, `8.0`, `8.`, `1.5e2`.
+  A suffix is optional and must match the field (`4_i8`, `4i8`, `8.0_f32`), so
+  `4_i32` on a margin is an error. As in Rust, an `f32` field needs a float
+  literal (`8.0`, not `8`) and an integer field an integer. Hex, octal and binary
+  literals are not supported.
+- A binding must have the field's type exactly: register a margin as `i8`, a
+  radius as `u8` and a width as `f32`. An `i32` or `i64` binding on a margin is a
+  load error naming the expected type. Convert and clamp in the Rust getter
+  (`(h / 2.0).clamp(-128.0, 127.0) as i8`).
+- Fields egui restricts further are checked as well: widths, spacing,
+  `max_width` and `stroke.width` must be finite and nonnegative, and `ratio` from
+  0.0 to 1.0. Literals outside the range fail to load. A binding outside it is
+  clamped when drawn (NaN to the minimum) and reported through `last_error()` at
+  the attribute, until a later pass reads a valid value.
+- There is no arithmetic. Compute values in Rust and bind the result; a template
+  only picks between literals and bindings with conditions.
 
 ## Text input events and focus
 
@@ -673,8 +712,8 @@ View::<State>::builder()
   text, like HTML `aria-label`. It is never drawn. Use it when the visible text
   alone is unclear (many rows' "Delete") or missing (a checkbox without content, a
   switch).
-- It supports interpolation like `placeholder`, so there is no `:aria_label`; a
-  name is text, not a styling expression.
+- Like `placeholder` it interpolates, and `:aria_label` picks between texts with a
+  condition (see Dynamic styling).
 - Other elements reject it: text is read as itself, layouts and fragments draw no
   control, and text_edit has no name override in Rust yet. Labelling a text_edit
   (Rust `field` already links a visible label) and other ARIA properties are future

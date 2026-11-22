@@ -42,7 +42,7 @@ reload. [main.rs](main.rs) holds the state and every registration:
   and `:strikethrough="todo.done"`), and the active filter is an outline button
   (`:variant="showing_all ? 'outline' : 'ghost'"`).
 - The layout is all template: an outer `<layout cross_align="center">` centers a
-  column capped by `max_width="560"`, a `<card>` frames the list, `<separator />`
+  column capped by `max_width="560.0"`, a `<card>` frames the list, `<separator />`
   divides the rows, and `<layout direction="right_to_left">` at the end of a row
   pushes the Dark mode switch, the row actions and "Clear completed" to the right.
   A `right_to_left` group is drawn, and tabbed through, from right to left, so a

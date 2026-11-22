@@ -50,12 +50,12 @@ host integration (this checkout uses egui 0.37).
 Create `ui/counter.ecml` relative to your application's `Cargo.toml`:
 
 ```html
-<layout item_spacing.y="12">
+<layout item_spacing.y="12.0">
     <text size="heading">Counter</text>
-    <text_edit id="name" e-model="name" placeholder="Your name" width="280" />
+    <text_edit id="name" e-model="name" placeholder="Your name" width="280.0" />
     <text>Hello, {{ name }}</text>
     <text>Count: {{ count }}</text>
-    <layout direction="left_to_right" item_spacing.x="8">
+    <layout direction="left_to_right" item_spacing.x="8.0">
         <button :disabled="!can_increment" @click="increment">Increment</button>
         <button variant="outline" @click="reset">Reset</button>
     </layout>

@@ -136,7 +136,7 @@ pub fn sections(doc: Doc) -> &'static [Section] {
                 body: "docs.ecmlWhat:body",
                 code: Some((
                     "ecml",
-                    "<layout item_spacing.y=\"8\">\n    <text size=\"heading\">Hello, {{ name }}</text>\n    <text_edit id=\"name\" e-model=\"name\" placeholder=\"Your name\" />\n    <button :disabled=\"!can_save\" @click=\"save\">Save</button>\n</layout>",
+                    "<layout item_spacing.y=\"8.0\">\n    <text size=\"heading\">Hello, {{ name }}</text>\n    <text_edit id=\"name\" e-model=\"name\" placeholder=\"Your name\" />\n    <button :disabled=\"!can_save\" @click=\"save\">Save</button>\n</layout>",
                 )),
             },
             Section {

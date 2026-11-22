@@ -1,26 +1,26 @@
-<layout item_spacing.y="16">
-    <layout direction="left_to_right" item_spacing.x="4" cross_align="center">
+<layout item_spacing.y="16.0">
+    <layout direction="left_to_right" item_spacing.x="4.0" cross_align="center">
         <text>item_spacing.x = 4</text>
         <button size="sm">A</button>
         <button size="sm">B</button>
     </layout>
-    <layout direction="left_to_right" item_spacing.x="24" cross_align="max">
+    <layout direction="left_to_right" item_spacing.x="24.0" cross_align="max">
         <text>cross_align = max</text>
         <button size="lg">Large</button>
         <button size="xs">Small</button>
     </layout>
     <!-- A right_to_left layout at the end of a row pushes its children to the end;
          the first one drawn is the rightmost. -->
-    <layout direction="left_to_right" item_spacing.x="8" cross_align="center">
+    <layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
         <text>Title on the left</text>
-        <layout direction="right_to_left" item_spacing.x="8" cross_align="center">
+        <layout direction="right_to_left" item_spacing.x="8.0" cross_align="center">
             <button size="sm">Last</button>
             <button size="sm" variant="outline">First</button>
         </layout>
     </layout>
     <!-- The parent centers a layout capped by max_width; the input inside fills it. -->
     <layout cross_align="center">
-        <layout max_width="320">
+        <layout max_width="320.0">
             <text_edit e-model="name" placeholder="At most 320 points wide" />
         </layout>
     </layout>

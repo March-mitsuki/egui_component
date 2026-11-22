@@ -47,7 +47,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 | --- | --- |
 | `direction` | 默认 `top_down`，另支持 `bottom_up`、`left_to_right` 和 `right_to_left`，映射 egui 的 `Direction` |
 | `cross_align` | 默认 `min`，另支持 `center`、`max`，映射 egui 对齐 |
-| `item_spacing.x`、`item_spacing.y` | 有限非负逻辑点；未指定的轴分别继承父 Ui |
+| `item_spacing.x`、`item_spacing.y` | 有限非负的 `f32` 逻辑点，例如 `8.0`；未指定的轴分别继承父 Ui |
 | `max_width` | 最大宽度而非固定宽度：布局宽度为 `min(max_width, 可用宽度)`，由父布局的 `cross_align` 决定这个区域的位置（在父布局上写 `cross_align="center"` 即可居中） |
 | 作用域 | 间距修改仅影响当前布局及后代，不影响兄弟布局或外部 Rust Ui |
 | 横向空间分配 | 初始高度为 `ui.spacing().interact_size.y`，随内容增长，与 `Ui::horizontal` 一致 |
@@ -68,23 +68,23 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 | `inner_margin`、`inner_margin.left`/`.right`/`.top`/`.bottom` | `inner_margin: Margin`。不带后缀的属性设置四边，带边名的属性覆盖对应一边；取值为 -128 到 127 的整数，因为 `Margin` 使用 `i8` |
 | `outer_margin`、`outer_margin.<边>` | `outer_margin: Margin`，规则相同 |
 | `fill`、`:fill` | `fill: Color32`，取自 `$theme.colors…` 路径 |
-| `stroke.width`、`stroke.color`、`:stroke.color` | `stroke: Stroke`。宽度为有限非负数，egui 把它计入 frame 的总边距，位于外边距和内边距之间 |
+| `stroke.width`、`stroke.color`、`:stroke.color` | `stroke: Stroke`。宽度为有限非负的 `f32`，egui 把它计入 frame 的总边距，位于外边距和内边距之间 |
 | `corner_radius`、`corner_radius.nw`/`.ne`/`.sw`/`.se` | `corner_radius: CornerRadius`；取值为 0 到 255 的整数，因为它使用 `u8` |
 
-暂不支持 `shadow`。数值字段只能写常量：ECML 目前还没有数值 binding。
+暂不支持 `shadow`。每个字段都可以写 `:` 表达式，所以边距和圆角可以来自与其 egui 类型相同的 binding（见“数值”）。
 
 带 `id` 的 `layout`、`frame` 和 `card` 会把 egui response 交给 `View::response(id)`：layout 是它分配到的区域，frame 和 card 是整个 frame（含外边距），与 `Frame::show` 返回的一致。
 
 `card` 和 `separator` 是带布局效果的组件：
 
 - `<card size="sm|md|lg">`（默认 `md`，也支持 `:size`）用 Rust `card` 组件的主题边框（内边距、圆角、背景和描边）包住子元素，并从上到下排列；需要其他方向或间距时，在里面嵌套 `layout`。与块级元素类似，卡片在纵向父布局中占满可用宽度，在横向行里则贴合内容。
-- `<separator ratio="0.5" />` 使用 Rust `separator` 组件，沿父布局的主轴画一条线，长度为可用长度的 `ratio`（0 到 1，默认 1）。它不接受子元素。
+- `<separator ratio="0.5" />` 使用 Rust `separator` 组件，沿父布局的主轴画一条线，长度为可用长度的 `ratio`（0.0 到 1.0，默认 1.0）。它不接受子元素。
 
 ## 状态、交互与身份
 
 状态属于调用方。View 保存访问器和 handler，不持有字段的长期可变引用，也不维护整个应用状态的 JSON 副本。`.model()` 注册返回值的 getter 与接收拥有值的 setter；getter 可以 clone 一个字段，也可以返回计算值（如"全部完成"，其 setter 作用于每一行）。`Value` 拥有自己的数据，所以读取最多一次 clone，与改为返回值之前相同；`.bind()` 注册只读 getter；`.on()` 显式注册 handler。类型校验不得依赖执行 getter。
 
-当前值类型为 String、bool、i32、i64 和图标（`egui::ImageSource<'static>`，例如 `icon::lucide::HEART`，见“图标”）；可编辑控件分别要求 text_edit 的 String，以及 switch 和 checkbox 的 bool。getter 按需执行，没有依赖追踪和缓存，不应产生业务副作用。setter 只应同步更新状态；外部副作用放在显式 handler 中，handler 不应执行阻塞绘制的长任务。
+当前值类型为 String、bool、i8、u8、i32、i64、f32 和图标（`egui::ImageSource<'static>`，例如 `icon::lucide::HEART`，见“图标”）。各类型保持自己的 Rust 类型，彼此之间不做转换（见“数值”）；可编辑控件分别要求 text_edit 的 String，以及 switch 和 checkbox 的 bool。getter 按需执行，没有依赖追踪和缓存，不应产生业务副作用。setter 只应同步更新状态；外部副作用放在显式 handler 中，handler 不应执行阻塞绘制的长任务。
 
 `Theme` 是 `View::show` 的参数而不是状态：宿主每次调用都会传入它，`$theme` 路径读取收到的那个主题，所以切换明暗主题不需要重新编译。模板不能替换主题。要让界面切换主题，就注册一个 bool（开关用 `.model("dark", ...)`，按钮用一个翻转它的 handler），由宿主根据这个 bool 选择主题，并同步更新 egui 自身的 visuals。两个示例都是这样做的。不计划提供 runtime 辅助：这只是几行应用代码，而且主题和 egui context 本来就归宿主所有。
 
@@ -122,7 +122,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 ### 模板语法
 
 ```html
-<layout e-for="todo in todos" id="todo_row" direction="left_to_right" item_spacing.x="8">
+<layout e-for="todo in todos" id="todo_row" direction="left_to_right" item_spacing.x="8.0">
     <checkbox e-model="todo.done" />
     <text>{{ todo.title }}</text>
     <button variant="ghost" @click="todo.remove">Delete</button>
@@ -211,7 +211,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 ## 条件分支（e-if）与 fragment
 
 ```html
-<layout direction="left_to_right" item_spacing.x="8">
+<layout direction="left_to_right" item_spacing.x="8.0">
     <checkbox e-model="todo.done" />
     <fragment e-if="todo.editing">
         <text_edit id="edit" e-model="todo.draft" />
@@ -242,19 +242,36 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 <button :variant="!enabled ? 'ghost' : at_limit ? 'surface' : 'solid'">Chained</button>
 ```
 
-- 样式属性可以是常量，也可以加 `:` 前缀写表达式。常量是一个裸单词（`variant="ghost"`）或一个主题路径（`color="$theme.colors.gray.l6"`）。同一元素不能同时写 `name` 和 `:name`。
-- 表达式语法刻意保持很小：`expr := value | cond "?" value ":" expr`。`value` 是带引号的单词（`'ghost'`，因为属性本身用双引号，所以用单引号）、主题路径，或类型与属性相符的已注册 binding（`my_icon`、`todo.icon`）；`cond` 是与 `e-if` 相同的条件（用 `&&` 和 `||` 连接的 term）。不含 `?` 的表达式就是一个值；含 `?` 时条件在前，条件可以以 `$contains_pointer` 这类 `$` 名字开头。条件成立时取的值只能是单个值，连写发生在 else 位置，取第一个为真的条件。bool 属性（`underline`、`strikethrough`、`disabled`）接受 `true`/`false`，写成 `:name` 时直接写条件。不支持算术、比较和函数调用，计算放在 Rust 的 `bind` getter 里。
+- 样式属性可以是常量，也可以加 `:` 前缀写表达式。常量是一个裸单词（`variant="ghost"`）、一个主题路径（`color="$theme.colors.gray.l6"`）或一个数字（`width="120.0"`）。同一元素不能同时写 `name` 和 `:name`。
+- 表达式语法刻意保持很小：`expr := value | cond "?" value ":" expr`。`value` 是带引号的单词（`'ghost'`，因为属性本身用双引号，所以用单引号）、主题路径、数字（`4`、`8.0`），或类型与属性相符的已注册 binding（`my_icon`、`todo.indent`）；`cond` 是与 `e-if` 相同的条件（用 `&&` 和 `||` 连接的 term）。不含 `?` 的表达式就是一个值；含 `?` 时条件在前，条件可以以 `$contains_pointer` 这类 `$` 名字开头。条件成立时取的值只能是单个值，连写发生在 else 位置，取第一个为真的条件。bool 属性（`underline`、`strikethrough`、`disabled`）接受 `true`/`false`，写成 `:name` 时直接写条件。不支持算术、比较和函数调用，计算放在 Rust 的 `bind` getter 里。
 - `$theme` 是保留关键字，路径与 Rust 的 `Theme` 字段一致：`$theme.colors.<色阶>.<foreground|l0..l9>` 和 `$theme.colors.<bg|fg>.<base|subtle|accent>` 是颜色，`$theme.colors.<色阶>` 是整个色阶（用于 button 的 `color`）。色阶有 primary、gray、red、green、blue、yellow、orange。路径在编译模板时与一张固定的表匹配（不做反射），绘制时在传给 `View::show` 的 Theme 里取值，所以切换明暗主题不需要重新编译。其他 `Theme` 字段暂未开放。
-- 每个值都在编译期按属性检查类型：单词必须是该属性的可选值之一，颜色必须是颜色路径，色阶必须是色阶路径，binding 的类型必须与属性的值类型一致。目前只有图标可以来自 binding；Rust 绑定暂时不能返回颜色或 variant。
+- 每个值都在编译期按属性检查类型：单词必须是该属性的可选值之一，颜色必须是颜色路径，色阶必须是色阶路径，数字必须是属性对应的 egui 类型，binding 的类型必须与属性的值类型一致。图标、数值和文字可以来自 binding；Rust 绑定暂时不能返回颜色或 variant。
 - 目前支持以下属性，均可写常量或 `:` 表达式：
   - text 的 `size`（主题字号 `xxs`–`xl`，或大号加粗的预设 `heading`）、`font_weight`（`thin` … `black`，会覆盖预设的字重）、`color`、`underline`、`strikethrough`、`truncate`、`selectable`；
   - button 的 `size`、`variant`、`color`、`disabled`、`loading`（两者同时成立时以 disabled 为准）；
   - text_edit 的 `size`、`variant`、`color`、`disabled`、`read_only`、`input_type`（`text`、`password`）；
-  - switch 的 `size`、`color`、`disabled`；checkbox 的 `size`、`color`、`disabled`、`indeterminate`。
+  - switch 的 `size`、`color`、`disabled`；checkbox 的 `size`、`color`、`disabled`、`indeterminate`；
+  - 数值属性：layout 的 `item_spacing.x`、`item_spacing.y`、`max_width`；frame 的边距、`corner_radius` 和 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；
+  - 文字属性 `placeholder`、`aria_label` 和 `password_toggle_aria_label`。
 
-  button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。layout 属性、`width` 以及文字类属性（`placeholder`、`aria_label`、`password_toggle_aria_label`，支持插值）只接受常量。padding、圆角、palette 等底层 `Style` 字段不开放：它们由主题决定，若要在模板中单独覆盖，需要另行设计机制。
+  button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`direction` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。padding、圆角、palette 等底层 `Style` 字段不开放：它们由主题决定，若要在模板中单独覆盖，需要另行设计机制。
 - 表达式在每次绘制元素时求值，读取规则与 `:disabled` 相同：在循环内，缓冲的写入在下一个 pass 才可见。样式不会改变身份。
 
+
+## 数值
+
+数值属性设置 egui 字段，只接受这些字段的 Rust 类型，与写 Rust 代码时一样：
+
+| 类型 | 属性 |
+| --- | --- |
+| `i8`（`egui::Margin`） | frame 的 `inner_margin`、`outer_margin` 及其单边 |
+| `u8`（`egui::CornerRadius`） | frame 的 `corner_radius` 及其单角 |
+| `f32` | layout 的 `item_spacing.x`、`item_spacing.y`、`max_width`；frame 的 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio` |
+
+- 字面量采用 Rust 的十进制写法：`4`、`-4`、`1_000`、`8.0`、`8.`、`1.5e2`。后缀可选，写了就必须与字段类型一致（`4_i8`、`4i8`、`8.0_f32`），所以在边距上写 `4_i32` 会报错。与 Rust 相同，`f32` 字段必须写浮点字面量（`8.0`，不能写 `8`），整数字段必须写整数。不支持十六进制、八进制和二进制。
+- binding 的类型必须与字段完全一致：边距注册为 `i8`，圆角注册为 `u8`，宽度注册为 `f32`。在边距上使用 `i32` 或 `i64` 的 binding 会在加载时报错，并写明需要的类型。类型转换和截断放在 Rust getter 里（`(h / 2.0).clamp(-128.0, 127.0) as i8`）。
+- egui 有进一步限制的字段也会检查：宽度、间距、`max_width` 和 `stroke.width` 必须是有限非负数，`ratio` 必须在 0.0 到 1.0 之间。超出范围的字面量无法加载。binding 的值超出范围时，绘制时会截断到合法值（NaN 取最小值），并通过 `last_error()` 在该属性的位置报告，直到之后某个 pass 读到合法值为止。
+- 不支持算术。在 Rust 里计算好再 bind 结果；模板只能用条件在字面量和 binding 之间选择。
 ## 文本输入事件与焦点
 
 ```html
@@ -336,7 +353,7 @@ View::<State>::builder()
 ```
 
 - button、checkbox 和 switch 上的 `aria_label` 映射到组件的 `Options::aria_label`：读屏器读出的名称，替代可见文字，与 HTML 的 `aria-label` 相同，不会被绘制。可见文字不够明确（很多行都是“Delete”）或没有可见文字（没有内容的 checkbox、switch）时使用。
-- 它与 `placeholder` 一样支持插值，所以没有 `:aria_label`；名称是文字，不是样式表达式。
+- 它与 `placeholder` 一样支持插值，`:aria_label` 可以按条件在几段文字之间选择（见“动态样式”）。
 - 其他元素不接受它：text 本身就会被读出，layout 和 fragment 不绘制控件，text_edit 在 Rust 中还没有覆盖名称的选项。为 text_edit 命名（Rust 的 `field` 已经能关联可见标签）以及其他 ARIA 属性留作未来工作。
 
 ## 扩展 ECML

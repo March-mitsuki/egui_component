@@ -1,4 +1,4 @@
-<layout direction="left_to_right" item_spacing.x="8" cross_align="center">
+<layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
     <switch e-model="enabled" />
     <fragment e-if="enabled">
         <button size="sm" :disabled="!can_increment" @click="increment">Increment</button>

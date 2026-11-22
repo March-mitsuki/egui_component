@@ -40,6 +40,7 @@ pub(super) enum Ref {
     Root(usize),
     Row { depth: usize, index: usize },
 }
+#[derive(Clone)]
 pub(super) enum BoolExpr {
     Literal(bool),
     Binding(Ref, bool),
@@ -58,10 +59,106 @@ pub(super) enum BoolExpr {
     All(Vec<BoolExpr>),
 }
 /// An attribute value: a constant, or `cond ? then : otherwise` from a `:` attribute.
+#[derive(Clone)]
 pub(super) enum Expr<T> {
     Const(T),
     If(BoolExpr, T, Box<Expr<T>>),
 }
+/// One value of a numeric attribute: a literal, or a binding of the attribute's type.
+#[derive(Clone, Copy)]
+pub(super) enum Num<T> {
+    Lit(T),
+    Bind(Ref),
+}
+/// The Rust type of an egui field a numeric attribute sets. Literals and bindings must
+/// have exactly this type, as in Rust: `i8` fields take `5` or `5_i8`, `f32` fields `8.0`.
+pub(super) trait Numeric: Copy + 'static {
+    const KIND: ValueKind;
+    const FLOAT: bool;
+    /// A literal of this type, for error messages.
+    const EXAMPLE: &'static str;
+    /// What `parse` accepts, for error messages.
+    const RANGE: &'static str;
+    fn parse(digits: &str) -> Option<Self>;
+}
+impl Numeric for i8 {
+    const KIND: ValueKind = ValueKind::I8;
+    const FLOAT: bool = false;
+    const EXAMPLE: &'static str = "4";
+    const RANGE: &'static str = "an integer from -128 to 127";
+    fn parse(digits: &str) -> Option<Self> {
+        digits.parse().ok()
+    }
+}
+impl Numeric for u8 {
+    const KIND: ValueKind = ValueKind::U8;
+    const FLOAT: bool = false;
+    const EXAMPLE: &'static str = "4";
+    const RANGE: &'static str = "an integer from 0 to 255";
+    fn parse(digits: &str) -> Option<Self> {
+        digits.parse().ok()
+    }
+}
+impl Numeric for f32 {
+    const KIND: ValueKind = ValueKind::F32;
+    const FLOAT: bool = true;
+    const EXAMPLE: &'static str = "8.0";
+    const RANGE: &'static str = "a finite number";
+    fn parse(digits: &str) -> Option<Self> {
+        digits.parse().ok().filter(|v: &f32| v.is_finite())
+    }
+}
+const SUFFIXES: &[&str] = &[
+    "i128", "isize", "u128", "usize", "i16", "i32", "i64", "u16", "u32", "u64", "f32", "f64", "i8",
+    "u8",
+];
+/// Parses a Rust decimal literal such as `5`, `-4_i8`, `1_000` or `8.0_f32` as `T`.
+fn number_literal<T: Numeric>(raw: &str) -> Result<T, String> {
+    let ty = T::KIND;
+    let mut body = raw;
+    for suffix in SUFFIXES {
+        if let Some(rest) = raw.strip_suffix(suffix)
+            && rest.ends_with(|c: char| c.is_ascii_digit() || c == '_' || c == '.')
+        {
+            if *suffix != ty.to_string() {
+                return Err(format!(
+                    "'{raw}' is {suffix}, but this attribute takes {ty}; drop the suffix or write {ty}"
+                ));
+            }
+            body = rest;
+            break;
+        }
+    }
+    let digits: String = body.chars().filter(|c| *c != '_').collect();
+    let float = digits.contains(['.', 'e', 'E']);
+    if float && !T::FLOAT {
+        return Err(format!(
+            "'{raw}' is a float, but this attribute takes {ty}; write an integer such as 4"
+        ));
+    }
+    if !float && T::FLOAT {
+        return Err(format!(
+            "'{raw}' is an integer, but this attribute takes f32; write {digits}.0"
+        ));
+    }
+    T::parse(&digits).ok_or_else(|| format!("'{raw}' must be {} ({ty})", T::RANGE))
+}
+/// An `f32` attribute that egui restricts further, such as a nonnegative width. Literals
+/// are checked when loading; a binding outside `min..=max` is clamped when drawing and
+/// reported at `line`/`column`.
+pub(super) struct Float {
+    pub expr: Expr<Num<f32>>,
+    pub attr: String,
+    pub min: f32,
+    pub max: f32,
+    pub line: usize,
+    pub column: usize,
+}
+/// The four sides of an `egui::Margin` or the four corners of an `egui::CornerRadius`,
+/// in field order.
+pub(super) type Sides<T> = [Expr<Num<T>>; 4];
+/// Text with `{{ }}` interpolation, or `cond ? 'text' : 'text'` from a `:` attribute.
+pub(super) type TextExpr = Expr<Vec<TextPart>>;
 /// A `$theme.colors.<scale>.<level>` or `$theme.colors.<bg|fg>.<tone>` color, looked up
 /// in the theme being drawn with. Paths mirror the Rust `Theme` fields; nothing is reflected.
 #[derive(Clone, Copy)]
@@ -163,6 +260,8 @@ enum Leaf<'a> {
     Word(&'a str),
     Theme(&'a str),
     Name(&'a str),
+    /// A Rust numeric literal such as `4`, `-4_i8` or `8.0`.
+    Number(&'a str),
 }
 /// The error for a registered name where only constants are allowed.
 fn not_a_name(name: &str) -> String {
@@ -185,14 +284,14 @@ fn words<T: Copy>(name: &str, options: &[(&str, T)]) -> impl Fn(Leaf) -> Result<
             .find(|(o, _)| *o == w)
             .map(|(_, v)| *v)
             .ok_or_else(|| message.clone()),
-        Leaf::Theme(_) => Err(message.clone()),
+        Leaf::Theme(_) | Leaf::Number(_) => Err(message.clone()),
         Leaf::Name(n) => Err(not_a_name(n)),
     }
 }
 fn color(leaf: Leaf) -> Result<ThemeColor, String> {
     match leaf {
         Leaf::Theme(path) => theme_color(path),
-        Leaf::Word(w) => Err(format!(
+        Leaf::Word(w) | Leaf::Number(w) => Err(format!(
             "'{w}' is not a color; use a theme path such as $theme.colors.gray.l6"
         )),
         Leaf::Name(n) => Err(not_a_name(n)),
@@ -201,18 +300,41 @@ fn color(leaf: Leaf) -> Result<ThemeColor, String> {
 fn color_scale(leaf: Leaf) -> Result<ThemeScale, String> {
     match leaf {
         Leaf::Theme(path) => theme_scale(path),
-        Leaf::Word(w) => Err(format!(
+        Leaf::Word(w) | Leaf::Number(w) => Err(format!(
             "'{w}' is not a color scale; use a theme path such as $theme.colors.red"
         )),
         Leaf::Name(n) => Err(not_a_name(n)),
     }
 }
-/// Splits the leading value off `s`: `'word'`, a `$theme` path, or a name (`a` or
-/// `alias.a`).
+const MARGIN_SIDES: [&str; 4] = ["left", "right", "top", "bottom"];
+const CORNERS: [&str; 4] = ["nw", "ne", "sw", "se"];
+/// Splits the leading value off `s`: `'word'` (where `\'` and `\\` escape a quote and a
+/// backslash), a `$theme` path, a number, or a name (`a` or `alias.a`).
 fn leaf(s: &str) -> Option<(Leaf<'_>, &str)> {
     if let Some(rest) = s.strip_prefix('\'') {
-        let end = rest.find('\'')?;
+        let mut escaped = false;
+        let end = rest.char_indices().find_map(|(i, c)| {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '\'' {
+                return Some(i);
+            }
+            None
+        })?;
         Some((Leaf::Word(&rest[..end]), &rest[end + 1..]))
+    } else if s.starts_with(|c: char| c.is_ascii_digit() || c == '-') {
+        let bytes = s.as_bytes();
+        let end = (1..s.len())
+            .find(|&i| {
+                let c = bytes[i];
+                let sign_after_exponent =
+                    matches!(c, b'+' | b'-') && matches!(bytes[i - 1], b'e' | b'E');
+                !(c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || sign_after_exponent)
+            })
+            .unwrap_or(s.len());
+        Some((Leaf::Number(&s[..end]), &s[end..]))
     } else if let Some(path) = s.strip_prefix('$') {
         let end = path
             .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
@@ -226,6 +348,18 @@ fn leaf(s: &str) -> Option<(Leaf<'_>, &str)> {
     } else {
         None
     }
+}
+/// Undoes `\'` and `\\` in a quoted value.
+fn unescape(quoted: &str) -> String {
+    let mut out = String::with_capacity(quoted.len());
+    let mut chars = quoted.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => out.extend(chars.next()),
+            c => out.push(c),
+        }
+    }
+    out
 }
 pub(super) enum TextPart {
     Literal(String),
@@ -258,20 +392,20 @@ pub(super) enum Kind {
         direction: egui::Direction,
         cross_align: egui::Align,
         /// Caps the layout's width; the parent's `cross_align` places the narrower box.
-        max_width: Option<f32>,
-        item_spacing_x: Option<f32>,
-        item_spacing_y: Option<f32>,
+        max_width: Option<Float>,
+        item_spacing_x: Option<Float>,
+        item_spacing_y: Option<Float>,
         children: Vec<Node>,
     },
     /// An `egui::Frame` around children, which keep the parent's layout. Every field
     /// defaults to `Frame::new()`'s: no margin, fill, stroke or rounding.
     Frame {
-        inner_margin: egui::Margin,
-        outer_margin: egui::Margin,
+        inner_margin: Box<Sides<i8>>,
+        outer_margin: Box<Sides<i8>>,
         fill: Option<Expr<ThemeColor>>,
-        stroke_width: f32,
+        stroke_width: Option<Float>,
         stroke_color: Option<Expr<ThemeColor>>,
-        corner_radius: egui::CornerRadius,
+        corner_radius: Box<Sides<u8>>,
         children: Vec<Node>,
     },
     /// A themed frame around children stacked top-down, like the Rust `card` component.
@@ -280,7 +414,7 @@ pub(super) enum Kind {
         children: Vec<Node>,
     },
     /// A line across the parent's main axis, like the Rust `separator` component.
-    Separator { ratio: f32 },
+    Separator { ratio: Option<Float> },
     Text {
         text: Vec<TextPart>,
         size: Expr<TextSize>,
@@ -304,10 +438,10 @@ pub(super) enum Kind {
         /// Registered icon bindings, picked per pass like any `:` value.
         icon_left: Option<Expr<Ref>>,
         icon_right: Option<Expr<Ref>>,
-        width: Option<f32>,
+        width: Option<Float>,
         disabled: BoolExpr,
         loading: BoolExpr,
-        aria_label: Option<Vec<TextPart>>,
+        aria_label: Option<TextExpr>,
         click: Option<Ref>,
     },
     TextEdit {
@@ -315,12 +449,12 @@ pub(super) enum Kind {
         size: Expr<TextEditSize>,
         variant: Expr<TextEditVariant>,
         color: Option<Expr<ThemeScale>>,
-        width: Option<f32>,
-        placeholder: Vec<TextPart>,
+        width: Option<Float>,
+        placeholder: Option<TextExpr>,
         disabled: BoolExpr,
         read_only: BoolExpr,
         input_type: Expr<InputType>,
-        password_toggle_aria_label: Option<Vec<TextPart>>,
+        password_toggle_aria_label: Option<TextExpr>,
         autofocus: bool,
         /// Handlers for losing focus by Enter, by Escape, and otherwise.
         submit: Option<Ref>,
@@ -332,7 +466,7 @@ pub(super) enum Kind {
         size: Expr<&'static str>,
         color: Option<Expr<ThemeScale>>,
         disabled: BoolExpr,
-        aria_label: Option<Vec<TextPart>>,
+        aria_label: Option<TextExpr>,
     },
     Checkbox {
         model: Ref,
@@ -341,7 +475,7 @@ pub(super) enum Kind {
         color: Option<Expr<ThemeScale>>,
         disabled: BoolExpr,
         indeterminate: BoolExpr,
-        aria_label: Option<Vec<TextPart>>,
+        aria_label: Option<TextExpr>,
     },
 }
 type Names = HashMap<String, (usize, ValueKind, bool)>;
@@ -574,70 +708,93 @@ impl<'r> Compiler<'r> {
             ))
         }
     }
-    fn number(&self, e: &Element, name: &str) -> Result<Option<f32>, Error> {
-        e.attrs
-            .get(name)
-            .map(|a| {
-                a.value
-                    .parse::<f32>()
-                    .ok()
-                    .filter(|n| n.is_finite() && *n >= 0.0)
-                    .ok_or_else(|| {
-                        self.error(
-                            e,
-                            name,
-                            format!("'{name}' must be a finite nonnegative number"),
-                        )
-                    })
-            })
-            .transpose()
+    /// A numeric attribute of egui type `T`: a literal (`name="4"`), or with a colon a
+    /// literal, a `T` binding, or `cond ? a : b`. `check` restricts literals further.
+    fn numeric<T: Numeric>(
+        &self,
+        e: &Element,
+        name: &str,
+        check: &dyn Fn(T) -> Result<(), String>,
+    ) -> Result<Option<Expr<Num<T>>>, Error> {
+        let dynamic = format!(":{name}");
+        self.optional(e, name, &|leaf| match leaf {
+            Leaf::Number(n) => {
+                let value = number_literal::<T>(n)?;
+                check(value).map(|()| Num::Lit(value))
+            }
+            Leaf::Name(n) => self
+                .binding(e, &dynamic, n, Some(T::KIND), false)
+                .map(Num::Bind)
+                .map_err(|error| error.message),
+            Leaf::Word(w) if !e.attrs.contains_key(&dynamic) => Err(format!(
+                "'{w}' is not a number; write {} such as {}, or {dynamic}=\"{w}\" for a binding",
+                T::KIND,
+                T::EXAMPLE
+            )),
+            Leaf::Word(w) | Leaf::Theme(w) => {
+                Err(format!("'{w}' is not a number; write numbers unquoted"))
+            }
+        })
     }
-    /// An integer attribute that must fit the egui field it sets.
-    fn integer(&self, e: &Element, name: &str, min: i32, max: i32) -> Result<Option<i32>, Error> {
-        e.attrs
-            .get(name)
-            .map(|a| {
-                a.value
-                    .parse::<i32>()
-                    .ok()
-                    .filter(|n| (min..=max).contains(n))
-                    .ok_or_else(|| {
-                        self.error(
-                            e,
-                            name,
-                            format!("'{name}' must be an integer from {min} to {max}"),
-                        )
-                    })
-            })
-            .transpose()
+    /// An `f32` attribute limited to `min..=max`.
+    fn float(&self, e: &Element, name: &str, min: f32, max: f32) -> Result<Option<Float>, Error> {
+        let range = if max == f32::MAX {
+            format!("'{name}' must be at least {min:?}")
+        } else {
+            format!("'{name}' must be from {min:?} to {max:?}")
+        };
+        let check = |v: f32| {
+            if (min..=max).contains(&v) {
+                Ok(())
+            } else {
+                Err(range.clone())
+            }
+        };
+        let Some(expr) = self.numeric::<f32>(e, name, &check)? else {
+            return Ok(None);
+        };
+        let attr = if e.attrs.contains_key(name) {
+            name.to_owned()
+        } else {
+            format!(":{name}")
+        };
+        let at = self.error(e, &attr, "");
+        Ok(Some(Float {
+            expr,
+            attr,
+            min,
+            max,
+            line: at.line,
+            column: at.column,
+        }))
     }
-    /// An `egui::Margin` (`i8` sides): `name` sets every side, `name.<side>` overrides one.
-    fn margin(&self, e: &Element, name: &str) -> Result<egui::Margin, Error> {
-        let side = |s: &str| -> Result<Option<i8>, Error> {
+    /// A nonnegative, finite `f32`, such as a width or spacing.
+    fn length(&self, e: &Element, name: &str) -> Result<Option<Float>, Error> {
+        self.float(e, name, 0.0, f32::MAX)
+    }
+    /// `name` sets all four parts and `name.<part>` overrides one, as for `egui::Margin`
+    /// (left, right, top, bottom) and `egui::CornerRadius` (nw, ne, sw, se).
+    fn sides<T: Numeric>(
+        &self,
+        e: &Element,
+        name: &str,
+        parts: [&str; 4],
+        zero: T,
+    ) -> Result<Sides<T>, Error> {
+        let all = self
+            .numeric::<T>(e, name, &|_| Ok(()))?
+            .unwrap_or(Expr::Const(Num::Lit(zero)));
+        let part = |p: &str| -> Result<Expr<Num<T>>, Error> {
             Ok(self
-                .integer(e, s, i8::MIN.into(), i8::MAX.into())?
-                .map(|n| n as i8))
+                .numeric::<T>(e, &format!("{name}.{p}"), &|_| Ok(()))?
+                .unwrap_or_else(|| all.clone()))
         };
-        let all = side(name)?.unwrap_or(0);
-        Ok(egui::Margin {
-            left: side(&format!("{name}.left"))?.unwrap_or(all),
-            right: side(&format!("{name}.right"))?.unwrap_or(all),
-            top: side(&format!("{name}.top"))?.unwrap_or(all),
-            bottom: side(&format!("{name}.bottom"))?.unwrap_or(all),
-        })
-    }
-    /// An `egui::CornerRadius` (`u8` corners): `corner_radius` sets all, `.nw` etc. one.
-    fn corner_radius(&self, e: &Element) -> Result<egui::CornerRadius, Error> {
-        let corner = |s: &str| -> Result<Option<u8>, Error> {
-            Ok(self.integer(e, s, 0, u8::MAX.into())?.map(|n| n as u8))
-        };
-        let all = corner("corner_radius")?.unwrap_or(0);
-        Ok(egui::CornerRadius {
-            nw: corner("corner_radius.nw")?.unwrap_or(all),
-            ne: corner("corner_radius.ne")?.unwrap_or(all),
-            sw: corner("corner_radius.sw")?.unwrap_or(all),
-            se: corner("corner_radius.se")?.unwrap_or(all),
-        })
+        Ok([
+            part(parts[0])?,
+            part(parts[1])?,
+            part(parts[2])?,
+            part(parts[3])?,
+        ])
     }
     fn binding(
         &self,
@@ -675,7 +832,7 @@ impl<'r> Compiler<'r> {
                 e,
                 attr,
                 format!(
-                    "binding '{name}' has type {actual:?}, expected {:?}",
+                    "binding '{name}' has type {actual}, but this attribute takes {}",
                     kind.unwrap()
                 ),
             ));
@@ -1007,7 +1164,7 @@ impl<'r> Compiler<'r> {
         }
     }
     /// A styling attribute: a constant `name="value"`, or `:name` with an expression.
-    fn value<T: Copy>(
+    fn value<T>(
         &self,
         e: &Element,
         name: &str,
@@ -1018,7 +1175,7 @@ impl<'r> Compiler<'r> {
             .optional(e, name, leaf)?
             .unwrap_or(Expr::Const(default)))
     }
-    fn optional<T: Copy>(
+    fn optional<T>(
         &self,
         e: &Element,
         name: &str,
@@ -1033,6 +1190,8 @@ impl<'r> Compiler<'r> {
                 let value = a.value.trim();
                 let parsed = if value.starts_with('$') {
                     Leaf::Theme(value)
+                } else if value.starts_with(|c: char| c.is_ascii_digit() || c == '-') {
+                    Leaf::Number(value)
                 } else {
                     Leaf::Word(value)
                 };
@@ -1060,14 +1219,14 @@ impl<'r> Compiler<'r> {
     }
     /// `value` or `cond ? value : expr`, where a value is `'word'` or a `$theme` path and
     /// `cond` is a bool name, optionally negated with `!`.
-    fn expr<T: Copy>(
+    fn expr<T>(
         &self,
         e: &Element,
         attr: &str,
         src: &str,
         leaf: LeafFn<T>,
     ) -> Result<Expr<T>, Error> {
-        const SHAPE: &str = "expected a quoted value like 'ghost', a $theme path, a registered name, or cond ? value : value";
+        const SHAPE: &str = "expected a quoted value like 'ghost', a $theme path, a number, a registered name, or cond ? value : value";
         let src = src.trim();
         let value = |s| self.leaf_value(e, attr, s, leaf, SHAPE);
         // Without `?` the whole expression is one value. With it, a condition goes first,
@@ -1109,17 +1268,37 @@ impl<'r> Compiler<'r> {
             Leaf::Name(n) => self
                 .binding(e, &dynamic, n, Some(ValueKind::Icon), false)
                 .map_err(|error| error.message),
-            Leaf::Word(w) | Leaf::Theme(w) => Err(format!(
+            Leaf::Word(w) | Leaf::Theme(w) | Leaf::Number(w) => Err(format!(
                 "'{w}' is not an icon; write {dynamic}=\"my_icon\" with an icon registered by .bind"
             )),
         })
     }
-    /// `aria_label="Delete {{ todo.title }}"`: the screen-reader name, with interpolation.
-    fn aria_label(&self, e: &Element) -> Result<Option<Vec<TextPart>>, Error> {
-        e.attrs
-            .get("aria_label")
-            .map(|a| self.text(e, "aria_label", &a.value))
-            .transpose()
+    /// A text attribute such as `aria_label="Delete {{ todo.title }}"`, or with a colon
+    /// `'text'` (interpolated too), a binding shown as text, or `cond ? 'a' : 'b'`. Static
+    /// text is taken as written, so it may start with `$` or a digit.
+    fn text_attr(&self, e: &Element, name: &str) -> Result<Option<TextExpr>, Error> {
+        let dynamic = format!(":{name}");
+        match (e.attrs.get(name), e.attrs.get(&dynamic)) {
+            (Some(_), Some(_)) => {
+                Err(self.error(e, &dynamic, format!("cannot combine {name} and {dynamic}")))
+            }
+            (Some(a), None) => Ok(Some(Expr::Const(self.text(e, name, &a.value)?))),
+            (None, Some(a)) => self
+                .expr(e, &dynamic, &a.value, &|leaf| match leaf {
+                    Leaf::Word(w) => self
+                        .text(e, &dynamic, &unescape(w))
+                        .map_err(|error| error.message),
+                    Leaf::Name(n) => self
+                        .binding(e, &dynamic, n, None, false)
+                        .map(|r| vec![TextPart::Binding(r)])
+                        .map_err(|error| error.message),
+                    Leaf::Theme(w) | Leaf::Number(w) => {
+                        Err(format!("'{w}' is not text; quote it: '{w}'"))
+                    }
+                })
+                .map(Some),
+            (None, None) => Ok(None),
+        }
     }
     fn text(&self, e: &Element, attr: &str, raw: &str) -> Result<Vec<TextPart>, Error> {
         let mut parts = vec![];
@@ -1144,20 +1323,23 @@ impl<'r> Compiler<'r> {
         let allowed: &[&str] = match e.tag.as_str() {
             // Only id and directives, which are handled before reaching here.
             "fragment" => &[],
-            "layout" => &["direction", "cross_align", "max_width", "item_spacing.x", "item_spacing.y"],
+            "layout" => &["direction", "cross_align", "max_width", ":max_width", "item_spacing.x", ":item_spacing.x", "item_spacing.y", ":item_spacing.y"],
             "frame" => &[
-                "inner_margin", "inner_margin.left", "inner_margin.right", "inner_margin.top", "inner_margin.bottom",
-                "outer_margin", "outer_margin.left", "outer_margin.right", "outer_margin.top", "outer_margin.bottom",
-                "fill", ":fill", "stroke.width", "stroke.color", ":stroke.color",
-                "corner_radius", "corner_radius.nw", "corner_radius.ne", "corner_radius.sw", "corner_radius.se",
+                "inner_margin", ":inner_margin", "inner_margin.left", ":inner_margin.left", "inner_margin.right", ":inner_margin.right",
+                "inner_margin.top", ":inner_margin.top", "inner_margin.bottom", ":inner_margin.bottom",
+                "outer_margin", ":outer_margin", "outer_margin.left", ":outer_margin.left", "outer_margin.right", ":outer_margin.right",
+                "outer_margin.top", ":outer_margin.top", "outer_margin.bottom", ":outer_margin.bottom",
+                "fill", ":fill", "stroke.width", ":stroke.width", "stroke.color", ":stroke.color",
+                "corner_radius", ":corner_radius", "corner_radius.nw", ":corner_radius.nw", "corner_radius.ne", ":corner_radius.ne",
+                "corner_radius.sw", ":corner_radius.sw", "corner_radius.se", ":corner_radius.se",
             ],
             "card" => &["size", ":size"],
-            "separator" => &["ratio"],
+            "separator" => &["ratio", ":ratio"],
             "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "selectable", ":selectable", "@click", "@double_click"],
-            "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", "disabled", ":disabled", "loading", ":loading", "aria_label", "@click"],
-            "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", "placeholder", "disabled", ":disabled", "read_only", ":read_only", "input_type", ":input_type", "password_toggle_aria_label", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
-            "switch" => &["size", ":size", "color", ":color", "disabled", ":disabled", "aria_label", "e-model"],
-            "checkbox" => &["size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate", "aria_label", "e-model"],
+            "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "aria_label", ":aria_label", "@click"],
+            "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", ":width", "placeholder", ":placeholder", "disabled", ":disabled", "read_only", ":read_only", "input_type", ":input_type", "password_toggle_aria_label", ":password_toggle_aria_label", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
+            "switch" => &["size", ":size", "color", ":color", "disabled", ":disabled", "aria_label", ":aria_label", "e-model"],
+            "checkbox" => &["size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate", "aria_label", ":aria_label", "e-model"],
             _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame and fragment and components card, separator, text, button, text_edit, switch, checkbox (no aliases)", e.tag))),
         };
         // Every element may be hidden while keeping its space.
@@ -1223,9 +1405,9 @@ impl<'r> Compiler<'r> {
                         "max" => egui::Align::Max,
                         _ => egui::Align::Min,
                     };
-                let item_spacing_x = self.number(&e, "item_spacing.x")?;
-                let item_spacing_y = self.number(&e, "item_spacing.y")?;
-                let max_width = self.number(&e, "max_width")?;
+                let item_spacing_x = self.length(&e, "item_spacing.x")?;
+                let item_spacing_y = self.length(&e, "item_spacing.y")?;
+                let max_width = self.length(&e, "max_width")?;
                 let children = self.children(e.children, &path)?;
                 Kind::Layout {
                     direction,
@@ -1237,12 +1419,12 @@ impl<'r> Compiler<'r> {
                 }
             }
             "frame" => Kind::Frame {
-                inner_margin: self.margin(&e, "inner_margin")?,
-                outer_margin: self.margin(&e, "outer_margin")?,
+                inner_margin: Box::new(self.sides(&e, "inner_margin", MARGIN_SIDES, 0)?),
+                outer_margin: Box::new(self.sides(&e, "outer_margin", MARGIN_SIDES, 0)?),
                 fill: self.optional(&e, "fill", &color)?,
-                stroke_width: self.number(&e, "stroke.width")?.unwrap_or(0.0),
+                stroke_width: self.length(&e, "stroke.width")?,
                 stroke_color: self.optional(&e, "stroke.color", &color)?,
-                corner_radius: self.corner_radius(&e)?,
+                corner_radius: Box::new(self.sides(&e, "corner_radius", CORNERS, 0)?),
                 children: self.children(e.children, &path)?,
             },
             "fragment" => Kind::Fragment {
@@ -1264,13 +1446,9 @@ impl<'r> Compiler<'r> {
                 )?,
                 children: self.children(e.children, &path)?,
             },
-            "separator" => {
-                let ratio = self.number(&e, "ratio")?.unwrap_or(1.0);
-                if ratio > 1.0 {
-                    return Err(self.error(&e, "ratio", "'ratio' must be between 0 and 1"));
-                }
-                Kind::Separator { ratio }
-            }
+            "separator" => Kind::Separator {
+                ratio: self.float(&e, "ratio", 0.0, 1.0)?,
+            },
             "text" => {
                 let click = self.event(&e, "@click")?;
                 let double_click = self.event(&e, "@double_click")?;
@@ -1358,7 +1536,7 @@ impl<'r> Compiler<'r> {
                 let click = self.event(&e, "@click")?;
                 let icon_left = self.icon(&e, "icon_left")?;
                 let icon_right = self.icon(&e, "icon_right")?;
-                let aria_label = self.aria_label(&e)?;
+                let aria_label = self.text_attr(&e, "aria_label")?;
                 if (icon_left.is_some() || icon_right.is_some())
                     && e.text.trim().is_empty()
                     && aria_label.is_none()
@@ -1377,7 +1555,7 @@ impl<'r> Compiler<'r> {
                     icon_left,
                     icon_right,
                     click,
-                    width: self.number(&e, "width")?,
+                    width: self.length(&e, "width")?,
                     disabled: self.flag(&e, "disabled")?,
                     loading: self.flag(&e, "loading")?,
                     aria_label,
@@ -1422,8 +1600,8 @@ impl<'r> Compiler<'r> {
                     size,
                     variant,
                     color: self.optional(&e, "color", &color_scale)?,
-                    placeholder: self.text(&e, "placeholder", self.attr(&e, "placeholder", ""))?,
-                    width: self.number(&e, "width")?,
+                    placeholder: self.text_attr(&e, "placeholder")?,
+                    width: self.length(&e, "width")?,
                     disabled: self.flag(&e, "disabled")?,
                     read_only: self.flag(&e, "read_only")?,
                     input_type: self.value(
@@ -1435,11 +1613,7 @@ impl<'r> Compiler<'r> {
                             &[("text", InputType::Text), ("password", InputType::Password)],
                         ),
                     )?,
-                    password_toggle_aria_label: e
-                        .attrs
-                        .get("password_toggle_aria_label")
-                        .map(|a| self.text(&e, "password_toggle_aria_label", &a.value))
-                        .transpose()?,
+                    password_toggle_aria_label: self.text_attr(&e, "password_toggle_aria_label")?,
                     autofocus: self.choice(&e, "autofocus", "false", &["true", "false"])? == "true",
                     submit: self.event(&e, "@submit")?,
                     cancel: self.event(&e, "@cancel")?,
@@ -1462,7 +1636,7 @@ impl<'r> Compiler<'r> {
                 )?,
                 color: self.optional(&e, "color", &color_scale)?,
                 disabled: self.flag(&e, "disabled")?,
-                aria_label: self.aria_label(&e)?,
+                aria_label: self.text_attr(&e, "aria_label")?,
             },
             "checkbox" => Kind::Checkbox {
                 model: self.binding(
@@ -1482,7 +1656,7 @@ impl<'r> Compiler<'r> {
                 color: self.optional(&e, "color", &color_scale)?,
                 disabled: self.flag(&e, "disabled")?,
                 indeterminate: self.flag(&e, "indeterminate")?,
-                aria_label: self.aria_label(&e)?,
+                aria_label: self.text_attr(&e, "aria_label")?,
             },
             _ => unreachable!(),
         };

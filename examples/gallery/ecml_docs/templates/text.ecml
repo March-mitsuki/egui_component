@@ -1,4 +1,4 @@
-<layout item_spacing.y="8">
+<layout item_spacing.y="8.0">
     <text size="heading">A heading</text>
     <!-- Theme text sizes, a weight and a theme color. -->
     <text size="sm" font_weight="semi_bold" color="$theme.colors.fg.subtle">Small, semi-bold and subtle</text>
