@@ -274,6 +274,7 @@ pub enum Doc {
     Styling,
     Theming,
     Routing,
+    Ecml,
 }
 impl Doc {
     pub const ALL: &'static [Self] = &[
@@ -281,6 +282,7 @@ impl Doc {
         Self::Styling,
         Self::Theming,
         Self::Routing,
+        Self::Ecml,
     ];
     pub fn slug(self) -> &'static str {
         match self {
@@ -288,6 +290,7 @@ impl Doc {
             Self::Styling => "styling",
             Self::Theming => "theming",
             Self::Routing => "routing",
+            Self::Ecml => "ecml",
         }
     }
     pub fn title(self, locale: crate::i18n::Locale) -> &'static str {
@@ -296,6 +299,7 @@ impl Doc {
             Self::Styling => locale.text("doc.styling:title"),
             Self::Theming => locale.text("doc.theming:title"),
             Self::Routing => locale.text("doc.routing:title"),
+            Self::Ecml => locale.text("doc.ecml:title"),
         }
     }
     pub fn description(self, locale: crate::i18n::Locale) -> &'static str {
@@ -304,6 +308,7 @@ impl Doc {
             Self::Styling => locale.text("doc.styling:description"),
             Self::Theming => locale.text("doc.theming:description"),
             Self::Routing => locale.text("doc.routing:description"),
+            Self::Ecml => locale.text("doc.ecml:description"),
         }
     }
 }
@@ -327,7 +332,7 @@ impl EcmlGroup {
 /// One page of the ECML guide; its example and live demo live in `ecml_docs`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EcmlTopic {
-    Setup,
+    QuickStart,
     Bindings,
     Syntax,
     Loops,
@@ -337,7 +342,6 @@ pub enum EcmlTopic {
     Text,
     Button,
     TextEdit,
-    TextEvents,
     Switch,
     Checkbox,
     Layout,
@@ -351,7 +355,7 @@ pub enum EcmlTopic {
 impl EcmlTopic {
     /// Reading order: the sidebar and previous/next links follow it.
     pub const ALL: &'static [Self] = &[
-        Self::Setup,
+        Self::QuickStart,
         Self::Bindings,
         Self::Syntax,
         Self::Loops,
@@ -361,7 +365,6 @@ impl EcmlTopic {
         Self::Text,
         Self::Button,
         Self::TextEdit,
-        Self::TextEvents,
         Self::Switch,
         Self::Checkbox,
         Self::Layout,
@@ -374,7 +377,7 @@ impl EcmlTopic {
     ];
     pub fn slug(self) -> &'static str {
         match self {
-            Self::Setup => "set-up-a-view",
+            Self::QuickStart => "quick-start",
             Self::Bindings => "bindings",
             Self::Syntax => "syntax",
             Self::Text => "text",
@@ -391,14 +394,13 @@ impl EcmlTopic {
             Self::Conditionals => "conditionals",
             Self::Styling => "dynamic-styling",
             Self::Fragment => "fragment",
-            Self::TextEvents => "text-edit-events",
             Self::Sources => "hot-reload",
             Self::Diagnostics => "diagnostics",
         }
     }
     pub fn group(self) -> EcmlGroup {
         match self {
-            Self::Setup
+            Self::QuickStart
             | Self::Bindings
             | Self::Syntax
             | Self::Loops
@@ -408,7 +410,6 @@ impl EcmlTopic {
             Self::Text
             | Self::Button
             | Self::TextEdit
-            | Self::TextEvents
             | Self::Switch
             | Self::Checkbox
             | Self::Layout
@@ -419,33 +420,42 @@ impl EcmlTopic {
             Self::Sources | Self::Diagnostics => EcmlGroup::Runtime,
         }
     }
+    /// The tag a Tags page documents; its title is the tag name, never translated.
+    pub fn tag(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Text => "text",
+            Self::Button => "button",
+            Self::TextEdit => "text_edit",
+            Self::Switch => "switch",
+            Self::Checkbox => "checkbox",
+            Self::Layout => "layout",
+            Self::Frame => "frame",
+            Self::Card => "card",
+            Self::Separator => "separator",
+            Self::Fragment => "fragment",
+            _ => return None,
+        })
+    }
     pub fn title(self, locale: crate::i18n::Locale) -> &'static str {
+        if let Some(tag) = self.tag() {
+            return tag;
+        }
         locale.text(match self {
-            Self::Setup => "ecml.setup:title",
+            Self::QuickStart => "ecml.quickStart:title",
             Self::Bindings => "ecml.bindings:title",
             Self::Syntax => "ecml.syntax:title",
-            Self::Text => "ecml.text:title",
-            Self::Button => "ecml.button:title",
-            Self::TextEdit => "ecml.textEdit:title",
-            Self::Switch => "ecml.switch:title",
-            Self::Checkbox => "ecml.checkbox:title",
             Self::Loops => "ecml.loops:title",
             Self::NestedLoops => "ecml.nestedLoops:title",
             Self::Conditionals => "ecml.conditionals:title",
             Self::Styling => "ecml.styling:title",
-            Self::Fragment => "ecml.fragment:title",
-            Self::TextEvents => "ecml.textEvents:title",
-            Self::Layout => "ecml.layout:title",
-            Self::Frame => "ecml.frame:title",
-            Self::Card => "ecml.card:title",
-            Self::Separator => "ecml.separator:title",
             Self::Sources => "ecml.sources:title",
             Self::Diagnostics => "ecml.diagnostics:title",
+            _ => unreachable!("tag pages are titled by their tag"),
         })
     }
     pub fn body(self, locale: crate::i18n::Locale) -> &'static str {
         locale.text(match self {
-            Self::Setup => "ecml.setup:body",
+            Self::QuickStart => "ecml.quickStart:body",
             Self::Bindings => "ecml.bindings:body",
             Self::Syntax => "ecml.syntax:body",
             Self::Text => "ecml.text:body",
@@ -458,7 +468,6 @@ impl EcmlTopic {
             Self::Conditionals => "ecml.conditionals:body",
             Self::Styling => "ecml.styling:body",
             Self::Fragment => "ecml.fragment:body",
-            Self::TextEvents => "ecml.textEvents:body",
             Self::Layout => "ecml.layout:body",
             Self::Frame => "ecml.frame:body",
             Self::Card => "ecml.card:body",
@@ -493,7 +502,7 @@ impl Route for Page {
             return Self::Component(Component::Button);
         }
         if path == "/ecml" {
-            return Self::Ecml(EcmlTopic::Setup);
+            return Self::Ecml(EcmlTopic::QuickStart);
         }
         if let Some(params) = PathPattern::new("/ecml/:topic").unwrap().match_path(path) {
             if let Some(topic) = EcmlTopic::ALL
@@ -711,14 +720,14 @@ mod tests {
             Page::from_path("/components"),
             Page::Component(Component::Button)
         );
-        assert_eq!(Page::from_path("/ecml"), Page::Ecml(EcmlTopic::Setup));
+        assert_eq!(Page::from_path("/ecml"), Page::Ecml(EcmlTopic::QuickStart));
         for path in [
             "/missing",
             "/docs/missing",
             "/components/missing",
             "/components/button/extra",
             "/ecml/missing",
-            "/docs/ecml",
+            "/docs/ecml/extra",
         ] {
             assert_eq!(Page::from_path(path), Page::NotFound(path.into()));
         }

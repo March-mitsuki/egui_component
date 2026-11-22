@@ -129,6 +129,29 @@ pub fn sections(doc: Doc) -> &'static [Section] {
                 )),
             },
         ],
+        Doc::Ecml => &[
+            Section {
+                id: "what-is-ecml",
+                title: "docs.ecmlWhat:title",
+                body: "docs.ecmlWhat:body",
+                code: Some((
+                    "ecml",
+                    "<layout item_spacing.y=\"8\">\n    <text size=\"heading\">Hello, {{ name }}</text>\n    <text_edit id=\"name\" e-model=\"name\" placeholder=\"Your name\" />\n    <button :disabled=\"!can_save\" @click=\"save\">Save</button>\n</layout>",
+                )),
+            },
+            Section {
+                id: "why-ecml",
+                title: "docs.ecmlWhy:title",
+                body: "docs.ecmlWhy:body",
+                code: None,
+            },
+            Section {
+                id: "when-to-use",
+                title: "docs.ecmlWhen:title",
+                body: "docs.ecmlWhen:body",
+                code: None,
+            },
+        ],
         Doc::Routing => &[
             Section {
                 id: "typed-routes",

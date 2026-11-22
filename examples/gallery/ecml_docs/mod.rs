@@ -15,10 +15,6 @@ const STATE_SOURCE: &str = include_str!("state.rs");
 /// The code shown on a topic page, as `(language, source)`.
 pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
     Some(match topic {
-        EcmlTopic::Setup => (
-            "rs",
-            "// Cargo.toml: egui_component = { version = \"...\", features = [\"ecml\"] }\nuse egui_component::ecml;\n\nlet mut view = ecml::View::<State>::builder()\n    .model(\"name\", |s| s.name.clone(), |s, value| s.name = value)\n    .on(\"save\", |s| s.save())\n    .load(ecml::source!(\"ui/form.ecml\"))?;\n\n// In your existing egui pass, with any Ui and Theme:\nview.show(ui, theme, &mut state);",
-        ),
         EcmlTopic::Bindings => ("rs", STATE_SOURCE),
         EcmlTopic::Syntax => (
             "ecml",
@@ -40,7 +36,8 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
             "rs",
             "// A row registers a child list: read gets the parent row, find searches it.\n.list(\"projects\", |s| Box::new(s.projects.iter()),\n      |s, name| s.projects.iter_mut().find(|p| p.name == *name), |p| p.name.clone(),\n      |project| project\n          .bind(\"name\", |_, p| p.name.clone())\n          .list(\"tasks\",\n                |_, p| Box::new(p.tasks.iter()),\n                |p, id| p.tasks.iter_mut().find(|t| t.id == *id),\n                |t| t.id,\n                |task| task\n                    .model(\"done\", |t| t.done, |t, value| t.done = value)\n                    // Handlers receive the key path (project name, task id).\n                    .on(\"remove\", |s, (name, id)| { /* ... */ })))",
         ),
-        EcmlTopic::Text
+        EcmlTopic::QuickStart
+        | EcmlTopic::Text
         | EcmlTopic::Button
         | EcmlTopic::TextEdit
         | EcmlTopic::Switch
@@ -51,9 +48,72 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         | EcmlTopic::Separator
         | EcmlTopic::Conditionals
         | EcmlTopic::Styling
-        | EcmlTopic::Fragment
-        | EcmlTopic::TextEvents => return None,
+        | EcmlTopic::Fragment => return None,
     })
+}
+
+/// A titled part of a topic page below its example and preview, like a Docs section.
+pub struct Section {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub body: &'static str,
+    pub code: Option<(&'static str, &'static str)>,
+    pub demo: Option<Demo>,
+}
+static QUICK_START: std::sync::LazyLock<[Section; 4]> = std::sync::LazyLock::new(|| {
+    [
+        Section {
+            id: "installation",
+            title: "ecml.quickStart.installation:title",
+            body: "ecml.quickStart.installation:body",
+            code: Some(("toml", crate::versions::VERSIONS.ecml_installation.as_str())),
+            demo: None,
+        },
+        Section {
+            id: "template",
+            title: "ecml.quickStart.template:title",
+            body: "ecml.quickStart.template:body",
+            code: Some((
+                "ecml",
+                "<!-- ui/counter.ecml -->\n<layout item_spacing.y=\"8\">\n    <text size=\"heading\">Hello, {{ name }}</text>\n    <text_edit id=\"name\" e-model=\"name\" placeholder=\"Your name\" />\n    <layout direction=\"left_to_right\" item_spacing.x=\"8\" cross_align=\"center\">\n        <button id=\"increment\" @click=\"increment\">Increment</button>\n        <text>{{ count }}</text>\n    </layout>\n</layout>",
+            )),
+            demo: None,
+        },
+        Section {
+            id: "view",
+            title: "ecml.quickStart.view:title",
+            body: "ecml.quickStart.view:body",
+            code: Some((
+                "rs",
+                "use egui_component::ecml;\n\n#[derive(Default)]\nstruct State {\n    name: String,\n    count: i64,\n}\n\nlet view = ecml::View::<State>::builder()\n    .model(\"name\", |s| s.name.clone(), |s, value| s.name = value)\n    .bind(\"count\", |s| s.count)\n    .on(\"increment\", |s| s.count += 1)\n    .load(ecml::source!(\"ui/counter.ecml\"))?;",
+            )),
+            demo: None,
+        },
+        Section {
+            id: "show",
+            title: "ecml.quickStart.show:title",
+            body: "ecml.quickStart.show:body",
+            code: Some((
+                "rs",
+                "use egui_component::{ecml, theme::UiTheme};\n\nstruct App {\n    state: State,\n    view: ecml::View<State>,\n    theme: UiTheme,\n}\n\nimpl eframe::App for App {\n    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {\n        egui::CentralPanel::default().show(ui, |ui| {\n            self.view.show(ui, &self.theme.light, &mut self.state);\n        });\n    }\n}\n\nfn main() -> eframe::Result {\n    let app = App {\n        state: State::default(),\n        view, // built as above\n        theme: UiTheme::from_json_bytes(include_bytes!(\"theme.json\")).unwrap(),\n    };\n    eframe::run_native(\"My app\", Default::default(), Box::new(|_| Ok(Box::new(app))))\n}",
+            )),
+            demo: None,
+        },
+    ]
+});
+/// The sections of a topic page, after its example and live preview.
+pub fn sections(topic: EcmlTopic) -> &'static [Section] {
+    match topic {
+        EcmlTopic::QuickStart => &*QUICK_START,
+        EcmlTopic::TextEdit => &[Section {
+            id: "events",
+            title: "ecml.textEdit.events:title",
+            body: "ecml.textEdit.events:body",
+            code: None,
+            demo: Some(Demo::TextEvents),
+        }],
+        _ => &[],
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,8 +172,10 @@ impl Demo {
             EcmlTopic::Conditionals => Self::Conditionals,
             EcmlTopic::Styling => Self::Styling,
             EcmlTopic::Fragment => Self::Fragment,
-            EcmlTopic::TextEvents => Self::TextEvents,
-            EcmlTopic::Setup | EcmlTopic::Syntax | EcmlTopic::Sources | EcmlTopic::Diagnostics => {
+            EcmlTopic::QuickStart
+            | EcmlTopic::Syntax
+            | EcmlTopic::Sources
+            | EcmlTopic::Diagnostics => {
                 return None;
             }
         })
@@ -350,9 +412,14 @@ mod tests {
             demo.load()
                 .unwrap_or_else(|e| panic!("{} is invalid: {e}", demo.file()));
         }
+        // Every demo appears once, in reading order: a topic's preview, then its sections'.
         let shown: Vec<_> = EcmlTopic::ALL
             .iter()
-            .filter_map(|topic| Demo::for_topic(*topic))
+            .flat_map(|topic| {
+                Demo::for_topic(*topic)
+                    .into_iter()
+                    .chain(sections(*topic).iter().filter_map(|s| s.demo))
+            })
             .collect();
         assert_eq!(shown, Demo::ALL);
     }

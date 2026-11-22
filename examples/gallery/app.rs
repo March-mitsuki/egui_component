@@ -266,7 +266,7 @@ impl GalleryApp {
                 matches!(current, Page::Component(_)),
             ),
             (
-                Page::Ecml(EcmlTopic::Setup),
+                Page::Ecml(EcmlTopic::QuickStart),
                 locale.text("nav:ecml"),
                 matches!(current, Page::Ecml(_)),
             ),
@@ -426,6 +426,18 @@ impl GalleryApp {
             self.heading(ui, "preview", locale.text("common:livePreview"), theme);
             self.ecml_docs.show(ui, theme, locale, demo, surface(theme));
         }
+        for section in crate::ecml_docs::sections(topic) {
+            self.heading(ui, section.id, locale.text(section.title), theme);
+            paragraph(ui, locale.text(section.body), theme);
+            if let Some((language, source)) = section.code {
+                ui.add_space(16.0);
+                code_block(ui, source, language, theme, section.id, 360.0);
+            }
+            if let Some(demo) = section.demo {
+                ui.add_space(16.0);
+                self.ecml_docs.show(ui, theme, locale, demo, surface(theme));
+            }
+        }
         ui.add_space(32.0);
         let index = EcmlTopic::ALL.iter().position(|t| *t == topic).unwrap();
         ui.horizontal_wrapped(|ui| {
@@ -479,6 +491,11 @@ impl GalleryApp {
                 if crate::ecml_docs::Demo::for_topic(*topic).is_some() {
                     result.push(("preview", locale.text("common:livePreview")));
                 }
+                result.extend(
+                    crate::ecml_docs::sections(*topic)
+                        .iter()
+                        .map(|s| (s.id, locale.text(s.title))),
+                );
             }
             _ => {}
         }
@@ -664,16 +681,28 @@ impl GalleryApp {
                                             }
                                         }
                                         ui.add_space(32.0);
+                                        // The ECML overview leads into the ECML guide.
+                                        let (label, next) = if doc == Doc::Ecml {
+                                            (
+                                                locale.text("common:openEcmlGuide"),
+                                                Page::Ecml(EcmlTopic::QuickStart),
+                                            )
+                                        } else {
+                                            (
+                                                locale.text("common:exploreComponents"),
+                                                Page::Component(Component::Button),
+                                            )
+                                        };
                                         if button::render(
                                             ui,
-                                            locale.text("common:exploreComponents"),
+                                            label,
                                             button::Style::new_solid_md(theme)
                                                 .icon_right(arrow_right()),
                                             Default::default(),
                                         )
                                         .clicked()
                                         {
-                                            self.go(Page::Component(Component::Button));
+                                            self.go(next);
                                         }
                                     }
                                     Page::Component(component) => {
@@ -1399,8 +1428,10 @@ mod layout_tests {
             Page::Component(Component::ColorPicker),
             Page::Component(Component::SegmentedControl),
             Page::Component(Component::TextEdit),
-            Page::Ecml(EcmlTopic::Setup),
+            Page::Ecml(EcmlTopic::QuickStart),
+            Page::Docs(Doc::Ecml),
             Page::Ecml(EcmlTopic::Bindings),
+            Page::Ecml(EcmlTopic::TextEdit),
             Page::Ecml(EcmlTopic::Layout),
             Page::Ecml(EcmlTopic::Frame),
             Page::Ecml(EcmlTopic::Card),

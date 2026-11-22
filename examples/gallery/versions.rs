@@ -7,6 +7,7 @@ pub struct Versions {
     pub component: &'static str,
     pub installation: String,
     pub lucide_installation: String,
+    pub ecml_installation: String,
 }
 
 pub static VERSIONS: LazyLock<Versions> = LazyLock::new(|| {
@@ -28,6 +29,10 @@ pub static VERSIONS: LazyLock<Versions> = LazyLock::new(|| {
         ),
         lucide_installation: format!(
             "egui_component = {{ version = \"{component}\", features = [\"lucide_icon\"] }}"
+        ),
+        // eframe is only the example host; it shares egui's version.
+        ecml_installation: format!(
+            "[dependencies]\neframe = \"{egui}\"\negui = \"{egui}\"\negui_component = {{ version = \"{component}\", features = [\"ecml\"] }}"
         ),
     }
 });
