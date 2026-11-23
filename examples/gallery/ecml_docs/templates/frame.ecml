@@ -6,7 +6,7 @@
         <text>inner_margin = 12, left = 20</text>
     </frame>
     <!-- A frame keeps the parent's layout: in this row, its children also go left to right. -->
-    <layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
         <frame inner_margin="8" corner_radius="4" stroke.width="1.0" stroke.color="$theme.colors.primary.l5">
             <button size="sm" variant="outline">One</button>
             <button size="sm" variant="outline">Two</button>
@@ -17,7 +17,7 @@
          colon, an expression; corner_radius.nw and friends round one corner. -->
     <frame inner_margin="12" outer_margin.left="16" corner_radius="12" corner_radius.ne="0"
            :fill="enabled ? $theme.colors.primary.l1 : $theme.colors.gray.l1">
-        <layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
             <switch size="sm" e-model="enabled" />
             <text>:fill follows the switch</text>
         </layout>

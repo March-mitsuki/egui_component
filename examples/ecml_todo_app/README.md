@@ -43,7 +43,7 @@ reload. [main.rs](main.rs) holds the state and every registration:
   (`:variant="showing_all ? 'outline' : 'ghost'"`).
 - The layout is all template: an outer `<layout cross_align="center">` centers a
   column capped by `max_width="560.0"`, a `<card>` frames the list, `<separator />`
-  divides the rows, and `<layout direction="right_to_left">` at the end of a row
+  divides the rows, and `<layout main_dir="right_to_left">` at the end of a row
   pushes the Dark mode switch, the row actions and "Clear completed" to the right.
   A `right_to_left` group is drawn, and tabbed through, from right to left, so a
   row's Delete comes before its Edit in Tab order. Edit the layout while the app

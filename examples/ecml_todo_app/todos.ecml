@@ -1,18 +1,18 @@
 <layout cross_align="center">
     <!-- A centered column: the outer layout centers the capped one. -->
     <layout max_width="560.0" item_spacing.y="16.0">
-        <layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
             <text size="heading">Todos</text>
             <!-- right_to_left pushes its children to the end of the row; the first one drawn
                  is the rightmost. The switch edits a bool; the Rust host picks the theme. -->
-            <layout direction="right_to_left" item_spacing.x="8.0" cross_align="center">
+            <layout main_dir="right_to_left" item_spacing.x="8.0" cross_align="center">
                 <switch id="dark" size="sm" e-model="dark" aria_label="Dark mode" />
                 <text size="sm" color="$theme.colors.fg.subtle">Dark mode</text>
             </layout>
         </layout>
         <card>
             <layout item_spacing.y="12.0">
-                <layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
+                <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
                     <checkbox e-if="has_todos" id="toggle_all" e-model="all_done"
                               aria_label="Mark all as complete" />
                     <text_edit id="draft" e-model="draft" placeholder="What needs to be done?" width="360.0"
@@ -22,7 +22,7 @@
                 <fragment e-if="has_todos">
                     <layout e-for="todo in todos" id="todo" item_spacing.y="12.0">
                         <separator />
-                        <layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
+                        <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
                             <text_edit e-if="todo.editing" id="edit" e-model="todo.draft" autofocus="true"
                                        @submit="todo.save" @blur="todo.save" @cancel="todo.cancel" />
                             <!-- While editing, only the field is shown, as in TodoMVC. -->
@@ -34,7 +34,7 @@
                                 <!-- Row actions at the end of the row. right_to_left draws, and so
                                      tabs through, Delete before Edit. Delete shows while the pointer
                                      or keyboard focus is in the row, and keeps its space. -->
-                                <layout direction="right_to_left" item_spacing.x="4.0" cross_align="center">
+                                <layout main_dir="right_to_left" item_spacing.x="4.0" cross_align="center">
                                     <button id="remove" size="sm" variant="ghost" color="$theme.colors.red"
                                             aria_label="Delete {{ todo.title }}"
                                             :visible="$contains_pointer.todo || $contains_focus.todo"
@@ -47,14 +47,14 @@
                         </layout>
                     </layout>
                     <separator />
-                    <layout direction="left_to_right" item_spacing.x="4.0" cross_align="center">
+                    <layout main_dir="left_to_right" item_spacing.x="4.0" cross_align="center">
                         <text size="sm" color="$theme.colors.fg.subtle">{{ remaining }}</text>
-                        <layout direction="right_to_left" item_spacing.x="4.0" cross_align="center">
+                        <layout main_dir="right_to_left" item_spacing.x="4.0" cross_align="center">
                             <button e-if="any_done" id="clear" size="sm" variant="ghost"
                                     @click="clear_completed">Clear completed</button>
                         </layout>
                     </layout>
-                    <layout direction="left_to_right" item_spacing.x="4.0">
+                    <layout main_dir="left_to_right" item_spacing.x="4.0">
                         <button id="all" size="sm" :variant="showing_all ? 'surface' : 'ghost'" @click="show_all">All</button>
                         <button id="active" size="sm" :variant="showing_active ? 'surface' : 'ghost'" @click="show_active">Active</button>
                         <button id="completed" size="sm" :variant="showing_completed ? 'surface' : 'ghost'" @click="show_completed">Completed</button>

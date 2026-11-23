@@ -43,19 +43,34 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 
 布局设置直接映射 egui，不另造布局引擎。新增属性时必须同时明确子节点排列和空间分配行为。
 
+属性名沿用 egui 的字段名或 builder 名：`egui::Layout` 的字段，以及去掉 `set_` 前缀的 `Ui` setter（`max_width` 的效果就是 `Ui::set_max_width`），与 egui 自己的 builder（如 `ScrollArea::max_height`）的命名方式一致。
+
 | 设置 | 当前行为 |
 | --- | --- |
-| `direction` | 默认 `top_down`，另支持 `bottom_up`、`left_to_right` 和 `right_to_left`，映射 egui 的 `Direction` |
-| `cross_align` | 默认 `min`，另支持 `center`、`max`，映射 egui 对齐 |
-| `item_spacing.x`、`item_spacing.y` | 有限非负的 `f32` 逻辑点，例如 `8.0`；未指定的轴分别继承父 Ui |
-| `max_width` | 最大宽度而非固定宽度：布局宽度为 `min(max_width, 可用宽度)`，由父布局的 `cross_align` 决定这个区域的位置（在父布局上写 `cross_align="center"` 即可居中） |
-| 作用域 | 间距修改仅影响当前布局及后代，不影响兄弟布局或外部 Rust Ui |
-| 横向空间分配 | 初始高度为 `ui.spacing().interact_size.y`，随内容增长，与 `Ui::horizontal` 一致 |
+| `main_dir` | `Layout::main_dir`：默认 `top_down`，另支持 `bottom_up`、`left_to_right` 和 `right_to_left` |
+| `main_wrap` | `Layout::main_wrap`，bool：下一个子元素放不下时另起一行（或一列） |
+| `main_align` | `Layout::main_align`：默认 `min`，可选 `center`、`max`。与 egui 相同，它只在 justify 后的槽位内移动子元素，所以要配合 `main_justify` 使用；它不能让一组元素居中 |
+| `main_justify` | `Layout::main_justify`，bool：每个子元素的槽位占满主轴 |
+| `cross_align` | `Layout::cross_align`：默认 `min`，可选 `center`、`max` |
+| `cross_justify` | `Layout::cross_justify`，bool：每个子元素的槽位占满交叉轴 |
+| `width`、`height` | `Ui::set_width`/`set_height`：同时设置最小值和最大值 |
+| `min_width`、`min_height` | `Ui::set_min_width`/`set_min_height`：把布局撑到至少这么大，不会缩小 |
+| `max_width`、`max_height` | `Ui::set_max_width`/`set_max_height`：区域上限为 `min(max, 可用尺寸)`，较窄的区域由父布局的 `cross_align` 决定位置（在父布局上写 `cross_align="center"` 即可居中）。与 egui 相同，比上限更宽的内容仍会溢出 |
+| `take_available_width`、`take_available_height` | `Ui::take_available_width`/`take_available_height`，bool：占满该轴的剩余空间 |
+| `item_spacing.x`、`item_spacing.y` | `Spacing::item_spacing`；未指定的轴分别继承父 Ui |
+| `disabled` | `Ui::disable`，bool：所有子元素都被禁用，不论它们自己的 `disabled` 是什么 |
+| `opacity` | `Ui::multiply_opacity`，`f32`，0.0 到 1.0；嵌套的布局相乘 |
+| 作用域 | 所有设置只影响当前布局及后代，不影响兄弟布局或外部 Rust Ui |
+| 横向空间分配 | 初始高度为 `ui.spacing().interact_size.y`（或 `height`/`max_height`），随内容增长，与 `Ui::horizontal` 一致 |
 | 纵向空间分配 | 使用可用宽度，向父级报告实际占用区域，不隐式拉伸全部子节点 |
 
-方向变化不改变物理 x/y 轴含义。`right_to_left` 的横向布局会占满剩余宽度，并把第一个子元素画在最右侧，所以在 `left_to_right` 行的末尾嵌套一个它，就能像 egui 一样把子元素推到行尾。绘制顺序也是 Tab 顺序，因此 `right_to_left` 组内是从右往左依次 Tab。`bottom_up` 与 egui 相同，会占满剩余高度。主轴/交叉轴 justify 和 wrap 保持关闭。布局不额外增加滚动、裁剪或内容缩小，沿用 egui 溢出和父级裁剪行为。未指定宽度的 text_edit 仍使用可用宽度。不要误将全部剩余高度分给横向布局，否则可能把后续控件推到窗口外。
+尺寸、间距和 `opacity` 是 `f32`（见“数值”），bool 属性接受 `true`、`false` 或 `:` 条件；`main_dir`、`main_align` 和 `cross_align` 只接受常量。尺寸按 egui 的顺序应用：先 `width`/`height`，再最小值，再最大值，最后 `take_available_*`。
 
-主轴对齐、justify、wrap 以及布局的固定或最小尺寸尚未支持。添加尺寸能力前，明确它表示期望、最小、最大还是固定尺寸。wrap 不能只靠 egui 的 `main_wrap`：为了保持 ID 稳定，每个元素都画在自己的 scope 子 Ui 里，而 egui 只有在控件向 placer 申请尺寸时才会换行，scope 不会这样做。要支持它，需要记住每个子元素上一帧的尺寸，在放不下的子元素之前调用 `Ui::end_row`。`cross_justify` 没有加入，因为组件会自己决定尺寸（button 用精确尺寸，text_edit 用可用宽度），加了也看不出效果。滚动区域、网格和面板需要独立约定，不应隐式塞进 `layout`。
+方向变化不改变物理 x/y 轴含义。`right_to_left` 的横向布局会占满剩余宽度，并把第一个子元素画在最右侧，所以在 `left_to_right` 行的末尾嵌套一个它，就能像 egui 一样把子元素推到行尾。绘制顺序也是 Tab 顺序，因此 `right_to_left` 组内是从右往左依次 Tab。`bottom_up` 与 egui 相同，会占满剩余高度。布局不额外增加滚动、裁剪或内容缩小，沿用 egui 溢出和父级裁剪行为。未指定宽度的 text_edit 仍使用可用宽度。不要误将全部剩余高度分给横向布局，否则可能把后续控件推到窗口外。
+
+wrap 比 egui 的 `main_wrap` 多一步：为了保持 ID 稳定，每个元素都画在自己的 scope 子 Ui 里，而 egui 只有在控件向 placer 申请尺寸时才会换行，scope 不会这样做。所以在 `main_wrap` 布局里，运行时会记住每个子元素上一个 pass 的尺寸，像 egui 的 placer 一样，在放不下当前非空行剩余空间的子元素之前调用 `Ui::end_row`；尺寸新出现或变化时会重画这个 pass（`request_discard`），所以第一帧就能正确换行。`e-for` 在这里算一个子元素，它的各行在它内部换行。
+
+justify 决定的是子元素的槽位，而不是子元素本身的大小：egui 的控件会画满整个槽位，而本 crate 的 button、switch 和 checkbox 按自己的尺寸绘制，在槽位内按布局的对齐方式放置。所以 `main_justify` 配合 `main_align="center"` 能让单个 button 居中，但 `cross_justify` 不会把 button 拉宽。滚动区域、网格和面板需要独立约定，不应隐式塞进 `layout`。
 
 ## Frame 约定
 
@@ -122,7 +137,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 ### 模板语法
 
 ```html
-<layout e-for="todo in todos" id="todo_row" direction="left_to_right" item_spacing.x="8.0">
+<layout e-for="todo in todos" id="todo_row" main_dir="left_to_right" item_spacing.x="8.0">
     <checkbox e-model="todo.done" />
     <text>{{ todo.title }}</text>
     <button variant="ghost" @click="todo.remove">Delete</button>
@@ -182,7 +197,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 ```html
 <layout e-for="group in groups" id="group">
     <text size="heading">{{ group.name }}</text>
-    <layout e-for="item in group.items" id="item" direction="left_to_right">
+    <layout e-for="item in group.items" id="item" main_dir="left_to_right">
         <text>{{ item.label }}</text>
         <button @click="item.remove">Delete</button>
     </layout>
@@ -211,7 +226,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 ## 条件分支（e-if）与 fragment
 
 ```html
-<layout direction="left_to_right" item_spacing.x="8.0">
+<layout main_dir="left_to_right" item_spacing.x="8.0">
     <checkbox e-model="todo.done" />
     <fragment e-if="todo.editing">
         <text_edit id="edit" e-model="todo.draft" />
@@ -251,10 +266,11 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
   - button 的 `size`、`variant`、`color`、`disabled`、`loading`（两者同时成立时以 disabled 为准）；
   - text_edit 的 `size`、`variant`、`color`、`disabled`、`read_only`、`input_type`（`text`、`password`）；
   - switch 的 `size`、`color`、`disabled`；checkbox 的 `size`、`color`、`disabled`、`indeterminate`；
-  - 数值属性：layout 的 `item_spacing.x`、`item_spacing.y`、`max_width`；frame 的边距、`corner_radius` 和 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；
+  - layout 的 `main_wrap`、`main_justify`、`cross_justify`、`take_available_width`、`take_available_height` 和 `disabled`；
+  - 数值属性：layout 的尺寸、`item_spacing.x`、`item_spacing.y` 和 `opacity`；frame 的边距、`corner_radius` 和 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；
   - 文字属性 `placeholder`、`aria_label` 和 `password_toggle_aria_label`。
 
-  button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`direction` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。padding、圆角、palette 等底层 `Style` 字段不开放：它们由主题决定，若要在模板中单独覆盖，需要另行设计机制。
+  button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。padding、圆角、palette 等底层 `Style` 字段不开放：它们由主题决定，若要在模板中单独覆盖，需要另行设计机制。
 - 表达式在每次绘制元素时求值，读取规则与 `:disabled` 相同：在循环内，缓冲的写入在下一个 pass 才可见。样式不会改变身份。
 
 
@@ -266,11 +282,11 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 | --- | --- |
 | `i8`（`egui::Margin`） | frame 的 `inner_margin`、`outer_margin` 及其单边 |
 | `u8`（`egui::CornerRadius`） | frame 的 `corner_radius` 及其单角 |
-| `f32` | layout 的 `item_spacing.x`、`item_spacing.y`、`max_width`；frame 的 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio` |
+| `f32` | layout 的 `width`、`min_width`、`max_width`、`height`、`min_height`、`max_height`、`item_spacing.x`、`item_spacing.y`、`opacity`；frame 的 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio` |
 
 - 字面量采用 Rust 的十进制写法：`4`、`-4`、`1_000`、`8.0`、`8.`、`1.5e2`。后缀可选，写了就必须与字段类型一致（`4_i8`、`4i8`、`8.0_f32`），所以在边距上写 `4_i32` 会报错。与 Rust 相同，`f32` 字段必须写浮点字面量（`8.0`，不能写 `8`），整数字段必须写整数。不支持十六进制、八进制和二进制。
 - binding 的类型必须与字段完全一致：边距注册为 `i8`，圆角注册为 `u8`，宽度注册为 `f32`。在边距上使用 `i32` 或 `i64` 的 binding 会在加载时报错，并写明需要的类型。类型转换和截断放在 Rust getter 里（`(h / 2.0).clamp(-128.0, 127.0) as i8`）。
-- egui 有进一步限制的字段也会检查：宽度、间距、`max_width` 和 `stroke.width` 必须是有限非负数，`ratio` 必须在 0.0 到 1.0 之间。超出范围的字面量无法加载。binding 的值超出范围时，绘制时会截断到合法值（NaN 取最小值），并通过 `last_error()` 在该属性的位置报告，直到之后某个 pass 读到合法值为止。
+- egui 有进一步限制的字段也会检查：尺寸、间距和 `stroke.width` 必须是有限非负数，`ratio` 和 `opacity` 必须在 0.0 到 1.0 之间。超出范围的字面量无法加载。binding 的值超出范围时，绘制时会截断到合法值（NaN 取最小值），并通过 `last_error()` 在该属性的位置报告，直到之后某个 pass 读到合法值为止。
 - 不支持算术。在 Rust 里计算好再 bind 结果；模板只能用条件在字面量和 binding 之间选择。
 ## 文本输入事件与焦点
 
@@ -295,7 +311,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 ## 指针状态与可见性
 
 ```html
-<layout e-for="todo in todos" id="todo" direction="left_to_right">
+<layout e-for="todo in todos" id="todo" main_dir="left_to_right">
     <text>{{ todo.title }}</text>
     <button :visible="$contains_pointer.todo || $contains_focus.todo"
             aria_label="Delete {{ todo.title }}" @click="todo.remove">Delete</button>

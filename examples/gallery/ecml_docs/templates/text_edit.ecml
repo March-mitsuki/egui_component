@@ -5,7 +5,7 @@
     <text_edit e-model="name" :read_only="!enabled" color="$theme.colors.green" width="260.0"
                placeholder="Read-only while the switch is off" />
     <text_edit e-model="name" input_type="password" width="260.0" placeholder="Password" />
-    <layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
         <switch e-model="enabled" />
         <text>Hello, {{ name }}</text>
     </layout>

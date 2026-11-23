@@ -2,7 +2,7 @@
     <!-- Constant values: a word, or a $theme path that mirrors the Rust Theme fields. -->
     <text color="$theme.colors.primary.l6" underline="true">A constant theme color with an underline</text>
     <!-- :attr takes cond ? value : value; words are quoted and conditions may use !, && and ||. -->
-    <layout e-for="todo in todos" id="styled_row" direction="left_to_right" item_spacing.x="8.0" cross_align="center">
+    <layout e-for="todo in todos" id="styled_row" main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
         <checkbox e-model="todo.done" aria_label="{{ todo.title }}" />
         <text :color="todo.done ? $theme.colors.gray.l6 : $theme.colors.fg.base"
               :strikethrough="todo.done">{{ todo.title }}</text>
@@ -11,7 +11,7 @@
                 :visible="$contains_pointer.styled_row || $contains_focus.styled_row"
                 @click="todo.remove">Delete</button>
     </layout>
-    <layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
         <switch size="sm" e-model="enabled" />
         <button :variant="enabled ? 'solid' : 'outline'" color="$theme.colors.red">Follows the switch</button>
         <!-- Conditions chain: the first true one picks the value. -->
@@ -20,7 +20,7 @@
     </layout>
     <!-- Numbers are Rust literals of the egui field's type (f32 needs 8.0); a binding must
          have that type too. Rust computes indent as an i8; the template only uses it. -->
-    <layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
         <button size="sm" variant="outline" @click="increment">Indent more</button>
         <button size="sm" variant="ghost" @click="reset">Reset</button>
         <frame :inner_margin.left="indent" inner_margin.right="8" inner_margin.top="4" inner_margin.bottom="4"

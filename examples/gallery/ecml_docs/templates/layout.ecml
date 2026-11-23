@@ -1,21 +1,46 @@
 <layout item_spacing.y="16.0">
-    <layout direction="left_to_right" item_spacing.x="4.0" cross_align="center">
+    <layout main_dir="left_to_right" item_spacing.x="4.0" cross_align="center">
         <text>item_spacing.x = 4</text>
         <button size="sm">A</button>
         <button size="sm">B</button>
     </layout>
-    <layout direction="left_to_right" item_spacing.x="24.0" cross_align="max">
+    <layout main_dir="left_to_right" item_spacing.x="24.0" cross_align="max">
         <text>cross_align = max</text>
         <button size="lg">Large</button>
         <button size="xs">Small</button>
     </layout>
     <!-- A right_to_left layout at the end of a row pushes its children to the end;
          the first one drawn is the rightmost. -->
-    <layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
         <text>Title on the left</text>
-        <layout direction="right_to_left" item_spacing.x="8.0" cross_align="center">
+        <layout main_dir="right_to_left" item_spacing.x="8.0" cross_align="center">
             <button size="sm">Last</button>
             <button size="sm" variant="outline">First</button>
+        </layout>
+    </layout>
+    <!-- main_wrap starts a new row when the next child does not fit max_width. -->
+    <layout main_dir="left_to_right" main_wrap="true" max_width="260.0" item_spacing.x="4.0">
+        <button size="sm" variant="outline">egui</button>
+        <button size="sm" variant="outline">immediate mode</button>
+        <button size="sm" variant="outline">layout</button>
+        <button size="sm" variant="outline">hot reload</button>
+        <button size="sm" variant="outline">theme</button>
+        <button size="sm" variant="outline">bindings</button>
+    </layout>
+    <!-- min_height grows the frame's content; main_justify gives the single child the
+         whole height, and main_align="center" centers it there. -->
+    <frame stroke.width="1.0" stroke.color="$theme.colors.gray.l4" corner_radius="6">
+        <layout min_width="260.0" height="96.0" main_justify="true" main_align="center" cross_align="center">
+            <button size="sm">Centered in 96 points</button>
+        </layout>
+    </frame>
+    <!-- disabled and opacity apply to every child; both take a condition. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <switch e-model="enabled" aria_label="Enable the group" />
+        <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center"
+                :disabled="!enabled" :opacity="enabled ? 1.0 : 0.5">
+            <button size="sm">Save</button>
+            <button size="sm" variant="outline">Discard</button>
         </layout>
     </layout>
     <!-- The parent centers a layout capped by max_width; the input inside fills it. -->

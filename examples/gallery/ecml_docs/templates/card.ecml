@@ -8,7 +8,7 @@
         </layout>
     </card>
     <!-- In a row a card fits its content; :size picks the size from state. -->
-    <layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
         <card :size="enabled ? 'lg' : 'sm'">
             <text>:size follows the switch</text>
         </card>

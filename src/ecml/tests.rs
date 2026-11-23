@@ -192,7 +192,7 @@ fn explicit_identity_keeps_focus_cursor_and_instance_isolation() {
         .unwrap()
         .cursor
         .char_range();
-    a.replace("<layout><text>Inserted before</text><layout direction=\"left_to_right\"><text_edit id=\"name\" e-model=\"name\" width=\"200.0\"/></layout></layout>");
+    a.replace("<layout><text>Inserted before</text><layout main_dir=\"left_to_right\"><text_edit id=\"name\" e-model=\"name\" width=\"200.0\"/></layout></layout>");
     frame(&ctx, &mut a, &mut state, vec![], true);
     assert_eq!(a.response("name").unwrap().id, id);
     assert!(a.response("name").unwrap().has_focus());
@@ -410,8 +410,8 @@ fn dotted_attributes_are_strict_and_aliases_are_rejected() {
         "item_spacing.z=\"8\"",
         "align=\"min\"",
         "wrap=\"true\"",
-        "main_justify=\"true\"",
-        "width=\"100.0\"",
+        "direction=\"left_to_right\"",
+        "set_width=\"100.0\"",
     ] {
         let error = builder()
             .load(Source::inline(
@@ -435,7 +435,7 @@ fn dotted_attributes_are_strict_and_aliases_are_rejected() {
             builder()
                 .load(Source::inline(
                     "bad.ecml",
-                    format!("<layout direction=\"{direction}\"/>")
+                    format!("<layout main_dir=\"{direction}\"/>")
                 ))
                 .is_err()
         );
@@ -469,10 +469,10 @@ fn layout_spacing_inherits_per_axis_and_does_not_leak() {
     let ctx = egui::Context::default();
     let mut v = view(
         r#"<layout item_spacing.x="31.0" item_spacing.y="19.0">
-        <layout direction="left_to_right" item_spacing.x="7.0">
+        <layout main_dir="left_to_right" item_spacing.x="7.0">
             <button id="a">A</button><button id="b">B</button>
         </layout>
-        <layout direction="left_to_right">
+        <layout main_dir="left_to_right">
             <button id="c">C</button><button id="d">D</button>
         </layout>
     </layout>"#,
@@ -480,7 +480,7 @@ fn layout_spacing_inherits_per_axis_and_does_not_leak() {
     let mut defaults =
         view(r#"<layout><button id="a">A</button><button id="b">B</button></layout>"#);
     let mut horizontal = view(
-        r#"<layout direction="left_to_right"><button id="a">A</button><button id="b">B</button></layout>"#,
+        r#"<layout main_dir="left_to_right"><button id="a">A</button><button id="b">B</button></layout>"#,
     );
     let mut state = State::default();
     let theme = theme();
@@ -588,7 +588,7 @@ fn todos() -> Builder<Todos> {
         )
 }
 const ROWS: &str = r#"<layout>
-    <layout e-for="todo in todos" id="row" direction="left_to_right">
+    <layout e-for="todo in todos" id="row" main_dir="left_to_right">
         <checkbox id="done" e-model="todo.done" />
         <text>{{ todo.probe }}</text>
         <text_edit id="title" e-model="todo.title" width="120.0" />
@@ -962,7 +962,7 @@ fn groups() -> Builder<Groups> {
 const GROUPS: &str = r#"<layout>
     <layout e-for="group in groups" id="group">
         <text>{{ group.name }} ({{ group.size }})</text>
-        <layout e-for="item in group.items" id="item" direction="left_to_right">
+        <layout e-for="item in group.items" id="item" main_dir="left_to_right">
             <checkbox id="done" e-model="item.done">{{ item.label }} in {{ group.name }}</checkbox>
             <text>{{ item.probe }}</text>
             <button id="remove" @click="item.remove">Remove</button>
@@ -1155,7 +1155,7 @@ fn a_false_root_condition_draws_nothing() {
 fn fragments_draw_children_into_the_parent_layout() {
     let ctx = egui::Context::default();
     let mut v = view(
-        r#"<layout direction="left_to_right">
+        r#"<layout main_dir="left_to_right">
     <button id="a">A</button>
     <fragment e-if="enabled"><button id="b">B</button><button id="c">C</button></fragment>
 </layout>"#,
@@ -1178,7 +1178,7 @@ fn fragments_draw_children_into_the_parent_layout() {
 fn conditions_and_fragments_work_inside_loops() {
     let ctx = egui::Context::default();
     let mut view = todo_view(
-        r#"<layout direction="left_to_right">
+        r#"<layout main_dir="left_to_right">
     <fragment e-for="t in todos" id="rows">
         <button e-if="t.selected" id="sel">{{ t.label }}</button>
         <button e-else id="pick" @click="t.select">{{ t.label }}</button>
@@ -1723,7 +1723,7 @@ fn contains_pointer_follows_each_row_and_visible_keeps_the_space() {
     let ctx = egui::Context::default();
     let mut view = todo_view(
         r#"<layout>
-            <layout e-for="todo in todos" id="row" direction="left_to_right">
+            <layout e-for="todo in todos" id="row" main_dir="left_to_right">
                 <text id="title">{{ todo.title }}</text>
                 <button id="remove" :visible="$contains_pointer.row">Delete {{ todo.title }}</button>
             </layout>
@@ -1756,7 +1756,7 @@ fn contains_pointer_follows_each_row_and_visible_keeps_the_space() {
 fn an_earlier_element_can_follow_a_later_one_a_frame_late() {
     let ctx = egui::Context::default();
     let mut v = view(
-        r#"<layout direction="left_to_right">
+        r#"<layout main_dir="left_to_right">
             <text :visible="$contains_pointer.target" :color="!$contains_pointer.target ? $theme.colors.gray.l6 : $theme.colors.red.l6">Hint</text>
             <button id="target">Target</button>
             <fragment visible="false"><text>Hidden</text></fragment>
@@ -1903,7 +1903,7 @@ fn contains_focus_lets_the_keyboard_reach_a_hover_only_button() {
     let ctx = egui::Context::default();
     let mut view = todo_view(
         r#"<layout>
-            <layout e-for="todo in todos" id="row" direction="left_to_right">
+            <layout e-for="todo in todos" id="row" main_dir="left_to_right">
                 <checkbox id="done" e-model="todo.done" />
                 <button id="remove" :visible="$contains_pointer.row || $contains_focus.row" @click="todo.remove">Delete</button>
             </layout>
@@ -1974,7 +1974,7 @@ fn aria_label_names_controls_with_interpolation() {
     let mut view = todo_view(
         r#"<layout>
             <switch e-model="hide_done" aria_label="Hide done" />
-            <layout e-for="todo in todos" direction="left_to_right">
+            <layout e-for="todo in todos" main_dir="left_to_right">
                 <checkbox e-model="todo.done" aria_label="{{ todo.title }}" />
                 <button aria_label="Delete {{ todo.title }}" @click="todo.remove">Delete</button>
             </layout>
@@ -2385,7 +2385,7 @@ fn layouts_take_every_egui_direction_and_max_width() {
     let ctx = egui::Context::default();
     let mut v = view(
         r#"<layout cross_align="center">
-            <layout direction="right_to_left">
+            <layout main_dir="right_to_left">
                 <button id="first">First</button>
                 <button id="second">Second</button>
             </layout>
@@ -2414,7 +2414,7 @@ fn layouts_take_every_egui_direction_and_max_width() {
 fn bottom_up_layouts_stack_from_the_bottom() {
     let ctx = egui::Context::default();
     let mut v = view(
-        r#"<layout direction="bottom_up">
+        r#"<layout main_dir="bottom_up">
             <button id="low">Low</button>
             <button id="high">High</button>
         </layout>"#,
@@ -2435,7 +2435,7 @@ fn cards_frame_their_children_and_separators_draw_lines() {
                 <separator />
                 <text>Below</text>
             </card>
-            <layout direction="left_to_right">
+            <layout main_dir="left_to_right">
                 <card :size="enabled ? 'lg' : 'sm'"><button id="small">Small</button></card>
                 <separator ratio="0.5" />
             </layout>
@@ -2470,7 +2470,7 @@ fn frames_take_egui_frame_fields_and_keep_the_parent_layout() {
                 corner_radius="8" corner_radius.se="0">
             <button id="a">A</button>
         </frame>
-        <layout direction="left_to_right">
+        <layout main_dir="left_to_right">
             <frame :fill="enabled ? $theme.colors.blue.l2 : $theme.colors.gray.l2">
                 <button id="left">Left</button>
                 <button id="right">Right</button>
@@ -2551,7 +2551,7 @@ fn layouts_and_cards_report_their_response() {
 #[test]
 fn layout_card_and_separator_errors_have_source_locations() {
     for (source, message) in [
-        ("<layout direction=\"up\" />", "must be one of"),
+        ("<layout main_dir=\"up\" />", "must be one of"),
         ("<layout wrap=\"true\" />", "unknown attribute"),
         ("<layout max_width=\"-1.0\" />", "must be at least 0.0"),
         ("<card size=\"xl\" />", "must be one of"),
@@ -2561,14 +2561,27 @@ fn layout_card_and_separator_errors_have_source_locations() {
             "<separator><text /></separator>",
             "only layout, frame, fragment and card",
         ),
-        ("<layout cross_justify=\"true\" />", "unknown attribute"),
+        (
+            "<layout direction=\"left_to_right\" />",
+            "unknown attribute",
+        ),
+        (
+            "<layout cross_justify=\"yes\" />",
+            "must be one of true, false",
+        ),
+        (
+            "<layout main_align=\"start\" />",
+            "must be one of min, center, max",
+        ),
+        ("<layout opacity=\"1.5\" />", "must be from 0.0 to 1.0"),
+        ("<layout min_height=\"100\" />", "write 100.0"),
         ("<frame padding=\"4\" />", "unknown attribute"),
         ("<frame inner_margin=\"200\" />", "integer from -128 to 127"),
         ("<frame inner_margin.top=\"1.5\" />", "is a float"),
         ("<frame corner_radius.nw=\"-1\" />", "integer from 0 to 255"),
         ("<frame fill=\"red\" />", "is not a color"),
         ("<frame stroke.width=\"-1.0\" />", "must be at least 0.0"),
-        ("<frame direction=\"left_to_right\" />", "unknown attribute"),
+        ("<frame main_dir=\"left_to_right\" />", "unknown attribute"),
         ("<frame>Loose text</frame>", "text content is only allowed"),
     ] {
         let error = builder()
@@ -2812,4 +2825,147 @@ fn text_attributes_take_quoted_text_bindings_and_conditions() {
         assert!(error.message.contains(message), "{source}: {error}");
         assert_eq!(error.line, 2, "{source}");
     }
+}
+
+#[test]
+fn layouts_take_egui_ui_sizing() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout>
+            <layout id="sized" width="200.0" height="120.0"><text>A</text></layout>
+            <layout id="grown" min_width="100.0" min_height="150.0"><text>B</text></layout>
+            <layout id="row" main_dir="left_to_right" take_available_width="true">
+                <button>X</button>
+            </layout>
+            <layout id="capped" max_width="80.0" max_height="30.0"><text>C</text></layout>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let rect = |id: &str| v.response(id).unwrap().rect;
+    assert!(
+        (rect("sized").width() - 200.0).abs() < 0.5,
+        "{:?}",
+        rect("sized")
+    );
+    assert!(
+        (rect("sized").height() - 120.0).abs() < 0.5,
+        "{:?}",
+        rect("sized")
+    );
+    assert!(rect("grown").width() >= 100.0 && rect("grown").height() >= 150.0);
+    assert!(
+        (rect("row").width() - 600.0).abs() < 0.5,
+        "{:?}",
+        rect("row")
+    );
+    assert!(rect("capped").width() <= 80.0 && rect("capped").height() <= 30.0);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn layouts_take_every_egui_layout_field() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout>
+            <layout id="wrap" main_dir="left_to_right" main_wrap="true" max_width="120.0">
+                <button id="w1">One</button><button>Two</button>
+                <button>Three</button><button id="w4">Four</button>
+            </layout>
+            <layout cross_justify="true"><button id="wide">Wide</button></layout>
+            <layout id="centered" height="200.0" main_justify="true" main_align="center">
+                <button id="middle">Middle</button>
+            </layout>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let rect = |id: &str| v.response(id).unwrap().rect;
+    assert!(
+        rect("w4").top() >= rect("w1").bottom(),
+        "main_wrap starts new rows: {:?} {:?} {:?}",
+        rect("w1"),
+        rect("w4"),
+        rect("wrap")
+    );
+    assert!(
+        (rect("wide").width() - 600.0).abs() < 0.5,
+        "{:?}",
+        rect("wide")
+    );
+    let (middle, centered) = (rect("middle"), rect("centered"));
+    assert!(
+        (middle.center().y - centered.center().y).abs() < 0.5,
+        "{middle:?} in {centered:?}"
+    );
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn layouts_disable_and_fade_their_subtree() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout>
+            <layout :disabled="disabled"><button id="off" @click="increment">Off</button></layout>
+            <button id="on" @click="increment">On</button>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    click(&ctx, &mut v, &mut state, "off");
+    assert_eq!(state.count, 0, "a disabled layout disables its children");
+    click(&ctx, &mut v, &mut state, "on");
+    assert_eq!(state.count, 1, "siblings stay enabled");
+    state.enabled = true;
+    // egui hit-tests against the previous pass's widgets, so let the enabled button register.
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    click(&ctx, &mut v, &mut state, "off");
+    assert_eq!(state.count, 2, ":disabled follows its binding");
+
+    let shapes = |template: &str| {
+        let mut v = view(template);
+        let out = output(&ctx, &mut v, &mut State::default(), vec![]);
+        // egui's painter turns every shape into a Noop at opacity 0.
+        (out.shapes.iter())
+            .filter(|c| !matches!(c.shape, egui::Shape::Noop))
+            .count()
+    };
+    assert!(shapes(r#"<layout><button>B</button></layout>"#) > 0);
+    assert_eq!(
+        shapes(r#"<layout opacity="0.0"><button>B</button></layout>"#),
+        0
+    );
+}
+
+#[test]
+fn layout_sizing_bindings_are_f32_and_clamped() {
+    let ctx = egui::Context::default();
+    let mut v = metrics_view(
+        r#"<layout id="box" :min_height="width" :opacity="gap"><text>A</text></layout>"#,
+    );
+    let mut state = Metrics {
+        width: 140.0,
+        gap: 2.0,
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(v.response("box").unwrap().rect.height() >= 140.0);
+    let error = v.last_error().expect("opacity 2.0 is out of range");
+    assert!(
+        error
+            .message
+            .contains("':opacity' is 2.0, but must be from 0.0 to 1.0"),
+        "{error}"
+    );
+    assert!(
+        metrics()
+            .load(Source::inline(
+                "bad.ecml",
+                r#"<layout :min_height="pad" />"#
+            ))
+            .err()
+            .unwrap()
+            .message
+            .contains("has type i8, but this attribute takes f32")
+    );
 }

@@ -146,6 +146,28 @@ fn number_literal<T: Numeric>(raw: &str) -> Result<T, String> {
 /// An `f32` attribute that egui restricts further, such as a nonnegative width. Literals
 /// are checked when loading; a binding outside `min..=max` is clamped when drawing and
 /// reported at `line`/`column`.
+/// A child Ui: `egui::Layout`'s fields, `Ui` sizing (applied as `Ui::set_*`), spacing and state.
+pub(super) struct LayoutNode {
+    /// `main_dir`, `main_align` and `cross_align`; the bools below are evaluated each pass.
+    pub layout: egui::Layout,
+    pub main_wrap: BoolExpr,
+    pub main_justify: BoolExpr,
+    pub cross_justify: BoolExpr,
+    pub width: Option<Float>,
+    pub min_width: Option<Float>,
+    /// Caps the layout's width; the parent's `cross_align` places the narrower box.
+    pub max_width: Option<Float>,
+    pub height: Option<Float>,
+    pub min_height: Option<Float>,
+    pub max_height: Option<Float>,
+    pub take_available_width: BoolExpr,
+    pub take_available_height: BoolExpr,
+    pub item_spacing_x: Option<Float>,
+    pub item_spacing_y: Option<Float>,
+    pub disabled: BoolExpr,
+    pub opacity: Option<Float>,
+    pub children: Vec<Node>,
+}
 pub(super) struct Float {
     pub expr: Expr<Num<f32>>,
     pub attr: String,
@@ -379,7 +401,9 @@ pub(super) enum Kind {
         branches: Vec<(Option<BoolExpr>, Node)>,
     },
     /// Children drawn directly into the parent Ui, without a layout of their own.
-    Fragment { children: Vec<Node> },
+    Fragment {
+        children: Vec<Node>,
+    },
     /// Repeats `body` once per list row; `line`/`column` locate the e-for attribute.
     For {
         /// A root list, or a child list (`Row::index`) of the row at `Row::depth`.
@@ -388,15 +412,7 @@ pub(super) enum Kind {
         line: usize,
         column: usize,
     },
-    Layout {
-        direction: egui::Direction,
-        cross_align: egui::Align,
-        /// Caps the layout's width; the parent's `cross_align` places the narrower box.
-        max_width: Option<Float>,
-        item_spacing_x: Option<Float>,
-        item_spacing_y: Option<Float>,
-        children: Vec<Node>,
-    },
+    Layout(Box<LayoutNode>),
     /// An `egui::Frame` around children, which keep the parent's layout. Every field
     /// defaults to `Frame::new()`'s: no margin, fill, stroke or rounding.
     Frame {
@@ -414,7 +430,9 @@ pub(super) enum Kind {
         children: Vec<Node>,
     },
     /// A line across the parent's main axis, like the Rust `separator` component.
-    Separator { ratio: Option<Float> },
+    Separator {
+        ratio: Option<Float>,
+    },
     Text {
         text: Vec<TextPart>,
         size: Expr<TextSize>,
@@ -1323,7 +1341,7 @@ impl<'r> Compiler<'r> {
         let allowed: &[&str] = match e.tag.as_str() {
             // Only id and directives, which are handled before reaching here.
             "fragment" => &[],
-            "layout" => &["direction", "cross_align", "max_width", ":max_width", "item_spacing.x", ":item_spacing.x", "item_spacing.y", ":item_spacing.y"],
+            "layout" => &["main_dir", "main_wrap", ":main_wrap", "main_align", "main_justify", ":main_justify", "cross_align", "cross_justify", ":cross_justify", "width", ":width", "min_width", ":min_width", "max_width", ":max_width", "height", ":height", "min_height", ":min_height", "max_height", ":max_height", "take_available_width", ":take_available_width", "take_available_height", ":take_available_height", "item_spacing.x", ":item_spacing.x", "item_spacing.y", ":item_spacing.y", "disabled", ":disabled", "opacity", ":opacity"],
             "frame" => &[
                 "inner_margin", ":inner_margin", "inner_margin.left", ":inner_margin.left", "inner_margin.right", ":inner_margin.right",
                 "inner_margin.top", ":inner_margin.top", "inner_margin.bottom", ":inner_margin.bottom",
@@ -1388,9 +1406,9 @@ impl<'r> Compiler<'r> {
         }
         let kind = match e.tag.as_str() {
             "layout" => {
-                let direction = match self.choice(
+                let main_dir = match self.choice(
                     &e,
-                    "direction",
+                    "main_dir",
                     "top_down",
                     &["top_down", "bottom_up", "left_to_right", "right_to_left"],
                 )? {
@@ -1399,24 +1417,37 @@ impl<'r> Compiler<'r> {
                     "right_to_left" => egui::Direction::RightToLeft,
                     _ => egui::Direction::TopDown,
                 };
-                let cross_align =
-                    match self.choice(&e, "cross_align", "min", &["min", "center", "max"])? {
-                        "center" => egui::Align::Center,
-                        "max" => egui::Align::Max,
-                        _ => egui::Align::Min,
-                    };
-                let item_spacing_x = self.length(&e, "item_spacing.x")?;
-                let item_spacing_y = self.length(&e, "item_spacing.y")?;
-                let max_width = self.length(&e, "max_width")?;
-                let children = self.children(e.children, &path)?;
-                Kind::Layout {
-                    direction,
-                    cross_align,
-                    max_width,
-                    item_spacing_x,
-                    item_spacing_y,
-                    children,
-                }
+                let align = |name: &str| -> Result<egui::Align, Error> {
+                    Ok(
+                        match self.choice(&e, name, "min", &["min", "center", "max"])? {
+                            "center" => egui::Align::Center,
+                            "max" => egui::Align::Max,
+                            _ => egui::Align::Min,
+                        },
+                    )
+                };
+                let layout =
+                    egui::Layout::from_main_dir_and_cross_align(main_dir, align("cross_align")?)
+                        .with_main_align(align("main_align")?);
+                Kind::Layout(Box::new(LayoutNode {
+                    layout,
+                    main_wrap: self.flag(&e, "main_wrap")?,
+                    main_justify: self.flag(&e, "main_justify")?,
+                    cross_justify: self.flag(&e, "cross_justify")?,
+                    width: self.length(&e, "width")?,
+                    min_width: self.length(&e, "min_width")?,
+                    max_width: self.length(&e, "max_width")?,
+                    height: self.length(&e, "height")?,
+                    min_height: self.length(&e, "min_height")?,
+                    max_height: self.length(&e, "max_height")?,
+                    take_available_width: self.flag(&e, "take_available_width")?,
+                    take_available_height: self.flag(&e, "take_available_height")?,
+                    item_spacing_x: self.length(&e, "item_spacing.x")?,
+                    item_spacing_y: self.length(&e, "item_spacing.y")?,
+                    disabled: self.flag(&e, "disabled")?,
+                    opacity: self.float(&e, "opacity", 0.0, 1.0)?,
+                    children: self.children(e.children, &path)?,
+                }))
             }
             "frame" => Kind::Frame {
                 inner_margin: Box::new(self.sides(&e, "inner_margin", MARGIN_SIDES, 0)?),

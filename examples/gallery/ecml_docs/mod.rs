@@ -75,7 +75,7 @@ static QUICK_START: std::sync::LazyLock<[Section; 4]> = std::sync::LazyLock::new
             body: "ecml.quickStart.template:body",
             code: Some((
                 "ecml",
-                "<!-- ui/counter.ecml -->\n<layout item_spacing.y=\"8.0\">\n    <text size=\"heading\">Hello, {{ name }}</text>\n    <text_edit id=\"name\" e-model=\"name\" placeholder=\"Your name\" />\n    <layout direction=\"left_to_right\" item_spacing.x=\"8.0\" cross_align=\"center\">\n        <button id=\"increment\" @click=\"increment\">Increment</button>\n        <text>{{ count }}</text>\n    </layout>\n</layout>",
+                "<!-- ui/counter.ecml -->\n<layout item_spacing.y=\"8.0\">\n    <text size=\"heading\">Hello, {{ name }}</text>\n    <text_edit id=\"name\" e-model=\"name\" placeholder=\"Your name\" />\n    <layout main_dir=\"left_to_right\" item_spacing.x=\"8.0\" cross_align=\"center\">\n        <button id=\"increment\" @click=\"increment\">Increment</button>\n        <text>{{ count }}</text>\n    </layout>\n</layout>",
             )),
             demo: None,
         },

@@ -3,11 +3,11 @@
     <layout max_width="400.0">
         <card size="lg">
             <layout item_spacing.y="12.0">
-                <layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
+                <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
                     <text size="heading">ECML live preview</text>
                     <!-- right_to_left pushes the button to the end of the row. The handler flips
                          a bool in the state; the Rust host picks the theme. -->
-                    <layout direction="right_to_left" cross_align="center">
+                    <layout main_dir="right_to_left" cross_align="center">
                         <button id="theme" size="sm" variant="ghost" @click="toggle_theme">{{ theme_label }}</button>
                     </layout>
                 </layout>
@@ -17,10 +17,10 @@
                 <separator />
                 <text size="sm" color="$theme.colors.fg.subtle">Count</text>
                 <text size="xl" font_weight="bold">{{ count }}</text>
-                <layout direction="left_to_right" item_spacing.x="8.0" cross_align="center">
+                <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
                     <switch id="enabled" size="sm" e-model="enabled" aria_label="Enable increment" />
                     <text size="sm">Enable increment</text>
-                    <layout direction="right_to_left" item_spacing.x="8.0" cross_align="center">
+                    <layout main_dir="right_to_left" item_spacing.x="8.0" cross_align="center">
                         <button id="increment" :disabled="!can_increment" @click="increment">Increment</button>
                         <button variant="outline" @click="reset">Reset</button>
                     </layout>

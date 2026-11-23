@@ -21,7 +21,7 @@ cargo run --features ecml --example ecml_hello_world
 Enter a name, increment the counter, then edit [counter.ecml](counter.ecml) and
 save. Change text, button variants or layout spacing: the interface reloads and
 the name/count stay intact. The interface is a `<card>` centered by a parent
-layout and capped with `max_width`; `<layout direction="right_to_left">` pushes
+layout and capped with `max_width`; `<layout main_dir="right_to_left">` pushes
 the theme and Increment buttons to the right edge. The switch enables incrementing; the counter stops at
 10 and Reset clears it. The last button switches between the light and dark themes
 (see [Switch between light and dark themes](#switch-between-light-and-dark-themes)).
@@ -55,7 +55,7 @@ Create `ui/counter.ecml` relative to your application's `Cargo.toml`:
     <text_edit id="name" e-model="name" placeholder="Your name" width="280.0" />
     <text>Hello, {{ name }}</text>
     <text>Count: {{ count }}</text>
-    <layout direction="left_to_right" item_spacing.x="8.0">
+    <layout main_dir="left_to_right" item_spacing.x="8.0">
         <button :disabled="!can_increment" @click="increment">Increment</button>
         <button variant="outline" @click="reset">Reset</button>
     </layout>

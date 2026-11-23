@@ -92,35 +92,59 @@ text interpolation errors currently point to the containing element.
 Map layout settings to egui rather than inventing another layout engine. Specify
 both child placement and space allocation when adding a property.
 
+Attribute names are egui's field or builder names: `egui::Layout`'s fields, and
+the `Ui` setters without their `set_` prefix (`max_width` does what
+`Ui::set_max_width` does), as egui's own builders such as `ScrollArea::max_height`
+name them.
+
 | Setting | Current behavior |
 | --- | --- |
-| `direction` | `top_down` by default; also `bottom_up`, `left_to_right` and `right_to_left`, mapped to egui's `Direction` |
-| `cross_align` | `min` by default; also `center` and `max`, mapped to egui alignment |
-| `item_spacing.x`, `item_spacing.y` | Finite nonnegative `f32` logical points, such as `8.0`; omitted axes inherit independently from the parent Ui |
-| `max_width` | A maximum, not a fixed width: the layout is `min(max_width, available width)` wide, and the parent's `cross_align` places that box (center it with `cross_align="center"` on the parent) |
-| Scope | Spacing changes affect the layout and descendants, never siblings or the surrounding Rust Ui |
-| Horizontal allocation | Start at `ui.spacing().interact_size.y` height and grow with content, as `Ui::horizontal` does |
+| `main_dir` | `Layout::main_dir`: `top_down` by default; also `bottom_up`, `left_to_right` and `right_to_left` |
+| `main_wrap` | `Layout::main_wrap`, bool: start a new row (or column) when the next child does not fit |
+| `main_align` | `Layout::main_align`: `min` by default, `center` or `max`. As in egui it only moves a child inside a justified slot, so it pairs with `main_justify`; it does not center a group |
+| `main_justify` | `Layout::main_justify`, bool: each child's slot spans the main axis |
+| `cross_align` | `Layout::cross_align`: `min` by default, `center` or `max` |
+| `cross_justify` | `Layout::cross_justify`, bool: each child's slot spans the cross axis |
+| `width`, `height` | `Ui::set_width`/`set_height`: both the minimum and the maximum |
+| `min_width`, `min_height` | `Ui::set_min_width`/`set_min_height`: grow the layout to at least this size; never shrink it |
+| `max_width`, `max_height` | `Ui::set_max_width`/`set_max_height`: cap the box at `min(max, available)`; the parent's `cross_align` places a narrower box (center it with `cross_align="center"` on the parent). Content wider than the cap still overflows, as in egui |
+| `take_available_width`, `take_available_height` | `Ui::take_available_width`/`take_available_height`, bool: fill the rest of that axis |
+| `item_spacing.x`, `item_spacing.y` | `Spacing::item_spacing`; omitted axes inherit independently from the parent Ui |
+| `disabled` | `Ui::disable`, bool: every child is disabled, whatever its own `disabled` says |
+| `opacity` | `Ui::multiply_opacity`, `f32` from `0.0` to `1.0`; nested layouts multiply |
+| Scope | Every setting affects the layout and descendants, never siblings or the surrounding Rust Ui |
+| Horizontal allocation | Start at `ui.spacing().interact_size.y` height (or `height`/`max_height`) and grow with content, as `Ui::horizontal` does |
 | Vertical allocation | Use available width and report the used region to the parent; do not implicitly stretch all children |
+
+Sizes, spacing and `opacity` are `f32` (see Numbers) and the bools take `true`,
+`false` or a `:` condition; `main_dir`, `main_align` and `cross_align` stay constant.
+Sizes apply in egui's order: `width`/`height`, then the minimums, then the maximums,
+then `take_available_*`.
 
 Axes remain physical x/y when direction changes. A `right_to_left` row takes the
 remaining width and draws its first child at the right edge, so nesting one at
 the end of a `left_to_right` row pushes its children to the end, as egui does.
 Drawing order is also Tab order, so a `right_to_left` group is tabbed through
-from right to left. `bottom_up` takes the remaining height, like egui's. Main/cross
-justification and wrapping remain false. Layout adds no scrolling, clipping, or content shrinking;
-egui overflow and the enclosing clip apply. A text_edit without an explicit width
-still uses available width. Do not accidentally give a horizontal row all the
-remaining height: this can move subsequent controls outside the viewport.
+from right to left. `bottom_up` takes the remaining height, like egui's. Layout
+adds no scrolling, clipping, or content shrinking; egui overflow and the enclosing
+clip apply. A text_edit without an explicit width still uses available width. Do
+not accidentally give a horizontal row all the remaining height: this can move
+subsequent controls outside the viewport.
 
-Main alignment, justification, wrap and fixed or minimum layout sizes are not
-supported yet. Before adding a size, define whether it is requested, minimum,
-maximum or fixed. Wrapping needs more than egui's `main_wrap`: every element is
-drawn inside its own scoped child Ui (for stable IDs), and egui only wraps when a
-widget asks the placer for a size, which a scope does not. Supporting it means
-remembering each child's last size and calling `Ui::end_row` before a child that
-would not fit. `cross_justify` was left out because the components size
-themselves (buttons exactly, text_edit to the available width), so it would have
-no visible effect. Scroll areas, grids and panels need their own contracts rather
+Wrapping needs one step beyond egui's `main_wrap`: every element is drawn inside
+its own scoped child Ui (for stable IDs), and egui only wraps when a widget asks
+the placer for a size, which a scope does not. So in a `main_wrap` layout the
+runtime remembers each child's size from the previous pass and calls
+`Ui::end_row` before a child that would not fit the rest of a non-empty row, as
+egui's placer would; a new or changed size redraws the pass (`request_discard`),
+so the first frame already wraps. An `e-for` is one child here, and its rows wrap
+inside it.
+
+Justification sizes a child's slot, not the child: egui's widgets paint their
+whole slot, while this crate's button, switch and checkbox paint at their own size,
+aligned in the slot by the layout's alignment. So `main_justify` with
+`main_align="center"` centers a single button, but `cross_justify` does not
+stretch one. Scroll areas, grids and panels need their own contracts rather
 than implicit behavior in `layout`.
 
 ## Frame contract
@@ -248,7 +272,7 @@ this document first.
 ### Template syntax
 
 ```html
-<layout e-for="todo in todos" id="todo_row" direction="left_to_right" item_spacing.x="8.0">
+<layout e-for="todo in todos" id="todo_row" main_dir="left_to_right" item_spacing.x="8.0">
     <checkbox e-model="todo.done" />
     <text>{{ todo.title }}</text>
     <button variant="ghost" @click="todo.remove">Delete</button>
@@ -348,7 +372,7 @@ to that registration exactly as `group.name` resolves to a row binding.
 ```html
 <layout e-for="group in groups" id="group">
     <text size="heading">{{ group.name }}</text>
-    <layout e-for="item in group.items" id="item" direction="left_to_right">
+    <layout e-for="item in group.items" id="item" main_dir="left_to_right">
         <text>{{ item.label }}</text>
         <button @click="item.remove">Delete</button>
     </layout>
@@ -387,7 +411,7 @@ to that registration exactly as `group.name` resolves to a row binding.
 ## Conditionals (e-if) and fragments
 
 ```html
-<layout direction="left_to_right" item_spacing.x="8.0">
+<layout main_dir="left_to_right" item_spacing.x="8.0">
     <checkbox e-model="todo.done" />
     <fragment e-if="todo.editing">
         <text_edit id="edit" e-model="todo.draft" />
@@ -491,16 +515,18 @@ fragment.
     (`text`, `password`);
   - switch `size`, `color`, `disabled`; checkbox `size`, `color`, `disabled`,
     `indeterminate`;
-  - the numeric attributes: layout `item_spacing.x`, `item_spacing.y`,
-    `max_width`; frame margins, `corner_radius` and `stroke.width`; button and
+  - layout `main_wrap`, `main_justify`, `cross_justify`,
+    `take_available_width`, `take_available_height` and `disabled`;
+  - the numeric attributes: layout sizes, `item_spacing.x`, `item_spacing.y` and
+    `opacity`; frame margins, `corner_radius` and `stroke.width`; button and
     text_edit `width`; separator `ratio`;
   - the text attributes `placeholder`, `aria_label` and
     `password_toggle_aria_label`.
 
   `color` on button, text_edit, switch and checkbox is a color scale, passed to
   the component's `_color` constructors. Text lines are 1 point wide in the text
-  color, mapping to `text::Style::underline`/`strikethrough`. `direction` and
-  `cross_align` stay constant. In a text attribute a static value is text as
+  color, mapping to `text::Style::underline`/`strikethrough`. `main_dir`,
+  `main_align` and `cross_align` stay constant. In a text attribute a static value is text as
   written, with `{{ }}` interpolation, so it may start with `$` or a digit; in
   `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` each quoted value is such
   text, and a bare name shows one binding as text. `\'` and `\\` write a quote and
@@ -521,7 +547,7 @@ Rust code would:
 | --- | --- |
 | `i8` (`egui::Margin`) | frame `inner_margin`, `outer_margin` and their sides |
 | `u8` (`egui::CornerRadius`) | frame `corner_radius` and its corners |
-| `f32` | layout `item_spacing.x`, `item_spacing.y`, `max_width`; frame `stroke.width`; button and text_edit `width`; separator `ratio` |
+| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; frame `stroke.width`; button and text_edit `width`; separator `ratio` |
 
 - Literals are Rust decimal literals: `4`, `-4`, `1_000`, `8.0`, `8.`, `1.5e2`.
   A suffix is optional and must match the field (`4_i8`, `4i8`, `8.0_f32`), so
@@ -532,8 +558,8 @@ Rust code would:
   radius as `u8` and a width as `f32`. An `i32` or `i64` binding on a margin is a
   load error naming the expected type. Convert and clamp in the Rust getter
   (`(h / 2.0).clamp(-128.0, 127.0) as i8`).
-- Fields egui restricts further are checked as well: widths, spacing,
-  `max_width` and `stroke.width` must be finite and nonnegative, and `ratio` from
+- Fields egui restricts further are checked as well: sizes, spacing and
+  `stroke.width` must be finite and nonnegative, and `ratio` and `opacity` from
   0.0 to 1.0. Literals outside the range fail to load. A binding outside it is
   clamped when drawn (NaN to the minimum) and reported through `last_error()` at
   the attribute, until a later pass reads a valid value.
@@ -588,7 +614,7 @@ Rust code would:
 ## Pointer state and visibility
 
 ```html
-<layout e-for="todo in todos" id="todo" direction="left_to_right">
+<layout e-for="todo in todos" id="todo" main_dir="left_to_right">
     <text>{{ todo.title }}</text>
     <button :visible="$contains_pointer.todo || $contains_focus.todo"
             aria_label="Delete {{ todo.title }}" @click="todo.remove">Delete</button>
