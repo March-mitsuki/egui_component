@@ -66,6 +66,10 @@
 - `render_multiline` 现在最多增长到 `Style::max_rows` 行（默认 `5`），超出后在框内滚动，边框和焦点环保持不动；以前会随内容无限增高。`rows` 仍表示最少显示的行数。设置 `.max_rows(None)` 可恢复无限增高；把 `.max_rows(Some(n))` 的 `n` 设为与 `rows` 相同，可得到类似 HTML textarea 的固定高度。逐项列出字段的 `text_edit::Style` 结构体字面量需补上 `max_rows` 字段。
 - 密码输入框的 Tab 顺序改为先到输入框，再到显示/隐藏按钮，然后到下一个控件；之前是先到按钮。用鼠标点击该按钮时，焦点仍留在输入框中；用键盘切换时，焦点留在按钮上。
 
+### 按钮行为变更
+
+- `button::render` 现在与 egui 的 `Button` 一样，会填满布局分配给它的空间。在 justify 布局中（`cross_justify` 或 `main_justify`，例如 `egui::Layout::top_down_justified`），按钮会拉伸到整个槽位，内容按 `content_align` 放置；以前按钮按内容尺寸绘制，可点击区域却是更大的整个槽位。不在 justify 布局中时没有变化。如需在 justify 布局中保持内容尺寸，请把按钮包在非 justify 的布局里，例如 `ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| button::render(...))`。
+
 ### 无障碍与键盘行为变更
 
 以下变更遵循 WAI-ARIA Authoring Practices 和 WCAG。除特别说明外无需修改代码，但可能影响 UI 自动化测试。

@@ -140,11 +140,10 @@ egui's placer would; a new or changed size redraws the pass (`request_discard`),
 so the first frame already wraps. An `e-for` is one child here, and its rows wrap
 inside it.
 
-Justification sizes a child's slot, not the child: egui's widgets paint their
-whole slot, while this crate's button, switch and checkbox paint at their own size,
-aligned in the slot by the layout's alignment. So `main_justify` with
-`main_align="center"` centers a single button, but `cross_justify` does not
-stretch one. Scroll areas, grids and panels need their own contracts rather
+Justification sizes a child's slot. As with egui's own widgets, a button fills
+its slot, so `cross_justify` gives full-width buttons, while text, switch and
+checkbox keep their size and the layout's alignment places them in it: so
+`main_justify` with `main_align="center"` centers a single text. Scroll areas, grids and panels need their own contracts rather
 than implicit behavior in `layout`.
 
 ## Frame contract

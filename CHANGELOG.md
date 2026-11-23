@@ -66,6 +66,10 @@ Breaking changes and migration instructions are recorded here.
 - `render_multiline` now stops growing at `Style::max_rows` rows (default `5`) and scrolls inside its frame, keeping the border and focus ring in place; previously it grew with its text without limit. `rows` is still the minimum height. Set `.max_rows(None)` to keep growing, or `.max_rows(Some(n))` with `n` equal to `rows` for a fixed height like an HTML textarea. Full `text_edit::Style` struct literals need the new `max_rows` field.
 - In password inputs, Tab now moves from the input to the show/hide toggle, then to the next control; previously the toggle came first. Clicking the toggle with a pointer keeps focus in the input, while toggling with the keyboard keeps focus on the toggle.
 
+### Button behavior changes
+
+- `button::render` now fills the space its layout allocates, like egui's `Button`. In a justified layout (`cross_justify` or `main_justify`, for example `egui::Layout::top_down_justified`) the button stretches to the slot and its content follows `content_align`; previously it was painted at its content size inside a larger clickable area. Outside justified layouts nothing changes. To keep a button at its content size in a justified layout, wrap it in a non-justified layout, such as `ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| button::render(...))`.
+
 ### Accessibility and keyboard behavior changes
 
 These changes follow the WAI-ARIA Authoring Practices and WCAG. They need no code changes unless noted, but may affect UI automation.

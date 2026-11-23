@@ -626,7 +626,10 @@ pub(super) fn render_inner(
         ButtonState::Loading => egui::Sense::FOCUSABLE,
         ButtonState::Disable => egui::Sense::hover(),
     };
-    let (rect, response) = ui.allocate_exact_size(size, sense);
+    // Like egui's Button: the button fills the space the layout gives it, so a
+    // justified layout stretches it, and the painted and clickable areas match.
+    let response = ui.allocate_response(size, sense);
+    let rect = response.rect;
     response.widget_info(|| {
         egui::WidgetInfo::labeled(
             egui::Role::Button,

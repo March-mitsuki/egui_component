@@ -2874,12 +2874,15 @@ fn layouts_take_every_egui_layout_field() {
             </layout>
             <layout cross_justify="true"><button id="wide">Wide</button></layout>
             <layout id="centered" height="200.0" main_justify="true" main_align="center">
-                <button id="middle">Middle</button>
+                <text id="middle">Middle</text>
+            </layout>
+            <layout id="tall" height="100.0" main_justify="true">
+                <button id="stretched">Stretched</button>
             </layout>
         </layout>"#,
     );
     let mut state = State::default();
-    frame(&ctx, &mut v, &mut state, vec![], false);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
     let rect = |id: &str| v.response(id).unwrap().rect;
     assert!(
         rect("w4").top() >= rect("w1").bottom(),
@@ -2893,9 +2896,31 @@ fn layouts_take_every_egui_layout_field() {
         "{:?}",
         rect("wide")
     );
-    let (middle, centered) = (rect("middle"), rect("centered"));
+    // Like egui's Button, a button paints the whole justified slot, not only its response.
+    let painted = |r: egui::Rect| {
+        out.shapes.iter().any(|c| {
+            matches!(&c.shape, egui::Shape::Rect(shape) if (shape.rect.width() - r.width()).abs() < 0.5
+                && (shape.rect.height() - r.height()).abs() < 0.5)
+        })
+    };
+    assert!(painted(rect("wide")), "cross_justify stretches the button");
     assert!(
-        (middle.center().y - centered.center().y).abs() < 0.5,
+        (rect("stretched").height() - 100.0).abs() < 0.5 && painted(rect("stretched")),
+        "main_justify stretches it along the main axis: {:?}",
+        rect("stretched")
+    );
+    // A text keeps its size, and main_align places it in the justified slot.
+    let middle = (out.shapes.iter())
+        .find_map(|c| match &c.shape {
+            egui::Shape::Text(t) if t.galley.text() == "Middle" => {
+                Some(egui::Rect::from_min_size(t.pos, t.galley.size()))
+            }
+            _ => None,
+        })
+        .expect("the text is painted");
+    let centered = rect("centered");
+    assert!(
+        (middle.center().y - centered.center().y).abs() < 1.0,
         "{middle:?} in {centered:?}"
     );
     assert!(v.last_error().is_none());

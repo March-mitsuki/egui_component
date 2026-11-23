@@ -27,13 +27,18 @@
         <button size="sm" variant="outline">theme</button>
         <button size="sm" variant="outline">bindings</button>
     </layout>
-    <!-- min_height grows the frame's content; main_justify gives the single child the
-         whole height, and main_align="center" centers it there. -->
-    <frame stroke.width="1.0" stroke.color="$theme.colors.gray.l4" corner_radius="6">
-        <layout min_width="260.0" height="96.0" main_justify="true" main_align="center" cross_align="center">
-            <button size="sm">Centered in 96 points</button>
+    <!-- main_justify gives each child the whole height: text keeps its size and
+         main_align="center" centers it there, while a button fills it, as in egui. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0">
+        <frame stroke.width="1.0" stroke.color="$theme.colors.gray.l4" corner_radius="6">
+            <layout width="160.0" height="72.0" main_justify="true" main_align="center" cross_align="center">
+                <text>Centered text</text>
+            </layout>
+        </frame>
+        <layout width="160.0" height="72.0" main_justify="true" cross_justify="true">
+            <button size="sm" variant="outline">Filled button</button>
         </layout>
-    </frame>
+    </layout>
     <!-- disabled and opacity apply to every child; both take a condition. -->
     <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
         <switch e-model="enabled" aria_label="Enable the group" />

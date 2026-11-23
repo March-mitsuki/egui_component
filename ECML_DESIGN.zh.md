@@ -70,7 +70,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 
 wrap 比 egui 的 `main_wrap` 多一步：为了保持 ID 稳定，每个元素都画在自己的 scope 子 Ui 里，而 egui 只有在控件向 placer 申请尺寸时才会换行，scope 不会这样做。所以在 `main_wrap` 布局里，运行时会记住每个子元素上一个 pass 的尺寸，像 egui 的 placer 一样，在放不下当前非空行剩余空间的子元素之前调用 `Ui::end_row`；尺寸新出现或变化时会重画这个 pass（`request_discard`），所以第一帧就能正确换行。`e-for` 在这里算一个子元素，它的各行在它内部换行。
 
-justify 决定的是子元素的槽位，而不是子元素本身的大小：egui 的控件会画满整个槽位，而本 crate 的 button、switch 和 checkbox 按自己的尺寸绘制，在槽位内按布局的对齐方式放置。所以 `main_justify` 配合 `main_align="center"` 能让单个 button 居中，但 `cross_justify` 不会把 button 拉宽。滚动区域、网格和面板需要独立约定，不应隐式塞进 `layout`。
+justify 决定的是子元素的槽位。与 egui 自己的控件一样，button 会填满槽位，所以 `cross_justify` 能得到整行宽的按钮；text、switch 和 checkbox 保持自己的尺寸，在槽位内按布局的对齐方式放置，所以 `main_justify` 配合 `main_align="center"` 能让单个 text 居中。滚动区域、网格和面板需要独立约定，不应隐式塞进 `layout`。
 
 ## Frame 约定
 
