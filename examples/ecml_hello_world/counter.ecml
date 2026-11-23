@@ -1,6 +1,9 @@
 <layout cross_align="center">
-    <!-- A centered card: the outer layout centers the capped one. -->
-    <layout max_width="400.0">
+    <!-- Vertical centering: Rust measures the card ("page") and binds the f32 space
+         above it; an empty layout with a height takes up that space. -->
+    <layout :height="top_space" />
+    <!-- A centered card: the outer layout centers the capped one horizontally. -->
+    <layout id="page" max_width="400.0">
         <card size="lg">
             <layout item_spacing.y="12.0">
                 <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">

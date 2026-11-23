@@ -22,7 +22,8 @@ Enter a name, increment the counter, then edit [counter.ecml](counter.ecml) and
 save. Change text, button variants or layout spacing: the interface reloads and
 the name/count stay intact. The interface is a `<card>` centered by a parent
 layout and capped with `max_width`; `<layout main_dir="right_to_left">` pushes
-the theme and Increment buttons to the right edge. The switch enables incrementing; the counter stops at
+the theme and Increment buttons to the right edge. The card is also centered
+vertically (see [Center a group vertically](#center-a-group-vertically)). The switch enables incrementing; the counter stops at
 10 and Reset clears it. The last button switches between the light and dark themes
 (see [Switch between light and dark themes](#switch-between-light-and-dark-themes)).
 See [main.rs](main.rs) for the example application.
@@ -146,6 +147,44 @@ the click already requests that repaint. Keep the `UiTheme` outside the state yo
 pass to `show`: `view.show(ui, &self.state.ui_theme.dark, &mut self.state)` borrows
 the state twice and does not compile. This example uses a button with a handler;
 the [todo app](../ecml_todo_app/README.md) uses a switch bound to the bool.
+
+## Center a group vertically
+
+egui can center a single widget in a justified layout, but not a group it has not
+measured yet, and ECML does no arithmetic. So the host measures and the template
+places: Rust reads the card's height from the previous `show` through
+`View::response`, computes the space above it, and binds that `f32` to an empty
+layout's `height`:
+
+```html
+<layout cross_align="center">
+    <layout :height="top_space" />
+    <layout id="page" max_width="400.0">
+        <card size="lg">...</card>
+    </layout>
+</layout>
+```
+
+```rust
+let available = ui.available_height();
+let card = self.view.response("page").map_or(0.0, |r| r.rect.height());
+// The spacer and the card are two items, so item_spacing.y separates them.
+let gap = ui.spacing().item_spacing.y;
+let top_space = ((available - card) / 2.0 - gap).max(0.0);
+if top_space != self.state.top_space {
+    self.state.top_space = top_space;
+    // First frame, or the card or window changed size: redraw this pass at once.
+    ui.ctx().request_discard("center the ECML card");
+}
+self.view.show(ui, theme, &mut self.state);
+```
+
+Register it with `.bind("top_space", |s| s.top_space)`. On the first frame the
+card has no measured height yet, so the pass is redrawn once (`request_discard`)
+and the card never appears off-center; after that the space only changes when the
+window or the card's height does. When the card is taller than the window, the
+space is 0 and the card starts at the top. The spacer can go anywhere in the
+template, so the same pattern centers one region of a view rather than all of it.
 
 ## Syntax reference
 

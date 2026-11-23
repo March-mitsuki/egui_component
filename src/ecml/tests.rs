@@ -339,56 +339,6 @@ fn watcher_wakes_idle_ui_handles_atomic_save_and_keeps_latest() {
 }
 
 #[test]
-fn counter_example_buttons_fit_the_demo_window() {
-    let ctx = egui::Context::default();
-    let mut view = builder()
-        .bind("can_increment", |s| s.enabled && s.count < 10)
-        .bind("theme_label", |_| String::from("Light mode"))
-        .on("reset", |s| s.count = 0)
-        .on("toggle_theme", |_| {})
-        .load(Source::inline(
-            "counter.ecml",
-            include_str!("../../examples/ecml_hello_world/counter.ecml"),
-        ))
-        .unwrap();
-    let mut state = State {
-        enabled: true,
-        ..Default::default()
-    };
-    let theme = theme();
-    for _ in 0..3 {
-        ctx.run_ui(
-            RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    Pos2::ZERO,
-                    egui::vec2(480.0, 460.0),
-                )),
-                ..Default::default()
-            },
-            |ui| {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    view.show(ui, &theme, &mut state);
-                    let button = view.response("increment").unwrap();
-                    assert!(
-                        ui.clip_rect().contains_rect(button.rect),
-                        "button {:?} outside viewport {:?}",
-                        button.rect,
-                        ui.clip_rect()
-                    );
-                    let toggle = view.response("enabled").unwrap();
-                    let input = view.response("name").unwrap();
-                    assert!(
-                        toggle.rect.top() - input.rect.bottom() < 120.0,
-                        "row consumed remaining window height"
-                    );
-                });
-            },
-        )
-        .drop_without_applying_deltas();
-    }
-}
-
-#[test]
 fn dotted_attributes_are_strict_and_aliases_are_rejected() {
     let parsed = parser::parse(
         "<layout\n item_spacing.x = '8'\titem_spacing.y=\"12\"/>",
@@ -2993,4 +2943,135 @@ fn layout_sizing_bindings_are_f32_and_clamped() {
             .message
             .contains("has type i8, but this attribute takes f32")
     );
+}
+
+#[test]
+fn a_bound_height_spacer_centers_a_measured_group_from_rust() {
+    // The host pattern from ecml_hello_world: Rust reads the group's height from the
+    // previous show and binds the space above it; an empty layout with a height takes it.
+    let ctx = egui::Context::default();
+    let mut v = metrics_view(
+        r#"<layout cross_align="center">
+            <layout :height="width" />
+            <layout id="page" max_width="200.0">
+                <text>One</text>
+                <text>Two</text>
+                <text>Three</text>
+            </layout>
+        </layout>"#,
+    );
+    let mut state = Metrics::default();
+    let theme = theme();
+    let mut passes = 0;
+    for _ in 0..2 {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(600.0, 500.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                let available = ui.available_height();
+                let page = v.response("page").map_or(0.0, |r| r.rect.height());
+                let top = ((available - page) / 2.0 - ui.spacing().item_spacing.y).max(0.0);
+                if top != state.width {
+                    state.width = top;
+                    ui.ctx().request_discard("center");
+                }
+                v.show(ui, &theme, &mut state);
+            },
+        );
+        output.textures_delta.clear();
+        passes += output.platform_output.num_completed_passes;
+    }
+    let page = v.response("page").unwrap().rect;
+    assert!(page.height() > 40.0, "{page:?}");
+    assert!((page.center().y - 250.0).abs() < 0.5, "{page:?}");
+    // The 200-point box is centered horizontally; the response covers its content.
+    assert!((page.left() - 200.0).abs() < 0.5, "{page:?}");
+    // The first frame measures and redraws once; the second is already stable.
+    assert_eq!(passes, 3);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn hello_world_centers_its_card_and_fits_its_window() {
+    // ecml_hello_world's template and host code, at its window size.
+    #[derive(Default)]
+    struct Hello {
+        name: String,
+        count: i32,
+        enabled: bool,
+        dark: bool,
+        top_space: f32,
+    }
+    let mut v = View::<Hello>::builder()
+        .model("name", |s| s.name.clone(), |s, value| s.name = value)
+        .model("enabled", |s| s.enabled, |s, value| s.enabled = value)
+        .bind("count", |s| s.count)
+        .bind("top_space", |s| s.top_space)
+        .bind("can_increment", |s| s.enabled && s.count < 10)
+        .bind("theme_label", |s| {
+            if s.dark { "Light mode" } else { "Dark mode" }.to_owned()
+        })
+        .on("increment", |s| s.count += 1)
+        .on("reset", |s| s.count = 0)
+        .on("toggle_theme", |s| s.dark = !s.dark)
+        .load(Source::inline(
+            "counter.ecml",
+            include_str!("../../examples/ecml_hello_world/counter.ecml"),
+        ))
+        .unwrap();
+    let ctx = egui::Context::default();
+    let theme = theme();
+    let mut state = Hello {
+        enabled: true,
+        ..Default::default()
+    };
+    let mut panel = egui::Rect::NOTHING;
+    for size in [
+        egui::vec2(480.0, 460.0),
+        egui::vec2(480.0, 460.0),
+        egui::vec2(480.0, 800.0),
+    ] {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, size)),
+                ..Default::default()
+            },
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    panel = ui.available_rect_before_wrap();
+                    let available = ui.available_height();
+                    let card = v.response("page").map_or(0.0, |r| r.rect.height());
+                    let gap = ui.spacing().item_spacing.y;
+                    let top_space = ((available - card) / 2.0 - gap).max(0.0);
+                    if top_space != state.top_space {
+                        state.top_space = top_space;
+                        ui.ctx().request_discard("center the ECML card");
+                    }
+                    v.show(ui, &theme, &mut state);
+                });
+            },
+        );
+        output.textures_delta.clear();
+        let page = v.response("page").unwrap().rect;
+        assert!(
+            (page.center().y - panel.center().y).abs() < 1.0,
+            "{size:?}: card {page:?} in panel {panel:?}"
+        );
+        let button = v.response("increment").unwrap().rect;
+        assert!(
+            panel.contains_rect(button),
+            "button {button:?} outside {panel:?}"
+        );
+        let (toggle, input) = (v.response("enabled").unwrap(), v.response("name").unwrap());
+        assert!(
+            toggle.rect.top() - input.rect.bottom() < 120.0,
+            "a row consumed the remaining window height"
+        );
+    }
+    assert!(v.last_error().is_none());
 }

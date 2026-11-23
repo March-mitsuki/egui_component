@@ -6,6 +6,8 @@ struct State {
     count: i32,
     enabled: bool,
     dark: bool,
+    /// Space above the card, computed by the host each frame to center it vertically.
+    top_space: f32,
 }
 struct App {
     state: State,
@@ -24,6 +26,19 @@ impl eframe::App for App {
         visuals.panel_fill = theme.colors.bg.base;
         ui.ctx().set_visuals(visuals);
         egui::CentralPanel::default().show(ui, |ui| {
+            // egui cannot center a group it has not measured, so center it from Rust:
+            // read the card's height from the previous show, and bind the space above it.
+            let available = ui.available_height();
+            let card = self.view.response("page").map_or(0.0, |r| r.rect.height());
+            // The spacer and the card are two items, so item_spacing.y separates them.
+            let gap = ui.spacing().item_spacing.y;
+            let top_space = ((available - card) / 2.0 - gap).max(0.0);
+            if top_space != self.state.top_space {
+                self.state.top_space = top_space;
+                // On the first frame, or after the card or window changes size, redraw
+                // this pass with the new space so the card never shows off-center.
+                ui.ctx().request_discard("center the ECML card");
+            }
             self.view.show(ui, theme, &mut self.state);
         });
     }
@@ -33,6 +48,7 @@ fn main() -> eframe::Result {
         .model("name", |s| s.name.clone(), |s, value| s.name = value)
         .model("enabled", |s| s.enabled, |s, value| s.enabled = value)
         .bind("count", |s| s.count)
+        .bind("top_space", |s| s.top_space)
         .bind("can_increment", |s| s.enabled && s.count < 10)
         .bind("theme_label", |s| {
             if s.dark { "Light mode" } else { "Dark mode" }.to_owned()
