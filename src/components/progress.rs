@@ -1,4 +1,5 @@
 //! Theme-driven progress: `Some(0.0..=1.0)` or `None` for indeterminate work.
+//! Like egui's `ProgressBar`, it fills the available width unless `Style::width` is smaller.
 use crate::theme::Theme;
 use egui::{Color32, Response, Sense, Ui};
 
@@ -12,7 +13,8 @@ pub struct Style {
 impl Style {
     pub fn new(theme: &Theme) -> Self {
         Self {
-            width: 240.0,
+            // Capped by the available width when drawn, so the default fills the row.
+            width: f32::INFINITY,
             height: 6.0,
             track_color: theme.colors.gray.l2,
             fill_color: theme.colors.primary.l6,
@@ -27,6 +29,19 @@ impl Style {
         self
     }
 }
+/// Behavior of [`render`], separate from visual styling.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options<'a> {
+    /// The name screen readers read with the value, like `aria-label`, such as
+    /// `"Completed"`. It is not drawn.
+    pub aria_label: Option<&'a str>,
+}
+impl<'a> Options<'a> {
+    pub fn aria_label(mut self, label: &'a str) -> Self {
+        self.aria_label = Some(label);
+        self
+    }
+}
 fn fraction(value: f32) -> f32 {
     if value.is_finite() {
         value.clamp(0.0, 1.0)
@@ -34,7 +49,7 @@ fn fraction(value: f32) -> f32 {
         0.0
     }
 }
-pub fn render(ui: &mut Ui, value: Option<f32>, style: Style) -> Response {
+pub fn render(ui: &mut Ui, value: Option<f32>, style: Style, options: Options<'_>) -> Response {
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(
             style.width.max(0.0).min(ui.available_width().max(0.0)),
@@ -44,6 +59,7 @@ pub fn render(ui: &mut Ui, value: Option<f32>, style: Style) -> Response {
     );
     response.widget_info(|| {
         let mut info = egui::WidgetInfo::new(egui::Role::ProgressIndicator);
+        info.label = options.aria_label.map(str::to_owned);
         info.value = value.map(|value| (fraction(value) * 100.0) as f64);
         info
     });

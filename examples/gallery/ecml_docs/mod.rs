@@ -39,6 +39,10 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         EcmlTopic::QuickStart
         | EcmlTopic::Text
         | EcmlTopic::Button
+        | EcmlTopic::IconButton
+        | EcmlTopic::SegmentedControl
+        | EcmlTopic::Progress
+        | EcmlTopic::Icon
         | EcmlTopic::TextEdit
         | EcmlTopic::Switch
         | EcmlTopic::Checkbox
@@ -121,6 +125,10 @@ pub enum Demo {
     Counter,
     Text,
     Button,
+    IconButton,
+    SegmentedControl,
+    Progress,
+    Icon,
     TextEdit,
     Switch,
     Checkbox,
@@ -136,7 +144,7 @@ pub enum Demo {
     TextEvents,
 }
 impl Demo {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 20] = [
         Self::Counter,
         Self::Todos,
         Self::Projects,
@@ -144,10 +152,14 @@ impl Demo {
         Self::Styling,
         Self::Text,
         Self::Button,
+        Self::IconButton,
         Self::TextEdit,
         Self::TextEvents,
         Self::Switch,
         Self::Checkbox,
+        Self::SegmentedControl,
+        Self::Progress,
+        Self::Icon,
         Self::Layout,
         Self::Frame,
         Self::Card,
@@ -160,6 +172,10 @@ impl Demo {
             EcmlTopic::Bindings => Self::Counter,
             EcmlTopic::Text => Self::Text,
             EcmlTopic::Button => Self::Button,
+            EcmlTopic::IconButton => Self::IconButton,
+            EcmlTopic::SegmentedControl => Self::SegmentedControl,
+            EcmlTopic::Progress => Self::Progress,
+            EcmlTopic::Icon => Self::Icon,
             EcmlTopic::TextEdit => Self::TextEdit,
             EcmlTopic::Switch => Self::Switch,
             EcmlTopic::Checkbox => Self::Checkbox,
@@ -185,6 +201,10 @@ impl Demo {
             Self::Counter => "counter.ecml",
             Self::Text => "text.ecml",
             Self::Button => "button.ecml",
+            Self::IconButton => "icon_button.ecml",
+            Self::SegmentedControl => "segmented_control.ecml",
+            Self::Progress => "progress.ecml",
+            Self::Icon => "icon.ecml",
             Self::TextEdit => "text_edit.ecml",
             Self::Switch => "switch.ecml",
             Self::Checkbox => "checkbox.ecml",
@@ -205,6 +225,10 @@ impl Demo {
             Self::Counter => include_str!("templates/counter.ecml"),
             Self::Text => include_str!("templates/text.ecml"),
             Self::Button => include_str!("templates/button.ecml"),
+            Self::IconButton => include_str!("templates/icon_button.ecml"),
+            Self::SegmentedControl => include_str!("templates/segmented_control.ecml"),
+            Self::Progress => include_str!("templates/progress.ecml"),
+            Self::Icon => include_str!("templates/icon.ecml"),
             Self::TextEdit => include_str!("templates/text_edit.ecml"),
             Self::Switch => include_str!("templates/switch.ecml"),
             Self::Checkbox => include_str!("templates/checkbox.ecml"),
@@ -273,6 +297,7 @@ impl EcmlDocs {
                 })
                 .collect(),
                 next_id: 200,
+                filter: "all".into(),
                 ..Default::default()
             },
             playgrounds: Demo::ALL

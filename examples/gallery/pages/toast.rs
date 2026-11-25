@@ -62,6 +62,7 @@ pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
                     ui,
                     None,
                     egui_component::components::progress::Style::new(theme),
+                    Default::default(),
                 );
             },
         );

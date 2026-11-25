@@ -11,7 +11,10 @@ use super::template::{
 };
 use super::{parser, source, template};
 use crate::{
-    components::{button, card, checkbox, separator, switch, text, text_edit},
+    components::{
+        button, card, checkbox, icon, icon_button, progress, segmented_control, separator, switch,
+        text, text_edit, tooltip,
+    },
     theme::Theme,
 };
 use std::{
@@ -916,6 +919,13 @@ impl<S: 'static> Runtime<'_, S> {
         }
         clamped
     }
+    /// The image an icon attribute picks this pass.
+    fn icon(&self, access: &Access<'_, S>, expr: &Expr<Ref>) -> egui::ImageSource<'static> {
+        match self.get(access, self.value(access, expr)) {
+            Value::Icon(source) => source,
+            _ => unreachable!("validated icon binding"),
+        }
+    }
     fn text_expr(&self, access: &Access<'_, S>, expr: &TextExpr) -> String {
         self.text(access, self.pick(access, expr))
     }
@@ -1326,6 +1336,7 @@ fn render<S: 'static>(
                     disabled,
                     loading,
                     aria_label,
+                    tooltip,
                     click,
                 } => {
                     let icon = |expr: &Option<Expr<Ref>>| match expr {
@@ -1358,11 +1369,119 @@ fn render<S: 'static>(
                         aria_label: aria_label.as_deref(),
                     };
                     let response = button::render(ui, &rt.text(access, text), style, options);
+                    show_tooltip(&response, tooltip.as_ref(), theme, rt, access);
                     if rt.first
                         && response.clicked()
                         && let Some(click) = click
                     {
                         rt.handle(access, *click);
+                    }
+                    Some(response)
+                }
+                Kind::IconButton {
+                    icon,
+                    size,
+                    variant,
+                    color,
+                    aria_label,
+                    tooltip,
+                    click,
+                } => {
+                    let style = icon_button::Style::new(
+                        theme,
+                        color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
+                        rt.value(access, size),
+                        rt.value(access, variant),
+                    );
+                    let source = rt.icon(access, icon);
+                    let aria_label = rt.text_expr(access, aria_label);
+                    let response = icon_button::render(ui, source, &aria_label, style);
+                    show_tooltip(&response, tooltip.as_ref(), theme, rt, access);
+                    if rt.first
+                        && response.clicked()
+                        && let Some(click) = click
+                    {
+                        rt.handle(access, *click);
+                    }
+                    Some(response)
+                }
+                Kind::Icon {
+                    icon,
+                    box_size,
+                    icon_size,
+                    color,
+                    aria_label,
+                } => {
+                    let mut style = icon::Style::new(theme);
+                    if let Some(size) = box_size {
+                        style = style.box_size(rt.float(access, size));
+                    }
+                    if let Some(size) = icon_size {
+                        style = style.icon_size(rt.float(access, size));
+                    }
+                    if let Some(color) = color {
+                        style = style.color(rt.value(access, color).get(theme));
+                    }
+                    let aria_label = aria_label.as_ref().map(|label| rt.text_expr(access, label));
+                    let mut options = icon::Options::default();
+                    if let Some(label) = &aria_label {
+                        options = options.aria_label(label);
+                    }
+                    Some(icon::render(ui, rt.icon(access, icon), style, options))
+                }
+                Kind::Progress {
+                    value,
+                    width,
+                    height,
+                    aria_label,
+                } => {
+                    let mut style = progress::Style::new(theme);
+                    if let Some(width) = width {
+                        style = style.width(rt.float(access, width));
+                    }
+                    if let Some(height) = height {
+                        style = style.height(rt.float(access, height));
+                    }
+                    let value = value.as_ref().map(|v| rt.float(access, v));
+                    let aria_label = aria_label.as_ref().map(|label| rt.text_expr(access, label));
+                    let mut options = progress::Options::default();
+                    if let Some(label) = &aria_label {
+                        options = options.aria_label(label);
+                    }
+                    Some(progress::render(ui, value, style, options))
+                }
+                Kind::SegmentedControl {
+                    model,
+                    choices,
+                    disabled,
+                } => {
+                    let Value::String(current) = rt.get(access, *model) else {
+                        unreachable!()
+                    };
+                    // Choices are told apart by index; a model matching none selects none.
+                    let mut selected = choices
+                        .iter()
+                        .position(|(value, _)| *value == current)
+                        .unwrap_or(usize::MAX);
+                    let labels: Vec<String> = choices
+                        .iter()
+                        .map(|(_, label)| rt.text(access, label))
+                        .collect();
+                    let items: Vec<(usize, &str)> =
+                        labels.iter().map(String::as_str).enumerate().collect();
+                    let options = segmented_control::Options::default()
+                        .disabled(rt.boolean(access, disabled));
+                    let response = segmented_control::render(
+                        ui,
+                        &mut selected,
+                        &items,
+                        segmented_control::Style::new(theme),
+                        options,
+                    );
+                    if response.changed()
+                        && let Some((value, _)) = choices.get(selected)
+                    {
+                        rt.write(access, *model, Value::String(value.clone()));
                     }
                     Some(response)
                 }
@@ -1570,6 +1689,27 @@ fn render<S: 'static>(
     rt.focus_inside |= focus_before;
 }
 
+/// Shows a `tooltip` attribute's text while `target` is hovered or keyboard-focused.
+fn show_tooltip<S: 'static>(
+    target: &egui::Response,
+    tooltip: Option<&TextExpr>,
+    theme: &Theme,
+    rt: &Runtime<'_, S>,
+    access: &Access<'_, S>,
+) {
+    let Some(tooltip) = tooltip else {
+        return;
+    };
+    let content = rt.text_expr(access, tooltip);
+    tooltip::render(
+        target,
+        |ui| {
+            text::render(ui, &content, text::Style::new(theme), Default::default());
+        },
+        &tooltip::Style::new(theme),
+        Default::default(),
+    );
+}
 /// Each node draws in its own child Ui (for stable IDs), and egui wraps only what is
 /// allocated straight into a `main_wrap` Ui. So, as egui's placer would, start a new row
 /// with `Ui::end_row` when the node's size from the previous pass does not fit the rest

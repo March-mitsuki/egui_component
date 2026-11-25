@@ -265,12 +265,14 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
   - text 的 `size`（主题字号 `xxs`–`xl`，或大号加粗的预设 `heading`）、`font_weight`（`thin` … `black`，会覆盖预设的字重）、`color`、`underline`、`strikethrough`、`truncate`、`selectable`；
   - button 的 `size`、`variant`、`color`、`disabled`、`loading`（两者同时成立时以 disabled 为准）；
   - text_edit 的 `size`、`variant`、`color`、`disabled`、`read_only`、`input_type`（`text`、`password`）；
-  - switch 的 `size`、`color`、`disabled`；checkbox 的 `size`、`color`、`disabled`、`indeterminate`；
+  - icon_button 的 `size`、`variant`、`color`；
+  - switch 的 `size`、`color`、`disabled`；checkbox 的 `size`、`color`、`disabled`、`indeterminate`；segmented_control 的 `disabled`；
+  - icon 的 `color`，与 text 一样是主题颜色；
   - layout 的 `main_wrap`、`main_justify`、`cross_justify`、`take_available_width`、`take_available_height` 和 `disabled`；
-  - 数值属性：layout 的尺寸、`item_spacing.x`、`item_spacing.y` 和 `opacity`；frame 的边距、`corner_radius` 和 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；
-  - 文字属性 `placeholder`、`aria_label` 和 `password_toggle_aria_label`。
+  - 数值属性：layout 的尺寸、`item_spacing.x`、`item_spacing.y` 和 `opacity`；frame 的边距、`corner_radius` 和 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size`；
+  - 文字属性 `placeholder`、`aria_label`、`tooltip` 和 `password_toggle_aria_label`。
 
-  button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。padding、圆角、palette 等底层 `Style` 字段不开放：它们由主题决定，若要在模板中单独覆盖，需要另行设计机制。
+  button、icon_button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。padding、圆角、palette 等底层 `Style` 字段不开放：它们由主题决定，若要在模板中单独覆盖，需要另行设计机制。
 - 表达式在每次绘制元素时求值，读取规则与 `:disabled` 相同：在循环内，缓冲的写入在下一个 pass 才可见。样式不会改变身份。
 
 
@@ -282,11 +284,11 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 | --- | --- |
 | `i8`（`egui::Margin`） | frame 的 `inner_margin`、`outer_margin` 及其单边 |
 | `u8`（`egui::CornerRadius`） | frame 的 `corner_radius` 及其单角 |
-| `f32` | layout 的 `width`、`min_width`、`max_width`、`height`、`min_height`、`max_height`、`item_spacing.x`、`item_spacing.y`、`opacity`；frame 的 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio` |
+| `f32` | layout 的 `width`、`min_width`、`max_width`、`height`、`min_height`、`max_height`、`item_spacing.x`、`item_spacing.y`、`opacity`；frame 的 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size` |
 
 - 字面量采用 Rust 的十进制写法：`4`、`-4`、`1_000`、`8.0`、`8.`、`1.5e2`。后缀可选，写了就必须与字段类型一致（`4_i8`、`4i8`、`8.0_f32`），所以在边距上写 `4_i32` 会报错。与 Rust 相同，`f32` 字段必须写浮点字面量（`8.0`，不能写 `8`），整数字段必须写整数。不支持十六进制、八进制和二进制。
 - binding 的类型必须与字段完全一致：边距注册为 `i8`，圆角注册为 `u8`，宽度注册为 `f32`。在边距上使用 `i32` 或 `i64` 的 binding 会在加载时报错，并写明需要的类型。类型转换和截断放在 Rust getter 里（`(h / 2.0).clamp(-128.0, 127.0) as i8`）。
-- egui 有进一步限制的字段也会检查：尺寸、间距和 `stroke.width` 必须是有限非负数，`ratio` 和 `opacity` 必须在 0.0 到 1.0 之间。超出范围的字面量无法加载。binding 的值超出范围时，绘制时会截断到合法值（NaN 取最小值），并通过 `last_error()` 在该属性的位置报告，直到之后某个 pass 读到合法值为止。
+- egui 有进一步限制的字段也会检查：尺寸、间距和 `stroke.width` 必须是有限非负数，`ratio`、`opacity` 和 progress 的 `value` 必须在 0.0 到 1.0 之间。超出范围的字面量无法加载。binding 的值超出范围时，绘制时会截断到合法值（NaN 取最小值），并通过 `last_error()` 在该属性的位置报告，直到之后某个 pass 读到合法值为止。
 - 不支持算术。在 Rust 里计算好再 bind 结果；模板只能用条件在字面量和 binding 之间选择。
 ## 文本输入事件与焦点
 
@@ -355,6 +357,7 @@ View::<State>::builder()
 
 - 图标和 String、bool 一样是一种值类型：`.bind()`（或行的 `.bind()`）返回 `egui::ImageSource<'static>` 即可注册，所以内置的 `ICONS`、Lucide 常量和应用自己用 `include_image!` 引入的 SVG 都能用。模板只能引用图标的名字，不能构造图标。
 - button 的 `:icon_left` 和 `:icon_right` 接受一个图标 binding，或在两者之间选择的 `cond ? a : b` 表达式，映射到 `button::Style::icon_left`/`icon_right`。静态写法（`icon_left="heart"`）会报错，因为图标只能来自 binding；非图标类型的 binding 和带引号的单词也会报错。
+- icon_button 和 icon 的图像来自必填的 `:icon`，规则相同，映射到 `icon_button::render` 和 `icon::render` 的 `icon` 参数。
 - 模板不提供类似 `$theme` 的内置 `$icons` 路径：列出全部 Lucide 图标的名字表会把所有图标都链接进二进制，而 binding 只会链接应用实际用到的图标。
 - 图标不能作为文字显示：`{{ heart }}` 会在编译期报错。
 - 标签为空的 button 必须写 `aria_label`，否则读屏器无法为它命名；这在编译模板时检查。只有插值的标签也算有文字。
@@ -368,15 +371,40 @@ View::<State>::builder()
 <switch e-model="dark" aria_label="Dark mode" />
 ```
 
-- button、checkbox 和 switch 上的 `aria_label` 映射到组件的 `Options::aria_label`：读屏器读出的名称，替代可见文字，与 HTML 的 `aria-label` 相同，不会被绘制。可见文字不够明确（很多行都是“Delete”）或没有可见文字（没有内容的 checkbox、switch）时使用。
+- button、checkbox、switch、icon 和 progress 上的 `aria_label` 映射到组件的 `Options::aria_label`，icon_button 上的映射到 `icon_button::render` 的 `aria_label` 参数，所以在 icon_button 上必填。它是读屏器读出的名称，替代可见文字，与 HTML 的 `aria-label` 相同，不会被绘制。可见文字不够明确（很多行都是“Delete”）或没有可见文字（没有内容的 checkbox、switch）时使用。
 - 它与 `placeholder` 一样支持插值，`:aria_label` 可以按条件在几段文字之间选择（见“动态样式”）。
+- 没有 `aria_label` 的 icon 是装饰性的，读屏器会跳过；有名称时作为图像读出。进度条的名称会和百分比一起读出。
 - 其他元素不接受它：text 本身就会被读出，layout 和 fragment 不绘制控件，text_edit 在 Rust 中还没有覆盖名称的选项。为 text_edit 命名（Rust 的 `field` 已经能关联可见标签）以及其他 ARIA 属性留作未来工作。
+
+## Tooltip
+
+```html
+<icon_button :icon="trash" aria_label="Delete {{ todo.title }}" tooltip="Delete"
+             @click="todo.remove" />
+```
+
+- button 和 icon_button 上的 `tooltip` 用控件的 response 和这段文字调用 `tooltip::render`，文字使用主题的默认文字样式，外观使用 `tooltip::Style::new`。与 Rust 组件相同，控件被悬停或获得键盘焦点时显示，按 Esc 隐藏。
+- 它是属性而不是 tag，因为 Rust 的 tooltip 附着在目标的 response 上，自身不占位置。内容只能是文字，支持插值和 `:tooltip`；更丰富的内容需要插槽，留作未来工作。其他元素不接受它。
+
+## Segmented control
+
+```html
+<segmented_control e-model="filter">
+    <choice value="all">All {{ total }}</choice>
+    <choice value="active">Active</choice>
+</segmented_control>
+```
+
+- `e-model` 接受 `String` model。每个 `<choice>` 对应 `segmented_control::render` 的 `choices` 参数中的一项：`value` 是选中它时 model 的值，元素内的文字（支持插值）是标签。绘制时按位置区分选项，所以 value 只需不重复；重复会在加载时报错。
+- `<choice>` 不是组件：它只能直接写在 segmented_control 里，只接受 `value`（不接受 `id`、`visible` 或指令），只能包含文字。segmented_control 至少包含一个 choice，且不能包含其他内容。
+- model 与所有 value 都不匹配时没有选项被选中；此时分组的 Tab 停靠点是第一个选项，与 Rust 相同。只有选项被激活时才会写入 model。
+- Rust 枚举在 binding 的 getter 和 setter 里转换；ECML 没有枚举值。
 
 ## 扩展 ECML
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、fragment、text、button、text_edit、switch、checkbox，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令。事件有 `@click`、上述 text_edit 事件和 text 的点击事件。其他事件、多行输入、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、自定义 Rust 插槽、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、fragment、card、separator、text、button、icon_button、icon、progress、segmented_control、text_edit、switch、checkbox，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令。事件有 `@click`、上述 text_edit 事件和 text 的点击事件。其他事件、多行输入、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、自定义 Rust 插槽、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 

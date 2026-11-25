@@ -54,7 +54,12 @@ pub fn start(ctx: &egui::Context) {
             let mut style = progress::Style::new(theme).width(260.0);
             style.fill_color = egui::Color32::WHITE;
             style.track_color = egui::Color32::from_white_alpha(60);
-            progress::render(ui, value, style);
+            progress::render(
+                ui,
+                value,
+                style,
+                progress::Options::default().aria_label("Font download"),
+            );
             ui.label(match total {
                 Some(total) => format!(
                     "{:.1} / {:.1} MiB",

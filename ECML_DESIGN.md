@@ -512,17 +512,20 @@ fragment.
     both hold);
   - text_edit `size`, `variant`, `color`, `disabled`, `read_only`, `input_type`
     (`text`, `password`);
+  - icon_button `size`, `variant`, `color`;
   - switch `size`, `color`, `disabled`; checkbox `size`, `color`, `disabled`,
-    `indeterminate`;
+    `indeterminate`; segmented_control `disabled`;
+  - icon `color`, a theme color like text's;
   - layout `main_wrap`, `main_justify`, `cross_justify`,
     `take_available_width`, `take_available_height` and `disabled`;
   - the numeric attributes: layout sizes, `item_spacing.x`, `item_spacing.y` and
     `opacity`; frame margins, `corner_radius` and `stroke.width`; button and
-    text_edit `width`; separator `ratio`;
-  - the text attributes `placeholder`, `aria_label` and
+    text_edit `width`; separator `ratio`; progress `value`, `width`, `height`;
+    icon `box_size`, `icon_size`;
+  - the text attributes `placeholder`, `aria_label`, `tooltip` and
     `password_toggle_aria_label`.
 
-  `color` on button, text_edit, switch and checkbox is a color scale, passed to
+  `color` on button, icon_button, text_edit, switch and checkbox is a color scale, passed to
   the component's `_color` constructors. Text lines are 1 point wide in the text
   color, mapping to `text::Style::underline`/`strikethrough`. `main_dir`,
   `main_align` and `cross_align` stay constant. In a text attribute a static value is text as
@@ -546,7 +549,7 @@ Rust code would:
 | --- | --- |
 | `i8` (`egui::Margin`) | frame `inner_margin`, `outer_margin` and their sides |
 | `u8` (`egui::CornerRadius`) | frame `corner_radius` and its corners |
-| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; frame `stroke.width`; button and text_edit `width`; separator `ratio` |
+| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; frame `stroke.width`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size` |
 
 - Literals are Rust decimal literals: `4`, `-4`, `1_000`, `8.0`, `8.`, `1.5e2`.
   A suffix is optional and must match the field (`4_i8`, `4i8`, `8.0_f32`), so
@@ -558,8 +561,8 @@ Rust code would:
   load error naming the expected type. Convert and clamp in the Rust getter
   (`(h / 2.0).clamp(-128.0, 127.0) as i8`).
 - Fields egui restricts further are checked as well: sizes, spacing and
-  `stroke.width` must be finite and nonnegative, and `ratio` and `opacity` from
-  0.0 to 1.0. Literals outside the range fail to load. A binding outside it is
+  `stroke.width` must be finite and nonnegative, and `ratio`, `opacity` and
+  progress `value` from 0.0 to 1.0. Literals outside the range fail to load. A binding outside it is
   clamped when drawn (NaN to the minimum) and reported through `last_error()` at
   the attribute, until a later pass reads a valid value.
 - There is no arithmetic. Compute values in Rust and bind the result; a template
@@ -714,6 +717,9 @@ View::<State>::builder()
   expression choosing between them, mapping to `button::Style::icon_left`/
   `icon_right`. The static form (`icon_left="heart"`) is rejected, since icons come
   only from bindings, as are non-icon bindings and quoted words.
+- icon_button and icon take their image from a required `:icon`, with the same
+  rules, mapping to the `icon` parameter of `icon_button::render` and
+  `icon::render`.
 - Templates do not get a built-in `$icons` path like `$theme`: a table naming every
   Lucide icon would link all of them into the binary, while bindings link only the
   icons an app uses.
@@ -732,17 +738,58 @@ View::<State>::builder()
 <switch e-model="dark" aria_label="Dark mode" />
 ```
 
-- `aria_label` on button, checkbox and switch maps to the components'
-  `Options::aria_label`: the name screen readers announce, replacing the visible
+- `aria_label` on button, checkbox, switch, icon and progress maps to the
+  components' `Options::aria_label`, and on icon_button to the `aria_label`
+  parameter of `icon_button::render`, which is why it is required there: the name screen readers announce, replacing the visible
   text, like HTML `aria-label`. It is never drawn. Use it when the visible text
   alone is unclear (many rows' "Delete") or missing (a checkbox without content, a
   switch).
 - Like `placeholder` it interpolates, and `:aria_label` picks between texts with a
   condition (see Dynamic styling).
+- An icon without `aria_label` is decorative and skipped by screen readers; with
+  one it is read as an image. A progress bar's name is read with its percentage.
 - Other elements reject it: text is read as itself, layouts and fragments draw no
   control, and text_edit has no name override in Rust yet. Labelling a text_edit
   (Rust `field` already links a visible label) and other ARIA properties are future
   work.
+
+## Tooltips
+
+```html
+<icon_button :icon="trash" aria_label="Delete {{ todo.title }}" tooltip="Delete"
+             @click="todo.remove" />
+```
+
+- `tooltip` on button and icon_button calls `tooltip::render` with the control's
+  response and the text, drawn with the theme's default text style and
+  `tooltip::Style::new`. It shows while the control is hovered or has keyboard
+  focus, and Escape hides it, as the Rust component does.
+- It is an attribute rather than a tag because the Rust tooltip attaches to a
+  target's response and takes no space of its own. Its content is text only,
+  with interpolation and `:tooltip`; richer content would need a slot and is
+  future work. Other elements reject it.
+
+## Segmented control
+
+```html
+<segmented_control e-model="filter">
+    <choice value="all">All {{ total }}</choice>
+    <choice value="active">Active</choice>
+</segmented_control>
+```
+
+- `e-model` takes a `String` model. Each `<choice>` maps to one entry of the
+  `choices` parameter of `segmented_control::render`: `value` is what the model
+  takes when it is chosen, and its text content, with interpolation, the label.
+  Choices are told apart by position when drawing, so values only need to be
+  unique; a duplicate is a load error.
+- `<choice>` is not a component: it is valid only directly inside
+  segmented_control, takes only `value` (no `id`, `visible` or directives) and
+  holds only text. A segmented_control holds at least one choice and nothing else.
+- A model matching no value selects nothing; the group's Tab stop is then its
+  first choice, as in Rust. The model is written only when a choice is activated.
+- Rust enums are mapped in the binding's getter and setter; ECML has no enum
+  values.
 
 ## Extending ECML
 
@@ -757,8 +804,9 @@ designed here first and moves to the gallery once implemented; runtime contracts
 and invariants stay here. New ECML examples are only for complete application
 scenarios and are named `ecml_*`.
 
-Current adapters are layout, fragment, text, button, text_edit, switch and
-checkbox, plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives. Events
+Current adapters are layout, frame, fragment, card, separator, text, button,
+icon_button, icon, progress, segmented_control, text_edit, switch and checkbox,
+plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives. Events
 are `@click`, the text_edit events and the text click events above. Other events,
 multiline input, Rust-computed style values, other `$theme` fields, nested state
 paths, custom Rust slots, more types/components, derive helpers, lazy models and browser hot reload are

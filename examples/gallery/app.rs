@@ -1436,6 +1436,10 @@ mod layout_tests {
             Page::Ecml(EcmlTopic::Frame),
             Page::Ecml(EcmlTopic::Card),
             Page::Ecml(EcmlTopic::Separator),
+            Page::Ecml(EcmlTopic::IconButton),
+            Page::Ecml(EcmlTopic::SegmentedControl),
+            Page::Ecml(EcmlTopic::Progress),
+            Page::Ecml(EcmlTopic::Icon),
             Page::ThemeGenerator,
             Page::Home,
         ] {

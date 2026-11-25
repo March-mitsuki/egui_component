@@ -310,6 +310,18 @@ fn words<T: Copy>(name: &str, options: &[(&str, T)]) -> impl Fn(Leaf) -> Result<
         Leaf::Name(n) => Err(not_a_name(n)),
     }
 }
+const BUTTON_SIZES: &[(&str, ButtonSize)] = &[
+    ("xs", ButtonSize::Xs),
+    ("sm", ButtonSize::Sm),
+    ("md", ButtonSize::Md),
+    ("lg", ButtonSize::Lg),
+];
+const BUTTON_VARIANTS: &[(&str, ButtonVariant)] = &[
+    ("solid", ButtonVariant::Solid),
+    ("surface", ButtonVariant::Surface),
+    ("outline", ButtonVariant::Outline),
+    ("ghost", ButtonVariant::Ghost),
+];
 fn color(leaf: Leaf) -> Result<ThemeColor, String> {
     match leaf {
         Leaf::Theme(path) => theme_color(path),
@@ -460,7 +472,40 @@ pub(super) enum Kind {
         disabled: BoolExpr,
         loading: BoolExpr,
         aria_label: Option<TextExpr>,
+        tooltip: Option<TextExpr>,
         click: Option<Ref>,
+    },
+    /// An icon-only button, like the Rust `icon_button` component; `aria_label` names it.
+    IconButton {
+        icon: Expr<Ref>,
+        size: Expr<ButtonSize>,
+        variant: Expr<ButtonVariant>,
+        color: Option<Expr<ThemeScale>>,
+        aria_label: TextExpr,
+        tooltip: Option<TextExpr>,
+        click: Option<Ref>,
+    },
+    /// A themed image, like the Rust `icon` component: decorative unless `aria_label` names it.
+    Icon {
+        icon: Expr<Ref>,
+        box_size: Option<Float>,
+        icon_size: Option<Float>,
+        color: Option<Expr<ThemeColor>>,
+        aria_label: Option<TextExpr>,
+    },
+    /// A progress bar, like the Rust `progress` component; no `value` is indeterminate.
+    Progress {
+        value: Option<Float>,
+        width: Option<Float>,
+        height: Option<Float>,
+        aria_label: Option<TextExpr>,
+    },
+    /// A single-select group, like the Rust `segmented_control` component. Each
+    /// `<choice>` is a value written to the String model and its label.
+    SegmentedControl {
+        model: Ref,
+        choices: Vec<(String, Vec<TextPart>)>,
+        disabled: BoolExpr,
     },
     TextEdit {
         model: Ref,
@@ -1354,11 +1399,15 @@ impl<'r> Compiler<'r> {
             "card" => &["size", ":size"],
             "separator" => &["ratio", ":ratio"],
             "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "selectable", ":selectable", "@click", "@double_click"],
-            "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "aria_label", ":aria_label", "@click"],
+            "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
+            "icon_button" => &["icon", ":icon", "size", ":size", "variant", ":variant", "color", ":color", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
+            "icon" => &["icon", ":icon", "box_size", ":box_size", "icon_size", ":icon_size", "color", ":color", "aria_label", ":aria_label"],
+            "progress" => &["value", ":value", "width", ":width", "height", ":height", "aria_label", ":aria_label"],
+            "segmented_control" => &["disabled", ":disabled", "e-model"],
             "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", ":width", "placeholder", ":placeholder", "disabled", ":disabled", "read_only", ":read_only", "input_type", ":input_type", "password_toggle_aria_label", ":password_toggle_aria_label", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
             "switch" => &["size", ":size", "color", ":color", "disabled", ":disabled", "aria_label", ":aria_label", "e-model"],
             "checkbox" => &["size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate", "aria_label", ":aria_label", "e-model"],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame and fragment and components card, separator, text, button, text_edit, switch, checkbox (no aliases)", e.tag))),
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame and fragment and components card, separator, text, button, icon_button, icon, progress, segmented_control, text_edit, switch, checkbox (no aliases)", e.tag))),
         };
         // Every element may be hidden while keeping its space.
         for name in e.attrs.keys() {
@@ -1388,13 +1437,15 @@ impl<'r> Compiler<'r> {
             Some(id) => format!("id:{id}:{}", e.tag),
             None => format!("path:{path}:{}", e.tag),
         };
-        if !matches!(e.tag.as_str(), "layout" | "frame" | "fragment" | "card")
-            && !e.children.is_empty()
+        if !matches!(
+            e.tag.as_str(),
+            "layout" | "frame" | "fragment" | "card" | "segmented_control"
+        ) && !e.children.is_empty()
         {
             return Err(self.error(
                 &e,
                 "",
-                "only layout, frame, fragment and card accept child components",
+                "only layout, frame, fragment and card accept child components, and segmented_control accepts choice",
             ));
         }
         if !matches!(e.tag.as_str(), "text" | "button" | "checkbox") && !e.text.trim().is_empty() {
@@ -1536,33 +1587,12 @@ impl<'r> Compiler<'r> {
                 }
             }
             "button" => {
-                let size = self.value(
-                    &e,
-                    "size",
-                    ButtonSize::Md,
-                    &words(
-                        "size",
-                        &[
-                            ("xs", ButtonSize::Xs),
-                            ("sm", ButtonSize::Sm),
-                            ("md", ButtonSize::Md),
-                            ("lg", ButtonSize::Lg),
-                        ],
-                    ),
-                )?;
+                let size = self.value(&e, "size", ButtonSize::Md, &words("size", BUTTON_SIZES))?;
                 let variant = self.value(
                     &e,
                     "variant",
                     ButtonVariant::Solid,
-                    &words(
-                        "variant",
-                        &[
-                            ("solid", ButtonVariant::Solid),
-                            ("surface", ButtonVariant::Surface),
-                            ("outline", ButtonVariant::Outline),
-                            ("ghost", ButtonVariant::Ghost),
-                        ],
-                    ),
+                    &words("variant", BUTTON_VARIANTS),
                 )?;
                 let click = self.event(&e, "@click")?;
                 let icon_left = self.icon(&e, "icon_left")?;
@@ -1590,6 +1620,121 @@ impl<'r> Compiler<'r> {
                     disabled: self.flag(&e, "disabled")?,
                     loading: self.flag(&e, "loading")?,
                     aria_label,
+                    tooltip: self.text_attr(&e, "tooltip")?,
+                }
+            }
+            "icon_button" => {
+                let Some(icon) = self.icon(&e, "icon")? else {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "<icon_button> needs :icon=\"my_icon\" with an icon registered by .bind",
+                    ));
+                };
+                let Some(aria_label) = self.text_attr(&e, "aria_label")? else {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "<icon_button> needs aria_label, so screen readers can name it",
+                    ));
+                };
+                Kind::IconButton {
+                    icon,
+                    size: self.value(&e, "size", ButtonSize::Md, &words("size", BUTTON_SIZES))?,
+                    variant: self.value(
+                        &e,
+                        "variant",
+                        ButtonVariant::Solid,
+                        &words("variant", BUTTON_VARIANTS),
+                    )?,
+                    color: self.optional(&e, "color", &color_scale)?,
+                    aria_label,
+                    tooltip: self.text_attr(&e, "tooltip")?,
+                    click: self.event(&e, "@click")?,
+                }
+            }
+            "icon" => {
+                let Some(icon) = self.icon(&e, "icon")? else {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "<icon> needs :icon=\"my_icon\" with an icon registered by .bind",
+                    ));
+                };
+                Kind::Icon {
+                    icon,
+                    box_size: self.length(&e, "box_size")?,
+                    icon_size: self.length(&e, "icon_size")?,
+                    color: self.optional(&e, "color", &color)?,
+                    aria_label: self.text_attr(&e, "aria_label")?,
+                }
+            }
+            "progress" => Kind::Progress {
+                value: self.float(&e, "value", 0.0, 1.0)?,
+                width: self.length(&e, "width")?,
+                height: self.length(&e, "height")?,
+                aria_label: self.text_attr(&e, "aria_label")?,
+            },
+            "segmented_control" => {
+                let model = self.binding(
+                    &e,
+                    "e-model",
+                    self.attr(&e, "e-model", ""),
+                    Some(ValueKind::String),
+                    true,
+                )?;
+                let mut choices: Vec<(String, Vec<TextPart>)> = vec![];
+                for child in &e.children {
+                    if child.tag != "choice" {
+                        return Err(self.error(
+                            child,
+                            "",
+                            format!(
+                                "<segmented_control> accepts only <choice>, not <{}>",
+                                child.tag
+                            ),
+                        ));
+                    }
+                    if let Some(name) = child.attrs.keys().find(|name| *name != "value") {
+                        return Err(self.error(
+                            child,
+                            name,
+                            format!("unknown attribute '{name}' on <choice>; it takes only value"),
+                        ));
+                    }
+                    if !child.children.is_empty() {
+                        return Err(self.error(child, "", "<choice> holds only its label text"));
+                    }
+                    let Some(value) = child.attrs.get("value") else {
+                        return Err(self.error(
+                            child,
+                            "",
+                            "<choice> needs value, the String the model takes when it is selected",
+                        ));
+                    };
+                    if choices.iter().any(|(v, _)| *v == value.value) {
+                        return Err(self.error(
+                            child,
+                            "value",
+                            format!("duplicate choice value '{}'", value.value),
+                        ));
+                    }
+                    choices.push((
+                        value.value.clone(),
+                        self.text(child, "", child.text.trim())?,
+                    ));
+                }
+                if choices.is_empty() {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "<segmented_control> needs at least one <choice value=\"...\">",
+                    ));
+                }
+                Kind::SegmentedControl {
+                    model,
+                    choices,
+                    disabled: self.flag(&e, "disabled")?,
                 }
             }
             "text_edit" => {

@@ -3075,3 +3075,270 @@ fn hello_world_centers_its_card_and_fits_its_window() {
     }
     assert!(v.last_error().is_none());
 }
+
+#[derive(Default)]
+struct Board {
+    filter: String,
+    ratio: f32,
+    total: i32,
+    dark: bool,
+    removed: usize,
+}
+fn board_view(template: &str) -> Result<View<Board>, Error> {
+    use crate::icon::ICONS;
+    View::<Board>::builder()
+        .model("filter", |s| s.filter.clone(), |s, v| s.filter = v)
+        .model("dark", |s| s.dark, |s, v| s.dark = v)
+        .bind("ratio", |s| s.ratio)
+        .bind("total", |s| s.total)
+        .bind("on", |_| ICONS.eye.clone())
+        .bind("off", |_| ICONS.eye_slash.clone())
+        .on("toggle", |s| s.dark = !s.dark)
+        .on("remove", |s| s.removed += 1)
+        .load(Source::inline("board.ecml", template))
+}
+fn access_nodes(output: &egui::FullOutput) -> Vec<egui::accesskit::Node> {
+    output
+        .platform_output
+        .accesskit_update
+        .clone()
+        .expect("accesskit enabled")
+        .nodes
+        .into_iter()
+        .map(|(_, node)| node)
+        .collect()
+}
+
+#[test]
+fn icon_buttons_take_icon_bindings_name_themselves_and_click() {
+    use crate::icon::ICONS;
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = board_view(
+        r#"<icon_button id="theme" size="sm" variant="outline" :icon="dark ? on : off"
+                        :aria_label="dark ? 'Light mode' : 'Dark mode'" @click="toggle" />"#,
+    )
+    .unwrap();
+    let mut state = Board::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let size = v.response("theme").unwrap().rect.size();
+    assert_eq!(
+        size,
+        egui::vec2(theme().button.sm.size, theme().button.sm.size)
+    );
+    let named = access_nodes(&out)
+        .iter()
+        .any(|n| n.role() == Role::Button && n.label() == Some("Dark mode"));
+    assert!(named, "aria_label names the icon button");
+    assert!(ctx.try_load_bytes(ICONS.eye_slash.uri().unwrap()).is_ok());
+    let pos = v.response("theme").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert!(state.dark);
+    output(&ctx, &mut v, &mut state, vec![]);
+    assert!(
+        ctx.try_load_bytes(ICONS.eye.uri().unwrap()).is_ok(),
+        "the condition picks on"
+    );
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn tooltips_show_their_text_while_the_target_has_keyboard_focus() {
+    let ctx = egui::Context::default();
+    let mut v = board_view(
+        r#"<layout main_dir="left_to_right">
+            <icon_button id="remove" :icon="on" aria_label="Delete a" tooltip="Delete {{ total }}"
+                         @click="remove" />
+            <button id="save" tooltip="Save it">Save</button>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Board {
+        total: 3,
+        ..Default::default()
+    };
+    let shown = |out: &egui::FullOutput, text: &str| text_shapes(out).contains_key(text);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(!shown(&out, "Delete 3"), "hidden until hovered or focused");
+    output(&ctx, &mut v, &mut state, vec![key(egui::Key::Tab)]);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(v.response("remove").unwrap().has_focus());
+    assert!(
+        shown(&out, "Delete 3"),
+        "keyboard focus shows the interpolated tooltip"
+    );
+    assert!(!shown(&out, "Save it"));
+    output(&ctx, &mut v, &mut state, vec![key(egui::Key::Tab)]);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(
+        shown(&out, "Save it") && !shown(&out, "Delete 3"),
+        "button tooltips too"
+    );
+}
+
+#[test]
+fn progress_fills_the_row_and_reads_its_name_and_value() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = board_view(
+        r#"<layout>
+            <progress id="done" :value="ratio" aria_label="Completed" />
+            <progress id="busy" width="120.0" height="4.0" />
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Board {
+        ratio: 0.6,
+        ..Default::default()
+    };
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    // The 600 point wide screen, less the root Ui's margins.
+    let done = v.response("done").unwrap().rect;
+    assert!(done.width() > 560.0, "fills the row: {done:?}");
+    assert_eq!(
+        v.response("busy").unwrap().rect.size(),
+        egui::vec2(120.0, 4.0)
+    );
+    let bar = access_nodes(&out)
+        .into_iter()
+        .find(|n| n.role() == Role::ProgressIndicator && n.label() == Some("Completed"))
+        .expect("aria_label names the bar");
+    assert_eq!(bar.numeric_value().map(f64::round), Some(60.0));
+    // A bound value outside 0.0..=1.0 is clamped and reported.
+    state.ratio = 1.5;
+    output(&ctx, &mut v, &mut state, vec![]);
+    let error = v.last_error().expect("out of range");
+    assert!(error.message.contains("must be from 0.0 to 1.0"), "{error}");
+}
+
+#[test]
+fn segmented_control_writes_the_chosen_value_to_a_string_model() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = board_view(
+        r#"<segmented_control id="filter" e-model="filter">
+            <choice value="all">All {{ total }}</choice>
+            <choice value="active">Active</choice>
+            <choice value="completed">Completed</choice>
+        </segmented_control>"#,
+    )
+    .unwrap();
+    let mut state = Board {
+        filter: "all".into(),
+        total: 5,
+        ..Default::default()
+    };
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let radios: Vec<_> = access_nodes(&out)
+        .into_iter()
+        .filter(|n| n.role() == Role::RadioButton)
+        .map(|n| n.label().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(radios.len(), 3);
+    assert!(
+        radios.contains(&"All 5".to_owned()),
+        "labels interpolate: {radios:?}"
+    );
+    let group = v.response("filter").unwrap().rect;
+    click_at(
+        &ctx,
+        &mut v,
+        &mut state,
+        egui::pos2(group.right() - 4.0, group.center().y),
+    );
+    assert_eq!(state.filter, "completed");
+    // A model matching no choice selects none, and is left alone until one is chosen.
+    state.filter = "other".into();
+    output(&ctx, &mut v, &mut state, vec![]);
+    assert_eq!(state.filter, "other");
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn icons_take_style_fields_and_an_optional_name() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = board_view(
+        r#"<layout>
+            <icon id="big" :icon="on" box_size="48.0" icon_size="24.0"
+                  color="$theme.colors.fg.subtle" aria_label="Nothing to do" />
+            <icon id="plain" :icon="off" />
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Board::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert_eq!(
+        v.response("big").unwrap().rect.size(),
+        egui::vec2(48.0, 48.0)
+    );
+    let md = theme().text_size.md;
+    assert_eq!(v.response("plain").unwrap().rect.size(), egui::vec2(md, md));
+    let images: Vec<_> = access_nodes(&out)
+        .into_iter()
+        .filter(|n| n.role() == Role::Image)
+        .map(|n| n.label().map(str::to_owned))
+        .collect();
+    assert!(images.contains(&Some("Nothing to do".into())), "{images:?}");
+}
+
+#[test]
+fn new_component_errors_have_source_locations() {
+    for (source, message) in [
+        ("<icon_button aria_label=\"x\" />", "needs :icon"),
+        ("<icon_button :icon=\"on\" />", "needs aria_label"),
+        (
+            "<icon_button icon=\"on\" aria_label=\"x\" />",
+            "is not an icon",
+        ),
+        (
+            "<icon_button :icon=\"on\" aria_label=\"x\" disabled=\"true\" />",
+            "unknown attribute",
+        ),
+        ("<icon />", "needs :icon"),
+        ("<icon :icon=\"on\" color=\"red\" />", "is not a color"),
+        ("<progress value=\"1.5\" />", "must be from 0.0 to 1.0"),
+        ("<progress :value=\"total\" />", "takes f32"),
+        ("<text tooltip=\"x\" />", "unknown attribute"),
+        (
+            "<segmented_control e-model=\"dark\"><choice value=\"a\">A</choice></segmented_control>",
+            "takes String",
+        ),
+        (
+            "<segmented_control e-model=\"filter\" />",
+            "at least one <choice",
+        ),
+        (
+            "<segmented_control e-model=\"filter\"><text /></segmented_control>",
+            "accepts only <choice>",
+        ),
+        (
+            "<segmented_control e-model=\"filter\"><choice>A</choice></segmented_control>",
+            "needs value",
+        ),
+        (
+            "<segmented_control e-model=\"filter\"><choice value=\"a\" id=\"x\">A</choice></segmented_control>",
+            "takes only value",
+        ),
+        (
+            "<segmented_control e-model=\"filter\"><choice value=\"a\" e-if=\"dark\">A</choice></segmented_control>",
+            "takes only value",
+        ),
+        (
+            "<segmented_control e-model=\"filter\"><choice value=\"a\">A</choice><choice value=\"a\">B</choice></segmented_control>",
+            "duplicate choice value",
+        ),
+        (
+            "<layout><choice value=\"a\" /></layout>",
+            "unknown component 'choice'",
+        ),
+    ] {
+        let error = board_view(&format!("\n{source}")).err().expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}

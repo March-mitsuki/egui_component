@@ -19,9 +19,10 @@
         <!-- Loading ignores clicks but keeps keyboard focus. -->
         <button variant="surface" :loading="enabled">Loading while enabled</button>
     </layout>
-    <!-- Icons come from .bind(); an icon-only button needs aria_label. -->
+    <!-- Icons come from .bind(); an icon-only button needs aria_label. tooltip shows on
+         hover and keyboard focus. -->
     <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
         <button variant="outline" :icon_left="enabled ? heart : heart_off">Liked: {{ enabled }}</button>
-        <button variant="ghost" :icon_left="settings" aria_label="Settings" />
+        <button variant="ghost" :icon_left="settings" aria_label="Settings" tooltip="Settings" />
     </layout>
 </layout>

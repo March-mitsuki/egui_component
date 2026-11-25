@@ -19,7 +19,12 @@ pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
             text::Style::new(theme),
             Default::default(),
         );
-        progress::render(ui, Some(value), progress::Style::new(theme));
+        progress::render(
+            ui,
+            Some(value),
+            progress::Style::new(theme),
+            Default::default(),
+        );
         ui.add_space(12.0);
     }
     text::render(
@@ -28,5 +33,5 @@ pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
         text::Style::new(theme),
         Default::default(),
     );
-    progress::render(ui, None, progress::Style::new(theme));
+    progress::render(ui, None, progress::Style::new(theme), Default::default());
 }

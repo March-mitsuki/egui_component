@@ -341,9 +341,13 @@ pub enum EcmlTopic {
     Styling,
     Text,
     Button,
+    IconButton,
     TextEdit,
     Switch,
     Checkbox,
+    SegmentedControl,
+    Progress,
+    Icon,
     Layout,
     Frame,
     Card,
@@ -364,9 +368,13 @@ impl EcmlTopic {
         Self::Styling,
         Self::Text,
         Self::Button,
+        Self::IconButton,
         Self::TextEdit,
         Self::Switch,
         Self::Checkbox,
+        Self::SegmentedControl,
+        Self::Progress,
+        Self::Icon,
         Self::Layout,
         Self::Frame,
         Self::Card,
@@ -382,6 +390,10 @@ impl EcmlTopic {
             Self::Syntax => "syntax",
             Self::Text => "text",
             Self::Button => "button",
+            Self::IconButton => "icon-button",
+            Self::SegmentedControl => "segmented-control",
+            Self::Progress => "progress",
+            Self::Icon => "icon",
             Self::TextEdit => "text-edit",
             Self::Switch => "switch",
             Self::Checkbox => "checkbox",
@@ -409,6 +421,10 @@ impl EcmlTopic {
             | Self::Styling => EcmlGroup::Basics,
             Self::Text
             | Self::Button
+            | Self::IconButton
+            | Self::SegmentedControl
+            | Self::Progress
+            | Self::Icon
             | Self::TextEdit
             | Self::Switch
             | Self::Checkbox
@@ -425,6 +441,10 @@ impl EcmlTopic {
         Some(match self {
             Self::Text => "text",
             Self::Button => "button",
+            Self::IconButton => "icon_button",
+            Self::SegmentedControl => "segmented_control",
+            Self::Progress => "progress",
+            Self::Icon => "icon",
             Self::TextEdit => "text_edit",
             Self::Switch => "switch",
             Self::Checkbox => "checkbox",
@@ -460,6 +480,10 @@ impl EcmlTopic {
             Self::Syntax => "ecml.syntax:body",
             Self::Text => "ecml.text:body",
             Self::Button => "ecml.button:body",
+            Self::IconButton => "ecml.iconButton:body",
+            Self::SegmentedControl => "ecml.segmentedControl:body",
+            Self::Progress => "ecml.progress:body",
+            Self::Icon => "ecml.icon:body",
             Self::TextEdit => "ecml.textEdit:body",
             Self::Switch => "ecml.switch:body",
             Self::Checkbox => "ecml.checkbox:body",

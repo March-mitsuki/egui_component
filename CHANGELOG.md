@@ -47,6 +47,7 @@ Breaking changes and migration instructions are recorded here.
 - `calendar::render_with_options`, `date_picker::render_with_options` and `color_picker::render_with_options` are removed; `render` now takes their `options` argument as the last parameter. Rename `render_with_options` calls to `render`, and add `Default::default()` to existing `render` calls.
 - `dialog::render_header` and `drawer::render_header` add an `options: HeaderOptions` last parameter, and `window::render` adds `options: window::Options`. Pass `Default::default()`, or set `close_aria_label` (and `collapse_aria_label` for `window`) to localize the screen-reader names of the close button and collapse toggle, which default to `"Close"` and `"Collapse"`.
 - `toast::custom` adds an `announcement: Option<&str>` parameter before `content`: `custom(ctx, kind, duration, announcement, content)`. Pass `None` when the content draws its own text, which screen readers announce; pass `Some("...")` to name a toast whose content has no text, such as a progress bar alone.
+- `progress::render` adds an `options: progress::Options` last parameter: `render(ui, value, style, options)`. Pass `Default::default()`, or set `Options::aria_label` to name the bar for screen readers, which read it with the percentage, for example `progress::Options::default().aria_label("Upload")`.
 - The third parameter of `navigation::render` is renamed from `selected` to `current`; its type and meaning are unchanged.
 - `FontManager::set_egui_fonts` is removed; call `FontManager::apply`, which it already forwarded to. `get_egui_font_family_with_style` is merged into `get_egui_font_family`, which now takes `italic: bool` as its last argument: add `false` to existing calls, and rename `get_egui_font_family_with_style` calls to `get_egui_font_family`.
 - `text::Style` adds the public fields `underline: egui::Stroke` and `strikethrough: egui::Stroke`, named after egui's `TextFormat` fields. Add `underline: egui::Stroke::NONE` and `strikethrough: egui::Stroke::NONE` to full struct literals to keep undecorated text. In exhaustive destructuring patterns, include both fields or use `..`. Constructors default both to `Stroke::NONE`; draw a line with `.underline(Stroke::new(1.0, color))` or `.strikethrough(...)`, each with its own width and color.
@@ -65,6 +66,10 @@ Breaking changes and migration instructions are recorded here.
 
 - `render_multiline` now stops growing at `Style::max_rows` rows (default `5`) and scrolls inside its frame, keeping the border and focus ring in place; previously it grew with its text without limit. `rows` is still the minimum height. Set `.max_rows(None)` to keep growing, or `.max_rows(Some(n))` with `n` equal to `rows` for a fixed height like an HTML textarea. Full `text_edit::Style` struct literals need the new `max_rows` field.
 - In password inputs, Tab now moves from the input to the show/hide toggle, then to the next control; previously the toggle came first. Clicking the toggle with a pointer keeps focus in the input, while toggling with the keyboard keeps focus on the toggle.
+
+### Progress behavior changes
+
+- `progress::Style::new` now defaults `width` to `f32::INFINITY`, so the bar fills the available width like egui's `ProgressBar`; previously it was 240 points wide. To keep the previous size, set `.width(240.0)`.
 
 ### Button behavior changes
 
