@@ -19,7 +19,52 @@ pub(super) struct Element {
     pub offset: usize,
 }
 
-pub(super) fn parse(source: &str, file: &str) -> Result<Element, Error> {
+/// `import Name from "./path.ecml"`: `name` becomes a tag in the importing file.
+#[derive(Clone, Debug)]
+pub(super) struct Import {
+    pub name: String,
+    pub path: String,
+    pub offset: usize,
+}
+/// A prop's declared type, as written; the compiler checks the names in it.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum PropType {
+    /// `String`, `bool`, `f32`, `icon`, `Color`, `Color32`, ...
+    Plain(String),
+    /// `&mut T`: a writable path, for e-model.
+    Mut(String),
+    /// `fn()`: a handler.
+    Fn,
+    /// `Row<todos>` or `Row<todos.children>`: one row of a registered list.
+    Row(String),
+    /// `List<todos>`: a whole registered list, for e-for.
+    List(String),
+}
+#[derive(Clone, Debug)]
+pub(super) struct Prop {
+    pub name: String,
+    pub ty: PropType,
+    /// The literal after `=`, as written, and its offset.
+    pub default: Option<(String, usize)>,
+    pub offset: usize,
+}
+#[derive(Clone, Debug)]
+pub(super) struct Slot {
+    pub name: String,
+    pub offset: usize,
+}
+/// One file: the statements before the root element, and the root.
+#[derive(Clone, Debug)]
+pub(super) struct Document {
+    pub imports: Vec<Import>,
+    /// `define Props { ... }`, if written.
+    pub props: Option<(Vec<Prop>, usize)>,
+    /// `define Slots { ... }`, if written.
+    pub slots: Option<(Vec<Slot>, usize)>,
+    pub root: Element,
+}
+
+pub(super) fn parse(source: &str, file: &str) -> Result<Document, Error> {
     let mut p = Parser {
         source,
         file,
@@ -28,13 +73,65 @@ pub(super) fn parse(source: &str, file: &str) -> Result<Element, Error> {
     if source.len() > MAX_BYTES {
         return Err(p.error("template exceeds 256 KiB"));
     }
-    p.space();
+    let mut imports: Vec<Import> = vec![];
+    let mut props = None;
+    let mut slots = None;
+    loop {
+        p.space();
+        if p.take("<!--") {
+            p.comment()?;
+        } else if p.word("import") {
+            let import = p.import()?;
+            if imports.iter().any(|i| i.name == import.name) {
+                p.pos = import.offset;
+                return Err(p.error(format!("'{}' is imported twice", import.name)));
+            }
+            imports.push(import);
+        } else if p.word("define") {
+            let offset = p.pos - "define".len();
+            p.blank()?;
+            let what = p.name(false)?;
+            p.space();
+            match what.as_str() {
+                "Props" if props.is_none() => props = Some((p.props()?, offset)),
+                "Slots" if slots.is_none() => slots = Some((p.slots()?, offset)),
+                "Props" | "Slots" => {
+                    p.pos = offset;
+                    return Err(p.error(format!("define {what} is written twice")));
+                }
+                _ => {
+                    p.pos = offset;
+                    return Err(p.error(format!(
+                        "unknown definition 'define {what}'; ECML has define Props and define Slots"
+                    )));
+                }
+            }
+        } else {
+            break;
+        }
+    }
+    if !p.rest().starts_with('<') {
+        return Err(p.error(
+            "expected import, define or the root element; a file has exactly one root element",
+        ));
+    }
     let root = p.element(0)?;
-    p.space();
+    loop {
+        p.space();
+        if !p.take("<!--") {
+            break;
+        }
+        p.comment()?;
+    }
     if p.pos != source.len() {
         return Err(p.error("expected exactly one root element"));
     }
-    Ok(root)
+    Ok(Document {
+        imports,
+        props,
+        slots,
+        root,
+    })
 }
 
 struct Parser<'a> {
@@ -63,9 +160,262 @@ impl Parser<'_> {
             false
         }
     }
+    /// Skips a comment whose `<!--` was just taken.
+    fn comment(&mut self) -> Result<(), Error> {
+        let Some(end) = self.rest().find("-->") else {
+            return Err(self.error("unterminated comment"));
+        };
+        self.pos += end + 3;
+        Ok(())
+    }
+    /// Takes `keyword` when a space follows it, so `important` is not `import`.
+    fn word(&mut self, keyword: &str) -> bool {
+        let rest = self.rest();
+        if rest.starts_with(keyword)
+            && rest[keyword.len()..]
+                .chars()
+                .next()
+                .is_some_and(char::is_whitespace)
+        {
+            self.pos += keyword.len();
+            true
+        } else {
+            false
+        }
+    }
+    /// Whitespace and comments.
+    fn gap(&mut self) -> Result<(), Error> {
+        loop {
+            self.space();
+            if !self.take("<!--") {
+                return Ok(());
+            }
+            self.comment()?;
+        }
+    }
+    /// At least one space, without crossing a line.
+    fn blank(&mut self) -> Result<(), Error> {
+        let start = self.pos;
+        while let Some(c) = self
+            .rest()
+            .chars()
+            .next()
+            .filter(|c| c.is_whitespace() && *c != '\n')
+        {
+            self.pos += c.len_utf8();
+        }
+        if self.pos == start {
+            return Err(self.error("expected a space"));
+        }
+        Ok(())
+    }
+    /// A name usable in expressions: a letter or '_', then letters, digits and '_'.
+    fn identifier(&mut self, what: &str) -> Result<String, Error> {
+        let start = self.pos;
+        if !self
+            .rest()
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        {
+            return Err(self.error(format!("expected {what}")));
+        }
+        while self
+            .rest()
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            self.pos += 1;
+        }
+        Ok(self.source[start..self.pos].into())
+    }
+    /// A quoted string, `"..."` or `'...'`, without escapes; returns its contents.
+    fn string(&mut self) -> Result<String, Error> {
+        let quote = if self.take("\"") {
+            '"'
+        } else if self.take("'") {
+            '\''
+        } else {
+            return Err(self.error("expected a quoted string"));
+        };
+        let Some(end) = self.rest().find(quote) else {
+            return Err(self.error("unterminated string"));
+        };
+        let text = self.rest()[..end].to_owned();
+        if text.contains('\n') {
+            return Err(self.error("unterminated string"));
+        }
+        self.pos += end + 1;
+        Ok(text)
+    }
+    /// `import Name from "./file.ecml"`, after `import`; the rest of the line stays empty.
+    fn import(&mut self) -> Result<Import, Error> {
+        let offset = self.pos - "import".len();
+        self.blank()?;
+        let name = self.name(false)?;
+        self.blank()?;
+        if !self.word("from") {
+            return Err(self.error("expected 'from' after the imported name"));
+        }
+        self.blank()?;
+        let at = self.pos;
+        let path = self.string()?;
+        if !(path.starts_with("./") || path.starts_with("../")) {
+            self.pos = at;
+            return Err(self.error(format!(
+                "import paths are relative to this file and start with ./ or ../, as in \"./{path}\""
+            )));
+        }
+        while let Some(c) = self
+            .rest()
+            .chars()
+            .next()
+            .filter(|c| c.is_whitespace() && *c != '\n')
+        {
+            self.pos += c.len_utf8();
+        }
+        if !(self.rest().is_empty() || self.take("\n")) {
+            return Err(self.error("write one import per line, without a semicolon"));
+        }
+        Ok(Import { name, path, offset })
+    }
+    /// `{ name: Type = default, ... }`; a trailing comma is optional.
+    fn props(&mut self) -> Result<Vec<Prop>, Error> {
+        self.entries(|p| {
+            let offset = p.pos;
+            let name = p.identifier("a prop name")?;
+            p.gap()?;
+            if !p.take(":") {
+                return Err(p.error(format!(
+                    "expected ':' and a type after '{name}', such as {name}: String"
+                )));
+            }
+            p.gap()?;
+            let ty = p.prop_type()?;
+            p.gap()?;
+            let default = if p.take("=") {
+                p.gap()?;
+                Some(p.literal()?)
+            } else {
+                None
+            };
+            Ok(Prop {
+                name,
+                ty,
+                default,
+                offset,
+            })
+        })
+    }
+    /// `{ default, header, ... }`; a trailing comma is optional.
+    fn slots(&mut self) -> Result<Vec<Slot>, Error> {
+        self.entries(|p| {
+            let offset = p.pos;
+            let name = p.identifier("a slot name")?;
+            Ok(Slot { name, offset })
+        })
+    }
+    fn entries<T>(
+        &mut self,
+        mut entry: impl FnMut(&mut Self) -> Result<T, Error>,
+    ) -> Result<Vec<T>, Error> {
+        if !self.take("{") {
+            return Err(self.error("expected '{'"));
+        }
+        let mut found = vec![];
+        loop {
+            self.gap()?;
+            if self.take("}") {
+                return Ok(found);
+            }
+            found.push(entry(self)?);
+            self.gap()?;
+            if self.take("}") {
+                return Ok(found);
+            }
+            if !self.take(",") {
+                return Err(self.error("expected ',' or '}'"));
+            }
+        }
+    }
+    fn prop_type(&mut self) -> Result<PropType, Error> {
+        if self.take("&") {
+            self.space();
+            if !self.word("mut") {
+                return Err(self.error("expected '&mut T'; read-only props are written T"));
+            }
+            self.space();
+            return Ok(PropType::Mut(self.identifier("a type")?));
+        }
+        let at = self.pos;
+        let name = self.identifier("a type, such as String, bool, f32 or Row<todos>")?;
+        match name.as_str() {
+            "fn" => {
+                self.space();
+                if !self.take("()") {
+                    return Err(self.error("handlers take no arguments: write fn()"));
+                }
+                Ok(PropType::Fn)
+            }
+            "Row" | "List" => {
+                self.space();
+                if !self.take("<") {
+                    return Err(self.error(format!("expected {name}<list>, such as {name}<todos>")));
+                }
+                self.space();
+                let start = self.pos;
+                loop {
+                    self.identifier("a list name")?;
+                    if !self.take(".") {
+                        break;
+                    }
+                }
+                let path = self.source[start..self.pos].to_owned();
+                self.space();
+                if !self.take(">") {
+                    return Err(self.error("expected '>'"));
+                }
+                Ok(if name == "Row" {
+                    PropType::Row(path)
+                } else {
+                    PropType::List(path)
+                })
+            }
+            _ => {
+                if self.rest().starts_with('<') {
+                    self.pos = at;
+                    return Err(self.error(format!("'{name}' takes no type parameters")));
+                }
+                Ok(PropType::Plain(name))
+            }
+        }
+    }
+    /// A default: a quoted string (kept with its quotes), or a word such as `false`, `4`,
+    /// `8.0` or `$theme.colors.red`.
+    fn literal(&mut self) -> Result<(String, usize), Error> {
+        let offset = self.pos;
+        if self.rest().starts_with(['"', '\'']) {
+            self.string()?;
+            return Ok((self.source[offset..self.pos].to_owned(), offset));
+        }
+        let end = self
+            .rest()
+            .find(|c: char| c.is_whitespace() || c == ',' || c == '}' || c == '<')
+            .unwrap_or(self.rest().len());
+        if end == 0 {
+            return Err(self.error("expected a default value"));
+        }
+        self.pos += end;
+        Ok((self.source[offset..self.pos].to_owned(), offset))
+    }
     fn name(&mut self, attribute: bool) -> Result<String, Error> {
         let start = self.pos;
-        if attribute && (self.rest().starts_with(':') || self.rest().starts_with('@')) {
+        if attribute
+            && (self.rest().starts_with(':')
+                || self.rest().starts_with('@')
+                || self.rest().starts_with('#'))
+        {
             self.pos += 1;
         }
         loop {
@@ -123,15 +473,16 @@ impl Parser<'_> {
             let name = self.name(true)?;
             let after_name = self.pos;
             self.space();
-            if name == "e-else" {
-                // The only bare attribute: it ends a conditional chain and has no value.
+            if name == "e-else" || name.starts_with('#') {
+                // Bare attributes: e-else ends a conditional chain, and `#name` names the
+                // slot a <template> fills. Neither has a value.
                 if self.rest().starts_with('=') {
-                    return Err(self.error("e-else takes no value"));
+                    return Err(self.error(format!("{name} takes no value")));
                 }
                 self.pos = after_name;
                 if attrs
                     .insert(
-                        name,
+                        name.clone(),
                         Attribute {
                             value: String::new(),
                             offset,
@@ -139,7 +490,7 @@ impl Parser<'_> {
                     )
                     .is_some()
                 {
-                    return Err(self.error("duplicate attribute 'e-else'"));
+                    return Err(self.error(format!("duplicate attribute '{name}'")));
                 }
                 continue;
             }
@@ -183,10 +534,7 @@ impl Parser<'_> {
                 return Err(self.error(format!("missing </{tag}>")));
             }
             if self.take("<!--") {
-                let Some(end) = self.rest().find("-->") else {
-                    return Err(self.error("unterminated comment"));
-                };
-                self.pos += end + 3;
+                self.comment()?;
             } else if self.rest().starts_with('<') {
                 children.push(self.element(depth + 1)?);
             } else {

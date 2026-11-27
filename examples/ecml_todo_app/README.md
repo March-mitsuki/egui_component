@@ -2,14 +2,23 @@
 
 A TodoMVC-style list built with ECML: add todos with Enter, edit them, complete
 and delete them, filter by All / Active / Completed, mark all as complete, and clear completed ones.
-It is the acceptance example for ECML lists, conditionals and text input events.
+It is the acceptance example for ECML lists, conditionals, text input events and
+components.
 
 ```sh
 cargo run --features ecml --example ecml_todo_app
 ```
 
-Edit [todos.ecml](todos.ecml) while the app runs; the todos you entered survive the
-reload. [main.rs](main.rs) holds the state and every registration:
+Edit any of the `.ecml` files while the app runs; the todos you entered survive the
+reload. [todos.ecml](todos.ecml) is the root and imports three components:
+[panel.ecml](panel.ecml), the bordered panel, which draws its caller's content
+through a `<slot />`; [todo_row.ecml](todo_row.ecml), one todo, which takes the
+row as a typed prop (`define Props { todo: Row<todos> }`, passed as
+`<TodoRow e-for="todo in todos" :todo="todo" />`); and
+[empty_state.ecml](empty_state.ecml). Props are aliases of the caller's row, so
+`e-model="todo.done"` and `@click="todo.remove"` inside the row act on it.
+`ecml::source!` embeds all four files in release builds. [main.rs](main.rs) holds
+the state and every registration:
 
 - `.list("todos", read, find, key, rows)` exposes the todos to
   `e-for="todo in todos"`. `read` applies the current filter, so the template has
@@ -29,8 +38,8 @@ reload. [main.rs](main.rs) holds the state and every registration:
   `@cancel` restoring it on Escape. As in TodoMVC, double-clicking a title starts
   editing (`@double_click="todo.edit"`); an Edit button does the same from the
   keyboard. While a todo is edited, only its field is shown.
-- Each row is a `<frame e-for="todo in todos" id="todo">` whose fill follows the
-  pointer: `:fill="$contains_pointer.todo && !todo.editing ? $theme.colors.bg.accent : $theme.colors.bg.subtle"`.
+- Each row's root is a `<frame id="todo">` whose fill follows the pointer. Ids
+  are per instance, so every row has its own `todo`: `:fill="$contains_pointer.todo && !todo.editing ? $theme.colors.bg.accent : $theme.colors.bg.subtle"`.
 - The row's Edit and Delete are `icon_button`s with a `tooltip`. They show only
   while the pointer is over the row, or while keyboard focus is in it:
   `:visible="$contains_pointer.todo || $contains_focus.todo"` on their layout.
@@ -38,7 +47,7 @@ reload. [main.rs](main.rs) holds the state and every registration:
   `visible` keeps their space so the row does not shift.
 - Each row's checkbox, Edit and Delete have `aria_label`s naming the todo, such as
   "Delete Buy milk", so a screen reader can tell the rows apart.
-- `<fragment e-if="has_todos">` hides the mark-all checkbox, filter, list and footer while there are
+- `<template e-if="has_todos">` hides the mark-all checkbox, filter, list and footer while there are
   no todos, and its `e-else` shows an empty state with an `icon`.
   `e-if="any_done"` shows "Clear completed" only when something is done.
 - The filter is a `segmented_control` on a `String` model. Its choices show
@@ -49,8 +58,8 @@ reload. [main.rs](main.rs) holds the state and every registration:
 - Styling follows state with `:` expressions: a done todo is gray and struck
   through (`:color="todo.done ? $theme.colors.gray.l7 : $theme.colors.fg.base"`
   and `:strikethrough="todo.done"`).
-- The layout is all template: an outer `<layout cross_align="center">` centers a
-  column capped by `max_width="528.0"`, a `frame` draws the panel, and
+- The layout is all in the `.ecml` files: an outer `<layout cross_align="center">` centers a
+  column capped by `max_width="528.0"`, the `Panel` component's `frame` draws the panel, and
   `<layout main_dir="right_to_left">` pushes the theme button, the filter, the row
   actions and "Clear completed" to the end of their rows. In the entry row it
   draws Add first, and the field takes the rest of the width. A `right_to_left` group is drawn, and

@@ -1,0 +1,13 @@
+import Panel from "./panel.ecml"
+
+<layout item_spacing.y="8.0">
+    <Panel title="Counter">
+        <text>Count: {{ count }}</text>
+        <template #footer>
+            <button size="sm" @click="increment">Increment</button>
+        </template>
+    </Panel>
+    <Panel title="Only the default slot">
+        <text>The footer falls back to the slot's own content.</text>
+    </Panel>
+</layout>

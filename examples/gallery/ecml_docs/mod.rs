@@ -36,6 +36,9 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
             "rs",
             "// A row registers a child list: read gets the parent row, find searches it.\n.list(\"projects\", |s| Box::new(s.projects.iter()),\n      |s, name| s.projects.iter_mut().find(|p| p.name == *name), |p| p.name.clone(),\n      |project| project\n          .bind(\"name\", |_, p| p.name.clone())\n          .list(\"tasks\",\n                |_, p| Box::new(p.tasks.iter()),\n                |p, id| p.tasks.iter_mut().find(|t| t.id == *id),\n                |t| t.id,\n                |task| task\n                    .model(\"done\", |t| t.done, |t, value| t.done = value)\n                    // Handlers receive the key path (project name, task id).\n                    .on(\"remove\", |s, (name, id)| { /* ... */ })))",
         ),
+        // The imported file, beside the editable one that draws it.
+        EcmlTopic::Components => ("ecml", include_str!("templates/todo_item.ecml")),
+        EcmlTopic::Slot => ("ecml", include_str!("templates/panel.ecml")),
         EcmlTopic::QuickStart
         | EcmlTopic::Text
         | EcmlTopic::Button
@@ -52,7 +55,7 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         | EcmlTopic::Separator
         | EcmlTopic::Conditionals
         | EcmlTopic::Styling
-        | EcmlTopic::Fragment => return None,
+        | EcmlTopic::Template => return None,
     })
 }
 
@@ -140,16 +143,19 @@ pub enum Demo {
     Projects,
     Conditionals,
     Styling,
-    Fragment,
+    Components,
+    Template,
+    Slot,
     TextEvents,
 }
 impl Demo {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 22] = [
         Self::Counter,
         Self::Todos,
         Self::Projects,
         Self::Conditionals,
         Self::Styling,
+        Self::Components,
         Self::Text,
         Self::Button,
         Self::IconButton,
@@ -164,7 +170,8 @@ impl Demo {
         Self::Frame,
         Self::Card,
         Self::Separator,
-        Self::Fragment,
+        Self::Template,
+        Self::Slot,
     ];
     /// The live demo on a topic page, if any.
     pub fn for_topic(topic: EcmlTopic) -> Option<Self> {
@@ -187,7 +194,9 @@ impl Demo {
             EcmlTopic::NestedLoops => Self::Projects,
             EcmlTopic::Conditionals => Self::Conditionals,
             EcmlTopic::Styling => Self::Styling,
-            EcmlTopic::Fragment => Self::Fragment,
+            EcmlTopic::Components => Self::Components,
+            EcmlTopic::Template => Self::Template,
+            EcmlTopic::Slot => Self::Slot,
             EcmlTopic::QuickStart
             | EcmlTopic::Syntax
             | EcmlTopic::Sources
@@ -216,7 +225,9 @@ impl Demo {
             Self::Projects => "projects.ecml",
             Self::Conditionals => "conditionals.ecml",
             Self::Styling => "styling.ecml",
-            Self::Fragment => "fragment.ecml",
+            Self::Components => "components.ecml",
+            Self::Template => "template.ecml",
+            Self::Slot => "slot.ecml",
             Self::TextEvents => "text_events.ecml",
         }
     }
@@ -240,15 +251,29 @@ impl Demo {
             Self::Projects => include_str!("templates/projects.ecml"),
             Self::Conditionals => include_str!("templates/conditionals.ecml"),
             Self::Styling => include_str!("templates/styling.ecml"),
-            Self::Fragment => include_str!("templates/fragment.ecml"),
+            Self::Components => include_str!("templates/components.ecml"),
+            Self::Template => include_str!("templates/template.ecml"),
+            Self::Slot => include_str!("templates/slot.ecml"),
             Self::TextEvents => include_str!("templates/text_events.ecml"),
         }
     }
+    /// Files the demo imports; only the demo's own file is editable.
+    fn imports(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::Components => &[("todo_item.ecml", include_str!("templates/todo_item.ecml"))],
+            Self::Slot => &[("panel.ecml", include_str!("templates/panel.ecml"))],
+            _ => &[],
+        }
+    }
     fn load(self) -> Result<ecml::View<state::State>, ecml::Error> {
+        let mut source = ecml::Source::inline(self.file(), self.template());
+        for (name, text) in self.imports() {
+            source = source.with_import(*name, *text);
+        }
         state::builder()
             // Errors are shown inline below the editor instead of in a floating window.
             .error_window(false)
-            .load(ecml::Source::inline(self.file(), self.template()))
+            .load(source)
     }
 }
 

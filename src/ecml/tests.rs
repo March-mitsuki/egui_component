@@ -345,8 +345,8 @@ fn dotted_attributes_are_strict_and_aliases_are_rejected() {
         "spacing.ecml",
     )
     .unwrap();
-    assert_eq!(parsed.attrs["item_spacing.x"].value, "8");
-    assert_eq!(parsed.attrs["item_spacing.y"].value, "12");
+    assert_eq!(parsed.root.attrs["item_spacing.x"].value, "8");
+    assert_eq!(parsed.root.attrs["item_spacing.y"].value, "12");
     for name in [".x", "item_spacing.", "item_spacing..x", "item_spacing.1"] {
         assert!(
             parser::parse(&format!("<layout {name}=\"8\"/>"), "bad.ecml").is_err(),
@@ -1107,7 +1107,7 @@ fn fragments_draw_children_into_the_parent_layout() {
     let mut v = view(
         r#"<layout main_dir="left_to_right">
     <button id="a">A</button>
-    <fragment e-if="enabled"><button id="b">B</button><button id="c">C</button></fragment>
+    <template e-if="enabled"><button id="b">B</button><button id="c">C</button></template>
 </layout>"#,
     );
     let mut state = State {
@@ -1119,7 +1119,7 @@ fn fragments_draw_children_into_the_parent_layout() {
     assert_eq!((a.min.y, b.min.y, c.min.y), (a.min.y, a.min.y, a.min.y));
     assert!(a.max.x < b.min.x && b.max.x < c.min.x);
     // A root fragment draws several top-level elements into the host Ui.
-    let mut v = view(r#"<fragment><text id="x">1</text><text id="y">2</text></fragment>"#);
+    let mut v = view(r#"<template><text id="x">1</text><text id="y">2</text></template>"#);
     frame(&ctx, &mut v, &mut state, vec![], false);
     assert!(v.response("x").unwrap().rect.max.y <= v.response("y").unwrap().rect.min.y);
 }
@@ -1129,10 +1129,10 @@ fn conditions_and_fragments_work_inside_loops() {
     let ctx = egui::Context::default();
     let mut view = todo_view(
         r#"<layout main_dir="left_to_right">
-    <fragment e-for="t in todos" id="rows">
+    <template e-for="t in todos" id="rows">
         <button e-if="t.selected" id="sel">{{ t.label }}</button>
         <button e-else id="pick" @click="t.select">{{ t.label }}</button>
-    </fragment>
+    </template>
 </layout>"#,
     );
     let mut state = Todos {
@@ -1192,8 +1192,8 @@ fn conditional_errors_have_source_locations() {
             "<layout><text e-if=\"enabled\" e-for=\"t in todos\" /></layout>",
             "cannot be combined with e-for",
         ),
-        ("<fragment size=\"sm\" />", "unknown attribute 'size'"),
-        ("<fragment>loose text</fragment>", "text content"),
+        ("<template size=\"sm\" />", "unknown attribute 'size'"),
+        ("<template>loose text</template>", "text content"),
         (
             "<layout><text e-if=\"enabled\" id=\"a\" /><text e-else id=\"a\" /></layout>",
             "unique",
@@ -1709,7 +1709,7 @@ fn an_earlier_element_can_follow_a_later_one_a_frame_late() {
         r#"<layout main_dir="left_to_right">
             <text :visible="$contains_pointer.target" :color="!$contains_pointer.target ? $theme.colors.gray.l6 : $theme.colors.red.l6">Hint</text>
             <button id="target">Target</button>
-            <fragment visible="false"><text>Hidden</text></fragment>
+            <template visible="false"><text>Hidden</text></template>
         </layout>"#,
     );
     let mut state = State::default();
@@ -1740,8 +1740,8 @@ fn contains_pointer_and_visible_errors_have_source_locations() {
             "no element has id ''",
         ),
         (
-            "<layout><fragment id=\"f\"><text /></fragment><text e-if=\"$contains_pointer.f\" /></layout>",
-            "is a fragment",
+            "<layout><template id=\"f\"><text /></template><text e-if=\"$contains_pointer.f\" /></layout>",
+            "has no area of its own",
         ),
         ("<text visible=\"maybe\" />", "must be one of"),
         (
@@ -2509,7 +2509,7 @@ fn layout_card_and_separator_errors_have_source_locations() {
         ("<separator ratio=\"2.0\" />", "must be from 0.0 to 1.0"),
         (
             "<separator><text /></separator>",
-            "only layout, frame, fragment and card",
+            "only layout, frame, template, slot, card and components",
         ),
         (
             "<layout direction=\"left_to_right\" />",
@@ -3341,4 +3341,463 @@ fn new_component_errors_have_source_locations() {
         assert!(error.message.contains(message), "{source}: {error}");
         assert_eq!(error.line, 2, "{source}");
     }
+}
+
+// ---- imports, props and slots ----
+
+/// An inline root with other files its imports may name, by path from the root.
+fn files<S: 'static>(builder: Builder<S>, files: &[(&str, &str)]) -> Result<View<S>, Error> {
+    let (root, rest) = files.split_first().expect("a root file");
+    let mut source = Source::inline(root.0, root.1);
+    for (name, text) in rest {
+        source = source.with_import(*name, *text);
+    }
+    builder.load(source)
+}
+const PANEL: &str = r#"define Props {
+    title: String,
+}
+define Slots {
+    default,
+    footer,
+}
+<frame id="box" inner_margin="4">
+    <layout>
+        <text id="title">{{ title }}</text>
+        <slot />
+        <slot name="footer"><text id="fallback">No footer</text></slot>
+    </layout>
+</frame>"#;
+const FIELD: &str = r#"<!-- A labelled text field. -->
+import Panel from "../panel.ecml"
+define Props {
+    value: &mut String,
+    label: String,
+    locked: bool = false
+}
+<layout main_dir="left_to_right">
+    <text id="label">{{ label }}</text>
+    <text_edit id="input" e-model="value" :disabled="locked" width="120.0" />
+</layout>"#;
+
+#[test]
+fn components_take_props_and_fill_slots_from_the_caller() {
+    let ctx = egui::Context::default();
+    let mut view = files(
+        builder(),
+        &[
+            (
+                "ui/root.ecml",
+                r#"import Panel from "./panel.ecml"
+import Field from "./parts/field.ecml"
+
+<layout>
+    <Panel id="panel" title="Settings {{ count }}">
+        <Field id="field" :value="name" label="Name" :locked="disabled" />
+        <template #footer>
+            <button id="inc" @click="increment">Inc</button>
+        </template>
+    </Panel>
+    <Panel id="plain" :title="'Plain'" />
+</layout>"#,
+            ),
+            ("ui/panel.ecml", PANEL),
+            ("ui/parts/field.ecml", FIELD),
+        ],
+    )
+    .unwrap();
+    let mut state = State {
+        enabled: true,
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    // The instance's id names the component's root; ids inside it are prefixed by it.
+    assert!(view.response("panel").is_some());
+    assert!(view.response("panel.title").is_some());
+    assert!(view.response("plain.title").is_some());
+    // Slot content belongs to the caller: its ids are the caller's.
+    assert!(view.response("inc").is_some());
+    assert!(view.response("field.input").is_some());
+    // A slot the caller does not fill draws its fallback.
+    assert!(view.response("panel.fallback").is_none());
+    assert!(view.response("plain.fallback").is_some());
+    click(&ctx, &mut view, &mut state, "inc");
+    assert_eq!(state.count, 1);
+    // A &mut prop writes through to the caller's model.
+    view.response("field.input").unwrap().request_focus();
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![Event::Text("Ann".into())],
+        true,
+    );
+    assert_eq!(state.name, "Ann");
+    // A bool prop takes the caller's condition.
+    state.enabled = false;
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(!view.response("field.input").unwrap().enabled());
+}
+
+#[test]
+fn component_errors_name_the_file_and_where_it_is_used() {
+    let root = |body: &str| {
+        format!(
+            "import Field from \"./field.ecml\"\nimport Panel from \"./panel.ecml\"\n<layout>\n{body}\n</layout>"
+        )
+    };
+    let cases: Vec<(String, &str, &str)> = vec![
+        (
+            root("<Field :value=\"name\" />"),
+            FIELD,
+            "needs prop 'label'",
+        ),
+        (
+            root("<Field :value=\"count\" label=\"x\" />"),
+            FIELD,
+            "has type i32",
+        ),
+        (
+            root("<Field value=\"name\" label=\"x\" />"),
+            FIELD,
+            "pass a writable binding",
+        ),
+        (
+            root("<Field :value=\"name\" label=\"x\" size=\"2\" />"),
+            FIELD,
+            "has no prop 'size'",
+        ),
+        (
+            root("<Field :value=\"name\" label=\"x\" @click=\"increment\" />"),
+            FIELD,
+            "has no events",
+        ),
+        (
+            root("<Field :value=\"name\" label=\"x\"><text /></Field>"),
+            FIELD,
+            "takes no content",
+        ),
+        (
+            root("<Panel title=\"t\"><template #side><text /></template></Panel>"),
+            FIELD,
+            "has no slot 'side'",
+        ),
+        (
+            root("<Panel title=\"t\"><text #footer /></Panel>"),
+            FIELD,
+            "belongs on a <template>",
+        ),
+        (
+            root("<Panel title=\"t\"><text /><template #default><text /></template></Panel>"),
+            FIELD,
+            "other content cannot fill it",
+        ),
+        (root("<fragment />"), FIELD, "unknown component 'fragment'"),
+        (root("<slot />"), FIELD, "belongs in imported files"),
+        (
+            root("<Field :value=\"name\" label=\"x\" />"),
+            "define Props { value: &mut String, label: String, }\n<text_edit e-model=\"label\" />",
+            "declare it as label: &mut String",
+        ),
+        (
+            root("<Field :value=\"name\" label=\"x\" />"),
+            "define Props { value: &mut String, label: String, }\n<layout :width=\"label\" />",
+            "has type String",
+        ),
+        (
+            root("<Field :value=\"name\" label=\"x\" />"),
+            "define Props { value: &mut String, label: String, }\n<text>{{ missing }}</text>",
+            "unknown binding 'missing' (in <Field> at root.ecml:4:1)",
+        ),
+        (
+            root("<text />"),
+            "define Props { value: Strin, }\n<text />",
+            "unknown type 'Strin'",
+        ),
+        (
+            root("<text />"),
+            "define Props { value: &mut String = \"x\", }\n<text />",
+            "takes no default",
+        ),
+        (
+            root("<text />"),
+            "define Props { on: bool = yes, }\n<text />",
+            "write true or false",
+        ),
+        // An imported file is checked even when nothing draws it.
+        (
+            root("<text />"),
+            "<text>{{ missing }}</text>",
+            "unknown binding 'missing'",
+        ),
+        (
+            root("<text />"),
+            "define Slots { default, }\n<layout><slot /><slot /></layout>",
+            "drawn twice",
+        ),
+        (
+            root("<text />"),
+            "define Slots { default, }\n<layout><slot name=\"footer\" /></layout>",
+            "not declared",
+        ),
+    ];
+    let plain = FIELD.replace("import Panel from \"../panel.ecml\"\n", "");
+    for (root_text, field, message) in cases {
+        let field = if field == FIELD {
+            plain.as_str()
+        } else {
+            field
+        };
+        let error = files(
+            builder(),
+            &[
+                ("root.ecml", &root_text),
+                ("field.ecml", field),
+                ("panel.ecml", PANEL),
+            ],
+        )
+        .err()
+        .unwrap_or_else(|| panic!("{root_text} / {field} loads"));
+        assert!(
+            error.message.contains(message),
+            "{root_text} / {field}: {error}"
+        );
+    }
+    // Errors inside a component are located in its own file.
+    let error = files(
+        builder(),
+        &[
+            ("root.ecml", &root("<Field :value=\"name\" label=\"x\" />")),
+            (
+                "field.ecml",
+                "define Props { value: &mut String, label: String, }\n\n<text>{{ missing }}</text>",
+            ),
+            ("panel.ecml", PANEL),
+        ],
+    )
+    .err()
+    .unwrap();
+    assert_eq!((error.file.as_str(), error.line), ("field.ecml", 3));
+}
+
+#[test]
+fn imports_may_cycle_but_drawing_may_not_recurse() {
+    let a = "import B from \"./b.ecml\"\n<layout><B /></layout>";
+    // b imports a without drawing it: allowed, as in TypeScript.
+    let b = "import A from \"./a.ecml\"\n<text>b</text>";
+    assert!(files(builder(), &[("a.ecml", a), ("b.ecml", b)]).is_ok());
+    let b = "import A from \"./a.ecml\"\n<layout><A /></layout>";
+    let error = files(builder(), &[("a.ecml", a), ("b.ecml", b)])
+        .err()
+        .unwrap();
+    assert!(
+        error
+            .message
+            .contains("draws itself: a.ecml → b.ecml → a.ecml"),
+        "{error}"
+    );
+    // A component may not be drawn inside itself through a slot of its own content
+    // either, but the same component may be nested by the caller.
+    let panel = files(
+        builder(),
+        &[
+            (
+                "root.ecml",
+                "import Panel from \"./panel.ecml\"\n<Panel title=\"a\"><Panel title=\"b\" /></Panel>",
+            ),
+            ("panel.ecml", PANEL),
+        ],
+    );
+    assert!(panel.is_ok(), "{:?}", panel.err());
+}
+
+#[test]
+fn file_prologues_are_strict() {
+    for (source, message) in [
+        ("import A from \"a.ecml\"\n<text />", "start with ./"),
+        (
+            "import A from \"./a.ecml\";\n<text />",
+            "one import per line",
+        ),
+        ("import button from \"./a.ecml\"\n<text />", "built-in tag"),
+        (
+            "import A from \"./a.ecml\"\nimport A from \"./a.ecml\"\n<text />",
+            "imported twice",
+        ),
+        (
+            "import A from \"./missing.ecml\"\n<text />",
+            "cannot read './missing.ecml'",
+        ),
+        (
+            "define Props { a: bool, }\n<text />",
+            "define Props belongs in imported files",
+        ),
+        ("define Things { }\n<text />", "unknown definition"),
+        (
+            "hello <text />",
+            "expected import, define or the root element",
+        ),
+    ] {
+        let error = files(builder(), &[("root.ecml", source), ("a.ecml", "<text />")])
+            .err()
+            .unwrap_or_else(|| panic!("{source} loads"));
+        assert!(error.message.contains(message), "{source}: {error}");
+    }
+    for props in [
+        "define Props { a: bool = true }",
+        "define Props { a: bool = true, }",
+        "define Props {\n    a: String = 'x',\n    <!-- a comment -->\n    b: f32 = 8.0,\n}",
+        "define Props {}",
+    ] {
+        let component = format!("{props}\n<text />");
+        files(
+            builder(),
+            &[
+                ("root.ecml", "import A from \"./a.ecml\"\n<A />"),
+                ("a.ecml", &component),
+            ],
+        )
+        .unwrap_or_else(|e| panic!("{props}: {e}"));
+    }
+    for (props, message) in [
+        ("define Props { a bool }", "expected ':'"),
+        ("define Props { a: bool b: f32 }", "expected ',' or '}'"),
+        ("define Props { a: Row }", "expected Row<list>"),
+        ("define Props { a: fn(x) }", "write fn()"),
+        ("define Props { a: bool, a: f32 }", "defined twice"),
+    ] {
+        let component = format!("{props}\n<text />");
+        let error = files(
+            builder(),
+            &[
+                ("root.ecml", "import A from \"./a.ecml\"\n<text />"),
+                ("a.ecml", &component),
+            ],
+        )
+        .err()
+        .unwrap_or_else(|| panic!("{props} loads"));
+        assert!(error.message.contains(message), "{props}: {error}");
+    }
+}
+
+#[test]
+fn row_and_list_props_alias_the_callers_rows() {
+    let ctx = egui::Context::default();
+    let mut view = files(
+        todos(),
+        &[
+            (
+                "todos.ecml",
+                r#"import Row from "./row.ecml"
+import Titles from "./titles.ecml"
+<layout>
+    <Row e-for="todo in todos" id="row" :todo="todo" :on_remove="todo.remove" />
+    <Titles id="titles" :items="todos" />
+</layout>"#,
+            ),
+            (
+                "row.ecml",
+                r#"define Props {
+    todo: Row<todos>,
+    on_remove: fn(),
+}
+<layout id="line" main_dir="left_to_right">
+    <checkbox id="done" e-model="todo.done" />
+    <text :strikethrough="$contains_pointer.line">{{ todo.title }}</text>
+    <button id="remove" @click="on_remove">Remove</button>
+</layout>"#,
+            ),
+            (
+                "titles.ecml",
+                r#"define Props {
+    items: List<todos>,
+}
+<layout>
+    <text e-for="t in items" id="title">{{ t.title }}</text>
+</layout>"#,
+            ),
+        ],
+    )
+    .unwrap();
+    let mut state = Todos {
+        todos: vec![todo(1, "a"), todo(2, "b")],
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(view.row_response("row.title", &1).is_none());
+    assert!(view.row_response("titles.title", &2).is_some());
+    row_click(&ctx, &mut view, &mut state, "row.done", 1);
+    assert!(state.todos[0].done);
+    row_click(&ctx, &mut view, &mut state, "row.remove", 2);
+    assert_eq!(state.removed, [2]);
+    // Loop aliases stay in the file that writes the loop.
+    let error = files(
+        todos(),
+        &[
+            (
+                "todos.ecml",
+                "import Row from \"./row.ecml\"\n<layout><Row e-for=\"todo in todos\" /></layout>",
+            ),
+            ("row.ecml", "<text>{{ todo.title }}</text>"),
+        ],
+    )
+    .err()
+    .unwrap();
+    assert!(
+        error.message.contains("'todo' is not a loop alias"),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_watcher_reloads_when_an_imported_file_changes() {
+    use std::{fs, time::Duration};
+    let dir = std::env::temp_dir().join(format!("ecml-imports-{}", std::process::id()));
+    fs::create_dir_all(dir.join("parts")).unwrap();
+    let root = dir.join("root.ecml");
+    fs::write(
+        &root,
+        "import Part from \"./parts/part.ecml\"\n<layout><Part id=\"part\" /></layout>",
+    )
+    .unwrap();
+    fs::write(dir.join("parts/part.ecml"), "<text id=\"old\">old</text>").unwrap();
+    let mut view = builder().load(Source::file(&root)).unwrap();
+    let ctx = egui::Context::default();
+    let mut state = State::default();
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(view.response("part").is_some());
+    fs::write(
+        dir.join("parts/part.ecml"),
+        "import Other from \"./other.ecml\"\n<layout id=\"new\"><Other id=\"other\" /></layout>",
+    )
+    .unwrap();
+    fs::write(dir.join("parts/other.ecml"), "<text id=\"inner\">x</text>").unwrap();
+    let mut found = false;
+    for _ in 0..40 {
+        std::thread::sleep(Duration::from_millis(50));
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        if view.response("part.other").is_some() {
+            found = true;
+            break;
+        }
+    }
+    assert!(found, "{:?}", view.last_error());
+    // The file imported only after the first load is watched too.
+    fs::write(
+        dir.join("parts/other.ecml"),
+        "<text id=\"changed\">y</text>",
+    )
+    .unwrap();
+    let mut found = false;
+    for _ in 0..40 {
+        std::thread::sleep(Duration::from_millis(50));
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        if view.response("part.other").is_some() && view.last_error().is_none() {
+            found = true;
+            break;
+        }
+    }
+    assert!(found);
+    drop(view);
+    fs::remove_dir_all(dir).unwrap();
 }

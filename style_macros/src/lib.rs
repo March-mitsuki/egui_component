@@ -2,6 +2,17 @@ use proc_macro::TokenStream;
 use quote::quote;
 use syn::{Data, DeriveInput, Fields, parse_macro_input};
 
+mod ecml;
+
+/// The default ECML source for a template path relative to the calling crate's
+/// `Cargo.toml`: in native debug builds the file, reloaded with every file it imports after
+/// saves; in release and WASM builds the file and everything it imports, embedded. Use it
+/// as `egui_component::ecml::source!`.
+#[proc_macro]
+pub fn ecml_source(input: TokenStream) -> TokenStream {
+    ecml::source(input)
+}
+
 #[proc_macro_derive(FrameModifier)]
 pub fn frame_modifier_derive(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);

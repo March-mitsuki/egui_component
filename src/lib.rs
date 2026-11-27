@@ -1,3 +1,6 @@
+// Lets macros that expand to `::egui_component::...` work inside this crate too.
+extern crate self as egui_component;
+
 pub mod components;
 pub mod consts;
 pub mod font;

@@ -1,0 +1,11 @@
+<!-- todo_item.ecml: drawn by <TodoItem>. Props are typed, and aliases: todo is the
+     caller's row, so e-model and todo.remove act on that row. -->
+define Props {
+    todo: Row<todos>,
+    tint: Color = $theme.colors.red,
+}
+<layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+    <checkbox e-model="todo.done" aria_label="{{ todo.title }}" />
+    <text :strikethrough="todo.done">{{ todo.title }}</text>
+    <button size="xs" variant="ghost" :color="tint" @click="todo.remove">Delete</button>
+</layout>

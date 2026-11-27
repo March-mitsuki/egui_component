@@ -275,15 +275,18 @@ mod tests {
         }
     }
 
+    /// The template and the files it imports, without the file watcher.
+    fn inline_source() -> ecml::Source {
+        ecml::Source::inline("todos.ecml", include_str!("todos.ecml"))
+            .with_import("panel.ecml", include_str!("panel.ecml"))
+            .with_import("todo_row.ecml", include_str!("todo_row.ecml"))
+            .with_import("empty_state.ecml", include_str!("empty_state.ecml"))
+    }
+
     #[test]
     fn add_complete_filter_and_clear_todos() {
         let ctx = egui::Context::default();
-        let mut view = builder()
-            .load(ecml::Source::inline(
-                "todos.ecml",
-                include_str!("todos.ecml"),
-            ))
-            .unwrap();
+        let mut view = builder().load(inline_source()).unwrap();
         let mut state = State::default();
         frame(&ctx, &mut view, &mut state, vec![]);
         // With no todos the list and footer are hidden.
@@ -349,12 +352,7 @@ mod tests {
     #[test]
     fn enter_adds_and_edits_save_on_enter_or_blur_and_cancel_on_escape() {
         let ctx = egui::Context::default();
-        let mut view = builder()
-            .load(ecml::Source::inline(
-                "todos.ecml",
-                include_str!("todos.ecml"),
-            ))
-            .unwrap();
+        let mut view = builder().load(inline_source()).unwrap();
         let mut state = State::default();
         frame(&ctx, &mut view, &mut state, vec![]);
         // The entry field is focused on start and stays focused after Enter.
@@ -399,12 +397,7 @@ mod tests {
     #[test]
     fn the_theme_button_flips_dark_mode_for_the_host() {
         let ctx = egui::Context::default();
-        let mut view = builder()
-            .load(ecml::Source::inline(
-                "todos.ecml",
-                include_str!("todos.ecml"),
-            ))
-            .unwrap();
+        let mut view = builder().load(inline_source()).unwrap();
         let mut state = State {
             dark: true,
             ..Default::default()

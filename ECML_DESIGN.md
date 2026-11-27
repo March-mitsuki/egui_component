@@ -39,13 +39,15 @@ arbitrary fields or callable Rust functions through strings.
 | --- | --- |
 | `src/ecml/mod.rs` | Module declarations and re-exports only; no implementation |
 | `src/ecml/runtime.rs` | Public value/binding types, builder, View lifecycle, rendering, model writes and event dispatch |
-| `src/ecml/parser.rs` | Markup parsing, source offsets, grammar and input limits; no application-state access |
-| `src/ecml/template.rs` | Registration/schema validation and compilation into typed renderable nodes |
-| `src/ecml/source.rs` | Source selection, caller-side macro and native background file polling |
+| `src/ecml/parser.rs` | Markup and prologue (import, define) parsing, source offsets, grammar and input limits; no application-state access |
+| `src/ecml/template.rs` | Registration/schema validation, component expansion (props, slots, scopes) and compilation into typed renderable nodes |
+| `src/ecml/source.rs` | Sources, import resolution into a bundle of files, and native background polling of every file |
+| `style_macros/src/ecml.rs` | `ecml::source!`: finds the imported files at compile time and embeds them in release and WASM builds |
 | `src/ecml/tests.rs` | Grammar, binding, layout, interaction, identity and reload regression tests |
 
-The pipeline is source → parsed elements → schema/binding validation → renderable
-nodes → existing component calls. Parse on load or replacement, not each frame.
+The pipeline is source → parsed files (a bundle: the root and everything it
+imports) → schema/binding validation with components expanded → renderable nodes →
+existing component calls. Parse on load or replacement, not each frame.
 Resolve binding and handler names during validation so drawing uses indices.
 Keep the public `egui_component::ecml::*` paths stable when reorganizing internals.
 
@@ -54,8 +56,9 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
 - Component tags use the exact public component module name, such as `text_edit`.
   Do not add `input` or other aliases. A module's existence does not automatically
   make it a supported ECML component; an explicit adapter is required.
-- `layout` and `fragment` are reserved built-in constructs: `layout` maps directly
-  to egui, and `fragment` groups elements without a layout. Do not add
+- `layout`, `template` and `slot` are reserved built-in constructs: `layout` maps
+  directly to egui, `template` groups elements without a layout, and `slot` marks
+  where a component draws its caller's content. Do not add
   public Row/Column components solely to support markup, or accept `row`/`column`
   as aliases.
 - An adapter maps styling attributes (`size`, `variant`, `color`, ...) to the
@@ -76,15 +79,16 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
   perform lossy conversions.
 
 The custom grammar requires one root and quoted attribute values; the bare
-`e-else` is the only attribute without a value. It supports
-self-closing elements, text, comments inside elements, and five named entities
+`e-else` and `#name` are the only attributes without a value. Before the root
+come only comments, `import` lines and `define` blocks (see Components). It
+supports self-closing elements, text, comments, and five named entities
 (`amp`, `lt`, `gt`, `quot`, `apos`). As in HTML, an `&` that does not start
 `&name;` is literal, so conditions write `a && b` without escaping. Names use ASCII segments starting with a letter
 or underscore, followed by letters, digits, underscores or hyphens; attribute
-paths may join segments with dots, with optional `:`/`@` prefixes. `true` and
+paths may join segments with dots, with optional `:`/`@`/`#` prefixes. `true` and
 `false` are reserved for bool literals: registered bindings, handlers and lists,
-and `e-for` aliases, cannot use them. Templates are
-limited to 256 KiB and 64 element levels. Errors carry file, line and column;
+and `e-for` aliases, cannot use them. A file and everything it imports are
+limited to 256 KiB together, 256 files, and 64 element levels per file. Errors carry file, line and column;
 text interpolation errors currently point to the containing element.
 
 ## Layout contract
@@ -241,21 +245,34 @@ selects its branch in the caller's compilation context:
 | Caller configuration | Source |
 | --- | --- |
 | Native with debug assertions | File with hot reload |
-| Native without debug assertions | Compile-time `include_str!` embedding |
-| WASM, with or without debug assertions | Compile-time embedding |
+| Native without debug assertions | Compile-time `include_str!` embedding of the root and every imported file |
+| WASM, with or without debug assertions | Compile-time embedding, likewise |
 
-`Source::inline` and native `Source::file` provide explicit overrides. The macro
+`source!` is a proc macro in `style_macros`. It reads each file's prologue at
+compile time, follows the imports (lexically, as the runtime does), and emits an
+inline source with `Source::with_import` per file; every file is an
+`include_str!`, so editing any of them rebuilds the crate. It scans only import
+lines, so it duplicates no grammar beyond that; a file it cannot read or scan
+becomes a `compile_error!` in the embedding branch only, and a native debug build
+reports the same problem at load through the usual error path. The macro
 packages resources, not semantic validation: `.load()` still parses/validates at
 runtime. Initial errors return `Error`; no startup error placeholder exists.
 
-The native worker polls every 150 ms, compares content and parses changes. It
+`Source::inline` (plus `with_import` for the files it imports) and native
+`Source::file` provide explicit overrides. Inline names are normalized paths, and
+imports resolve against them as against files.
+
+The native worker polls every 150 ms, rereads every file of the last load and,
+when any changed, rereads the whole import graph from the root, so newly imported
+files are watched too. It
 holds only the latest candidate and never accesses State or handlers. The first
 show supplies a Context/viewport for wakeup. The UI thread validates a candidate
 at the next frame boundary and replaces the tree only on success. Invalid edits
 or read failures keep the previous tree and expose an error window and
 `last_error()`; a valid replacement clears the error. State and registered
 handlers survive. View drop stops and joins the worker. `View::replace(text)`
-also stages a replacement; parsing that explicit call is synchronous.
+also stages a replacement of the root file, rereading its imports; parsing that
+explicit call is synchronous.
 
 Retain bounded work, idle wakeup, atomic-save recovery and latest-candidate
 behavior if replacing polling with an OS watcher. File and embedded sources must
@@ -407,15 +424,15 @@ to that registration exactly as `group.name` resolves to a row binding.
   same child key may appear under different parents. Row identity chains: loop
   identity + outer key hash + inner loop identity + inner key hash.
 
-## Conditionals (e-if) and fragments
+## Conditionals (e-if) and templates
 
 ```html
 <layout main_dir="left_to_right" item_spacing.x="8.0">
     <checkbox e-model="todo.done" />
-    <fragment e-if="todo.editing">
+    <template e-if="todo.editing">
         <text_edit id="edit" e-model="todo.draft" />
         <button @click="todo.save">Save</button>
-    </fragment>
+    </template>
     <text e-else-if="todo.done">{{ todo.title }} (done)</text>
     <text e-else>{{ todo.title }}</text>
 </layout>
@@ -441,30 +458,123 @@ to that registration exactly as `group.name` resolves to a row binding.
   returns `None` for its nodes. Each branch is its own template element with its
   own structural path, so switching branches never changes siblings' automatic
   IDs. Hiding does not guarantee clearing egui memory (like removal), and a
-  focused control loses focus when hidden. Explicit IDs remain unique within the
-  View, across branches too.
+  focused control loses focus when hidden. Explicit IDs remain unique within
+  their file, across branches too.
 - `e-if` is allowed on the root (a false root draws nothing); `e-else` and
   `e-else-if` are not, since the root has no siblings.
 - An element carries at most one of `e-if`, `e-else-if` and `e-else`. A
   conditional directive and `e-for` on the same element are rejected; nest them
-  instead, with a fragment when no layout is wanted. Filtering rows belongs in the
+  instead, with a template when no layout is wanted. Filtering rows belongs in the
   list's read accessor.
 
-`fragment` is a reserved built-in like `layout`: it groups elements without
+`template` is a reserved built-in like `layout`: it groups elements without
 creating a layout. Its children are drawn directly into the parent Ui and inherit
-its direction and spacing, so a fragment inside a horizontal layout keeps its
+its direction and spacing, so a template inside a horizontal layout keeps its
 children in the row. It accepts only `id` and the directives `e-if`,
 `e-else-if`, `e-else` and `e-for`, and no text content. An `id` identifies the
-fragment for loops (row identity = fragment identity + key); its children keep
-their own explicit IDs or structural paths. A fragment may be the root, so a
-template can draw several top-level elements into the host Ui. There is no `<>`
-shorthand.
+template for loops (row identity = template identity + key); its children keep
+their own explicit IDs or structural paths. A template may be the root, so a
+file can draw several top-level elements into the host Ui. Directly inside a
+component's tag, `<template #name>` fills that component's slot instead (see
+Components). Unlike HTML's `<template>`, its content is always drawn. There is no
+`<>` shorthand.
 
 Compile-time errors, with location: `e-else`/`e-else-if` without a preceding
 conditional sibling, or on the root; a value on `e-else`; an empty, unknown or
 non-bool condition; several conditional directives on one element; a
 conditional directive together with `e-for`; any other attribute or text on a
-fragment.
+template.
+
+## Components (import, props and slots)
+
+A file's prologue, before its single root element, holds comments, `import` lines
+and `define` blocks. A file is a component: its root is what its tag draws.
+
+```html
+<!-- todo_row.ecml -->
+import Badge from "./badge.ecml"
+define Props {
+    todo: Row<todos>,
+    tint: Color = $theme.colors.red,
+}
+define Slots {
+    default,
+    actions,
+}
+<layout main_dir="left_to_right">
+    <checkbox e-model="todo.done" />
+    <slot />
+    <slot name="actions"><text>No actions</text></slot>
+</layout>
+```
+
+- `import Name from "./path.ecml"`: one per line, no semicolon. Paths are relative
+  to the importing file and start with `./` or `../`; they are resolved
+  lexically (no symlink resolution), so each file has one name. The name is the
+  author's choice, any tag name not built in (`BUILT_INS` in `template.rs`), and
+  is not normalized or tied to the file name. A name imported twice in one file is
+  an error.
+- `define Props { ... }` and `define Slots { ... }`: at most one of each, in any
+  order with the imports; other `define` names are errors, keeping the keyword
+  free for later blocks. Entries are comma-separated, with an optional trailing
+  comma, and blocks may hold comments. The root file declares neither, since
+  `View::show` passes no props and fills no slots.
+- A prop is `name: Type` with an optional `= literal` default; props without one
+  are required. Types are explicit, as in Rust: `String`, `bool`, `i8`, `u8`,
+  `i32`, `i64`, `f32`, `icon`, `Color` (a `$theme.colors.<scale>`, as button's
+  `color` takes; `theme::Color` in Rust), `Color32` (one `$theme` color), `&mut T`
+  (a writable value for `e-model`), `fn()` (a handler), `Row<list>` and
+  `List<list>` (a row of, or a whole, registered list; child lists are written
+  `Row<projects.tasks>`). Defaults are literals of scalar and color types only.
+  `:` is reserved for types; a later optional annotation form needs no new syntax.
+- Callers pass a constant with `name="..."` (text interpolates) and anything else
+  with `:name="..."`. A `:` value is one name or literal: conditions are accepted
+  for `bool` props, and other computations belong in Rust binds. `@` attributes on
+  an instance are errors; handlers are `fn()` props.
+- Props are aliases resolved at compile time, not copies. A `&mut` prop is the
+  caller's writable path, a `fn()` prop the caller's handler, a `Row` prop the
+  caller's loop row (its `Ref::Row` depth), and a `bool` prop the caller's
+  condition. Passing a writable path to a `T` prop is allowed, like `&mut` to `&`;
+  passing anything else to `&mut T` is not. Types are checked exactly where a prop
+  is passed (against the caller's registrations) and where it is used (against the
+  declared type). `Row`/`List` types compare by the registered list, so a row of
+  `projects.tasks` is not a `Row<todos>`.
+- Scope: a frame (the root file, or one instance) sees its own props, then the
+  View's registrations. Props shadow registrations; loop aliases may not collide
+  with either. Loop aliases and `$contains_*` ids resolve only in the frame that
+  writes them; a component cannot see its caller's loop variables except through
+  props.
+- Identity: every instance prefixes the ids written in it, so instances never
+  clash; with an id on the tag, the prefix is `<id>.` and the component's root
+  takes the tag's id, so the caller's `$contains_pointer.<id>` and
+  `View::response("<id>")` see the root, and `View::response("<id>.<inner>")` an
+  element inside it. Without an id the prefix is the instance's structural path.
+  Structural paths extend the instance's path, so automatic IDs follow it as
+  they follow any element. A component whose root is a template, slot, loop, or
+  such a component has no area of its own.
+- Slots: `<slot />` draws the default slot and `<slot name="x">` slot `x`, both
+  declared in `define Slots`. The caller's loose children fill `default`;
+  `<template #x>` directly inside the tag fills `x` and takes no other attribute.
+  Filling an undeclared slot, filling one twice, or mixing loose content with
+  `<template #default>` is an error. Slot content is compiled in the caller's
+  frame, with the caller's names, aliases and ids, at the caller's loop depth;
+  `<slot>` children are the fallback, compiled in the component's frame. Each slot
+  is drawn at most once and not inside the component's `e-for`, so caller ids stay
+  unique and slot content never repeats per row. Scoped slots (data from the
+  component to the content) are future work; they would add parameters to
+  `define Slots` entries.
+- Cycles: each file is read once, so imports may form cycles, as in TypeScript.
+  Drawing may not recurse: an instance whose file is already being drawn in its
+  chain is an error naming the chain (`a.ecml → b.ecml → a.ecml`). Slot content
+  uses its caller's chain, so a caller may nest a component inside its own slot.
+  Recursive components wait for recursive list registrations, since registered
+  list depth is finite. Expansion is bounded to 32 nested and 4096 instances.
+- Errors inside a component point at its file and append each enclosing instance:
+  `(in <TodoRow> at todos.ecml:12:9)`. Components no file draws are compiled once
+  with placeholder props, so their mistakes surface before first use.
+- `e-for` is allowed on a component's root (the View root still rejects it), and
+  instances take `e-for`, the conditional directives, `id` and `visible`.
+
 
 ## Dynamic styling
 
@@ -639,15 +749,15 @@ Rust code would:
 - The id must name one element where the condition is used: an element outside
   loops, or one in a loop that also encloses the condition (the same row; outer
   rows of nested loops too). A row element referenced from outside its loop, or
-  from another loop, is a compile-time error, as are unknown ids, fragments (no
-  area of their own) and other `$` names.
+  from another loop, is a compile-time error, as are unknown ids, templates and
+  slots (no area of their own) and other `$` names.
 - Feedback loops: if a change driven by `$contains_pointer` moves or resizes the
   element it reads (for example `e-if` inserting an element before it, or a
   wider variant), the element can leave the pointer, the condition turns false,
   the layout returns and the pointer is over it again, flickering every frame.
   Keep such changes layout-neutral: use `:visible` instead of `e-if`, and colors
   or same-size variants.
-- `visible`/`:visible` is accepted on every element, fragments included. When
+- `visible`/`:visible` is accepted on every element, templates included. When
   false the element keeps its space but is not drawn and does not respond, like
   egui's `Ui::set_invisible` (CSS `visibility: hidden`); `e-if` removes it (CSS
   `display: none`). An invisible control is also disabled, so it cannot take
@@ -748,7 +858,7 @@ View::<State>::builder()
   condition (see Dynamic styling).
 - An icon without `aria_label` is decorative and skipped by screen readers; with
   one it is read as an image. A progress bar's name is read with its percentage.
-- Other elements reject it: text is read as itself, layouts and fragments draw no
+- Other elements reject it: text is read as itself, layouts and templates draw no
   control, and text_edit has no name override in Rust yet. Labelling a text_edit
   (Rust `field` already links a visible label) and other ARIA properties are future
   work.
@@ -804,12 +914,13 @@ designed here first and moves to the gallery once implemented; runtime contracts
 and invariants stay here. New ECML examples are only for complete application
 scenarios and are named `ecml_*`.
 
-Current adapters are layout, frame, fragment, card, separator, text, button,
+Current adapters are layout, frame, template, slot, card, separator, text, button,
 icon_button, icon, progress, segmented_control, text_edit, switch and checkbox,
-plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives. Events
+plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives and imported
+components. Events
 are `@click`, the text_edit events and the text click events above. Other events,
 multiline input, Rust-computed style values, other `$theme` fields, nested state
-paths, custom Rust slots, more types/components, derive helpers, lazy models and browser hot reload are
+paths, custom Rust slots, scoped slots, recursive components, more types/components, derive helpers, lazy models and browser hot reload are
 future work, not accepted syntax. A derive helper must remain optional and
 generate the same explicit registration model.
 

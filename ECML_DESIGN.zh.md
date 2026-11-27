@@ -20,24 +20,25 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 | --- | --- |
 | `src/ecml/mod.rs` | 只声明模块和重新导出，不放实现 |
 | `src/ecml/runtime.rs` | 公开值与绑定类型、builder、View 生命周期、渲染、model 写回和事件分发 |
-| `src/ecml/parser.rs` | 标记解析、源码偏移、语法与输入限制，不访问应用状态 |
-| `src/ecml/template.rs` | 注册项及 schema 校验，编译为类型明确的可渲染节点 |
-| `src/ecml/source.rs` | 来源选择、调用方宏展开和原生后台文件轮询 |
+| `src/ecml/parser.rs` | 标记与序言（import、define）解析、源码偏移、语法与输入限制，不访问应用状态 |
+| `src/ecml/template.rs` | 注册项及 schema 校验、组件展开（props、slot、作用域），编译为类型明确的可渲染节点 |
+| `src/ecml/source.rs` | 来源、把 import 解析成文件集合，以及原生后台轮询每一个文件 |
+| `style_macros/src/ecml.rs` | `ecml::source!`：编译期找到所有被引入的文件，在 release 和 WASM 构建中嵌入 |
 | `src/ecml/tests.rs` | 语法、绑定、布局、交互、身份及热更新回归测试 |
 
-流程为：来源 → 解析节点 → schema/绑定校验 → 可渲染节点 → 现有组件调用。仅在加载或替换模板时解析，不逐帧解析。校验时将 binding 和 handler 名称解析为索引，绘制时直接使用。重组内部文件时应保留公开的 `egui_component::ecml::*` 路径。
+流程为：来源 → 解析文件（根文件及其引入的全部文件）→ 展开组件并做 schema/绑定校验 → 可渲染节点 → 现有组件调用。仅在加载或替换模板时解析，不逐帧解析。校验时将 binding 和 handler 名称解析为索引，绘制时直接使用。重组内部文件时应保留公开的 `egui_component::ecml::*` 路径。
 
 ## 语言与命名约定
 
 - 组件标签必须与公开组件模块名一致，例如 `text_edit`，不添加 `input` 等别名。模块存在不代表自动支持 ECML，必须有显式适配。
-- `layout` 和 `fragment` 是内置保留结构：`layout` 直接映射 egui，`fragment` 只分组、不创建布局。不得仅为标记语言添加公开 Row/Column 组件，也不接受 `row`/`column` 别名。
+- `layout`、`template` 和 `slot` 是内置保留结构：`layout` 直接映射 egui，`template` 只分组、不创建布局，`slot` 标出组件绘制调用方内容的位置。不得仅为标记语言添加公开 Row/Column 组件，也不接受 `row`/`column` 别名。
 - 适配器把样式属性（`size`、`variant`、`color` 等）映射到组件的 `Style`，其余属性（`disabled`、`placeholder`、`aria_label`、事件）映射到 `Options`，遵循 [CONTRIBUTE.zh.md](CONTRIBUTE.zh.md#组件-api-约定) 中的组件 API 约定。
 - 保留 egui 字段名和 snake_case。结构化属性使用 `item_spacing.x` 这样的点号路径，不使用 `gap_x`、`item_spacing_x`。
 - 解析器保留完整属性名；schema 显式定义每个支持路径的类型、默认值及映射。UI 点号属性不等于嵌套状态绑定或任意 Rust 反射。
 - 指令使用 `e-`，动态属性使用 `:`，事件使用 `@`。当前表达式仅包含已注册名称、文本插值、条件（`true`、`false`、`!`、`&&`、`||`、`$contains_pointer.<id>`、`$contains_focus.<id>`），以及样式属性中的 `cond ? value : value`（见“动态样式”）；计算放在 Rust getter 中。
 - 未知标签/属性、重复项、非法值、未注册名称和类型/读写能力不匹配必须报错，不得静默忽略未支持语法或进行有损转换。
 
-自定义语法要求一个根节点，属性值必须带引号；不带值的 `e-else` 是唯一例外。支持自闭合节点、文本、节点内部注释，以及五种具名实体（`amp`、`lt`、`gt`、`quot`、`apos`）。与 HTML 相同，不构成 `&名称;` 的 `&` 按字面处理，所以条件里的 `a && b` 不需要转义。名称段使用 ASCII 字母或下划线开头，后续允许字母、数字、下划线和连字符；属性路径可用点号连接名称段，并可带 `:`/`@` 前缀。`true` 和 `false` 保留为 bool 字面量：已注册的 binding、handler、list 以及 `e-for` 的别名都不能使用这两个名字。模板上限为 256 KiB、64 层节点。错误包含文件、行、列；文本插值错误目前定位到所属节点。
+自定义语法要求一个根节点，属性值必须带引号；只有 `e-else` 和 `#name` 不带值。根节点之前只能写注释、`import` 行和 `define` 块（见“组件”）。支持自闭合节点、文本、注释，以及五种具名实体（`amp`、`lt`、`gt`、`quot`、`apos`）。与 HTML 相同，不构成 `&名称;` 的 `&` 按字面处理，所以条件里的 `a && b` 不需要转义。名称段使用 ASCII 字母或下划线开头，后续允许字母、数字、下划线和连字符；属性路径可用点号连接名称段，并可带 `:`/`@`/`#` 前缀。`true` 和 `false` 保留为 bool 字面量：已注册的 binding、handler、list 以及 `e-for` 的别名都不能使用这两个名字。一个文件及其引入的全部文件合计上限 256 KiB、最多 256 个文件，每个文件最多 64 层节点。错误包含文件、行、列；文本插值错误目前定位到所属节点。
 
 ## 布局约定
 
@@ -121,12 +122,14 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 | 调用方配置 | 来源 |
 | --- | --- |
 | 原生平台，开启 debug assertions | 文件与热更新 |
-| 原生平台，关闭 debug assertions | 编译期 `include_str!` 嵌入 |
-| WASM，无论是否开启 debug assertions | 编译期嵌入 |
+| 原生平台，关闭 debug assertions | 编译期用 `include_str!` 嵌入根文件和每一个被引入的文件 |
+| WASM，无论是否开启 debug assertions | 编译期嵌入，同上 |
 
-`Source::inline` 与原生 `Source::file` 可显式覆盖。宏负责资源打包，不负责语义校验；`.load()` 仍在运行时解析和校验。首次失败返回 `Error`，目前没有启动错误占位视图。
+`source!` 是 `style_macros` 中的 proc macro。它在编译期读取每个文件的序言，按和运行时相同的字面规则跟随 import，为每个文件生成一次 `Source::with_import`，得到一个 inline source；每个文件都是一个 `include_str!`，因此修改任何一个都会重新编译。它只扫描 import 行，除此之外不重复任何语法；读不到或扫描失败的文件只会在嵌入分支里变成 `compile_error!`，原生 debug 构建则在加载时通过常规的错误路径报告同样的问题。宏负责资源打包，不负责语义校验；`.load()` 仍在运行时解析和校验。首次失败返回 `Error`，目前没有启动错误占位视图。
 
-原生后台线程每 150ms 轮询、比较内容并解析变更，只保留最新候选，绝不访问 State 或 handler。首次 show 提供用于唤醒的 Context/viewport。UI 线程在下一帧边界校验候选，仅成功时替换模板树。无效修改或读取失败保留旧树，并通过错误窗口和 `last_error()` 暴露诊断；有效替换会清除错误。状态和注册 handler 保留。View drop 时停止并回收线程。`View::replace(text)` 同样暂存替换，但该显式调用的解析是同步的。
+`Source::inline`（加上为它引入的文件调用的 `with_import`）与原生 `Source::file` 可显式覆盖。inline 的名字是规范化后的路径，import 按它解析，和文件一样。
+
+原生后台线程每 150ms 重新读取上次加载的每一个文件；只要有一个变了，就从根文件重新读取整张 import 图，因此新引入的文件也会被监视。它只保留最新候选，绝不访问 State 或 handler。首次 show 提供用于唤醒的 Context/viewport。UI 线程在下一帧边界校验候选，仅成功时替换模板树。无效修改或读取失败保留旧树，并通过错误窗口和 `last_error()` 暴露诊断；有效替换会清除错误。状态和注册 handler 保留。View drop 时停止并回收线程。`View::replace(text)` 同样暂存根文件的替换，并重新读取它引入的文件，但该显式调用的解析是同步的。
 
 将轮询替换为系统监听时，也必须保留有界工作、空闲唤醒、原子保存恢复和最新候选行为。文件与嵌入来源共用校验和渲染路径。浏览器热更新需要宿主传输机制，不能依赖原生文件轮询。
 
@@ -223,15 +226,15 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 - `别名.列表` 可以引用作用域内任意别名，不限于最内层。内层循环仍可访问外层别名（如在 item 循环内使用 `group.name`）；内层别名不得与外层别名重名。
 - 最外层循环内任意位置的写回都缓冲到该循环结束。重复 key 只在同一父行的子行之间检查，同一子 key 可出现在不同父行下。行身份逐层叠加：循环身份 + 外层 key 哈希 + 内层循环身份 + 内层 key 哈希。
 
-## 条件分支（e-if）与 fragment
+## 条件分支（e-if）与 template
 
 ```html
 <layout main_dir="left_to_right" item_spacing.x="8.0">
     <checkbox e-model="todo.done" />
-    <fragment e-if="todo.editing">
+    <template e-if="todo.editing">
         <text_edit id="edit" e-model="todo.draft" />
         <button @click="todo.save">Save</button>
-    </fragment>
+    </template>
     <text e-else-if="todo.done">{{ todo.title }}（已完成）</text>
     <text e-else>{{ todo.title }}</text>
 </layout>
@@ -240,13 +243,48 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 - `e-if` 和 `e-else-if` 接收一个条件，规则与 `:disabled` 相同：`cond := all ("||" all)*`，`all := term ("&&" term)*`，其中 term 是 `true`、`false`、已注册的 bool（根名称或 `别名.名称`）、`$contains_pointer.<id>` 或 `$contains_focus.<id>`，可用 `!` 取反。有了字面量，编辑时可以用 `e-if="false"` 临时关闭一个分支，`:disabled="true"` 也与 `disabled="true"` 等价。`&&` 优先级更高，不支持括号；`!` 只作用于一个 term。比较等计算放在 Rust 的 `bind` getter 中。`e-else` 是语法中唯一不带值的属性。
 - `e-else-if` 和 `e-else` 必须紧跟在带 `e-if` 或 `e-else-if` 的兄弟元素之后，中间只允许注释。一条分支链最多渲染第一个为真的分支，`e-else` 结束分支链。
 - 条件在每个 pass 绘制到分支链时求值一次。循环外的写回是立即的，后面的条件在同一 pass 就能看到；循环内的写回是缓冲的，条件要到下一 pass 才看到。pass 之间模板结构不变，只有选中的分支会变。
-- 隐藏的分支不绘制、不占空间，`View::response(id)` 对其中节点返回 `None`。每个分支都是独立的模板元素，有自己的结构路径，因此切换分支不会改变兄弟节点的自动 ID。隐藏与移除一样不保证清除 egui 记忆，获得焦点的控件被隐藏时会失去焦点。显式 ID 仍在 View 内唯一，跨分支也不得重复。
+- 隐藏的分支不绘制、不占空间，`View::response(id)` 对其中节点返回 `None`。每个分支都是独立的模板元素，有自己的结构路径，因此切换分支不会改变兄弟节点的自动 ID。隐藏与移除一样不保证清除 egui 记忆，获得焦点的控件被隐藏时会失去焦点。显式 ID 仍在所在文件内唯一，跨分支也不得重复。
 - 根节点可以使用 `e-if`（条件为假时什么都不画）；`e-else` 和 `e-else-if` 不能用于根节点，因为根节点没有兄弟元素。
-- 一个元素最多带 `e-if`、`e-else-if`、`e-else` 之一。条件指令与 `e-for` 不能位于同一元素，应拆成内外两层；不需要布局时用 fragment。按行过滤应放在列表的读取访问器中。
+- 一个元素最多带 `e-if`、`e-else-if`、`e-else` 之一。条件指令与 `e-for` 不能位于同一元素，应拆成内外两层；不需要布局时用 template。按行过滤应放在列表的读取访问器中。
 
-`fragment` 与 `layout` 一样是内置保留结构：它只分组，不创建布局。子元素直接绘制到父级 Ui 中，继承父级方向和间距，因此横向 layout 中的 fragment 会让子元素留在同一行。它只接受 `id` 以及 `e-if`、`e-else-if`、`e-else`、`e-for` 指令，不接受文本内容。`id` 用于循环中标识 fragment（行身份 = fragment 身份 + key）；子元素仍使用各自的显式 ID 或结构路径。fragment 可以作为根节点，因此模板可以向宿主 Ui 绘制多个顶层元素。不提供 `<>` 简写。
+`template` 与 `layout` 一样是内置保留结构：它只分组，不创建布局。子元素直接绘制到父级 Ui 中，继承父级方向和间距，因此横向 layout 中的 template 会让子元素留在同一行。它只接受 `id` 以及 `e-if`、`e-else-if`、`e-else`、`e-for` 指令，不接受文本内容。`id` 用于循环中标识 template（行身份 = template 身份 + key）；子元素仍使用各自的显式 ID 或结构路径。template 可以作为根节点，因此一个文件可以向宿主 Ui 绘制多个顶层元素。直接写在组件标签里时，`<template #name>` 改为填充该组件的 slot（见“组件”）。和 HTML 的 `<template>` 不同，它的内容总会被绘制。不提供 `<>` 简写。
 
-以下情况必须报错并给出位置：`e-else`/`e-else-if` 前面没有条件兄弟元素，或用于根节点；`e-else` 带值；条件为空、未注册或不是 bool；同一元素上有多个条件指令；条件指令与 `e-for` 同时使用；fragment 上有其他属性或文本。
+以下情况必须报错并给出位置：`e-else`/`e-else-if` 前面没有条件兄弟元素，或用于根节点；`e-else` 带值；条件为空、未注册或不是 bool；同一元素上有多个条件指令；条件指令与 `e-for` 同时使用；template 上有其他属性或文本。
+
+## 组件（import、props 与 slot）
+
+文件的序言位于唯一的根元素之前，只能包含注释、`import` 行和 `define` 块。每个文件都是一个组件：它的标签绘制的就是这个文件的根元素。
+
+```html
+<!-- todo_row.ecml -->
+import Badge from "./badge.ecml"
+define Props {
+    todo: Row<todos>,
+    tint: Color = $theme.colors.red,
+}
+define Slots {
+    default,
+    actions,
+}
+<layout main_dir="left_to_right">
+    <checkbox e-model="todo.done" />
+    <slot />
+    <slot name="actions"><text>No actions</text></slot>
+</layout>
+```
+
+- `import Name from "./path.ecml"`：一行一个，不加分号。路径相对于写 import 的文件，以 `./` 或 `../` 开头，按字面规范化（不解析符号链接），因此每个文件只有一个名字。名字由作者决定，只要不是内置标签（见 `template.rs` 的 `BUILT_INS`）即可，不做规范化，也不要求和文件名一致。同一个文件里重复导入同一个名字会报错。
+- `define Props { ... }` 和 `define Slots { ... }`：每种最多一个，和 import 的先后顺序不限；其他 `define` 名字一律报错，把这个关键字留给以后的块。各项用逗号分隔，结尾逗号可写可不写，块内可以写注释。根文件两者都不能声明，因为 `View::show` 既不传 props 也不填 slot。
+- prop 写成 `name: Type`，可以跟 `= 字面量` 作为默认值；没有默认值的 prop 是必填的。类型必须显式写出，和 Rust 一样：`String`、`bool`、`i8`、`u8`、`i32`、`i64`、`f32`、`icon`、`Color`（`$theme.colors.<scale>` 色阶，和 button 的 `color` 一样，对应 Rust 的 `theme::Color`）、`Color32`（一个 `$theme` 颜色）、`&mut T`（供 `e-model` 写入的值）、`fn()`（handler）、`Row<list>` 和 `List<list>`（已注册列表的一行或整个列表；子列表写成 `Row<projects.tasks>`）。默认值只能是标量和颜色类型的字面量。`:` 留给类型使用，以后加可选的类型标注不需要新语法。
+- 调用方用 `name="..."` 传常量（文本支持插值），其他值用 `:name="..."`。`:` 的值只能是一个名字或字面量：`bool` prop 可以接收条件，其他计算放在 Rust 的 bind 里。实例上写 `@` 属性会报错，handler 通过 `fn()` prop 传入。
+- prop 是编译期解析的别名，而不是副本。`&mut` prop 就是调用方的可写路径，`fn()` prop 是调用方的 handler，`Row` prop 是调用方的循环行（它的 `Ref::Row` 深度），`bool` prop 是调用方的条件。可写路径可以传给 `T` prop，就像 `&mut` 可以当 `&` 用；传给 `&mut T` 的必须是可写路径。类型在传入处（按调用方的注册）和使用处（按声明的类型）都严格检查。`Row`/`List` 类型按注册的列表比较，所以 `projects.tasks` 的行不是 `Row<todos>`。
+- 作用域：一个 frame（根文件或一个实例）先看自己的 props，再看 View 的注册项。prop 会遮蔽同名注册项；循环别名不能和两者重名。循环别名和 `$contains_*` 的 id 只在写它们的 frame 中解析；组件看不到调用方的循环变量，只能通过 props 拿到。
+- 身份：每个实例都会给它内部写的 id 加前缀，所以实例之间不会冲突。标签上写了 id 时，前缀是 `<id>.`，而且组件的根元素使用标签上的 id，因此调用方的 `$contains_pointer.<id>` 和 `View::response("<id>")` 看到的是根元素，`View::response("<id>.<inner>")` 看到的是其中的元素。没有 id 时，前缀是实例的结构路径。结构路径在实例路径之下延伸，所以自动 ID 和其他元素一样跟随它。根元素是 template、slot、循环或这类组件的组件，没有自己的区域。
+- slot：`<slot />` 绘制默认 slot，`<slot name="x">` 绘制 slot `x`，都必须在 `define Slots` 中声明。调用方直接写的子元素填充 `default`；标签里直接写的 `<template #x>` 填充 `x`，并且不能带其他属性。填充未声明的 slot、同一个 slot 填两次、零散内容和 `<template #default>` 混用，都会报错。slot 的内容在调用方的 frame 中编译，使用调用方的名字、别名和 id，循环深度也是调用方的；`<slot>` 的子元素是后备内容，在组件的 frame 中编译。每个 slot 最多绘制一次，且不能在组件的 `e-for` 里，这样调用方的 id 保持唯一，slot 内容也不会按行重复。作用域 slot（组件把数据传给内容）留作未来工作，届时给 `define Slots` 的条目加参数即可。
+- 循环：每个文件只读一次，所以和 TypeScript 一样，import 可以成环。但绘制不能递归：如果一个实例的文件已经在它的绘制链上，就会报错并给出整条链（`a.ecml → b.ecml → a.ecml`）。slot 内容使用调用方的链，所以调用方可以把一个组件嵌套在它自己的 slot 里。递归组件要等支持递归的列表注册，因为已注册列表的深度是有限的。展开深度最多 32 层，实例总数最多 4096 个。
+- 组件内部的错误指向组件自己的文件，并依次附上每一层实例的位置：`(in <TodoRow> at todos.ecml:12:9)`。没有任何文件绘制的组件会用占位 props 编译一次，所以错误在首次使用前就会报出来。
+- 组件的根元素可以写 `e-for`（View 的根仍然不行）；实例可以写 `e-for`、条件指令、`id` 和 `visible`。
+
 
 ## 动态样式
 
@@ -322,9 +360,9 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 
 - `$contains_pointer.<id>` 是内置条件，凡是可以写 bool 名字的地方都能用（`e-if`、`:disabled`、`:visible`、bool 属性以及样式表达式中的 `cond ?`），也可以用 `!` 取反。它对应 egui 的 `Response::contains_pointer()`：鼠标在该元素的区域内时为真，在其中的子控件上也算。egui 的 `hovered()` 在子控件上为假，一行里的按钮会在鼠标移到它上面时立刻消失。
 - 即时模式下，元素的区域要画完才知道，所以 View 在每次 show 时记录所有带 id 的元素的区域，条件用上一次记录的区域和本帧的鼠标位置比较（`Context::rect_contains_pointer`）。祖先、前面和后面的元素都按同样方式工作，都晚一帧；鼠标移动时 egui 会重画，所以看不出延迟。上一次 show 没画出的元素（新出现的、被 `e-if` 隐藏的）结果为假。
-- id 在使用条件的位置必须对应唯一的元素：要么在循环外，要么在同样包含这个条件的循环里（同一行；嵌套循环的外层行也可以）。在循环外或另一个循环里引用某个循环里的元素，会在编译期报错；未知 id、fragment（没有自己的区域）和其他 `$` 名字也会报错。
+- id 在使用条件的位置必须对应唯一的元素：要么在循环外，要么在同样包含这个条件的循环里（同一行；嵌套循环的外层行也可以）。在循环外或另一个循环里引用某个循环里的元素，会在编译期报错；未知 id、template 和 slot（没有自己的区域）以及其他 `$` 名字也会报错。
 - 反馈循环：如果由 `$contains_pointer` 引起的变化会移动或改变它所读取的元素（例如用 `e-if` 在它前面插入元素，或换成更宽的 variant），元素可能离开鼠标，条件变为假，布局恢复，鼠标又落在元素上，于是每帧来回闪烁。这类变化应保持不影响布局：用 `:visible` 代替 `e-if`，改颜色或换尺寸相同的 variant。
-- 所有元素（包括 fragment）都支持 `visible`/`:visible`。为假时元素仍占位置，但不绘制也不响应，与 egui 的 `Ui::set_invisible` 相同（CSS 的 `visibility: hidden`）；`e-if` 则移除元素（CSS 的 `display: none`）。不可见的控件同时也是禁用的，不能获得焦点；只在 hover 时显示的控件，除非条件里也用了 `$contains_focus`，否则无法用键盘访问。
+- 所有元素（包括 template）都支持 `visible`/`:visible`。为假时元素仍占位置，但不绘制也不响应，与 egui 的 `Ui::set_invisible` 相同（CSS 的 `visibility: hidden`）；`e-if` 则移除元素（CSS 的 `display: none`）。不可见的控件同时也是禁用的，不能获得焦点；只在 hover 时显示的控件，除非条件里也用了 `$contains_focus`，否则无法用键盘访问。
 - `$contains_focus.<id>` 在键盘焦点位于该元素内的控件上时为真，类似 CSS 的 `:focus-within`，id 规则与 `$contains_pointer` 相同。绘制时，View 会记录每个带 id 的元素内是否有控件 `has_focus()`，条件读取上一次 show 的结果，晚一帧。写成 `:visible="$contains_pointer.row || $contains_focus.row"` 时，Tab 到这一行的第一个控件就会显示隐藏的控件，再按一次 Tab 就能到达它；Tab 离开这一行后它再次隐藏。被隐藏的控件不能是这一行唯一可聚焦的控件，否则焦点永远进不了这一行。
 - 不可见的控件仍然有 AccessKit 节点，并标记为禁用：egui 会给每个可聚焦的控件建节点，也没有提供把它移出无障碍树的方法。会列出控件的读屏器可能把隐藏的控件显示为不可用。
 - 应用也可以在 Rust 里读取上一次 show 的 response：循环外的元素用 `View::response(id)`，在 `show` 之前复制到 state，再用 `.bind` 暴露。行内元素的 response 暂未公开。
@@ -374,7 +412,7 @@ View::<State>::builder()
 - button、checkbox、switch、icon 和 progress 上的 `aria_label` 映射到组件的 `Options::aria_label`，icon_button 上的映射到 `icon_button::render` 的 `aria_label` 参数，所以在 icon_button 上必填。它是读屏器读出的名称，替代可见文字，与 HTML 的 `aria-label` 相同，不会被绘制。可见文字不够明确（很多行都是“Delete”）或没有可见文字（没有内容的 checkbox、switch）时使用。
 - 它与 `placeholder` 一样支持插值，`:aria_label` 可以按条件在几段文字之间选择（见“动态样式”）。
 - 没有 `aria_label` 的 icon 是装饰性的，读屏器会跳过；有名称时作为图像读出。进度条的名称会和百分比一起读出。
-- 其他元素不接受它：text 本身就会被读出，layout 和 fragment 不绘制控件，text_edit 在 Rust 中还没有覆盖名称的选项。为 text_edit 命名（Rust 的 `field` 已经能关联可见标签）以及其他 ARIA 属性留作未来工作。
+- 其他元素不接受它：text 本身就会被读出，layout 和 template 不绘制控件，text_edit 在 Rust 中还没有覆盖名称的选项。为 text_edit 命名（Rust 的 `field` 已经能关联可见标签）以及其他 ARIA 属性留作未来工作。
 
 ## Tooltip
 
@@ -404,7 +442,7 @@ View::<State>::builder()
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、frame、fragment、card、separator、text、button、icon_button、icon、progress、segmented_control、text_edit、switch、checkbox，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令。事件有 `@click`、上述 text_edit 事件和 text 的点击事件。其他事件、多行输入、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、自定义 Rust 插槽、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、template、slot、card、separator、text、button、icon_button、icon、progress、segmented_control、text_edit、switch、checkbox，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令和引入的组件。事件有 `@click`、上述 text_edit 事件和 text 的点击事件。其他事件、多行输入、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、自定义 Rust 插槽、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 

@@ -9,7 +9,7 @@ use super::Source;
 use super::template::{
     BoolExpr, Expr, Float, Kind, Node, Num, Ref, Sides, TextExpr, TextPart, TextSize,
 };
-use super::{parser, source, template};
+use super::{source, template};
 use crate::{
     components::{
         button, card, checkbox, icon, icon_button, progress, segmented_control, separator, switch,
@@ -432,16 +432,34 @@ impl<S: 'static> Builder<S> {
         self
     }
     pub fn load(self, source: Source) -> Result<View<S>, Error> {
-        let (file, content, path) = match source {
-            Source::Inline { name, text } => (name, text, None::<std::path::PathBuf>),
+        let (file, content, loader, path) = match source {
+            Source::Inline {
+                name,
+                text,
+                imports,
+            } => (
+                source::normalize(&name),
+                text,
+                source::Loader::Inline(imports.into_iter().collect()),
+                None::<std::path::PathBuf>,
+            ),
             #[cfg(not(target_arch = "wasm32"))]
-            Source::File(path) => (path.display().to_string(), source::load(&path)?, Some(path)),
+            Source::File(path) => (
+                path.display().to_string(),
+                source::load(&path)?,
+                source::Loader::File,
+                Some(path),
+            ),
         };
+        let mut read = vec![(file.clone(), Ok(content.clone()))];
+        let bundle = loader.bundle(&file, content, &mut read)?;
         let registry = template::Registry::new(&self.bindings, &self.actions, &self.lists)
-            .map_err(|message| Error::at(&file, &content, 0, message))?;
-        let root = registry.compile(parser::parse(&content, &file)?, &content, &file)?;
+            .map_err(|message| Error::at(&file, "", 0, message))?;
+        let root = registry.compile(&bundle)?;
         #[cfg(not(target_arch = "wasm32"))]
-        let watcher = path.map(|path| source::Watcher::start(path, content));
+        let watcher = path.map(|path| source::Watcher::start(path, read));
+        #[cfg(target_arch = "wasm32")]
+        let _ = read;
         #[cfg(target_arch = "wasm32")]
         let _ = path;
         static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
@@ -452,6 +470,7 @@ impl<S: 'static> Builder<S> {
             lists: self.lists,
             error_window: self.error_window,
             file,
+            loader,
             error: None,
             runtime_error: None,
             autofocused: HashSet::new(),
@@ -480,7 +499,9 @@ pub struct View<S> {
     lists: Vec<List<S>>,
     error_window: bool,
     instance: egui::Id,
+    /// The root file's name; its imports resolve from it.
     file: String,
+    loader: source::Loader,
     /// The last invalid template; the previous valid tree stays visible.
     error: Option<Error>,
     /// A problem found while drawing, such as a duplicate list key; recomputed each pass.
@@ -533,12 +554,11 @@ impl<S: 'static> View<S> {
         self.row_responses
             .get(&(id.to_owned(), egui::Id::unique(key)))
     }
-    /// Queue a replacement for the next frame. Invalid replacements preserve the current tree.
+    /// Queue a replacement of the root file for the next frame; its imports are read
+    /// again too. Invalid replacements preserve the current tree.
     pub fn replace(&mut self, text: impl Into<String>) {
-        let text = text.into();
         self.pending = Some(source::Candidate {
-            parsed: parser::parse(&text, &self.file),
-            text,
+            parsed: self.loader.bundle(&self.file, text.into(), &mut vec![]),
         });
     }
     pub fn show(&mut self, ui: &mut egui::Ui, theme: &Theme, state: &mut S) {
@@ -553,10 +573,10 @@ impl<S: 'static> View<S> {
                 self.pending = Some(candidate);
             }
             if let Some(candidate) = self.pending.take() {
-                let result = candidate.parsed.and_then(|tree| {
+                let result = candidate.parsed.and_then(|bundle| {
                     template::Registry::new(&self.bindings, &self.actions, &self.lists)
-                        .map_err(|m| Error::at(&self.file, &candidate.text, 0, m))?
-                        .compile(tree, &candidate.text, &self.file)
+                        .map_err(|m| Error::at(&self.file, "", 0, m))?
+                        .compile(&bundle)
                 });
                 match result {
                     Ok(root) => {
@@ -573,7 +593,6 @@ impl<S: 'static> View<S> {
         let mut runtime = Runtime {
             bindings: &self.bindings,
             lists: &self.lists,
-            file: &self.file,
             first,
             events: vec![],
             writes: vec![],
@@ -720,7 +739,6 @@ impl<S> Access<'_, S> {
 struct Runtime<'a, S> {
     bindings: &'a [Binding<S>],
     lists: &'a [List<S>],
-    file: &'a str,
     first: bool,
     events: Vec<Event>,
     writes: Vec<Write>,
@@ -908,7 +926,7 @@ impl<S: 'static> Runtime<'_, S> {
                 format!("from {:?} to {:?}", float.min, float.max)
             };
             self.runtime_error = Some(Error {
-                file: self.file.into(),
+                file: float.file.to_string(),
                 line: float.line,
                 column: float.column,
                 message: format!(
@@ -1034,6 +1052,7 @@ fn render<S: 'static>(
                 Kind::For {
                     list,
                     body,
+                    file,
                     line,
                     column,
                 } => {
@@ -1091,7 +1110,7 @@ fn render<S: 'static>(
                         && rt.runtime_error.is_none()
                     {
                         rt.runtime_error = Some(Error {
-                            file: rt.file.into(),
+                            file: file.to_string(),
                             line: *line,
                             column: *column,
                             message: format!(

@@ -339,6 +339,7 @@ pub enum EcmlTopic {
     NestedLoops,
     Conditionals,
     Styling,
+    Components,
     Text,
     Button,
     IconButton,
@@ -352,7 +353,8 @@ pub enum EcmlTopic {
     Frame,
     Card,
     Separator,
-    Fragment,
+    Template,
+    Slot,
     Sources,
     Diagnostics,
 }
@@ -366,6 +368,7 @@ impl EcmlTopic {
         Self::NestedLoops,
         Self::Conditionals,
         Self::Styling,
+        Self::Components,
         Self::Text,
         Self::Button,
         Self::IconButton,
@@ -379,7 +382,8 @@ impl EcmlTopic {
         Self::Frame,
         Self::Card,
         Self::Separator,
-        Self::Fragment,
+        Self::Template,
+        Self::Slot,
         Self::Sources,
         Self::Diagnostics,
     ];
@@ -405,7 +409,9 @@ impl EcmlTopic {
             Self::NestedLoops => "nested-loops",
             Self::Conditionals => "conditionals",
             Self::Styling => "dynamic-styling",
-            Self::Fragment => "fragment",
+            Self::Components => "components",
+            Self::Template => "template",
+            Self::Slot => "slot",
             Self::Sources => "hot-reload",
             Self::Diagnostics => "diagnostics",
         }
@@ -418,7 +424,8 @@ impl EcmlTopic {
             | Self::Loops
             | Self::NestedLoops
             | Self::Conditionals
-            | Self::Styling => EcmlGroup::Basics,
+            | Self::Styling
+            | Self::Components => EcmlGroup::Basics,
             Self::Text
             | Self::Button
             | Self::IconButton
@@ -432,7 +439,8 @@ impl EcmlTopic {
             | Self::Frame
             | Self::Card
             | Self::Separator
-            | Self::Fragment => EcmlGroup::Tags,
+            | Self::Template
+            | Self::Slot => EcmlGroup::Tags,
             Self::Sources | Self::Diagnostics => EcmlGroup::Runtime,
         }
     }
@@ -452,7 +460,8 @@ impl EcmlTopic {
             Self::Frame => "frame",
             Self::Card => "card",
             Self::Separator => "separator",
-            Self::Fragment => "fragment",
+            Self::Template => "template",
+            Self::Slot => "slot",
             _ => return None,
         })
     }
@@ -468,6 +477,7 @@ impl EcmlTopic {
             Self::NestedLoops => "ecml.nestedLoops:title",
             Self::Conditionals => "ecml.conditionals:title",
             Self::Styling => "ecml.styling:title",
+            Self::Components => "ecml.components:title",
             Self::Sources => "ecml.sources:title",
             Self::Diagnostics => "ecml.diagnostics:title",
             _ => unreachable!("tag pages are titled by their tag"),
@@ -491,7 +501,9 @@ impl EcmlTopic {
             Self::NestedLoops => "ecml.nestedLoops:body",
             Self::Conditionals => "ecml.conditionals:body",
             Self::Styling => "ecml.styling:body",
-            Self::Fragment => "ecml.fragment:body",
+            Self::Components => "ecml.components:body",
+            Self::Template => "ecml.template:body",
+            Self::Slot => "ecml.slot:body",
             Self::Layout => "ecml.layout:body",
             Self::Frame => "ecml.frame:body",
             Self::Card => "ecml.card:body",

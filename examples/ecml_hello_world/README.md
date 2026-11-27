@@ -145,8 +145,8 @@ fn ui(&mut self, ui: &mut egui::Ui) {
 The handler runs after the View is drawn, so the next frame shows the new theme;
 the click already requests that repaint. Keep the `UiTheme` outside the state you
 pass to `show`: `view.show(ui, &self.state.ui_theme.dark, &mut self.state)` borrows
-the state twice and does not compile. This example uses a button with a handler;
-the [todo app](../ecml_todo_app/README.md) uses a switch bound to the bool.
+the state twice and does not compile. This example uses a button with a handler,
+as does the [todo app](../ecml_todo_app/README.md), with an icon button.
 
 ## Center a group vertically
 
@@ -186,6 +186,42 @@ window or the card's height does. When the card is taller than the window, the
 space is 0 and the card starts at the top. The spacer can go anywhere in the
 template, so the same pattern centers one region of a view rather than all of it.
 
+## Split a template into files
+
+A file can import another and draw it as a tag. Imports come first, one per line,
+with paths relative to the importing file; the imported file declares the typed
+props it takes and, optionally, slots for content its caller writes between its
+tags:
+
+```html
+<!-- ui/badge.ecml -->
+define Props {
+    label: String,
+    count: i32,
+    on_clear: fn(),
+}
+<layout main_dir="left_to_right" item_spacing.x="4.0">
+    <text>{{ label }}: {{ count }}</text>
+    <button size="xs" variant="ghost" @click="on_clear">Clear</button>
+</layout>
+```
+
+```html
+<!-- ui/counter.ecml -->
+import Badge from "./badge.ecml"
+
+<layout>
+    <Badge label="Count" :count="count" :on_clear="reset" />
+</layout>
+```
+
+The template still sees every name you registered, and `ecml::source!` finds the
+imported files itself: debug builds reload any of them on save, and release
+builds embed them all. With an inline source, add each imported file with
+`Source::with_import(name, text)`. The [todo app](../ecml_todo_app/README.md)
+splits its list into components; the gallery's Components and slot pages cover
+the details.
+
 ## Syntax reference
 
 Bindings (`.model`, `.bind`, `.on`), tags, attributes, layout rules and syntax
@@ -199,8 +235,8 @@ Cargo manifest directory, independent of the application's working directory.
 
 | Build | Default source |
 | --- | --- |
-| Native with debug assertions (normally Debug) | File, reloaded after saves |
-| Native without debug assertions (normally Release) | Embedded text, no external template required at runtime |
+| Native with debug assertions (normally Debug) | File, reloaded after it or a file it imports is saved |
+| Native without debug assertions (normally Release) | Embedded text of the file and everything it imports, no external template required at runtime |
 | WASM, including Debug | Embedded text; no browser hot reload |
 
 The selection follows `debug_assertions`, not the profile's name. Embedded files
@@ -210,8 +246,9 @@ bindings are still validated when `.load()` runs.
 Override the default when needed:
 
 ```rust,ignore
-// Provided text on any platform:
-let source = ecml::Source::inline("counter.ecml", template_text);
+// Provided text on any platform, with the files it imports:
+let source = ecml::Source::inline("ui/counter.ecml", template_text)
+    .with_import("ui/badge.ecml", badge_text);
 // Explicit file reload on native platforms (including Release):
 let source = ecml::Source::file("ui/counter.ecml");
 ```
