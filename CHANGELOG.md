@@ -71,6 +71,10 @@ Breaking changes and migration instructions are recorded here.
 
 - `progress::Style::new` now defaults `width` to `f32::INFINITY`, so the bar fills the available width like egui's `ProgressBar`; previously it was 240 points wide. To keep the previous size, set `.width(240.0)`.
 
+### Segmented control behavior changes
+
+- In a right-to-left layout (`egui::Layout::right_to_left`, or a vertical layout with `cross_align` `Max`), `segmented_control::render` now keeps its choices in order from left to right and places the group at the end of the row. Previously egui's horizontal layout followed the parent and drew the choices in reverse, so ArrowRight moved the selection to the left. In such a layout the choices do not wrap, and the first pass after the group's width changes is discarded and redrawn. Other layouts are unchanged.
+
 ### Button behavior changes
 
 - `button::render` now fills the space its layout allocates, like egui's `Button`. In a justified layout (`cross_justify` or `main_justify`, for example `egui::Layout::top_down_justified`) the button stretches to the slot and its content follows `content_align`; previously it was painted at its content size inside a larger clickable area. Outside justified layouts nothing changes. To keep a button at its content size in a justified layout, wrap it in a non-justified layout, such as `ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| button::render(...))`.

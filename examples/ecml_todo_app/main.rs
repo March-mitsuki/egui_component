@@ -9,6 +9,17 @@ enum Filter {
     Completed,
 }
 impl Filter {
+    const ALL: [Self; 3] = [Self::All, Self::Active, Self::Completed];
+    fn name(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Active => "active",
+            Self::Completed => "completed",
+        }
+    }
+    fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|f| f.name() == name)
+    }
     fn shows(self, todo: &Todo) -> bool {
         match self {
             Self::All => true,
@@ -30,7 +41,7 @@ struct State {
     next_id: u64,
     draft: String,
     filter: Filter,
-    /// Bound to the template's switch; the host picks the theme from it.
+    /// Flipped by the template's theme button; the host picks the theme from it.
     dark: bool,
 }
 impl State {
@@ -72,27 +83,52 @@ impl State {
 }
 
 fn builder() -> ecml::Builder<State> {
+    use egui_component::icon::lucide;
+    let count = |s: &State, done: bool| s.todos.iter().filter(|t| t.done == done).count();
     ecml::View::<State>::builder()
         .model("draft", |s| s.draft.clone(), |s, value| s.draft = value)
-        .model("dark", |s| s.dark, |s, value| s.dark = value)
+        // The segmented control writes the chosen value; Rust maps it to its filter.
+        .model(
+            "filter",
+            |s| s.filter.name().to_owned(),
+            |s, value| s.filter = Filter::from_name(&value).unwrap_or_default(),
+        )
+        .bind("dark", |s| s.dark)
+        .on("toggle_dark", |s| s.dark = !s.dark)
+        // Icons are values the template picks by name.
+        .bind("sun", |_| lucide::SUN)
+        .bind("moon", |_| lucide::MOON)
+        .bind("plus", |_| lucide::PLUS)
+        .bind("pencil", |_| lucide::PENCIL)
+        .bind("trash", |_| lucide::TRASH)
+        .bind("square_check", |_| lucide::SQUARE_CHECK)
         .bind("can_add", |s| !s.draft.trim().is_empty())
         .bind("has_todos", |s| !s.todos.is_empty())
-        .bind("remaining", |s| {
-            match s.todos.iter().filter(|t| !t.done).count() {
-                1 => "1 item left".to_owned(),
-                n => format!("{n} items left"),
-            }
+        .bind("total", |s| s.todos.len() as i64)
+        .bind("remaining", move |s| count(s, false) as i64)
+        .bind("done", move |s| count(s, true) as i64)
+        .bind("done_ratio", move |s| {
+            count(s, true) as f32 / s.todos.len().max(1) as f32
         })
-        // A computed model: checked when every todo is done; toggling applies to all.
+        .bind("summary", move |s| match s.todos.len() {
+            0 => "Nothing planned yet".to_owned(),
+            _ => format!("{} left · {} done", count(s, false), count(s, true)),
+        })
+        .bind("remaining_text", move |s| match count(s, false) {
+            1 => "1 item left".to_owned(),
+            n => format!("{n} items left"),
+        })
+        .bind("any_done", |s| s.todos.iter().any(|t| t.done))
+        // A computed model: checked when every todo is done; setting it sets them all.
         .model(
             "all_done",
             |s| s.todos.iter().all(|t| t.done),
             |s, value| s.todos.iter_mut().for_each(|t| t.done = value),
         )
-        .bind("any_done", |s| s.todos.iter().any(|t| t.done))
-        .bind("showing_all", |s| s.filter == Filter::All)
-        .bind("showing_active", |s| s.filter == Filter::Active)
-        .bind("showing_completed", |s| s.filter == Filter::Completed)
+        .bind("some_done", move |s| {
+            let done = count(s, true);
+            done > 0 && done < s.todos.len()
+        })
         // Enter in the entry field and the Add button both add the draft.
         .on("add", |s| {
             let title = std::mem::take(&mut s.draft);
@@ -101,9 +137,6 @@ fn builder() -> ecml::Builder<State> {
             }
         })
         .on("clear_completed", |s| s.todos.retain(|t| !t.done))
-        .on("show_all", |s| s.filter = Filter::All)
-        .on("show_active", |s| s.filter = Filter::Active)
-        .on("show_completed", |s| s.filter = Filter::Completed)
         // Rust filters the rows; the template sees only these row registrations.
         // Rows are found by id, never by position.
         .list(
@@ -139,7 +172,7 @@ struct App {
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        // The switch edits `dark`; the host passes the matching theme to the View and
+        // The theme button flips `dark`; the host passes the matching theme to the View and
         // keeps egui's own visuals (panel fill, scrollbars, selection) in step.
         let (theme, mut visuals) = if self.state.dark {
             (&self.ui_theme.dark, egui::Visuals::dark())
@@ -176,10 +209,14 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "ECML todos — edit examples/ecml_todo_app/todos.ecml",
         eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default().with_inner_size([640.0, 560.0]),
+            viewport: egui::ViewportBuilder::default().with_inner_size([640.0, 820.0]),
             ..Default::default()
         },
-        Box::new(move |_| Ok(Box::new(app))),
+        Box::new(move |cc| {
+            // The icons are SVGs from `include_image!`; egui needs a loader to decode them.
+            egui_extras::install_image_loaders(&cc.egui_ctx);
+            Ok(Box::new(app))
+        }),
     )
 }
 
@@ -202,7 +239,7 @@ mod tests {
                     events,
                     screen_rect: Some(egui::Rect::from_min_size(
                         Pos2::ZERO,
-                        egui::vec2(640.0, 560.0),
+                        egui::vec2(640.0, 820.0),
                     )),
                     ..Default::default()
                 },
@@ -217,7 +254,9 @@ mod tests {
             ctx.content_rect().contains_rect(response.rect),
             "{id} is outside the window"
         );
-        let pos = response.rect.center();
+        click_at(ctx, view, state, response.rect.center());
+    }
+    fn click_at(ctx: &egui::Context, view: &mut ecml::View<State>, state: &mut State, pos: Pos2) {
         for pressed in [true, false] {
             frame(
                 ctx,
@@ -248,7 +287,7 @@ mod tests {
         let mut state = State::default();
         frame(&ctx, &mut view, &mut state, vec![]);
         // With no todos the list and footer are hidden.
-        assert!(view.response("all").is_none());
+        assert!(view.response("filter").is_none());
         // An empty draft cannot be added.
         click(&ctx, &mut view, &mut state, "add");
         assert!(state.todos.is_empty());
@@ -257,19 +296,31 @@ mod tests {
             frame(&ctx, &mut view, &mut state, vec![Event::Text(title.into())]);
             click(&ctx, &mut view, &mut state, "add");
         }
-        let titles: Vec<_> = state.todos.iter().map(|t| t.title.as_str()).collect();
-        assert_eq!(titles, ["milk", "eggs"]);
+        assert_eq!(titles(&state), ["milk", "eggs"]);
         assert!(state.draft.is_empty());
-        assert!(view.response("all").is_some());
+        assert!(view.response("filter").is_some());
         // "Clear completed" appears only once something is done.
         assert!(view.response("clear").is_none());
 
         state.todos[0].done = true;
-        click(&ctx, &mut view, &mut state, "active");
-        assert!(state.filter == Filter::Active);
+        frame(&ctx, &mut view, &mut state, vec![]);
+        // The last choice, Completed, sits at the right end of the filter.
+        let filter = view.response("filter").unwrap().rect;
+        click_at(
+            &ctx,
+            &mut view,
+            &mut state,
+            filter.right_center() - egui::vec2(8.0, 0.0),
+        );
+        assert!(state.filter == Filter::Completed);
         click(&ctx, &mut view, &mut state, "clear");
-        let titles: Vec<_> = state.todos.iter().map(|t| t.title.as_str()).collect();
-        assert_eq!(titles, ["eggs"]);
+        assert_eq!(titles(&state), ["eggs"]);
+        // Mark all: with some done it is indeterminate and completes the rest;
+        // with all done it clears them all.
+        state.filter = Filter::All;
+        state.add("ham");
+        state.todos[0].done = true;
+        frame(&ctx, &mut view, &mut state, vec![]);
         click(&ctx, &mut view, &mut state, "toggle_all");
         assert!(state.todos.iter().all(|t| t.done));
         click(&ctx, &mut view, &mut state, "toggle_all");
@@ -277,7 +328,8 @@ mod tests {
         click(&ctx, &mut view, &mut state, "toggle_all");
         click(&ctx, &mut view, &mut state, "clear");
         assert!(state.todos.is_empty());
-        assert!(view.response("all").is_none());
+        // With no todos the filter is hidden and the empty state shows.
+        assert!(view.response("filter").is_none());
         assert!(view.last_error().is_none());
     }
 
@@ -332,9 +384,9 @@ mod tests {
         state.edit(1);
         frame(&ctx, &mut view, &mut state, vec![]);
         frame(&ctx, &mut view, &mut state, vec![Event::Text("?".into())]);
-        click(&ctx, &mut view, &mut state, "toggle_all");
+        click(&ctx, &mut view, &mut state, "draft");
         assert_eq!(titles(&state), ["milk!?", "eggs"]);
-        assert!(state.todos.iter().all(|t| t.done && t.editing.is_none()));
+        assert!(state.todos.iter().all(|t| t.editing.is_none()));
         // Saving an empty title deletes the todo.
         state.edit(2);
         state.todos[1].editing = Some("  ".into());
@@ -345,7 +397,7 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_flips_dark_mode_for_the_host() {
+    fn the_theme_button_flips_dark_mode_for_the_host() {
         let ctx = egui::Context::default();
         let mut view = builder()
             .load(ecml::Source::inline(
@@ -358,9 +410,9 @@ mod tests {
             ..Default::default()
         };
         frame(&ctx, &mut view, &mut state, vec![]);
-        click(&ctx, &mut view, &mut state, "dark");
+        click(&ctx, &mut view, &mut state, "theme");
         assert!(!state.dark, "the host now passes the light theme");
-        click(&ctx, &mut view, &mut state, "dark");
+        click(&ctx, &mut view, &mut state, "theme");
         assert!(state.dark);
     }
 }

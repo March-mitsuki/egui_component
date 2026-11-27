@@ -232,6 +232,9 @@ replacement, including for inline sources.
   retained and shown, and the host honors repaint requests.
 - If an attribute or name is rejected, check the gallery's ECML page and your
   registrations: arbitrary component fields and Rust functions are not exposed.
+- If icons show as a red warning triangle, egui has no loader for them. The
+  lucide icons are SVGs, so call `egui_extras::install_image_loaders(&cc.egui_ctx)`
+  once at startup, with egui_extras's `svg` feature on.
 
 Use one persistent View per mounted location and call it once per pass. Render
 other Rust UI alongside the View when ECML does not support something yet.

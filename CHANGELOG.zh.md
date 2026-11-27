@@ -71,6 +71,10 @@
 
 - `progress::Style::new` 的 `width` 默认值改为 `f32::INFINITY`，进度条会像 egui 的 `ProgressBar` 一样铺满可用宽度；以前默认宽 240。如需保持原来的尺寸，请设置 `.width(240.0)`。
 
+### 分段控件行为变更
+
+- 在从右到左的布局中（`egui::Layout::right_to_left`，或 `cross_align` 为 `Max` 的纵向布局），`segmented_control::render` 现在保持选项从左到右的顺序，并把整组放在行尾。以前 egui 的水平布局跟随父布局，选项被倒序绘制，按右方向键时选中项反而向左移动。在这种布局中选项不换行；整组宽度变化后的第一个 pass 会被丢弃并重绘。其他布局不受影响。
+
 ### 按钮行为变更
 
 - `button::render` 现在与 egui 的 `Button` 一样，会填满布局分配给它的空间。在 justify 布局中（`cross_justify` 或 `main_justify`，例如 `egui::Layout::top_down_justified`），按钮会拉伸到整个槽位，内容按 `content_align` 放置；以前按钮按内容尺寸绘制，可点击区域却是更大的整个槽位。不在 justify 布局中时没有变化。如需在 justify 布局中保持内容尺寸，请把按钮包在非 justify 的布局里，例如 `ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| button::render(...))`。

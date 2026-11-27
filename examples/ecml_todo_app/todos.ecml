@@ -1,68 +1,119 @@
 <layout cross_align="center">
-    <!-- A centered column: the outer layout centers the capped one. -->
-    <layout max_width="560.0" item_spacing.y="16.0">
-        <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
-            <text size="heading">Todos</text>
-            <!-- right_to_left pushes its children to the end of the row; the first one drawn
-                 is the rightmost. The switch edits a bool; the Rust host picks the theme. -->
-            <layout main_dir="right_to_left" item_spacing.x="8.0" cross_align="center">
-                <switch id="dark" size="sm" e-model="dark" aria_label="Dark mode" />
-                <text size="sm" color="$theme.colors.fg.subtle">Dark mode</text>
+    <!-- A centered column: the outer layout centers the capped one; the frame adds the
+         page margin above and below. -->
+    <frame inner_margin.top="40" inner_margin.bottom="24">
+    <layout max_width="528.0" item_spacing.y="20.0">
+        <!-- Header: title and summary on the left, the theme toggle at the end of the row. -->
+        <layout main_dir="left_to_right" item_spacing.x="16.0">
+            <layout item_spacing.y="6.0">
+                <text size="heading" font_weight="bold">Todos</text>
+                <text size="sm" color="$theme.colors.fg.subtle">{{ summary }}</text>
+            </layout>
+            <!-- right_to_left pushes its children to the end of the row. The button flips a
+                 bool; the Rust host picks the theme from it. -->
+            <layout main_dir="right_to_left">
+                <icon_button id="theme" variant="outline" :icon="dark ? sun : moon"
+                             :aria_label="dark ? 'Switch to light mode' : 'Switch to dark mode'"
+                             :tooltip="dark ? 'Light mode' : 'Dark mode'" @click="toggle_dark" />
             </layout>
         </layout>
-        <card>
-            <layout item_spacing.y="12.0">
-                <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
-                    <checkbox e-if="has_todos" id="toggle_all" e-model="all_done"
-                              aria_label="Mark all as complete" />
-                    <text_edit id="draft" e-model="draft" placeholder="What needs to be done?" width="360.0"
+        <!-- Rust computes the ratio; the bar fills the row. -->
+        <progress e-if="has_todos" :value="done_ratio" height="6.0" aria_label="Completed" />
+        <frame fill="$theme.colors.bg.subtle" stroke.width="1.0" stroke.color="$theme.colors.gray.l1"
+               corner_radius="14" inner_margin="20">
+            <layout item_spacing.y="16.0">
+                <!-- The Add button is drawn first from the right; the field takes the rest. -->
+                <layout main_dir="right_to_left" item_spacing.x="8.0" cross_align="center">
+                    <button id="add" :icon_left="plus" :disabled="!can_add" @click="add">Add</button>
+                    <text_edit id="draft" e-model="draft" placeholder="What needs to be done?"
                                autofocus="true" @submit="add" />
-                    <button id="add" :disabled="!can_add" @click="add">Add</button>
                 </layout>
                 <fragment e-if="has_todos">
-                    <layout e-for="todo in todos" id="todo" item_spacing.y="12.0">
-                        <separator />
-                        <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
-                            <text_edit e-if="todo.editing" id="edit" e-model="todo.draft" autofocus="true"
-                                       @submit="todo.save" @blur="todo.save" @cancel="todo.cancel" />
-                            <!-- While editing, only the field is shown, as in TodoMVC. -->
-                            <fragment e-else>
+                    <!-- The row is as tall as the filter's track before anything is placed, so
+                         cross_align centers the checkbox against it. The group at the end takes
+                         height: a nested row's box is placed at that height, while min_height
+                         would only grow it downwards after placing. -->
+                    <layout main_dir="left_to_right" cross_align="center" min_height="32.0">
+                        <!-- Mark all as complete, lined up with the rows' checkboxes. all_done is
+                             a computed model: checked when every todo is done, setting it sets
+                             every todo. While only some are done it shows as indeterminate. -->
+                        <frame inner_margin.left="12">
+                            <checkbox id="toggle_all" e-model="all_done" :indeterminate="some_done"
+                                      aria_label="Mark all as complete" />
+                        </frame>
+                        <!-- The filter, at the end of the row: a segmented control on a track
+                             drawn by a frame. Rust turns the chosen value into its filter. -->
+                        <layout main_dir="right_to_left" cross_align="center" height="32.0">
+                            <frame fill="$theme.colors.bg.base" stroke.width="1.0"
+                                   stroke.color="$theme.colors.gray.l1" corner_radius="9" inner_margin="3">
+                                <segmented_control id="filter" e-model="filter">
+                                    <choice value="all">All {{ total }}</choice>
+                                    <choice value="active">Active {{ remaining }}</choice>
+                                    <choice value="completed">Completed {{ done }}</choice>
+                                </segmented_control>
+                            </frame>
+                        </layout>
+                    </layout>
+                    <layout item_spacing.y="2.0">
+                        <!-- Each row is a frame that fills while the pointer is over it. -->
+                        <frame e-for="todo in todos" id="todo" corner_radius="8"
+                               inner_margin.left="12" inner_margin.right="6" inner_margin.top="6"
+                               inner_margin.bottom="6"
+                               :fill="$contains_pointer.todo && !todo.editing ? $theme.colors.bg.accent : $theme.colors.bg.subtle">
+                            <!-- While editing, only the field and its hint are shown, as in TodoMVC. -->
+                            <layout e-if="todo.editing" item_spacing.y="6.0">
+                                <text_edit id="edit" e-model="todo.draft" autofocus="true"
+                                           @submit="todo.save" @blur="todo.save" @cancel="todo.cancel" />
+                                <text size="xs" color="$theme.colors.fg.subtle">Enter to save · Esc to cancel</text>
+                            </layout>
+                            <layout e-else main_dir="left_to_right" item_spacing.x="12.0" cross_align="center">
                                 <checkbox id="done" e-model="todo.done" aria_label="{{ todo.title }}" />
                                 <text id="title" @double_click="todo.edit" truncate="true"
-                                      :color="todo.done ? $theme.colors.fg.subtle : $theme.colors.fg.base"
+                                      :color="todo.done ? $theme.colors.gray.l7 : $theme.colors.fg.base"
                                       :strikethrough="todo.done">{{ todo.title }}</text>
-                                <!-- Row actions at the end of the row. right_to_left draws, and so
-                                     tabs through, Delete before Edit. Delete shows while the pointer
-                                     or keyboard focus is in the row, and keeps its space. -->
-                                <layout main_dir="right_to_left" item_spacing.x="4.0" cross_align="center">
-                                    <button id="remove" size="sm" variant="ghost" color="$theme.colors.red"
-                                            aria_label="Delete {{ todo.title }}"
-                                            :visible="$contains_pointer.todo || $contains_focus.todo"
-                                            @click="todo.remove">Delete</button>
+                                <!-- Row actions at the end of the row, shown while the pointer or
+                                     keyboard focus is in the row; they keep their space so the row
+                                     does not shift. right_to_left draws, and so tabs through,
+                                     Delete before Edit. -->
+                                <layout main_dir="right_to_left" item_spacing.x="4.0" cross_align="center"
+                                        :visible="$contains_pointer.todo || $contains_focus.todo">
+                                    <icon_button id="remove" size="sm" variant="ghost" color="$theme.colors.red"
+                                                 :icon="trash" aria_label="Delete {{ todo.title }}"
+                                                 tooltip="Delete" @click="todo.remove" />
                                     <!-- Double-click cannot be done from the keyboard; the button can. -->
-                                    <button id="edit_button" size="sm" variant="ghost"
-                                            aria_label="Edit {{ todo.title }}" @click="todo.edit">Edit</button>
+                                    <icon_button id="edit_button" size="sm" variant="ghost" :icon="pencil"
+                                                 aria_label="Edit {{ todo.title }}" tooltip="Edit"
+                                                 @click="todo.edit" />
                                 </layout>
-                            </fragment>
-                        </layout>
+                            </layout>
+                        </frame>
                     </layout>
                     <separator />
                     <layout main_dir="left_to_right" item_spacing.x="4.0" cross_align="center">
-                        <text size="sm" color="$theme.colors.fg.subtle">{{ remaining }}</text>
-                        <layout main_dir="right_to_left" item_spacing.x="4.0" cross_align="center">
+                        <text size="sm" color="$theme.colors.fg.subtle">{{ remaining_text }}</text>
+                        <layout main_dir="right_to_left" cross_align="center">
                             <button e-if="any_done" id="clear" size="sm" variant="ghost"
                                     @click="clear_completed">Clear completed</button>
                         </layout>
                     </layout>
-                    <layout main_dir="left_to_right" item_spacing.x="4.0">
-                        <button id="all" size="sm" :variant="showing_all ? 'surface' : 'ghost'" @click="show_all">All</button>
-                        <button id="active" size="sm" :variant="showing_active ? 'surface' : 'ghost'" @click="show_active">Active</button>
-                        <button id="completed" size="sm" :variant="showing_completed ? 'surface' : 'ghost'" @click="show_completed">Completed</button>
-                    </layout>
                 </fragment>
-                <text e-else size="sm" color="$theme.colors.fg.subtle">Nothing to do yet. Add a todo above.</text>
+                <!-- The empty state. -->
+                <layout e-else cross_align="center" item_spacing.y="8.0">
+                    <frame outer_margin.top="32" fill="$theme.colors.bg.accent" corner_radius="12"
+                           inner_margin="12">
+                        <icon :icon="square_check" box_size="24.0" icon_size="24.0"
+                              color="$theme.colors.fg.subtle" />
+                    </frame>
+                    <text font_weight="semi_bold">Nothing to do yet</text>
+                    <frame outer_margin.bottom="24">
+                        <text size="sm" color="$theme.colors.fg.subtle">Add a todo above to get started.</text>
+                    </frame>
+                </layout>
             </layout>
-        </card>
-        <text size="xs" color="$theme.colors.fg.subtle">Double-click a todo to edit it. Edit todos.ecml while this runs.</text>
+        </frame>
+        <layout cross_align="center">
+            <text size="xs" color="$theme.colors.gray.l7">Double-click a todo to edit it · Edit todos.ecml while this runs</text>
+        </layout>
     </layout>
+    </frame>
 </layout>

@@ -44,7 +44,7 @@ pub fn render<T: Copy + PartialEq>(
         .unwrap_or(0);
     let group = ui
         .add_enabled_ui(!options.disabled, |ui| {
-            ui.horizontal_wrapped(|ui| {
+            let body = |ui: &mut egui::Ui| {
                 // Keyed by the choice's own widget ID, so sibling groups cannot
                 // take each other's request.
                 let pending_key = egui::Id::unique("egui_component_segmented_pending_focus");
@@ -129,8 +129,28 @@ pub fn render<T: Copy + PartialEq>(
                     *value = choices[index].0;
                     changed = true;
                 }
-            })
-            .response
+            };
+            if !ui.layout().prefer_right_to_left() {
+                return ui.horizontal_wrapped(body).response;
+            }
+            // egui's horizontal layouts follow a right-to-left parent, which would
+            // reverse the choices and their arrow keys. Keep them left to right and
+            // place the group at the end with last pass's width, as egui's sizing
+            // passes do; a pass whose width changed is discarded. Choices do not
+            // wrap here, so a pass that starts too narrow still measures them all.
+            let size_id = ui.next_auto_id().with("egui_component_segmented_size");
+            let cached = ui.data(|d| d.get_temp::<egui::Vec2>(size_id));
+            let layout = egui::Layout::left_to_right(egui::Align::Center);
+            let response = ui
+                .allocate_ui_with_layout(cached.unwrap_or_default(), layout, body)
+                .response;
+            let size = response.rect.size();
+            if cached != Some(size) {
+                ui.data_mut(|d| d.insert_temp(size_id, size));
+                ui.ctx()
+                    .request_discard("segmented control measured its width");
+            }
+            response
         })
         .inner;
     ui.ctx()
@@ -282,5 +302,51 @@ mod tests {
         };
         run(vec![right], &mut value);
         assert_eq!(value, 1);
+    }
+
+    #[test]
+    fn choices_keep_their_order_at_the_end_of_a_right_to_left_row() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light;
+        let mut value = 0;
+        let (mut row, mut group) = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+        let mut order = vec![];
+        for _ in 0..2 {
+            let output = ctx.run_ui(RawInput::default(), |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    row = ui.max_rect();
+                    let choices = [(0, "A"), (1, "B"), (2, "C")];
+                    group = render(
+                        ui,
+                        &mut value,
+                        &choices,
+                        Style::new(&theme),
+                        Default::default(),
+                    )
+                    .rect;
+                });
+            });
+            let mut output = output;
+            output.textures_delta.clear();
+            let mut radios: Vec<_> = output
+                .platform_output
+                .accesskit_update
+                .unwrap()
+                .nodes
+                .into_iter()
+                .filter(|(_, n)| n.role() == egui::accesskit::Role::RadioButton)
+                .map(|(_, n)| (n.bounds().unwrap().x0, n.label().unwrap().to_owned()))
+                .collect();
+            radios.sort_by(|a, b| a.0.total_cmp(&b.0));
+            order = radios.into_iter().map(|(_, label)| label).collect();
+        }
+        assert_eq!(order, ["A", "B", "C"], "drawn left to right");
+        assert!(
+            (group.right() - row.right()).abs() < 0.5,
+            "{group:?} ends the row {row:?}"
+        );
     }
 }
