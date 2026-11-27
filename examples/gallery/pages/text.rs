@@ -112,7 +112,7 @@ impl FontDemo {
                     let data = &fonts.font_data[font_name];
                     self.download = None; // A newer user choice supersedes any in-flight download.
                     match FONT_MANAGER
-                        .replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[(data.as_ref().as_ref(), 0)])
+                        .replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[(data.font.clone(), 0)])
                     {
                         Ok(()) => {
                             self.primary = label;
@@ -150,7 +150,10 @@ impl FontDemo {
             .clicked()
             {
                 let error = FONT_MANAGER
-                    .replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[(b"invalid font", 0)])
+                    .replace_family(
+                        DEFAULT_FONT_FAMILY_ALIAS,
+                        &[(std::sync::Arc::new(b"invalid font"), 0)],
+                    )
                     .expect_err("Invalid data must be rejected");
                 self.status = FontStatus::with("demo.text:rejected", "error", error.to_string());
                 ui.ctx().request_repaint();
@@ -360,7 +363,10 @@ fn apply_download(
     let downloaded_bytes = response.bytes.len();
     let bytes = decode_font(response.bytes)?;
     manager
-        .replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[(bytes.as_slice(), 0)])
+        .replace_family(
+            DEFAULT_FONT_FAMILY_ALIAS,
+            &[(std::sync::Arc::new(bytes), 0)],
+        )
         .map_err(|error| format!("Invalid font file ({error}); use a direct font file URL"))?;
     Ok(downloaded_bytes)
 }

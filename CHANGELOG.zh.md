@@ -50,6 +50,9 @@
 - `progress::render` 在末尾新增参数 `options: progress::Options`：`render(ui, value, style, options)`。传 `Default::default()` 即可；如需让屏幕阅读器读出进度条的名称，设置 `Options::aria_label`，例如 `progress::Options::default().aria_label("上传")`，名称会和百分比一起读出。
 - `navigation::render` 的第三个参数由 `selected` 改名为 `current`，类型和含义不变。
 - 移除 `FontManager::set_egui_fonts`，请改用它原本转发到的 `FontManager::apply`。`get_egui_font_family_with_style` 合并进 `get_egui_font_family`，后者新增最后一个参数 `italic: bool`：现有调用补上 `false`，`get_egui_font_family_with_style` 的调用改名为 `get_egui_font_family`。
+- `FontManager::load_from_bytes` 和 `replace_family` 改为接收 egui 的共享字节类型 `Blob`（在 `font::manager::Blob` 重新导出），不再接收 `&[u8]`。管理器因此不再把每个字体复制两份，同一个字体合集里的多个字形也共用一份字节。请用 `Arc` 包装字节：`load_from_bytes("ui", Arc::new(bytes), 0)`、`Arc::new(include_bytes!("font.ttf"))`、`replace_family("ui", &[(Arc::new(regular), 0)])`；要登记 `.ttc`/`.otc` 里的多个字形时，克隆同一个 `Blob` 即可。`FontFace::data` 也改为 `Blob`。
+- `FontManager::load_from_file(family, path)` 由 `FontManager::read_file(path) -> Blob` 取代：先读一次文件，再用 `load_from_bytes(family, data.clone(), index)` 登记其中的字形。旧函数只能加载第 0 个字形。
+- `FontFace` 新增公开字段 `weights: Option<(FontWeight, FontWeight)>`。带 `wght` 轴的可变字体现在会绘制轴上的每个字重：可变字体中的 Bold 文字会变粗，不再一律显示字体的默认字重。这类字形仍占用它自己声明的字重槽位（Noto Sans CJK VF 声明为 Thin），`remove_face` 按这个槽位删除。逐项列出字段的结构体字面量请补上 `weights: None`。
 - `text::Style` 新增公开字段 `underline: egui::Stroke` 和 `strikethrough: egui::Stroke`，名称与 egui `TextFormat` 的字段一致。逐项列出字段的结构体字面量需补上 `underline: egui::Stroke::NONE` 和 `strikethrough: egui::Stroke::NONE` 以保持无装饰线。穷尽解构时需列出这两个字段或使用 `..`。构造函数默认两者均为 `Stroke::NONE`；用 `.underline(Stroke::new(1.0, color))` 或 `.strikethrough(...)` 绘制线条，宽度和颜色各自独立。
 
 ### 颜色选择器行为变更

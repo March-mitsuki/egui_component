@@ -1,5 +1,10 @@
 //! A TodoMVC-style application: the acceptance example for ECML lists (`e-for`).
-use egui_component::{ecml, theme::UiTheme};
+use egui_component::{
+    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
+    ecml,
+    font::manager::FontManager,
+    theme::UiTheme,
+};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Filter {
@@ -172,6 +177,7 @@ struct App {
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        FONT_MANAGER.apply(ui.ctx());
         // The theme button flips `dark`; the host passes the matching theme to the View and
         // keeps egui's own visuals (panel fill, scrollbars, selection) in step.
         let (theme, mut visuals) = if self.state.dark {
@@ -189,7 +195,23 @@ impl eframe::App for App {
         });
     }
 }
+/// Noto Sans CJK, a variable collection: one file draws every weight of Latin, Chinese,
+/// Japanese and Korean text. Its faces are regions' glyph shapes: 0 JP, 1 KR, 2 SC, 3 TC,
+/// 4 HK. A Japanese UI would register face 0; faces registered from one `data` share it.
+fn load_fonts() -> anyhow::Result<()> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/examples/assets/NotoSansCJK-VF.otf.ttc"
+    );
+    let data = FontManager::read_file(path)?;
+    FONT_MANAGER.load_from_bytes(DEFAULT_FONT_FAMILY_ALIAS, data, 2)?;
+    Ok(())
+}
+
 fn main() -> eframe::Result {
+    if let Err(error) = load_fonts() {
+        eprintln!("Using egui's default fonts: {error}");
+    }
     let view = builder()
         .load(ecml::source!("examples/ecml_todo_app/todos.ecml"))
         .expect("initial ECML template must be valid");

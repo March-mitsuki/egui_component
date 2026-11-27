@@ -170,14 +170,17 @@ Use egui's default fonts, or load bundled or runtime font bytes through `FONT_MA
 
 ```rust,ignore
 use egui_component::consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
-use egui_component::font::weight::FontWeight;
+use egui_component::font::{manager::FontManager, weight::FontWeight};
+use std::sync::Arc;
 
 // After downloading or reading font bytes (application-owned I/O):
 FONT_MANAGER.replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[
-    (regular_bytes.as_slice(), 0),
-    (bold_bytes.as_slice(), 0),
+    (Arc::new(regular_bytes), 0),
+    (Arc::new(bold_bytes), 0),
 ])?;
-FONT_MANAGER.load_from_bytes("cjk", &cjk_bytes, 0)?;
+// One collection file, read once: its faces share the bytes.
+let cjk = FontManager::read_file("/path/to/NotoSansCJK-VF.otf.ttc")?; // native only
+FONT_MANAGER.load_from_bytes("cjk", cjk.clone(), 2)?; // face 2: Simplified Chinese
 FONT_MANAGER.set_fallback_chain(&["cjk"]);
 ctx.request_repaint(); // Wake an idle application after asynchronous loading.
 
@@ -186,7 +189,9 @@ FONT_MANAGER.apply(ctx);
 let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Bold, false);
 ```
 
-Use `replace_family` to replace a whole family, `load_from_bytes` to add or replace a single font, and `set_fallback_chain` to configure missing-character fallback. Remove fonts with `remove_face` or `remove_family`. After asynchronous loading, call `ctx.request_repaint()` to display the update.
+Use `replace_family` to replace a whole family, `load_from_bytes` to add or replace a single font, and `set_fallback_chain` to configure missing-character fallback. Font bytes are shared, not copied: pass them in an `Arc`, and clone one to register several faces of a collection (`.ttc`/`.otc`) by index. A variable font with a `wght` axis draws every weight, so one file gives a family Regular through Bold.
+
+The faces of a CJK collection such as Noto Sans CJK cover the same characters but draw them in different regions' shapes (Noto Sans CJK: 0 Japanese, 1 Korean, 2 Simplified Chinese, 3 Traditional Chinese, 4 Hong Kong). Register the face that matches the UI's language as the default family or first in the fallback chain, and others under their own names for text in another language, selected with the text style's `font_family`. Remove fonts with `remove_face` or `remove_family`. After asynchronous loading, call `ctx.request_repaint()` to display the update.
 
 File and system font loading are native-only; Web applications should supply font bytes. Provide existing application fonts through `FontManager::with_base_fonts` or `set_base_fonts`, then let that manager handle subsequent Context font updates.
 

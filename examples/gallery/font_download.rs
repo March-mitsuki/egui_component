@@ -94,7 +94,11 @@ pub fn start(ctx: &egui::Context) {
             Ok(ehttp::streaming::Part::Chunk(chunk)) => {
                 if chunk.is_empty() {
                     FONT_MANAGER
-                        .load_from_bytes("gallery-cjk", &state.bytes, 0)
+                        .load_from_bytes(
+                            "gallery-cjk",
+                            std::sync::Arc::new(std::mem::take(&mut state.bytes)),
+                            0,
+                        )
                         .map(|()| {
                             FONT_MANAGER.set_fallback_chain(&["gallery-cjk"]);
                             true

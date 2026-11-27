@@ -125,7 +125,7 @@ pub fn sections(doc: Doc) -> &'static [Section] {
                 body: "docs.fonts:body",
                 code: Some((
                     "rs",
-                    "use egui_component::consts::FONT_MANAGER;\n\nFONT_MANAGER.load_from_bytes(\n    \"my-font\", include_bytes!(\"font.ttf\"), 0,\n)?;\n// Before rendering each frame:\nFONT_MANAGER.apply(ui.ctx());",
+                    "use egui_component::consts::FONT_MANAGER;\nuse std::sync::Arc;\n\nFONT_MANAGER.load_from_bytes(\n    \"my-font\", Arc::new(include_bytes!(\"font.ttf\")), 0,\n)?;\n// Before rendering each frame:\nFONT_MANAGER.apply(ui.ctx());",
                 )),
             },
         ],

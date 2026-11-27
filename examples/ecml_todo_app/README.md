@@ -9,6 +9,12 @@ components.
 cargo run --features ecml --example ecml_todo_app
 ```
 
+The app reads [Noto Sans CJK](../assets/NotoSansCJK-VF.otf.ttc), a variable
+collection, as its default font, so headings are bold and Chinese, Japanese and
+Korean text all display. It uses the Simplified Chinese face; `load_fonts` in
+[main.rs](main.rs) lists the other regions' faces. Without the file it falls back
+to egui's fonts.
+
 Edit any of the `.ecml` files while the app runs; the todos you entered survive the
 reload. [todos.ecml](todos.ecml) is the root and imports three components:
 [panel.ecml](panel.ecml), the bordered panel, which draws its caller's content

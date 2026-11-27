@@ -165,14 +165,17 @@ cargo run --example gallery
 
 ```rust,ignore
 use egui_component::consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
-use egui_component::font::weight::FontWeight;
+use egui_component::font::{manager::FontManager, weight::FontWeight};
+use std::sync::Arc;
 
 // 应用完成下载或读取字体后，将字节交给管理器：
 FONT_MANAGER.replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[
-    (regular_bytes.as_slice(), 0),
-    (bold_bytes.as_slice(), 0),
+    (Arc::new(regular_bytes), 0),
+    (Arc::new(bold_bytes), 0),
 ])?;
-FONT_MANAGER.load_from_bytes("cjk", &cjk_bytes, 0)?;
+// One collection file, read once: its faces share the bytes.
+let cjk = FontManager::read_file("/path/to/NotoSansCJK-VF.otf.ttc")?; // native only
+FONT_MANAGER.load_from_bytes("cjk", cjk.clone(), 2)?; // face 2: Simplified Chinese
 FONT_MANAGER.set_fallback_chain(&["cjk"]);
 ctx.request_repaint(); // 异步加载完成后唤醒空闲的应用。
 
@@ -181,7 +184,9 @@ FONT_MANAGER.apply(ctx);
 let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Bold, false);
 ```
 
-使用 `replace_family` 替换整个字体族，使用 `load_from_bytes` 添加或替换单个字体，使用 `set_fallback_chain` 配置缺字回退。可通过 `remove_face` 或 `remove_family` 删除字体。异步加载完成后调用 `ctx.request_repaint()`，让应用显示更新。
+使用 `replace_family` 替换整个字体族，使用 `load_from_bytes` 添加或替换单个字体，使用 `set_fallback_chain` 配置缺字回退。字体字节是共享的，不会被复制：用 `Arc` 包装后传入；要按索引登记一个合集（`.ttc`/`.otc`）里的多个字形，克隆同一份即可。带 `wght` 轴的可变字体可以绘制所有字重，一个文件就能为字体族提供从 Regular 到 Bold 的各种粗细。
+
+Noto Sans CJK 这类中日韩字体合集，各个字形覆盖的字符相同，但按不同地区的写法绘制（Noto Sans CJK：0 日文、1 韩文、2 简体中文、3 繁体中文、4 香港）。把与界面语言一致的字形登记为默认字体族，或放在回退链首位；其他语言的字形各自登记一个名字，需要时通过文本样式的 `font_family` 选用。可通过 `remove_face` 或 `remove_family` 删除字体。异步加载完成后调用 `ctx.request_repaint()`，让应用显示更新。
 
 文件和系统字体加载仅支持原生平台；Web 应用请传入字体字节。应用已有的字体可通过 `FontManager::with_base_fonts` 或 `set_base_fonts` 提供，之后统一由该管理器更新 Context 字体。
 
