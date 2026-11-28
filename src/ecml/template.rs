@@ -533,6 +533,19 @@ pub(super) enum Kind {
         size: Expr<theme::CardSize>,
         children: Vec<Node>,
     },
+    /// A scrolled viewport around children, like the Rust `scroll_area` component.
+    ScrollArea {
+        /// `Style::new_with_frame` rather than `Style::new`.
+        with_frame: bool,
+        /// `vertical`, `horizontal` or `both`.
+        scroll_axes: &'static str,
+        max_height: Option<Float>,
+        min_height: Option<Float>,
+        auto_shrink: [BoolExpr; 2],
+        /// `padding` sides in `egui::Margin` field order; unwritten ones keep the style's.
+        padding: [Option<Expr<Num<i8>>>; 4],
+        children: Vec<Node>,
+    },
     /// A line across the parent's main axis, like the Rust `separator` component.
     Separator {
         ratio: Option<Float>,
@@ -935,6 +948,32 @@ struct Frame<'r> {
     /// Slots already drawn; each is drawn at most once.
     drawn: HashSet<String>,
 }
+/// The bool attributes of a built-in tag, which take the bool shorthand (`disabled` for
+/// `disabled="true"`); `visible` is shared by every element.
+fn bool_attrs(tag: &str) -> &'static [&'static str] {
+    match tag {
+        "layout" => &[
+            "main_wrap",
+            "main_justify",
+            "cross_justify",
+            "take_available_width",
+            "take_available_height",
+            "disabled",
+        ],
+        "text" => &["underline", "strikethrough", "truncate", "selectable"],
+        "button" => &["disabled", "loading"],
+        "text_edit" => &["disabled", "read_only", "autofocus"],
+        "switch" | "segmented_control" => &["disabled"],
+        "checkbox" => &["disabled", "indeterminate"],
+        "scroll_area" => &[
+            "with_frame",
+            "auto_shrink",
+            "auto_shrink.x",
+            "auto_shrink.y",
+        ],
+        _ => &[],
+    }
+}
 /// Built-in tags; imported names may not shadow them.
 const BUILT_INS: &[&str] = &[
     "layout",
@@ -943,6 +982,7 @@ const BUILT_INS: &[&str] = &[
     "slot",
     "choice",
     "card",
+    "scroll_area",
     "separator",
     "text",
     "button",
@@ -1417,6 +1457,20 @@ impl<'r> Compiler<'r> {
         self.error_at(self.frame, offset, message)
     }
     /// An error in `frame`'s file, followed by where each enclosing instance is written.
+    /// Rejects the bool shorthand on attributes that are not bool, the only ones where
+    /// leaving out the value means `"true"`.
+    fn bare(&self, e: &Element, is_bool: &dyn Fn(&str) -> bool) -> Result<(), Error> {
+        match e.attrs.iter().find(|(name, a)| {
+            a.bare && !is_bool(name) && *name != "e-else" && !name.starts_with('#')
+        }) {
+            Some((name, _)) => Err(self.error(
+                e,
+                name,
+                format!("'{name}' needs a value; only bool attributes may be written without one"),
+            )),
+            None => Ok(()),
+        }
+    }
     fn error_at(&self, frame: usize, offset: usize, message: impl Into<String>) -> Error {
         let unit = &self.bundle.units[self.frames[frame].unit];
         let mut error = Error::at(&unit.name, &unit.text, offset, message);
@@ -2293,6 +2347,12 @@ impl<'r> Compiler<'r> {
                 "corner_radius.sw", ":corner_radius.sw", "corner_radius.se", ":corner_radius.se",
             ],
             "card" => &["size", ":size"],
+            "scroll_area" => &[
+                "with_frame", "scroll_axes", "max_height", ":max_height", "min_height", ":min_height",
+                "auto_shrink", ":auto_shrink", "auto_shrink.x", ":auto_shrink.x", "auto_shrink.y", ":auto_shrink.y",
+                "padding", ":padding", "padding.left", ":padding.left", "padding.right", ":padding.right",
+                "padding.top", ":padding.top", "padding.bottom", ":padding.bottom",
+            ],
             "separator" => &["ratio", ":ratio"],
             "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "selectable", ":selectable", "@click", "@double_click"],
             "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
@@ -2303,7 +2363,7 @@ impl<'r> Compiler<'r> {
             "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", ":width", "placeholder", ":placeholder", "disabled", ":disabled", "read_only", ":read_only", "input_type", ":input_type", "password_toggle_aria_label", ":password_toggle_aria_label", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
             "switch" => &["size", ":size", "color", ":color", "disabled", ":disabled", "aria_label", ":aria_label", "e-model"],
             "checkbox" => &["size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate", "aria_label", ":aria_label", "e-model"],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, separator, text, button, icon_button, icon, progress, segmented_control, text_edit, switch, checkbox (no aliases), and the names this file imports", e.tag))),
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, text_edit, switch, checkbox (no aliases), and the names this file imports", e.tag))),
         };
         let widget = e.tag.starts_with("x-");
         // Every element may be hidden while keeping its space.
@@ -2318,6 +2378,10 @@ impl<'r> Compiler<'r> {
                     format!("unknown attribute '{name}' on <{}>", e.tag),
                 ));
             }
+        }
+        if !widget {
+            let bools = bool_attrs(&e.tag);
+            self.bare(&e, &|name| name == "visible" || bools.contains(&name))?;
         }
         let visible = if e.attrs.contains_key("visible") || e.attrs.contains_key(":visible") {
             Some(self.flag(&e, "visible")?)
@@ -2349,14 +2413,14 @@ impl<'r> Compiler<'r> {
         if !widget
             && !matches!(
                 e.tag.as_str(),
-                "layout" | "frame" | "template" | "card" | "segmented_control"
+                "layout" | "frame" | "template" | "card" | "scroll_area" | "segmented_control"
             )
             && !e.children.is_empty()
         {
             return Err(self.error(
                 &e,
                 "",
-                "only layout, frame, template, slot, card and components accept child elements, and segmented_control accepts choice",
+                "only layout, frame, template, slot, card, scroll_area and components accept child elements, and segmented_control accepts choice",
             ));
         }
         if !matches!(e.tag.as_str(), "text" | "button" | "checkbox") && !e.text.trim().is_empty() {
@@ -2437,6 +2501,44 @@ impl<'r> Compiler<'r> {
             "template" => Kind::Fragment {
                 children: self.children(e.children, &path)?,
             },
+            "scroll_area" => {
+                let flag_or = |name: &str, default: BoolExpr| -> Result<BoolExpr, Error> {
+                    if e.attrs.contains_key(name) || e.attrs.contains_key(&format!(":{name}")) {
+                        self.flag(&e, name)
+                    } else {
+                        Ok(default)
+                    }
+                };
+                let shrink = flag_or("auto_shrink", BoolExpr::Literal(true))?;
+                let all = self.numeric::<i8>(&e, "padding", &|_| Ok(()), false)?;
+                let side = |part: &str| -> Result<Option<Expr<Num<i8>>>, Error> {
+                    Ok(self
+                        .numeric::<i8>(&e, &format!("padding.{part}"), &|_| Ok(()), false)?
+                        .or_else(|| all.clone()))
+                };
+                Kind::ScrollArea {
+                    with_frame: self.choice(&e, "with_frame", "false", &["true", "false"])?
+                        == "true",
+                    scroll_axes: match self.choice(
+                        &e,
+                        "scroll_axes",
+                        "vertical",
+                        &["vertical", "horizontal", "both"],
+                    )? {
+                        "horizontal" => "horizontal",
+                        "both" => "both",
+                        _ => "vertical",
+                    },
+                    max_height: self.optional_length(&e, "max_height")?,
+                    min_height: self.optional_length(&e, "min_height")?,
+                    auto_shrink: [
+                        flag_or("auto_shrink.x", shrink.clone())?,
+                        flag_or("auto_shrink.y", shrink)?,
+                    ],
+                    padding: [side("left")?, side("right")?, side("top")?, side("bottom")?],
+                    children: self.children(e.children, &path)?,
+                }
+            }
             "card" => Kind::Card {
                 size: self.value(
                     &e,
@@ -2622,6 +2724,7 @@ impl<'r> Compiler<'r> {
                             ),
                         ));
                     }
+                    self.bare(child, &|_| false)?;
                     if let Some(name) = child.attrs.keys().find(|name| *name != "value") {
                         return Err(self.error(
                             child,
@@ -2833,6 +2936,13 @@ impl<'r> Compiler<'r> {
                 ));
             }
         }
+        self.bare(&e, &|attr| {
+            ["visible", "disabled"].contains(&attr)
+                || names
+                    .props
+                    .iter()
+                    .any(|(name, kind, _)| name == attr && *kind == ValueKind::Bool)
+        })?;
         let mut props = vec![];
         for (name, kind, optional) in &names.props {
             let (name, optional) = (name.as_str(), *optional);
@@ -2998,6 +3108,19 @@ impl<'r> Compiler<'r> {
                 ));
             }
         }
+        self.bare(&e, &|attr| {
+            attr == "visible"
+                || decls.iter().any(|(name, ty, _)| {
+                    name == attr
+                        && matches!(
+                            ty,
+                            PropTy::Value {
+                                kind: ValueKind::Bool,
+                                writable: false
+                            }
+                        )
+                })
+        })?;
         let mut props = HashMap::new();
         for (name, ty, default) in decls {
             let value = match self.prop_arg(&e, &name, ty)? {
@@ -3368,6 +3491,7 @@ impl<'r> Compiler<'r> {
                 return Err(self.error(&e, name, format!("unknown attribute '{name}' on <slot>")));
             }
         }
+        self.bare(&e, &|name| name == "visible")?;
         let name = self.attr(&e, "name", "default").to_owned();
         if !self.units[unit]
             .slots

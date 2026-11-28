@@ -561,7 +561,7 @@ impl GalleryApp {
                                 self.sidebar(ui, theme, &page)
                             })
                         },
-                        scroll_area::Style::new_no_frame()
+                        scroll_area::Style::new(theme)
                             .auto_shrink([false, false])
                             .padding(Margin::same(16)),
                         Default::default(),
@@ -602,7 +602,7 @@ impl GalleryApp {
                                             self.sidebar(ui, theme, &page)
                                         })
                                     },
-                                    scroll_area::Style::new_no_frame().max_height(260.0),
+                                    scroll_area::Style::new(theme).max_height(260.0),
                                     Default::default(),
                                 );
                             }
@@ -726,7 +726,7 @@ impl GalleryApp {
                                                         "demo-viewport",
                                                         scroll_area::ScrollAxes::Both,
                                                         |ui| self.demo(ui, theme, component),
-                                                        scroll_area::Style::new_no_frame()
+                                                        scroll_area::Style::new(theme)
                                                             .min_height(240.0)
                                                             .max_height(360.0),
                                                         Default::default(),
@@ -831,7 +831,7 @@ impl GalleryApp {
                             });
                         });
                     },
-                    scroll_area::Style::new_no_frame()
+                    scroll_area::Style::new(theme)
                         .auto_shrink([false, false])
                         .padding(Margin::same(if sidebar { 32 } else { 18 })),
                 );
@@ -1040,7 +1040,7 @@ impl GalleryApp {
                             });
                         });
                     },
-                    scroll_area::Style::new_no_frame()
+                    scroll_area::Style::new(theme)
                         .auto_shrink([false, false])
                         .padding(Margin::same(24)),
                 );
@@ -1568,7 +1568,7 @@ fn code_block(
                         Default::default(),
                     );
                 },
-                scroll_area::Style::new_no_frame()
+                scroll_area::Style::new(theme)
                     .max_height(height)
                     .min_height((source.lines().count() as f32 * 18.0 + 20.0).min(height))
                     .auto_shrink([false, true]),

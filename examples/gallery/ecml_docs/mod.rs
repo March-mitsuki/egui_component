@@ -59,6 +59,7 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         | EcmlTopic::Layout
         | EcmlTopic::Frame
         | EcmlTopic::Card
+        | EcmlTopic::ScrollArea
         | EcmlTopic::Separator
         | EcmlTopic::Conditionals
         | EcmlTopic::Styling
@@ -145,6 +146,7 @@ pub enum Demo {
     Layout,
     Frame,
     Card,
+    ScrollArea,
     Separator,
     Todos,
     Projects,
@@ -158,7 +160,7 @@ pub enum Demo {
     TextEvents,
 }
 impl Demo {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Counter,
         Self::Todos,
         Self::Projects,
@@ -180,6 +182,7 @@ impl Demo {
         Self::Layout,
         Self::Frame,
         Self::Card,
+        Self::ScrollArea,
         Self::Separator,
         Self::Template,
         Self::Slot,
@@ -200,6 +203,7 @@ impl Demo {
             EcmlTopic::Layout => Self::Layout,
             EcmlTopic::Frame => Self::Frame,
             EcmlTopic::Card => Self::Card,
+            EcmlTopic::ScrollArea => Self::ScrollArea,
             EcmlTopic::Separator => Self::Separator,
             EcmlTopic::Loops => Self::Todos,
             EcmlTopic::NestedLoops => Self::Projects,
@@ -233,6 +237,7 @@ impl Demo {
             Self::Layout => "layout.ecml",
             Self::Frame => "frame.ecml",
             Self::Card => "card.ecml",
+            Self::ScrollArea => "scroll_area.ecml",
             Self::Separator => "separator.ecml",
             Self::Todos => "todos.ecml",
             Self::Projects => "projects.ecml",
@@ -261,6 +266,7 @@ impl Demo {
             Self::Layout => include_str!("templates/layout.ecml"),
             Self::Frame => include_str!("templates/frame.ecml"),
             Self::Card => include_str!("templates/card.ecml"),
+            Self::ScrollArea => include_str!("templates/scroll_area.ecml"),
             Self::Separator => include_str!("templates/separator.ecml"),
             Self::Todos => include_str!("templates/todos.ecml"),
             Self::Projects => include_str!("templates/projects.ecml"),

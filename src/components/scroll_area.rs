@@ -13,25 +13,25 @@ pub struct Style {
     pub auto_shrink: [bool; 2],
 }
 impl Style {
-    pub fn new(theme: &Theme) -> Self {
-        Self {
-            outer_frame: CardFrame::new(theme, crate::theme::CardSize::Md)
-                .inner_margin(egui::Margin::symmetric(4, 8))
-                .frame,
-            inner_frame: Frame::NONE.inner_margin(egui::Margin::same(4)),
-            max_height: None,
-            min_height: None,
-            auto_shrink: [true, true],
-        }
-    }
-
-    pub fn new_no_frame() -> Self {
+    /// A plain viewport without a frame or padding.
+    pub fn new(_theme: &Theme) -> Self {
         Self {
             outer_frame: Frame::NONE,
             inner_frame: Frame::NONE,
             max_height: None,
             min_height: None,
             auto_shrink: [true, true],
+        }
+    }
+
+    /// A viewport inside the theme's card frame, with a little padding.
+    pub fn new_with_frame(theme: &Theme) -> Self {
+        Self {
+            outer_frame: CardFrame::new(theme, crate::theme::CardSize::Md)
+                .inner_margin(egui::Margin::symmetric(4, 8))
+                .frame,
+            inner_frame: Frame::NONE.inner_margin(egui::Margin::same(4)),
+            ..Self::new(theme)
         }
     }
 
@@ -82,6 +82,12 @@ impl Options {
     }
 }
 
+/// Render a scroll area that keeps the scrollbar style of the surrounding `Ui`, which
+/// usually comes from the global style.
+///
+/// Use it to style scrollbars yourself (for example with `ctx.global_style_mut`) while
+/// keeping this component's sizing and frames. [`render`] applies this crate's scrollbar
+/// style instead; [`mutate_style`] makes that style global.
 pub fn render_global(
     ui: &mut Ui,
     id_salt: impl egui::AsIdSalt,
@@ -188,6 +194,12 @@ pub(super) fn set_style(style: &mut egui::Style) {
 mod tests {
     use super::*;
 
+    fn test_theme() -> Theme {
+        crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light
+    }
+
     #[test]
     fn padding_keeps_the_viewport_at_the_parent_edges() {
         let ctx = Context::default();
@@ -211,7 +223,7 @@ mod tests {
                             content_origin = ui.next_widget_position();
                             ui.allocate_space(egui::vec2(120.0, 1500.0));
                         },
-                        Style::new_no_frame()
+                        Style::new(&test_theme())
                             .auto_shrink([false, false])
                             .padding(egui::Margin::same(24)),
                         Default::default(),
@@ -240,7 +252,7 @@ mod tests {
                         |ui| {
                             ui.allocate_space(egui::vec2(200.0, 600.0));
                         },
-                        Style::new_no_frame()
+                        Style::new(&test_theme())
                             .min_height(180.0)
                             .max_height(180.0)
                             .auto_shrink([false, false]),

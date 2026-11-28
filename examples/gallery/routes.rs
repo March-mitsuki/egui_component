@@ -354,6 +354,7 @@ pub enum EcmlTopic {
     Layout,
     Frame,
     Card,
+    ScrollArea,
     Separator,
     Template,
     Slot,
@@ -385,6 +386,7 @@ impl EcmlTopic {
         Self::Layout,
         Self::Frame,
         Self::Card,
+        Self::ScrollArea,
         Self::Separator,
         Self::Template,
         Self::Slot,
@@ -408,6 +410,7 @@ impl EcmlTopic {
             Self::Layout => "layout",
             Self::Frame => "frame",
             Self::Card => "card",
+            Self::ScrollArea => "scroll-area",
             Self::Separator => "separator",
             Self::Loops => "loops",
             Self::NestedLoops => "nested-loops",
@@ -446,6 +449,7 @@ impl EcmlTopic {
             | Self::Layout
             | Self::Frame
             | Self::Card
+            | Self::ScrollArea
             | Self::Separator
             | Self::Template
             | Self::Slot => EcmlGroup::Tags,
@@ -467,6 +471,7 @@ impl EcmlTopic {
             Self::Layout => "layout",
             Self::Frame => "frame",
             Self::Card => "card",
+            Self::ScrollArea => "scroll_area",
             Self::Separator => "separator",
             Self::Template => "template",
             Self::Slot => "slot",
@@ -519,6 +524,7 @@ impl EcmlTopic {
             Self::Layout => "ecml.layout:body",
             Self::Frame => "ecml.frame:body",
             Self::Card => "ecml.card:body",
+            Self::ScrollArea => "ecml.scrollArea:body",
             Self::Separator => "ecml.separator:body",
             Self::Sources => "ecml.sources:body",
             Self::Diagnostics => "ecml.diagnostics:body",

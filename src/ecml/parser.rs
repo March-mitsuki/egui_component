@@ -8,6 +8,9 @@ pub(super) const MAX_BYTES: usize = 256 * 1024;
 pub(super) struct Attribute {
     pub value: String,
     pub offset: usize,
+    /// Written without a value: `e-else`, `#name`, or the bool shorthand, which reads as
+    /// `"true"` and which only bool attributes accept.
+    pub bare: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -497,6 +500,7 @@ impl Parser<'_> {
                         Attribute {
                             value: String::new(),
                             offset,
+                            bare: true,
                         },
                     )
                     .is_some()
@@ -505,9 +509,29 @@ impl Parser<'_> {
                 }
                 continue;
             }
-            if !self.take("=") {
-                return Err(self.error("expected '='"));
+            if !self.rest().starts_with('=') {
+                // The bool shorthand: `disabled` means `disabled="true"`.
+                if name.starts_with([':', '@']) || name.starts_with("e-") || name == "id" {
+                    self.pos = offset;
+                    return Err(self.error(format!("{name} needs a value")));
+                }
+                self.pos = after_name;
+                if attrs
+                    .insert(
+                        name.clone(),
+                        Attribute {
+                            value: "true".into(),
+                            offset,
+                            bare: true,
+                        },
+                    )
+                    .is_some()
+                {
+                    return Err(self.error(format!("duplicate attribute '{name}'")));
+                }
+                continue;
             }
+            self.take("=");
             self.space();
             let quote = if self.take("\"") {
                 '"'
@@ -524,7 +548,14 @@ impl Parser<'_> {
             let value = decode(&self.source[start..self.pos]).map_err(|m| self.error(m))?;
             self.pos += 1;
             if attrs
-                .insert(name.clone(), Attribute { value, offset })
+                .insert(
+                    name.clone(),
+                    Attribute {
+                        value,
+                        offset,
+                        bare: false,
+                    },
+                )
                 .is_some()
             {
                 return Err(self.error(format!("duplicate attribute '{name}'")));

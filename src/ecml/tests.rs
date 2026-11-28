@@ -1187,7 +1187,10 @@ fn conditional_errors_have_source_locations() {
             "<layout><text e-else=\"x\" /></layout>",
             "e-else takes no value",
         ),
-        ("<layout><text disabled /></layout>", "expected '='"),
+        (
+            "<layout><text disabled /></layout>",
+            "unknown attribute 'disabled'",
+        ),
         (
             "<layout><text e-if=\"enabled\" e-for=\"t in todos\" /></layout>",
             "cannot be combined with e-for",
@@ -2513,7 +2516,7 @@ fn layout_card_and_separator_errors_have_source_locations() {
         ("<separator ratio=\"2.0\" />", "must be from 0.0 to 1.0"),
         (
             "<separator><text /></separator>",
-            "only layout, frame, template, slot, card and components",
+            "only layout, frame, template, slot, card, scroll_area and components",
         ),
         (
             "<layout direction=\"left_to_right\" />",
@@ -4221,4 +4224,205 @@ fn drawing_a_slot_twice_panics() {
         .load(Source::inline("x", r#"<x-w><text>x</text></x-w>"#))
         .unwrap();
     output(&ctx, &mut v, &mut Gadgets::default(), vec![]);
+}
+
+#[test]
+fn bool_attributes_may_be_written_without_a_value() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout>
+            <button id="off" disabled @click="increment">Off</button>
+            <button id="on" @click="increment">On</button>
+            <text strikethrough>Struck</text>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    let shown = drawn(&mut v, &mut state);
+    assert_ne!(shown["Struck"].strikethrough, egui::Stroke::NONE);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    click(&ctx, &mut v, &mut state, "off");
+    assert_eq!(state.count, 0, "disabled alone means disabled=\"true\"");
+    click(&ctx, &mut v, &mut state, "on");
+    assert_eq!(state.count, 1);
+
+    // Components and widgets take it on bool props.
+    let mut v = View::<Gadgets>::builder()
+        .widget("w", |w| {
+            w.prop::<bool>("flag")
+                .prop::<Option<bool>>("maybe")
+                .show(|ui, cx| {
+                    let seen = format!("{} {:?}", cx.prop::<bool>("flag"), cx.prop::<Option<bool>>("maybe"));
+                    cx.state().seen.borrow_mut().push(seen);
+                    ui.label("w")
+                })
+        })
+        .load(
+            Source::inline(
+                "root.ecml",
+                "import Tag from \"./tag.ecml\"\n<layout><x-w flag maybe /><x-w flag=\"false\" /><Tag strong /></layout>",
+            )
+            .with_import(
+                "tag.ecml",
+                "define Props { strong: bool = false }\n<text :underline=\"strong\">Tag</text>",
+            ),
+        )
+        .unwrap();
+    let mut state = Gadgets::default();
+    output(&ctx, &mut v, &mut state, vec![]);
+    assert_eq!(seen(&state), ["true Some(true)", "false None"]);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn only_bool_attributes_take_the_shorthand() {
+    let fails = |template: &str, expected: &str| {
+        let error = builder()
+            .load(Source::inline("x.ecml", template))
+            .err()
+            .expect(template);
+        assert!(error.message.contains(expected), "{template}: {error}");
+    };
+    let needs = "needs a value; only bool attributes";
+    fails(r#"<text_edit e-model="name" placeholder />"#, needs);
+    fails(r#"<layout width />"#, needs);
+    fails(r#"<button variant>x</button>"#, needs);
+    fails(
+        r#"<segmented_control e-model="name"><choice value>A</choice></segmented_control>"#,
+        needs,
+    );
+    fails(r#"<text :underline>x</text>"#, ":underline needs a value");
+    fails(r#"<button @click>x</button>"#, "@click needs a value");
+    fails(r#"<text e-if>x</text>"#, "e-if needs a value");
+    fails(r#"<text id>x</text>"#, "id needs a value");
+    let error = View::<Gadgets>::builder()
+        .widget("w", |w| w.prop::<f32>("max").show(|ui, _| ui.label("x")))
+        .load(Source::inline("x.ecml", "<x-w max />"))
+        .err()
+        .unwrap();
+    assert!(error.message.contains(needs), "{error}");
+    let error = View::<State>::builder()
+        .load(
+            Source::inline("root.ecml", "import Tag from \"./tag.ecml\"\n<Tag label />")
+                .with_import(
+                    "tag.ecml",
+                    "define Props { label: String }\n<text>{{ label }}</text>",
+                ),
+        )
+        .err()
+        .unwrap();
+    assert!(error.message.contains(needs), "{error}");
+}
+
+#[test]
+fn scroll_areas_clip_their_content_and_keep_the_position_with_the_element() {
+    let items: String = (0..30).map(|i| format!("<text>Item {i}</text>")).collect();
+    let template = |above: &str| {
+        format!(
+            r#"<layout>{above}
+                <scroll_area id="list" max_height="100.0">{items}</scroll_area>
+                <scroll_area id="framed" with_frame :max_height="none" padding.left="12">
+                    <text>Framed</text>
+                </scroll_area>
+            </layout>"#
+        )
+    };
+    let ctx = egui::Context::default();
+    let mut v = builder()
+        .load(Source::inline("scroll.ecml", template("")))
+        .unwrap();
+    let mut state = State::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let list = v.response("list").unwrap().rect;
+    assert!((list.height() - 100.0).abs() < 1.0, "{list:?}");
+    let framed = v.response("framed").unwrap().rect;
+    let left = |out: &egui::FullOutput| {
+        out.shapes
+            .iter()
+            .find_map(|c| match &c.shape {
+                egui::Shape::Text(t) if t.galley.text() == "Framed" => Some(t.pos.x),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!(
+        left(&out) - framed.left() >= 16.0,
+        "frame margin and padding.left inset the content"
+    );
+
+    // Where "Item 0" is, relative to the list, computed from any visible item: scrolled
+    // out items are not painted.
+    let items_at = |out: &egui::FullOutput| -> Vec<(usize, f32)> {
+        out.shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) => t
+                    .galley
+                    .text()
+                    .strip_prefix("Item ")
+                    .and_then(|i| i.parse().ok())
+                    .map(|i| (i, t.pos.y)),
+                _ => None,
+            })
+            .collect()
+    };
+    let first = items_at(&out);
+    let row = first[1].1 - first[0].1;
+    let item_offset = |out: &egui::FullOutput, v: &View<State>| {
+        let top = v.response("list").unwrap().rect.top();
+        let (i, y) = items_at(out)[0];
+        y - i as f32 * row - top
+    };
+    let before = item_offset(&out, &v);
+    let pos = list.center();
+    output(
+        &ctx,
+        &mut v,
+        &mut state,
+        vec![
+            Event::PointerMoved(pos),
+            Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -200.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers: Default::default(),
+            },
+        ],
+    );
+    let mut out = output(&ctx, &mut v, &mut state, vec![]);
+    for _ in 0..60 {
+        out = output(&ctx, &mut v, &mut state, vec![]);
+    }
+    let scrolled = item_offset(&out, &v);
+    assert!(scrolled < before - 50.0, "{before} -> {scrolled}");
+
+    // A structural change keeps the position: the explicit id names the same element.
+    v.replace(template("<text>Above</text>"));
+    output(&ctx, &mut v, &mut state, vec![]);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(text_shapes(&out).contains_key("Above"));
+    assert!((item_offset(&out, &v) - scrolled).abs() < 1.0);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn scroll_area_attributes_are_checked() {
+    let fails = |template: &str, expected: &str| {
+        let error = builder()
+            .load(Source::inline("x.ecml", template))
+            .err()
+            .expect(template);
+        assert!(error.message.contains(expected), "{template}: {error}");
+    };
+    fails(
+        r#"<scroll_area scroll_axes="diagonal" />"#,
+        "'scroll_axes' must be one of vertical, horizontal, both",
+    );
+    fails(
+        r#"<scroll_area :with_frame="enabled" />"#,
+        "unknown attribute ':with_frame'",
+    );
+    fails(r#"<scroll_area max_height="10" />"#, "is an integer");
+    fails(r#"<scroll_area padding="4.0" />"#, "is a float");
+    fails(r#"<scroll_area :padding="none" />"#, "this one is required");
 }

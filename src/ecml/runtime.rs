@@ -14,8 +14,8 @@ use super::widget::{Backend, Cx, PropDecl, RowWidgetBuilder, Widget, WidgetBuild
 use super::{source, template};
 use crate::{
     components::{
-        button, card, checkbox, icon, icon_button, progress, segmented_control, separator, switch,
-        text, text_edit, tooltip,
+        button, card, checkbox, icon, icon_button, progress, scroll_area, segmented_control,
+        separator, switch, text, text_edit, tooltip,
     },
     theme::Theme,
 };
@@ -1400,6 +1400,69 @@ fn render<S: 'static>(
                         },
                         style,
                     );
+                    Some(inner.response)
+                }
+                Kind::ScrollArea {
+                    with_frame,
+                    scroll_axes,
+                    max_height,
+                    min_height,
+                    auto_shrink,
+                    padding,
+                    children,
+                } => {
+                    let mut style = if *with_frame {
+                        scroll_area::Style::new_with_frame(theme)
+                    } else {
+                        scroll_area::Style::new(theme)
+                    };
+                    if let Some(h) = max_height
+                        .as_ref()
+                        .and_then(|h| rt.optional_float(access, h))
+                    {
+                        style = style.max_height(h);
+                    }
+                    if let Some(h) = min_height
+                        .as_ref()
+                        .and_then(|h| rt.optional_float(access, h))
+                    {
+                        style = style.min_height(h);
+                    }
+                    style =
+                        style.auto_shrink(auto_shrink.each_ref().map(|b| rt.boolean(access, b)));
+                    if padding.iter().any(Option::is_some) {
+                        let base = style.inner_frame.inner_margin;
+                        let [left, right, top, bottom] = padding
+                            .each_ref()
+                            .map(|side| side.as_ref().map(|side| rt.number(access, side)));
+                        style = style.padding(egui::Margin {
+                            left: left.unwrap_or(base.left),
+                            right: right.unwrap_or(base.right),
+                            top: top.unwrap_or(base.top),
+                            bottom: bottom.unwrap_or(base.bottom),
+                        });
+                    }
+                    let axes = match *scroll_axes {
+                        "horizontal" => scroll_area::ScrollAxes::Horizontal,
+                        "both" => scroll_area::ScrollAxes::Both,
+                        _ => scroll_area::ScrollAxes::Vertical,
+                    };
+                    // The element's identity keeps the scroll position with the element.
+                    let id = rt.instance.with(&node.key).with("ecml_scroll_area");
+                    let inner = ui.scope(|ui| {
+                        scroll_area::render(
+                            ui,
+                            id,
+                            axes,
+                            |ui| {
+                                for child in children {
+                                    render(child, ui, theme, rt, access);
+                                }
+                            },
+                            style,
+                            Default::default(),
+                        )
+                    });
                     Some(inner.response)
                 }
                 Kind::Separator { ratio } => {

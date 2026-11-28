@@ -128,7 +128,7 @@ impl Generator {
                             self.preview(ui, shell, locale);
                         }
                     },
-                    scroll_area::Style::new_no_frame()
+                    scroll_area::Style::new(shell)
                         .auto_shrink([false, false])
                         .padding(egui::Margin::symmetric(24, 20)),
                     Default::default(),
@@ -433,7 +433,7 @@ impl Generator {
                                 shell,
                             );
                         },
-                        scroll_area::Style::new_no_frame()
+                        scroll_area::Style::new(shell)
                             .min_height(320.0)
                             .max_height(460.0),
                         Default::default(),

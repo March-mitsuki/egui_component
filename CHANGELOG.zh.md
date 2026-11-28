@@ -7,6 +7,7 @@
 ### 不兼容变更
 
 - 从 `egui_component` 0.4.0 开始，支持的 egui 版本为 0.37。如果项目直接依赖 `egui`、`eframe` 或 `egui_extras`，请将这些依赖同步升级至 0.37。
+- `scroll_area::Style` 的构造函数按其他组件的规则重新命名：`Style::new(theme)` 现在是没有外框和内边距的普通滚动区域（原来的 `Style::new_no_frame()`），带外框的版本改为 `Style::new_with_frame(theme)`（原来的 `Style::new(theme)`）。原有的 `Style::new(theme)` 调用仍能编译，但会失去外框，所以请先把它们改为 `new_with_frame`，再把 `Style::new_no_frame()` 替换为 `Style::new(theme)`。两者的外框、内边距和尺寸都与以前相同。
 - 表单和滚动区的 ID 参数现在要求 `egui::AsIdSalt`，`drawer::render` 的 ID 参数现在要求 `Hash + Debug`。如果自定义 ID 类型原先只实现了 `Hash`，请添加 `#[derive(Debug)]` 或手动实现 `Debug`。
 - 各组件的 `Style` 现在只包含外观：颜色、尺寸、间距、字体、frame 和对齐。行为、状态、内容和无障碍名称移到 `Options` 结构体中，`render` 在 `style` 之后接收它（`select::render` 中位于末尾的 `menu_render` 闭包之前）。`Options` 实现了 `Default` 并提供构建方法，其中的字符串为借用的 `&str`。传 `Default::default()` 即可保持原来的默认值；`.disabled(true)` 等构建方法需从 style 移到 options，例如 `button::render(ui, "Save", style, button::Options::default().state(ButtonState::Loading))`。逐项列出字段的结构体字面量和穷尽解构需去掉被移走的字段。各组件移走的字段：
   - `text`：`selectable` 和 `sense`。用 `.selectable(false).sense(egui::Sense::click())` 让文字可点击，并从返回的 `Response` 读取 `clicked()` 或 `double_clicked()`；不加 `.selectable(false)` 时，双击还会选中一个词。

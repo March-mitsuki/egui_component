@@ -1010,7 +1010,7 @@ mod tests {
                             .height();
                     });
                 },
-                crate::components::scroll_area::Style::new_no_frame(),
+                crate::components::scroll_area::Style::new(&theme.light),
                 Default::default(),
             );
         })

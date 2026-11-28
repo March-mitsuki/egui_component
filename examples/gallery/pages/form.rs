@@ -177,7 +177,7 @@ Form::new(("edit_user", user_id)).remove::<UserDraft>(ui);"#,
                     card::Style::new_md(theme),
                 );
             },
-            scroll_area::Style::new_no_frame(),
+            scroll_area::Style::new(theme),
             Default::default(),
         );
     }

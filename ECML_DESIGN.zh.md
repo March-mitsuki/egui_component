@@ -38,7 +38,18 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 - 指令使用 `e-`，动态属性使用 `:`，事件使用 `@`。当前表达式仅包含已注册名称、文本插值、条件（`true`、`false`、`!`、`&&`、`||`、`$contains_pointer.<id>`、`$contains_focus.<id>`），以及样式属性中的 `cond ? value : value`（见“动态样式”）；计算放在 Rust getter 中。
 - 未知标签/属性、重复项、非法值、未注册名称和类型/读写能力不匹配必须报错，不得静默忽略未支持语法或进行有损转换。
 
-自定义语法要求一个根节点，属性值必须带引号；只有 `e-else` 和 `#name` 不带值。根节点之前只能写注释、`import` 行和 `define` 块（见“组件”）。支持自闭合节点、文本、注释，以及五种具名实体（`amp`、`lt`、`gt`、`quot`、`apos`）。与 HTML 相同，不构成 `&名称;` 的 `&` 按字面处理，所以条件里的 `a && b` 不需要转义。名称段使用 ASCII 字母或下划线开头，后续允许字母、数字、下划线和连字符；属性路径可用点号连接名称段，并可带 `:`/`@`/`#` 前缀。`true` 和 `false` 保留为 bool 字面量：已注册的 binding、handler、list 以及 `e-for` 的别名都不能使用这两个名字。一个文件及其引入的全部文件合计上限 256 KiB、最多 256 个文件，每个文件最多 64 层节点。错误包含文件、行、列；文本插值错误目前定位到所属节点。
+自定义语法要求一个根节点，属性值必须带引号；不带值的只有 `e-else`、`#name` 和 bool 简写（见下文）。根节点之前只能写注释、`import` 行和 `define` 块（见“组件”）。支持自闭合节点、文本、注释，以及五种具名实体（`amp`、`lt`、`gt`、`quot`、`apos`）。与 HTML 相同，不构成 `&名称;` 的 `&` 按字面处理，所以条件里的 `a && b` 不需要转义。名称段使用 ASCII 字母或下划线开头，后续允许字母、数字、下划线和连字符；属性路径可用点号连接名称段，并可带 `:`/`@`/`#` 前缀；标签名只有 Rust 控件的 `x-alias.name` 可以带点号。`true`、`false` 和 `none` 是保留的字面量：已注册的 binding、handler、list、控件以及 `e-for` 的别名都不能使用这些名字。一个文件及其引入的全部文件合计上限 256 KiB、最多 256 个文件，每个文件最多 64 层节点。错误包含文件、行、列；文本插值错误目前定位到所属节点。
+
+### bool 简写
+
+```html
+<button disabled>Save</button>
+<scroll_area with_frame max_height="240.0">...</scroll_area>
+```
+
+- 与 HTML 和 Vue 相同，只写名字、不写值的 bool 属性等于 `name="true"`；不写就是该属性的默认值。默认为 true 的属性（如 `auto_shrink`）仍需写 `="false"` 关闭，`name="true"` 和 `name="false"` 照常可用。
+- 只有 bool 目标接受简写：内置 bool 属性、组件中声明为 `bool` 的 prop，以及 Rust 控件中声明为 `bool` 或 `Option<bool>` 的 prop（简写即 `Some(true)`）。其他属性省略值会在加载时报错。`:name`、`@event`、`e-model`、`e-for`、`e-if`、`e-else-if` 和 `id` 不能省略值；`e-else` 和 `#name` 不变。
+- 解析器记录属性是否写了值，所以简写与 `name=""` 不同：空字符串对文字属性仍是合法值。
 
 ## 布局约定
 
@@ -438,6 +449,28 @@ View::<State>::builder()
 - model 与所有 value 都不匹配时没有选项被选中；此时分组的 Tab 停靠点是第一个选项，与 Rust 相同。只有选项被激活时才会写入 model。
 - Rust 枚举在 binding 的 getter 和 setter 里转换；ECML 没有枚举值。
 
+## Scroll area
+
+```html
+<scroll_area id="todo_list" max_height="240.0" padding="8">
+    <layout e-for="todo in todos" id="row" main_dir="left_to_right" item_spacing.x="8.0">
+        <checkbox e-model="todo.done" aria_label="{{ todo.title }}" />
+        <text>{{ todo.title }}</text>
+    </layout>
+</scroll_area>
+<scroll_area with_frame scroll_axes="both" :max_height="compact ? 160.0 : none">...</scroll_area>
+```
+
+- 映射到 `scroll_area::render`。默认使用 `Style::new(theme)`，没有外框和内边距；写 `with_frame` 时使用 `Style::new_with_frame(theme)`，即卡片外框和 4 点内边距。`with_frame` 只接受常量，因为它决定的是使用哪个构造函数。
+- `scroll_axes` 映射 `ScrollAxes`：`vertical`（默认）、`horizontal`、`both`。与 `main_dir` 相同，只接受常量。
+- `max_height` 和 `min_height` 是 f32，映射 `Style` 中同名的 `Option<f32>` 字段，所以是可选属性，可以写 `none` 或 `Option<f32>` binding。不写 `max_height` 时，滚动区域最多占满父级剩余的高度。
+- `auto_shrink` 同时设置两个方向，`auto_shrink.x` 和 `auto_shrink.y` 覆盖单个方向，映射 `Style::auto_shrink: [bool; 2]`，默认都为 true；都可以写 `:` 条件。
+- `padding` 设置四边，`padding.left`、`padding.right`、`padding.top`、`padding.bottom` 覆盖单边，类型为 i8（`egui::Margin`），映射 `Style::padding`，规则与 frame 的 `inner_margin` 相同。没写的边保留构造函数的默认值（无框为 0，`with_frame` 为 4）。
+- 子元素绘制在滚动内容中，按 egui 默认从上往下排列；需要其他方向时在里面写 `<layout>`。
+- 身份：滚动位置保存在 egui memory 中，`id_salt` 是元素的 ECML 身份（显式 id 或结构路径，循环中再加行 key），所以滚动位置跟随元素。修改模板结构时，显式 id 能保留滚动位置。
+- 返回整个滚动区域（含外框）的 Response，供 `View::response`、`$contains_pointer` 和 `visible` 使用。没有事件。
+- 程序控制滚动（`Options::scroll_offset`）和 egui 的 `stick_to_bottom` 暂不支持：作为绑定值时每帧都会强制设置位置，需要设计成一次性的命令。需要时可以用 Rust 控件。
+
 ## 可选值与 none
 
 ```rust
@@ -557,7 +590,7 @@ View::<State>::builder()
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、frame、template、slot、card、separator、text、button、icon_button、icon、progress、segmented_control、text_edit、switch、checkbox，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`。可选属性接受 `none` 和只读的 `Option` binding。其他事件、多行输入、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、template、slot、card、scroll_area、separator、text、button、icon_button、icon、progress、segmented_control、text_edit、switch、checkbox，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`。可选属性接受 `none` 和只读的 `Option` binding。其他事件、多行输入、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 

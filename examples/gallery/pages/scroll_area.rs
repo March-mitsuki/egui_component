@@ -20,7 +20,7 @@ pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
                 ui.add_space(8.0);
             }
         },
-        scroll_area::Style::new(theme).max_height(200.0),
+        scroll_area::Style::new_with_frame(theme).max_height(200.0),
         Default::default(),
     );
 }

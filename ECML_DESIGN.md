@@ -78,18 +78,38 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
   and type/capability mismatches. Never silently ignore unsupported syntax or
   perform lossy conversions.
 
-The custom grammar requires one root and quoted attribute values; the bare
-`e-else` and `#name` are the only attributes without a value. Before the root
+The custom grammar requires one root and quoted attribute values; only `e-else`,
+`#name` and the bool shorthand (below) are written without a value. Before the root
 come only comments, `import` lines and `define` blocks (see Components). It
 supports self-closing elements, text, comments, and five named entities
 (`amp`, `lt`, `gt`, `quot`, `apos`). As in HTML, an `&` that does not start
 `&name;` is literal, so conditions write `a && b` without escaping. Names use ASCII segments starting with a letter
 or underscore, followed by letters, digits, underscores or hyphens; attribute
-paths may join segments with dots, with optional `:`/`@`/`#` prefixes. `true` and
-`false` are reserved for bool literals: registered bindings, handlers and lists,
-and `e-for` aliases, cannot use them. A file and everything it imports are
+paths may join segments with dots, with optional `:`/`@`/`#` prefixes; among tag
+names only a Rust widget's `x-alias.name` has dots. `true`, `false` and `none` are
+reserved literals: registered bindings, handlers, lists and widgets, and `e-for`
+aliases, cannot use them. A file and everything it imports are
 limited to 256 KiB together, 256 files, and 64 element levels per file. Errors carry file, line and column;
 text interpolation errors currently point to the containing element.
+
+### Bool shorthand
+
+```html
+<button disabled>Save</button>
+<scroll_area with_frame max_height="240.0">...</scroll_area>
+```
+
+- As in HTML and Vue, a bool attribute written by name alone means
+  `name="true"`; leaving it out keeps the attribute's default. Attributes that
+  default to true (such as `auto_shrink`) still need `="false"` to turn off, and
+  `name="true"` and `name="false"` keep working.
+- Only bool targets take the shorthand: built-in bool attributes, component props
+  declared as `bool`, and Rust widget props declared as `bool` or `Option<bool>`
+  (where it means `Some(true)`). On any other attribute a missing value is a load
+  error. `:name`, `@event`, `e-model`, `e-for`, `e-if`, `e-else-if` and `id` always
+  take a value; `e-else` and `#name` are unchanged.
+- The parser records whether a value was written, so the shorthand differs from
+  `name=""`, which is still a valid value for text attributes.
 
 ## Layout contract
 
@@ -901,6 +921,49 @@ View::<State>::builder()
 - Rust enums are mapped in the binding's getter and setter; ECML has no enum
   values.
 
+## Scroll area
+
+```html
+<scroll_area id="todo_list" max_height="240.0" padding="8">
+    <layout e-for="todo in todos" id="row" main_dir="left_to_right" item_spacing.x="8.0">
+        <checkbox e-model="todo.done" aria_label="{{ todo.title }}" />
+        <text>{{ todo.title }}</text>
+    </layout>
+</scroll_area>
+<scroll_area with_frame scroll_axes="both" :max_height="compact ? 160.0 : none">...</scroll_area>
+```
+
+- It maps to `scroll_area::render`. By default it uses `Style::new(theme)`, with
+  no frame or padding; `with_frame` uses `Style::new_with_frame(theme)`, the card
+  frame with 4 points of padding. `with_frame` takes only a constant, since it
+  picks the constructor.
+- `scroll_axes` maps to `ScrollAxes`: `vertical` (default), `horizontal` or
+  `both`. Like `main_dir`, it takes only a constant.
+- `max_height` and `min_height` are f32 and map to the `Option<f32>` fields of
+  the same name in `Style`, so they are optional attributes that take `none` or
+  an `Option<f32>` binding. Without `max_height`, the area grows at most to the
+  parent's remaining height.
+- `auto_shrink` sets both axes and `auto_shrink.x` and `auto_shrink.y` override
+  one, mapping to `Style::auto_shrink: [bool; 2]`, which defaults to true; all
+  take `:` conditions.
+- `padding` sets all four sides and `padding.left`, `padding.right`,
+  `padding.top` and `padding.bottom` override one. They are i8
+  (`egui::Margin`), map to `Style::padding`, and follow frame's `inner_margin`
+  rules. Sides not written keep the constructor's default (0 without a frame, 4
+  with `with_frame`).
+- Children are drawn in the scrolled content, top-down as egui lays them out by
+  default; write a `<layout>` inside for another direction.
+- Identity: egui memory keeps the scroll position, and the `id_salt` is the
+  element's ECML identity (explicit id or structural path, plus the row key in
+  loops), so the position follows the element. An explicit id keeps it when the
+  template's structure changes.
+- It returns the Response of the whole area, frame included, for
+  `View::response`, `$contains_pointer` and `visible`. It has no events.
+- Programmatic scrolling (`Options::scroll_offset`) and egui's
+  `stick_to_bottom` are not supported yet: as bound values they would force the
+  position every frame, so they need one-shot commands. A Rust widget covers
+  them meanwhile.
+
 ## Optional values and none
 
 ```rust
@@ -1098,8 +1161,9 @@ designed here first and moves to the gallery once implemented; runtime contracts
 and invariants stay here. New ECML examples are only for complete application
 scenarios and are named `ecml_*`.
 
-Current adapters are layout, frame, template, slot, card, separator, text, button,
-icon_button, icon, progress, segmented_control, text_edit, switch and checkbox,
+Current adapters are layout, frame, template, slot, card, scroll_area, separator,
+text, button, icon_button, icon, progress, segmented_control, text_edit, switch
+and checkbox,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported
 components and Rust widgets as `x-` tags. Events are `@click`, the text_edit
 events, the text click events, and `@click`, `@double_click` and
