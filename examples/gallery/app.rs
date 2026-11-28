@@ -1207,6 +1207,7 @@ impl GalleryApp {
         }
 
         self.text_page.poll_download(ui.ctx());
+        crate::font_download::use_locale(locale);
         egui_component::consts::FONT_MANAGER.apply(ui.ctx());
         let theme = if self.dark {
             self.ui_theme.dark.clone()

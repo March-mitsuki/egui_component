@@ -189,9 +189,9 @@ FONT_MANAGER.apply(ctx);
 let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Bold, false);
 ```
 
-Use `replace_family` to replace a whole family, `load_from_bytes` to add or replace a single font, and `set_fallback_chain` to configure missing-character fallback. Font bytes are shared, not copied: pass them in an `Arc`, and clone one to register several faces of a collection (`.ttc`/`.otc`) by index. A variable font with a `wght` axis draws every weight, so one file gives a family Regular through Bold.
+Use `replace_family` to replace a whole family, `load_from_bytes` to add or replace a single font, and `set_fallback_chain` to configure missing-character fallback. Font bytes are shared, not copied: pass them in an `Arc`, and clone one to register several faces of a collection (`.ttc`/`.otc`) by index. A variable font with a `wght` axis draws every weight, so one file gives a family Regular through Bold. Remove fonts with `remove_face` or `remove_family`. After asynchronous loading, call `ctx.request_repaint()` to display the update.
 
-The faces of a CJK collection such as Noto Sans CJK cover the same characters but draw them in different regions' shapes (Noto Sans CJK: 0 Japanese, 1 Korean, 2 Simplified Chinese, 3 Traditional Chinese, 4 Hong Kong). Register the face that matches the UI's language as the default family or first in the fallback chain, and others under their own names for text in another language, selected with the text style's `font_family`. Remove fonts with `remove_face` or `remove_family`. After asynchronous loading, call `ctx.request_repaint()` to display the update.
+The faces of a CJK collection such as Noto Sans CJK cover the same characters but draw them in different regions' shapes (Noto Sans CJK: 0 Japanese, 1 Korean, 2 Simplified Chinese, 3 Traditional Chinese, 4 Hong Kong). Register the face that matches the UI's language as the default family or first in the fallback chain, and others under their own names for text in another language, selected with the text style's `font_family`.
 
 File and system font loading are native-only; Web applications should supply font bytes. Provide existing application fonts through `FontManager::with_base_fonts` or `set_base_fonts`, then let that manager handle subsequent Context font updates.
 
@@ -205,7 +205,7 @@ Enable the `ecml` feature for component-named markup and native Debug template h
 cargo run --features ecml --example ecml_hello_world
 ```
 
-Edit `examples/ecml_hello_world/counter.ecml` while the app runs. Supported tags are built-in `layout` and `fragment` and components `text`, `button`, `text_edit`, `switch`, and `checkbox`; lists render with `e-for` and conditionals with `e-if`/`e-else-if`/`e-else`. `cargo run --features ecml --example ecml_todo_app` runs a complete todo list built this way. This is experimental; see the gallery's [ECML page](https://march-mitsuki.github.io/egui_component/en/ecml/set-up-a-view) for the syntax with live demos, and the [ECML example guide](examples/ecml_hello_world/README.md) for integration and hot reload.
+Edit `examples/ecml_hello_world/counter.ecml` while the app runs. Supported tags are built-in `layout`, `template` and `slot` and components `text`, `button`, `text_edit`, `switch`, and `checkbox`; lists render with `e-for` and conditionals with `e-if`/`e-else-if`/`e-else`, and a file can import other `.ecml` files as components. `cargo run --features ecml --example ecml_todo_app` runs a complete todo list built this way. This is experimental; see the gallery's [ECML page](https://march-mitsuki.github.io/egui_component/en/ecml/set-up-a-view) for the syntax with live demos, and the [ECML example guide](examples/ecml_hello_world/README.md) for integration and hot reload.
 
 ## 🌍 Who's using egui_component ?
 

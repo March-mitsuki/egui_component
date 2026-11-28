@@ -1,6 +1,7 @@
 //! Native and Web galleries start with default fonts and download CJK in the background.
+use crate::i18n::Locale;
 use eframe::egui;
-use egui_component::{components::progress, consts::FONT_MANAGER, toast};
+use egui_component::{components::progress, consts::FONT_MANAGER, font::manager::Blob, toast};
 use std::{
     ops::ControlFlow,
     sync::{
@@ -9,8 +10,58 @@ use std::{
     },
 };
 
-const FONT_URL: &str = "https://raw.githubusercontent.com/March-mitsuki/egui_component/main/examples/assets/NotoSansCJK-Regular.ttc";
+/// Noto Sans CJK, a variable collection: every weight of every CJK region in one file.
+const FONT_URL: &str = "https://raw.githubusercontent.com/March-mitsuki/egui_component/main/examples/assets/NotoSansCJK-VF.otf.ttc";
 const MAX_BYTES: usize = 50 * 1024 * 1024;
+const FAMILY: &str = "gallery-cjk";
+
+/// The collection's faces all cover CJK text, each in one region's glyph shapes.
+fn face_for(locale: Locale) -> usize {
+    match locale {
+        Locale::Ja => 0,              // Japanese
+        Locale::Zh | Locale::En => 2, // Simplified Chinese
+    }
+}
+
+/// The downloaded collection and the face registered from it, kept so that switching the
+/// language swaps the face without downloading again.
+struct Collection {
+    data: Option<Blob>,
+    registered: Option<usize>,
+    wanted: usize,
+}
+static COLLECTION: Mutex<Collection> = Mutex::new(Collection {
+    data: None,
+    registered: None,
+    wanted: 2,
+});
+
+impl Collection {
+    fn register(&mut self) -> Result<(), String> {
+        let Some(data) = &self.data else {
+            return Ok(());
+        };
+        if self.registered != Some(self.wanted) {
+            FONT_MANAGER
+                .load_from_bytes(FAMILY, data.clone(), self.wanted)
+                .map_err(|error| error.to_string())?;
+            self.registered = Some(self.wanted);
+        }
+        Ok(())
+    }
+}
+
+/// Registers the face of the UI's language once the font has downloaded. Cheap; call
+/// every frame.
+pub fn use_locale(locale: Locale) {
+    let mut collection = COLLECTION.lock().unwrap();
+    collection.wanted = face_for(locale);
+    if let Err(error) = collection.register() {
+        // Drop the font rather than retry every frame.
+        collection.data = None;
+        tracing::warn!("Cannot register the CJK face: {error}");
+    }
+}
 
 #[derive(Default)]
 struct Download {
@@ -93,17 +144,19 @@ pub fn start(ctx: &egui::Context) {
             }
             Ok(ehttp::streaming::Part::Chunk(chunk)) => {
                 if chunk.is_empty() {
-                    FONT_MANAGER
-                        .load_from_bytes(
-                            "gallery-cjk",
-                            std::sync::Arc::new(std::mem::take(&mut state.bytes)),
-                            0,
-                        )
-                        .map(|()| {
-                            FONT_MANAGER.set_fallback_chain(&["gallery-cjk"]);
-                            true
-                        })
-                        .map_err(|error| error.to_string())
+                    let mut collection = COLLECTION.lock().unwrap();
+                    collection.data = Some(Arc::new(std::mem::take(&mut state.bytes)));
+                    collection.registered = None;
+                    match collection.register() {
+                        Ok(()) => {
+                            FONT_MANAGER.set_fallback_chain(&[FAMILY]);
+                            Ok(true)
+                        }
+                        Err(error) => {
+                            collection.data = None;
+                            Err(error)
+                        }
+                    }
                 } else if state.bytes.len().saturating_add(chunk.len()) > MAX_BYTES {
                     Err("Font exceeds 50 MiB".into())
                 } else {
@@ -130,4 +183,48 @@ pub fn start(ctx: &egui::Context) {
         ctx.request_repaint();
         flow
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switching_language_swaps_the_face_without_downloading_again() {
+        assert_eq!(face_for(Locale::Ja), 0);
+        assert_eq!(face_for(Locale::Zh), 2);
+        // The test collection has two faces; the gallery's font has five.
+        let data: Blob = Arc::new(include_bytes!(
+            "../assets/font-fixtures/GalleryCJK-Test.ttc"
+        ));
+        let mut collection = Collection {
+            data: Some(data.clone()),
+            registered: None,
+            wanted: 0,
+        };
+        let face = || {
+            let ctx = egui::Context::default();
+            FONT_MANAGER.apply(&ctx);
+            ctx.begin_pass(Default::default());
+            let family = FONT_MANAGER.get_egui_font_family(
+                &ctx,
+                FAMILY,
+                egui_component::font::weight::FontWeight::Regular,
+                false,
+            );
+            let index = ctx.fonts(|fonts| {
+                let definitions = fonts.definitions();
+                definitions.font_data[&definitions.families[&family][0]].index
+            });
+            ctx.end_pass().textures_delta.clear();
+            index
+        };
+        collection.register().unwrap();
+        assert_eq!(face(), 0);
+        collection.wanted = 1;
+        collection.register().unwrap();
+        assert_eq!(collection.registered, Some(1));
+        assert_eq!(face(), 1);
+        FONT_MANAGER.remove_family(FAMILY);
+    }
 }

@@ -184,9 +184,9 @@ FONT_MANAGER.apply(ctx);
 let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Bold, false);
 ```
 
-使用 `replace_family` 替换整个字体族，使用 `load_from_bytes` 添加或替换单个字体，使用 `set_fallback_chain` 配置缺字回退。字体字节是共享的，不会被复制：用 `Arc` 包装后传入；要按索引登记一个合集（`.ttc`/`.otc`）里的多个字形，克隆同一份即可。带 `wght` 轴的可变字体可以绘制所有字重，一个文件就能为字体族提供从 Regular 到 Bold 的各种粗细。
+使用 `replace_family` 替换整个字体族，使用 `load_from_bytes` 添加或替换单个字体，使用 `set_fallback_chain` 配置缺字回退。字体字节是共享的，不会被复制：用 `Arc` 包装后传入；要按索引登记一个合集（`.ttc`/`.otc`）里的多个字形，克隆同一份即可。带 `wght` 轴的可变字体可以绘制所有字重，一个文件就能为字体族提供从 Regular 到 Bold 的各种粗细。可通过 `remove_face` 或 `remove_family` 删除字体。异步加载完成后调用 `ctx.request_repaint()`，让应用显示更新。
 
-Noto Sans CJK 这类中日韩字体合集，各个字形覆盖的字符相同，但按不同地区的写法绘制（Noto Sans CJK：0 日文、1 韩文、2 简体中文、3 繁体中文、4 香港）。把与界面语言一致的字形登记为默认字体族，或放在回退链首位；其他语言的字形各自登记一个名字，需要时通过文本样式的 `font_family` 选用。可通过 `remove_face` 或 `remove_family` 删除字体。异步加载完成后调用 `ctx.request_repaint()`，让应用显示更新。
+Noto Sans CJK 这类中日韩字体合集，各个字形覆盖的字符相同，但按不同地区的写法绘制（Noto Sans CJK：0 日文、1 韩文、2 简体中文、3 繁体中文、4 香港）。把与界面语言一致的字形登记为默认字体族，或放在回退链首位；其他语言的字形各自登记一个名字，需要时通过文本样式的 `font_family` 选用。
 
 文件和系统字体加载仅支持原生平台；Web 应用请传入字体字节。应用已有的字体可通过 `FontManager::with_base_fonts` 或 `set_base_fonts` 提供，之后统一由该管理器更新 Context 字体。
 
@@ -200,7 +200,7 @@ Gallery 的 **Text** 页面提供字体切换、缺字回退和字体 URL 加载
 cargo run --features ecml --example ecml_hello_world
 ```
 
-运行后编辑 `examples/ecml_hello_world/counter.ecml`。目前支持内置 `layout`、`fragment` 以及 `text`、`button`、`text_edit`、`switch`、`checkbox` 组件，列表用 `e-for` 渲染，条件分支用 `e-if`/`e-else-if`/`e-else`。`cargo run --features ecml --example ecml_todo_app` 运行一个完整的 todo 应用。这是实验性原型。语法及可交互 demo 见 Gallery 的 [ECML 页面](https://march-mitsuki.github.io/egui_component/zh/ecml/set-up-a-view)，接入方式与热更新见 [ECML 示例说明](examples/ecml_hello_world/README.md)。
+运行后编辑 `examples/ecml_hello_world/counter.ecml`。目前支持内置 `layout`、`template`、`slot` 以及 `text`、`button`、`text_edit`、`switch`、`checkbox` 组件，列表用 `e-for` 渲染，条件分支用 `e-if`/`e-else-if`/`e-else`，一个文件还可以把其他 `.ecml` 文件作为组件导入。`cargo run --features ecml --example ecml_todo_app` 运行一个完整的 todo 应用。这是实验性原型。语法及可交互 demo 见 Gallery 的 [ECML 页面](https://march-mitsuki.github.io/egui_component/zh/ecml/set-up-a-view)，接入方式与热更新见 [ECML 示例说明](examples/ecml_hello_world/README.md)。
 
 ## 🌍 谁在用 egui_component ?
 
