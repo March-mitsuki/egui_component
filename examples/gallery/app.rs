@@ -2,13 +2,15 @@ use crate::{
     docs,
     i18n::Locale,
     pages,
-    routes::{Component, ComponentGroup, Doc, GalleryRoute, Page},
+    routes::{Component, ComponentGroup, Doc, EcmlGroup, EcmlTopic, GalleryRoute, Page},
 };
 use eframe::egui::{self, Margin, Stroke};
 use egui_component::{
     components::{
-        button, card, code, icon, menu_button, navigation, scroll_area, switch, text, text_edit,
+        button, card, code, icon, icon_button, menu_button, navigation, scroll_area, switch, text,
+        text_edit, tooltip,
     },
+    icon::lucide,
     theme::{Theme, UiTheme},
 };
 use egui_component_router::{HistoryMode, Router};
@@ -27,6 +29,7 @@ pub(crate) struct GalleryApp {
     reset_main_scroll: bool,
     error: Option<String>,
     form_page: pages::form::FormPage,
+    ecml_docs: crate::ecml_docs::EcmlDocs,
     text_page: pages::text::FontDemo,
     demo_name: String,
     notifications: bool,
@@ -55,6 +58,7 @@ impl GalleryApp {
             reset_main_scroll: true,
             error: None,
             form_page: Default::default(),
+            ecml_docs: crate::ecml_docs::EcmlDocs::new(),
             text_page: Default::default(),
             demo_name: "My next project".into(),
             notifications: true,
@@ -71,12 +75,9 @@ impl GalleryApp {
             ui,
             ui.make_persistent_id("gallery-language"),
             |ui| {
-                let style = button::Style::new_ghost_sm(theme);
-                #[cfg(feature = "lucide_icon")]
-                let style = style.icon_left(button::ButtonIcon::Some(
-                    egui_component::icon::lucide::LANGUAGES,
-                ));
-                button::render(ui, current.name(), style)
+                let style = button::Style::new_ghost_sm(theme)
+                    .icon_left(button::ButtonIcon::Some(lucide::LANGUAGES));
+                button::render(ui, current.name(), style, Default::default())
             },
             |ui| {
                 for locale in Locale::ALL {
@@ -84,12 +85,13 @@ impl GalleryApp {
                     if locale == current {
                         style.palette.normal_bg = theme.colors.primary.l0;
                     }
-                    if button::render(ui, locale.name(), style).clicked() {
+                    if button::render(ui, locale.name(), style, Default::default()).clicked() {
                         chosen = locale;
                     }
                 }
             },
             menu_button::Style::new(theme).align(egui::RectAlign::BOTTOM_END),
+            Default::default(),
         );
         if chosen != current {
             let mut route = self.router.current();
@@ -127,6 +129,7 @@ impl GalleryApp {
             ui,
             title,
             text::Style::new_heading(theme).size(if id == "overview" { 38.0 } else { 23.0 }),
+            Default::default(),
         );
         if response.rect.top() <= ui.clip_rect().top() + 96.0 {
             self.active_section = id.into();
@@ -155,7 +158,7 @@ impl GalleryApp {
                     .fill(theme.colors.bg.base)
                     .inner_margin(Margin::symmetric(20, 12)),
             )
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 let narrow = ui.available_width() < 1000.0;
                 let compact = ui.available_width() < 440.0;
                 ui.horizontal(|ui| {
@@ -166,6 +169,7 @@ impl GalleryApp {
                         ui,
                         "egui_component",
                         text::Style::new_heading(theme).size(17.0),
+                        Default::default(),
                     );
                     if !narrow {
                         ui.add_space(28.0);
@@ -175,22 +179,41 @@ impl GalleryApp {
                         if !compact {
                             self.language_menu(ui, theme);
                         }
-                        if button::render(
+                        let (mode_icon, mode_label) = if self.dark {
+                            (lucide::SUN, locale.text("common:light"))
+                        } else {
+                            (lucide::MOON, locale.text("common:dark"))
+                        };
+                        let toggle = icon_button::render(
                             ui,
-                            if self.dark {
-                                locale.text("common:light")
-                            } else {
-                                locale.text("common:dark")
+                            mode_icon,
+                            mode_label,
+                            icon_button::Style::new_ghost_sm(theme),
+                        );
+                        tooltip::render(
+                            &toggle,
+                            |ui| {
+                                text::render(
+                                    ui,
+                                    mode_label,
+                                    text::Style::new(theme).size(13.0),
+                                    Default::default(),
+                                );
                             },
-                            button::Style::new_ghost_sm(theme),
-                        )
-                        .clicked()
-                        {
+                            &tooltip::Style::new(theme),
+                            Default::default(),
+                        );
+                        if toggle.clicked() {
                             self.dark = !self.dark;
                         }
                         if !narrow
-                            && button::render(ui, "GitHub ↗", button::Style::new_ghost_sm(theme))
-                                .clicked()
+                            && button::render(
+                                ui,
+                                "GitHub",
+                                external_link(theme),
+                                Default::default(),
+                            )
+                            .clicked()
                         {
                             ui.ctx().open_url(egui::OpenUrl::new_tab(
                                 "https://github.com/March-mitsuki/egui_component",
@@ -218,12 +241,12 @@ impl GalleryApp {
             icon::Style::new(theme)
                 .box_size(size)
                 .icon_size(size)
-                .color(egui::Color32::WHITE)
-                .sense(if clickable {
-                    egui::Sense::click()
-                } else {
-                    egui::Sense::hover()
-                }),
+                .color(egui::Color32::WHITE),
+            icon::Options::default().sense(if clickable {
+                egui::Sense::click()
+            } else {
+                egui::Sense::hover()
+            }),
         )
         .on_hover_text("egui_component")
     }
@@ -243,6 +266,11 @@ impl GalleryApp {
                 matches!(current, Page::Component(_)),
             ),
             (
+                Page::Ecml(EcmlTopic::QuickStart),
+                locale.text("nav:ecml"),
+                matches!(current, Page::Ecml(_)),
+            ),
+            (
                 Page::ThemeGenerator,
                 locale.text("nav:themeGenerator"),
                 current == Page::ThemeGenerator,
@@ -259,7 +287,7 @@ impl GalleryApp {
                 style.palette.normal_bg = theme.colors.primary.l0;
                 style.palette.text_color = theme.colors.primary.l6;
             }
-            if button::render(ui, name, style).clicked() {
+            if button::render(ui, name, style, Default::default()).clicked() {
                 self.go(page);
             }
         }
@@ -269,10 +297,10 @@ impl GalleryApp {
         ui.add_space(12.0);
         eyebrow(
             ui,
-            if matches!(page, Page::Docs(_)) {
-                locale.text("common:documentation")
-            } else {
-                locale.text("common:componentLibrary")
+            match page {
+                Page::Docs(_) => locale.text("common:documentation"),
+                Page::Ecml(_) => locale.text("common:ecmlGuide"),
+                _ => locale.text("common:componentLibrary"),
             },
             theme,
         );
@@ -281,8 +309,8 @@ impl GalleryApp {
             text_edit::render(
                 ui,
                 &mut self.filter,
-                text_edit::Style::new_outline_sm(theme)
-                    .placeholder(locale.text("common:findComponent")),
+                text_edit::Style::new_outline_sm(theme),
+                text_edit::Options::default().placeholder(locale.text("common:findComponent")),
             );
             ui.add_space(16.0);
             let filter = self.filter.to_lowercase();
@@ -312,6 +340,7 @@ impl GalleryApp {
                         item.name(locale),
                         *page == Page::Component(item),
                         navigation::Style::new(theme),
+                        Default::default(),
                     )
                     .clicked()
                     {
@@ -322,6 +351,25 @@ impl GalleryApp {
             if !found {
                 muted(ui, locale.text("common:noComponents"), theme);
             }
+        } else if matches!(page, Page::Ecml(_)) {
+            for group in EcmlGroup::ALL {
+                ui.add_space(12.0);
+                muted(ui, group.label(locale), theme);
+                ui.add_space(4.0);
+                for topic in EcmlTopic::ALL.iter().filter(|t| t.group() == group) {
+                    if navigation::render(
+                        ui,
+                        topic.title(locale),
+                        *page == Page::Ecml(*topic),
+                        navigation::Style::new(theme),
+                        Default::default(),
+                    )
+                    .clicked()
+                    {
+                        self.go(Page::Ecml(*topic));
+                    }
+                }
+            }
         } else {
             for doc in Doc::ALL {
                 if navigation::render(
@@ -329,6 +377,7 @@ impl GalleryApp {
                     doc.title(locale),
                     *page == Page::Docs(*doc),
                     navigation::Style::new(theme),
+                    Default::default(),
                 )
                 .clicked()
                 {
@@ -343,6 +392,7 @@ impl GalleryApp {
                 locale.text("common:libraryLink"),
                 false,
                 navigation::Style::new(theme),
+                Default::default(),
             )
             .clicked()
             {
@@ -356,6 +406,7 @@ impl GalleryApp {
             locale.text("nav:themeGenerator"),
             *page == Page::ThemeGenerator,
             navigation::Style::new(theme),
+            Default::default(),
         )
         .clicked()
         {
@@ -363,6 +414,57 @@ impl GalleryApp {
         }
         ui.add_space(28.0);
         muted(ui, locale.text("common:builtWith"), theme);
+    }
+    /// The body of an ECML guide page, below its title and description.
+    fn ecml_page(&mut self, ui: &mut egui::Ui, theme: &Theme, topic: EcmlTopic) {
+        let locale = self.locale();
+        if let Some((language, source)) = crate::ecml_docs::example(topic) {
+            self.heading(ui, "example", locale.text("ecml:example"), theme);
+            code_block(ui, source, language, theme, topic.slug(), 360.0);
+        }
+        if let Some(demo) = crate::ecml_docs::Demo::for_topic(topic) {
+            self.heading(ui, "preview", locale.text("common:livePreview"), theme);
+            self.ecml_docs.show(ui, theme, locale, demo, surface(theme));
+        }
+        for section in crate::ecml_docs::sections(topic) {
+            self.heading(ui, section.id, locale.text(section.title), theme);
+            paragraph(ui, locale.text(section.body), theme);
+            if let Some((language, source)) = section.code {
+                ui.add_space(16.0);
+                code_block(ui, source, language, theme, section.id, 360.0);
+            }
+            if let Some(demo) = section.demo {
+                ui.add_space(16.0);
+                self.ecml_docs.show(ui, theme, locale, demo, surface(theme));
+            }
+        }
+        ui.add_space(32.0);
+        let index = EcmlTopic::ALL.iter().position(|t| *t == topic).unwrap();
+        ui.horizontal_wrapped(|ui| {
+            if let Some(previous) = index.checked_sub(1).map(|i| EcmlTopic::ALL[i])
+                && button::render(
+                    ui,
+                    previous.title(locale),
+                    button::Style::new_ghost_md(theme)
+                        .icon_left(button::ButtonIcon::Some(lucide::ARROW_LEFT)),
+                    Default::default(),
+                )
+                .clicked()
+            {
+                self.go(Page::Ecml(previous));
+            }
+            if let Some(next) = EcmlTopic::ALL.get(index + 1).copied()
+                && button::render(
+                    ui,
+                    next.title(locale),
+                    button::Style::new_ghost_md(theme).icon_right(arrow_right()),
+                    Default::default(),
+                )
+                .clicked()
+            {
+                self.go(Page::Ecml(next));
+            }
+        });
     }
     fn outline(page: &Page, locale: Locale) -> Vec<(&'static str, &'static str)> {
         let mut result = vec![("overview", locale.text("common:overview"))];
@@ -382,6 +484,19 @@ impl GalleryApp {
                     ("customization", locale.text("common:customization")),
                 ]);
             }
+            Page::Ecml(topic) => {
+                if crate::ecml_docs::example(*topic).is_some() {
+                    result.push(("example", locale.text("ecml:example")));
+                }
+                if crate::ecml_docs::Demo::for_topic(*topic).is_some() {
+                    result.push(("preview", locale.text("common:livePreview")));
+                }
+                result.extend(
+                    crate::ecml_docs::sections(*topic)
+                        .iter()
+                        .map(|s| (s.id, locale.text(s.title))),
+                );
+            }
             _ => {}
         }
         result
@@ -391,13 +506,23 @@ impl GalleryApp {
         ui.add_space(14.0);
         eyebrow(ui, locale.text("common:onThisPage"), theme);
         ui.add_space(12.0);
-        for (id, title) in Self::outline(page, locale) {
-            let mut style = navigation::Style::new(theme);
-            style.text.size = 13.0;
-            if navigation::render(ui, title, self.active_section == id, style).clicked() {
-                self.jump(id);
+        navigation::group(ui, locale.text("common:onThisPage"), |ui| {
+            for (id, title) in Self::outline(page, locale) {
+                let mut style = navigation::Style::new(theme);
+                style.text.size = 13.0;
+                if navigation::render(
+                    ui,
+                    title,
+                    self.active_section == id,
+                    style,
+                    navigation::Options::default().current_kind(navigation::Current::Location),
+                )
+                .clicked()
+                {
+                    self.jump(id);
+                }
             }
-        }
+        });
         ui.add_space(26.0);
         ui.add_space(18.0);
         muted(ui, locale.text("common:immediateMode"), theme);
@@ -405,7 +530,8 @@ impl GalleryApp {
         if button::render(
             ui,
             locale.text("common:github"),
-            button::Style::new_ghost_sm(theme),
+            external_link(theme),
+            Default::default(),
         )
         .clicked()
         {
@@ -425,21 +551,26 @@ impl GalleryApp {
                 .exact_size(218.0)
                 .resizable(false)
                 .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
-                .show_inside(ui, |ui| {
+                .show(ui, |ui| {
                     scroll_area::render(
                         ui,
                         "sidebar-scroll",
                         scroll_area::ScrollAxes::Vertical,
-                        |ui| self.sidebar(ui, theme, &page),
+                        |ui| {
+                            navigation::group(ui, locale.text("nav:main"), |ui| {
+                                self.sidebar(ui, theme, &page)
+                            })
+                        },
                         scroll_area::Style::new_no_frame()
                             .auto_shrink([false, false])
                             .padding(Margin::same(16)),
+                        Default::default(),
                     )
                 });
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 if !sidebar {
                     egui::Frame::NONE
                         .inner_margin(Margin::symmetric(18, 12))
@@ -453,6 +584,7 @@ impl GalleryApp {
                                         locale.text("common:browsePages")
                                     },
                                     button::Style::new_outline_sm(theme),
+                                    Default::default(),
                                 )
                                 .clicked()
                                 {
@@ -465,8 +597,13 @@ impl GalleryApp {
                                     ui,
                                     "mobile-nav",
                                     scroll_area::ScrollAxes::Vertical,
-                                    |ui| self.sidebar(ui, theme, &page),
+                                    |ui| {
+                                        navigation::group(ui, locale.text("nav:main"), |ui| {
+                                            self.sidebar(ui, theme, &page)
+                                        })
+                                    },
                                     scroll_area::Style::new_no_frame().max_height(260.0),
+                                    Default::default(),
                                 );
                             }
                         });
@@ -497,6 +634,11 @@ impl GalleryApp {
                                         c.name(locale),
                                         c.description(locale),
                                     ),
+                                    Page::Ecml(topic) => (
+                                        locale.text("nav:ecml"),
+                                        topic.title(locale),
+                                        topic.body(locale),
+                                    ),
                                     _ => unreachable!(),
                                 };
                                 eyebrow(ui, label, theme);
@@ -511,6 +653,7 @@ impl GalleryApp {
                                                 ui,
                                                 title,
                                                 button::Style::new_ghost_sm(theme),
+                                                Default::default(),
                                             )
                                             .clicked()
                                             {
@@ -538,14 +681,28 @@ impl GalleryApp {
                                             }
                                         }
                                         ui.add_space(32.0);
+                                        // The ECML overview leads into the ECML guide.
+                                        let (label, next) = if doc == Doc::Ecml {
+                                            (
+                                                locale.text("common:openEcmlGuide"),
+                                                Page::Ecml(EcmlTopic::QuickStart),
+                                            )
+                                        } else {
+                                            (
+                                                locale.text("common:exploreComponents"),
+                                                Page::Component(Component::Button),
+                                            )
+                                        };
                                         if button::render(
                                             ui,
-                                            locale.text("common:exploreComponents"),
-                                            button::Style::new_solid_md(theme),
+                                            label,
+                                            button::Style::new_solid_md(theme)
+                                                .icon_right(arrow_right()),
+                                            Default::default(),
                                         )
                                         .clicked()
                                         {
-                                            self.go(Page::Component(Component::Button));
+                                            self.go(next);
                                         }
                                     }
                                     Page::Component(component) => {
@@ -572,6 +729,7 @@ impl GalleryApp {
                                                         scroll_area::Style::new_no_frame()
                                                             .min_height(240.0)
                                                             .max_height(360.0),
+                                                        Default::default(),
                                                     );
                                                 });
                                             },
@@ -620,7 +778,9 @@ impl GalleryApp {
                                         if button::render(
                                             ui,
                                             locale.text("common:stylingGuide"),
-                                            button::Style::new_outline_md(theme),
+                                            button::Style::new_outline_md(theme)
+                                                .icon_right(arrow_right()),
+                                            Default::default(),
                                         )
                                         .clicked()
                                         {
@@ -635,11 +795,13 @@ impl GalleryApp {
                                             if index > 0
                                                 && button::render(
                                                     ui,
-                                                    &format!(
-                                                        "← {}",
-                                                        Component::ALL[index - 1].name(locale)
+                                                    Component::ALL[index - 1].name(locale),
+                                                    button::Style::new_ghost_md(theme).icon_left(
+                                                        button::ButtonIcon::Some(
+                                                            lucide::ARROW_LEFT,
+                                                        ),
                                                     ),
-                                                    button::Style::new_ghost_md(theme),
+                                                    Default::default(),
                                                 )
                                                 .clicked()
                                             {
@@ -648,11 +810,10 @@ impl GalleryApp {
                                             if index + 1 < Component::ALL.len()
                                                 && button::render(
                                                     ui,
-                                                    &format!(
-                                                        "{} →",
-                                                        Component::ALL[index + 1].name(locale)
-                                                    ),
-                                                    button::Style::new_ghost_md(theme),
+                                                    Component::ALL[index + 1].name(locale),
+                                                    button::Style::new_ghost_md(theme)
+                                                        .icon_right(arrow_right()),
+                                                    Default::default(),
                                                 )
                                                 .clicked()
                                             {
@@ -660,6 +821,7 @@ impl GalleryApp {
                                             }
                                         });
                                     }
+                                    Page::Ecml(topic) => self.ecml_page(ui, theme, topic),
                                     _ => {}
                                 }
                                 ui.add_space(48.0);
@@ -693,6 +855,8 @@ impl GalleryApp {
         match component {
             Component::Progress => pages::progress::show(ui, theme, locale),
             Component::Slider => pages::slider::show(ui, theme, locale),
+            Component::DatePicker => pages::date_picker::show(ui, theme, locale),
+            Component::Calendar => pages::calendar::show(ui, theme, locale),
             Component::ColorPicker => pages::color_picker::show(ui, theme, locale),
             Component::SegmentedControl => pages::segmented_control::show(ui, theme, locale),
             Component::Accordion => pages::accordion::show(ui, theme, locale),
@@ -701,6 +865,7 @@ impl GalleryApp {
             Component::Card => pages::card::show(ui, theme, locale),
             Component::Code => pages::code::show(ui, theme, locale),
             Component::Dialog => pages::dialog::show(ui, theme, locale),
+            Component::Drawer => pages::drawer::show(ui, theme, locale),
             Component::Divider => pages::divider::show(ui, theme, locale),
             Component::Field => pages::field::show(ui, theme, locale),
             Component::Form => self.form_page.show(ui, theme, locale),
@@ -712,6 +877,7 @@ impl GalleryApp {
             Component::ScrollArea => pages::scroll_area::show(ui, theme, locale),
             Component::Select => pages::select::show(ui, theme, locale),
             Component::Separator => pages::separator::show(ui, theme, locale),
+            Component::Checkbox => pages::checkbox::show(ui, theme, locale),
             Component::Switch => pages::switch::show(ui, theme, locale),
             Component::Text => self.text_page.show(ui, theme, locale),
             Component::TextEdit => pages::text_edit::show(ui, theme, locale),
@@ -723,7 +889,7 @@ impl GalleryApp {
         let locale = self.locale();
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 main_scroll(
                     ui,
                     self.reset_main_scroll,
@@ -766,6 +932,7 @@ impl GalleryApp {
                                     ui,
                                     locale.text("home:fitTitle"),
                                     text::Style::new_heading(theme).size(30.0),
+                                    Default::default(),
                                 );
                                 ui.add_space(10.0);
                                 paragraph(ui, locale.text("home:fitBody"), theme);
@@ -774,6 +941,7 @@ impl GalleryApp {
                                     ui.columns(3, |columns| {
                                         feature(
                                             &mut columns[0],
+                                            lucide::BLOCKS,
                                             locale.text("home:compose"),
                                             locale.text("home:composeTitle"),
                                             locale.text("home:composeBody"),
@@ -781,6 +949,7 @@ impl GalleryApp {
                                         );
                                         feature(
                                             &mut columns[1],
+                                            lucide::PALETTE,
                                             locale.text("home:customize"),
                                             locale.text("home:customizeTitle"),
                                             locale.text("home:customizeBody"),
@@ -788,6 +957,7 @@ impl GalleryApp {
                                         );
                                         feature(
                                             &mut columns[2],
+                                            lucide::MONITOR_SMARTPHONE,
                                             locale.text("home:ship"),
                                             locale.text("home:shipTitle"),
                                             locale.text("home:shipBody"),
@@ -797,6 +967,7 @@ impl GalleryApp {
                                 } else {
                                     feature(
                                         ui,
+                                        lucide::BLOCKS,
                                         locale.text("home:compose"),
                                         locale.text("home:composeTitle"),
                                         locale.text("home:composeBody"),
@@ -805,6 +976,7 @@ impl GalleryApp {
                                     ui.add_space(12.0);
                                     feature(
                                         ui,
+                                        lucide::PALETTE,
                                         locale.text("home:customize"),
                                         locale.text("home:customizeTitle"),
                                         locale.text("home:customizeBody"),
@@ -813,6 +985,7 @@ impl GalleryApp {
                                     ui.add_space(12.0);
                                     feature(
                                         ui,
+                                        lucide::MONITOR_SMARTPHONE,
                                         locale.text("home:ship"),
                                         locale.text("home:shipTitle"),
                                         locale.text("home:shipBody"),
@@ -825,11 +998,14 @@ impl GalleryApp {
                                         ui,
                                         locale.text("home:blocks"),
                                         text::Style::new_heading(theme).size(26.0),
+                                        Default::default(),
                                     );
                                     if button::render(
                                         ui,
                                         locale.text("home:exploreLibrary"),
-                                        button::Style::new_ghost_md(theme),
+                                        button::Style::new_ghost_md(theme)
+                                            .icon_right(arrow_right()),
+                                        Default::default(),
                                     )
                                     .clicked()
                                     {
@@ -849,6 +1025,7 @@ impl GalleryApp {
                                             ui,
                                             c.name(locale),
                                             button::Style::new_outline_md(theme),
+                                            Default::default(),
                                         )
                                         .clicked()
                                         {
@@ -876,6 +1053,7 @@ impl GalleryApp {
             ui,
             locale.text("home:heroFirst"),
             text::Style::new_heading(theme).size(size),
+            Default::default(),
         );
         text::render(
             ui,
@@ -883,6 +1061,7 @@ impl GalleryApp {
             text::Style::new_heading(theme)
                 .size(size)
                 .color(theme.colors.primary.l6),
+            Default::default(),
         );
         ui.add_space(20.0);
         paragraph(ui, locale.text("home:heroBody"), theme);
@@ -891,7 +1070,9 @@ impl GalleryApp {
             if button::render(
                 ui,
                 locale.text("home:getStarted"),
-                button::Style::new_solid_lg_color(theme, theme.colors.primary),
+                button::Style::new_solid_lg_color(theme, theme.colors.primary)
+                    .icon_right(arrow_right()),
+                Default::default(),
             )
             .clicked()
             {
@@ -901,6 +1082,7 @@ impl GalleryApp {
                 ui,
                 locale.text("home:browseComponents"),
                 button::Style::new_outline_lg(theme),
+                Default::default(),
             )
             .clicked()
             {
@@ -930,6 +1112,7 @@ impl GalleryApp {
                             ui,
                             locale.text("home:workspace"),
                             text::Style::new_heading(theme).size(16.0),
+                            Default::default(),
                         );
                         muted(ui, locale.text("home:composition"), theme);
                     });
@@ -939,6 +1122,7 @@ impl GalleryApp {
                     ui,
                     locale.text("home:ideaTitle"),
                     text::Style::new_heading(theme).size(23.0),
+                    Default::default(),
                 );
                 ui.add_space(8.0);
                 muted(ui, locale.text("home:tryControls"), theme);
@@ -947,11 +1131,13 @@ impl GalleryApp {
                     ui,
                     locale.text("common:projectName"),
                     text::Style::new(theme).size(13.0),
+                    Default::default(),
                 );
                 text_edit::render(
                     ui,
                     &mut self.demo_name,
                     text_edit::Style::new_outline_lg(theme),
+                    Default::default(),
                 );
                 ui.add_space(18.0);
                 ui.horizontal(|ui| {
@@ -959,9 +1145,15 @@ impl GalleryApp {
                         ui,
                         locale.text("home:notifications"),
                         text::Style::new(theme).size(14.0),
+                        Default::default(),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        switch::render(ui, &mut self.notifications, switch::Style::new(theme));
+                        switch::render(
+                            ui,
+                            &mut self.notifications,
+                            switch::Style::new(theme),
+                            Default::default(),
+                        );
                     });
                 });
                 ui.add_space(20.0);
@@ -974,7 +1166,14 @@ impl GalleryApp {
                         } else {
                             locale.text("common:createProject")
                         },
-                        button::Style::new_solid_md_color(theme, theme.colors.primary),
+                        button::Style::new_solid_md_color(theme, theme.colors.primary).icon_left(
+                            if self.saved {
+                                button::ButtonIcon::Some(lucide::CHECK)
+                            } else {
+                                button::ButtonIcon::None
+                            },
+                        ),
+                        Default::default(),
                     )
                     .clicked()
                     {
@@ -1008,6 +1207,7 @@ impl GalleryApp {
         }
 
         self.text_page.poll_download(ui.ctx());
+        crate::font_download::use_locale(locale);
         egui_component::consts::FONT_MANAGER.apply(ui.ctx());
         let theme = if self.dark {
             self.ui_theme.dark.clone()
@@ -1056,7 +1256,9 @@ impl GalleryApp {
                     self.ui_theme = generated;
                 }
             }
-            page @ (Page::Docs(_) | Page::Component(_)) => self.document(ui, &theme, page),
+            page @ (Page::Docs(_) | Page::Component(_) | Page::Ecml(_)) => {
+                self.document(ui, &theme, page)
+            }
             Page::NotFound(path) => {
                 egui::CentralPanel::default()
                     .frame(
@@ -1064,7 +1266,7 @@ impl GalleryApp {
                             .fill(theme.colors.bg.base)
                             .inner_margin(Margin::same(36)),
                     )
-                    .show_inside(ui, |ui| {
+                    .show(ui, |ui| {
                         ui.add_space(60.0);
                         eyebrow(ui, locale.text("error:eyebrow"), &theme);
                         ui.add_space(18.0);
@@ -1072,6 +1274,7 @@ impl GalleryApp {
                             ui,
                             locale.text("error:title"),
                             text::Style::new_heading(&theme).size(38.0),
+                            Default::default(),
                         );
                         paragraph(
                             ui,
@@ -1082,7 +1285,9 @@ impl GalleryApp {
                         if button::render(
                             ui,
                             locale.text("error:backHome"),
-                            button::Style::new_solid_md(&theme),
+                            button::Style::new_solid_md(&theme)
+                                .icon_left(button::ButtonIcon::Some(lucide::ARROW_LEFT)),
+                            Default::default(),
                         )
                         .clicked()
                         {
@@ -1093,9 +1298,9 @@ impl GalleryApp {
         }
         if let Some(error) = &self.error {
             egui::Window::new(locale.text("error:navigation"))
-                .id(egui::Id::new("navigation-error"))
+                .id(egui::Id::unique("navigation-error"))
                 .show(ui.ctx(), |ui| {
-                    text::render(ui, error, text::Style::new(&theme));
+                    text::render(ui, error, text::Style::new(&theme), Default::default());
                 });
         }
         if self.active_section != previous_section {
@@ -1138,7 +1343,7 @@ mod layout_tests {
         let mut app = GalleryApp::new(theme, &ctx).unwrap();
         let mut events = Vec::new();
         let frame = |events: Vec<egui::Event>, app: &mut GalleryApp| {
-            ctx.run_ui(
+            let mut output = ctx.run_ui(
                 egui::RawInput {
                     events,
                     screen_rect: Some(egui::Rect::from_min_size(
@@ -1148,7 +1353,9 @@ mod layout_tests {
                     ..Default::default()
                 },
                 |ui| app.render(ui),
-            )
+            );
+            output.textures_delta.clear();
+            output
         };
         for _ in 0..2 {
             frame(events.clone(), &mut app);
@@ -1189,7 +1396,7 @@ mod layout_tests {
             let mut app = GalleryApp::new(theme, &ctx).unwrap();
             app.go(Page::ThemeGenerator);
             for _ in 0..2 {
-                let output = ctx.run_ui(
+                let mut output = ctx.run_ui(
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(
                             egui::Pos2::ZERO,
@@ -1199,6 +1406,7 @@ mod layout_tests {
                     },
                     |ui| app.render(ui),
                 );
+                output.textures_delta.clear();
                 assert!(
                     red_rects(&output.shapes).is_empty(),
                     "layout errors at {width}"
@@ -1221,12 +1429,24 @@ mod layout_tests {
             Page::Component(Component::ColorPicker),
             Page::Component(Component::SegmentedControl),
             Page::Component(Component::TextEdit),
+            Page::Ecml(EcmlTopic::QuickStart),
+            Page::Docs(Doc::Ecml),
+            Page::Ecml(EcmlTopic::Bindings),
+            Page::Ecml(EcmlTopic::TextEdit),
+            Page::Ecml(EcmlTopic::Layout),
+            Page::Ecml(EcmlTopic::Frame),
+            Page::Ecml(EcmlTopic::Card),
+            Page::Ecml(EcmlTopic::Separator),
+            Page::Ecml(EcmlTopic::IconButton),
+            Page::Ecml(EcmlTopic::SegmentedControl),
+            Page::Ecml(EcmlTopic::Progress),
+            Page::Ecml(EcmlTopic::Icon),
             Page::ThemeGenerator,
             Page::Home,
         ] {
             app.go(page.clone());
             for _ in 0..2 {
-                let output = ctx.run_ui(
+                let mut output = ctx.run_ui(
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(
                             egui::Pos2::ZERO,
@@ -1236,6 +1456,7 @@ mod layout_tests {
                     },
                     |ui| app.render(ui),
                 );
+                output.textures_delta.clear();
                 assert!(
                     red_rects(&output.shapes).is_empty(),
                     "debug borders on {page:?}: {:?}",
@@ -1252,13 +1473,14 @@ fn main_scroll(
     ui: &mut egui::Ui,
     reset: bool,
     render: impl FnOnce(&mut egui::Ui),
-    mut style: scroll_area::Style,
+    style: scroll_area::Style,
 ) {
+    let mut options = scroll_area::Options::default();
     if reset {
-        style = style.scroll_offset(egui::Vec2::ZERO);
+        options = options.scroll_offset(egui::Vec2::ZERO);
     }
     ui.scope_builder(
-        egui::UiBuilder::new().id(egui::Id::new("site-main-viewport")),
+        egui::UiBuilder::new().scope_id(egui::Id::unique("site-main-viewport")),
         |ui| {
             scroll_area::render(
                 ui,
@@ -1266,6 +1488,7 @@ fn main_scroll(
                 scroll_area::ScrollAxes::Vertical,
                 render,
                 style,
+                options,
             );
         },
     );
@@ -1278,6 +1501,7 @@ fn eyebrow(ui: &mut egui::Ui, label: &str, theme: &Theme) {
         text::Style::new_heading(theme)
             .size(11.0)
             .color(theme.colors.primary.l6),
+        Default::default(),
     );
 }
 fn muted(ui: &mut egui::Ui, label: &str, theme: &Theme) {
@@ -1287,12 +1511,18 @@ fn muted(ui: &mut egui::Ui, label: &str, theme: &Theme) {
         text::Style::new(theme)
             .size(13.0)
             .color(theme.colors.gray.l6),
+        Default::default(),
     );
 }
 fn paragraph(ui: &mut egui::Ui, label: &str, theme: &Theme) {
-    text::render(ui, label, text::Style::new(theme).size(15.0));
+    text::render(
+        ui,
+        label,
+        text::Style::new(theme).size(15.0),
+        Default::default(),
+    );
 }
-fn surface(theme: &Theme) -> card::Style {
+pub(crate) fn surface(theme: &Theme) -> card::Style {
     card::Style::new_md(theme)
         .shadow(egui::Shadow::NONE)
         .stroke(Stroke::new(1.0_f32, theme.colors.gray.l1))
@@ -1312,7 +1542,14 @@ fn code_block(
             ui.horizontal(|ui| {
                 eyebrow(ui, language, theme);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if button::render(ui, "Copy", button::Style::new_ghost_sm(theme)).clicked() {
+                    if button::render(
+                        ui,
+                        "Copy",
+                        button::Style::new_ghost_sm(theme),
+                        Default::default(),
+                    )
+                    .clicked()
+                    {
                         ui.ctx().copy_text(source.to_owned());
                     }
                 });
@@ -1323,29 +1560,77 @@ fn code_block(
                 ("source", id),
                 scroll_area::ScrollAxes::Both,
                 |ui| {
-                    code::render(ui, source, language, code::Style::new(theme).size(13.0));
+                    code::render(
+                        ui,
+                        source,
+                        language,
+                        code::Style::new(theme).size(13.0),
+                        Default::default(),
+                    );
                 },
                 scroll_area::Style::new_no_frame()
                     .max_height(height)
                     .min_height((source.lines().count() as f32 * 18.0 + 20.0).min(height))
                     .auto_shrink([false, true]),
+                Default::default(),
             );
         },
         surface(theme).fill(theme.colors.bg.subtle),
     );
 }
-fn feature(ui: &mut egui::Ui, number: &str, title: &str, body: &str, theme: &Theme) {
+fn feature(
+    ui: &mut egui::Ui,
+    icon_source: egui::ImageSource<'static>,
+    number: &str,
+    title: &str,
+    body: &str,
+    theme: &Theme,
+) {
     card::render(
         ui,
         |ui| {
             ui.set_min_width((ui.available_width() - 2.0).max(0.0));
             ui.set_min_height(150.0);
-            eyebrow(ui, number, theme);
-            ui.add_space(18.0);
-            text::render(ui, title, text::Style::new_heading(theme).size(20.0));
+            ui.horizontal(|ui| {
+                icon_tile(ui, icon_source, theme);
+                ui.add_space(4.0);
+                eyebrow(ui, number, theme);
+            });
+            ui.add_space(14.0);
+            text::render(
+                ui,
+                title,
+                text::Style::new_heading(theme).size(20.0),
+                Default::default(),
+            );
             ui.add_space(8.0);
             paragraph(ui, body, theme);
         },
         surface(theme).inner_margin(Margin::same(20)),
     );
+}
+/// A primary-tinted icon on a soft rounded tile.
+fn icon_tile(ui: &mut egui::Ui, icon_source: egui::ImageSource<'static>, theme: &Theme) {
+    egui::Frame::new()
+        .fill(theme.colors.primary.l0)
+        .corner_radius(theme.corner_radius.md)
+        .inner_margin(Margin::same(8))
+        .show(ui, |ui| {
+            icon::render(
+                ui,
+                icon_source,
+                icon::Style::new(theme)
+                    .box_size(20.0)
+                    .icon_size(20.0)
+                    .color(theme.colors.primary.l6),
+                Default::default(),
+            );
+        });
+}
+fn arrow_right() -> button::ButtonIcon {
+    button::ButtonIcon::Some(lucide::ARROW_RIGHT)
+}
+/// Ghost button style for links that leave the gallery.
+fn external_link(theme: &Theme) -> button::Style {
+    button::Style::new_ghost_sm(theme).icon_right(button::ButtonIcon::Some(lucide::EXTERNAL_LINK))
 }

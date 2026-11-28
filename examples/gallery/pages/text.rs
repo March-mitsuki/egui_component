@@ -23,6 +23,7 @@ pub struct FontDemo {
     status: FontStatus,
     font_url: String,
     download: Option<Download>,
+    double_clicks: u32,
 }
 
 impl Default for FontDemo {
@@ -33,6 +34,7 @@ impl Default for FontDemo {
             status: FontStatus::new("demo.text:initial"),
             font_url: GOOGLE_FONT_URL.into(),
             download: None,
+            double_clicks: 0,
         }
     }
 }
@@ -84,26 +86,33 @@ impl FontDemo {
             ui,
             locale.text("demo.text:heading"),
             text::Style::new_heading(theme),
+            Default::default(),
         );
         text::render(
             ui,
             locale.text("demo.text:description"),
             text::Style::new(theme),
+            Default::default(),
         );
         ui.horizontal(|ui| {
             for (label, font_name) in [
                 ("demo.text:sans", "Ubuntu-Light"),
                 ("demo.text:monospace", "Hack"),
             ] {
-                if button::render(ui, locale.text(label), button::Style::new_outline_sm(theme))
-                    .clicked()
+                if button::render(
+                    ui,
+                    locale.text(label),
+                    button::Style::new_outline_sm(theme),
+                    Default::default(),
+                )
+                .clicked()
                 {
                     // These bytes could also come from an asynchronous download.
                     let fonts = egui::FontDefinitions::default();
                     let data = &fonts.font_data[font_name];
                     self.download = None; // A newer user choice supersedes any in-flight download.
                     match FONT_MANAGER
-                        .replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[(data.as_ref().as_ref(), 0)])
+                        .replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[(data.font.clone(), 0)])
                     {
                         Ok(()) => {
                             self.primary = label;
@@ -122,6 +131,7 @@ impl FontDemo {
                 ui,
                 locale.text("demo.text:clear"),
                 button::Style::new_outline_sm(theme),
+                Default::default(),
             )
             .clicked()
             {
@@ -135,18 +145,27 @@ impl FontDemo {
                 ui,
                 locale.text("demo.text:invalid"),
                 button::Style::new_outline_sm(theme),
+                Default::default(),
             )
             .clicked()
             {
                 let error = FONT_MANAGER
-                    .replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[(b"invalid font", 0)])
+                    .replace_family(
+                        DEFAULT_FONT_FAMILY_ALIAS,
+                        &[(std::sync::Arc::new(b"invalid font"), 0)],
+                    )
                     .expect_err("Invalid data must be rejected");
                 self.status = FontStatus::with("demo.text:rejected", "error", error.to_string());
                 ui.ctx().request_repaint();
             }
         });
         ui.add_space(8.0);
-        text::render(ui, locale.text("demo.text:url"), text::Style::new(theme));
+        text::render(
+            ui,
+            locale.text("demo.text:url"),
+            text::Style::new(theme),
+            Default::default(),
+        );
         let loading = self.download.is_some();
         let submit = ui
             .horizontal(|ui| {
@@ -159,7 +178,8 @@ impl FontDemo {
                     let clicked = button::render(
                         ui,
                         locale.text("demo.text:load"),
-                        button::Style::new_solid_sm(theme).state(state),
+                        button::Style::new_solid_sm(theme),
+                        button::Options::default().state(state),
                     )
                     .clicked();
                     let input = ui
@@ -168,8 +188,9 @@ impl FontDemo {
                                 ui,
                                 &mut self.font_url,
                                 text_edit::Style::new_outline_sm(theme)
-                                    .placeholder("https://example.com/font.woff2")
                                     .width(Some(ui.available_width())),
+                                text_edit::Options::default()
+                                    .placeholder("https://example.com/font.woff2"),
                             )
                         })
                         .inner;
@@ -183,7 +204,12 @@ impl FontDemo {
         if submit {
             self.start_download(ui.ctx());
         }
-        text::render(ui, locale.text("demo.text:help"), text::Style::new(theme));
+        text::render(
+            ui,
+            locale.text("demo.text:help"),
+            text::Style::new(theme),
+            Default::default(),
+        );
         if self.download.is_some() {
             ui.horizontal(|ui| {
                 ui.spinner();
@@ -191,11 +217,13 @@ impl FontDemo {
                     ui,
                     locale.text("demo.text:downloading"),
                     text::Style::new(theme),
+                    Default::default(),
                 );
                 if button::render(
                     ui,
                     locale.text("common:cancel"),
                     button::Style::new_outline_sm(theme),
+                    Default::default(),
                 )
                 .clicked()
                 {
@@ -206,7 +234,14 @@ impl FontDemo {
             });
         }
         ui.horizontal(|ui| {
-            if switch::render(ui, &mut self.cjk_fallback, switch::Style::new_sm(theme)).changed() {
+            if switch::render(
+                ui,
+                &mut self.cjk_fallback,
+                switch::Style::new_sm(theme),
+                Default::default(),
+            )
+            .changed()
+            {
                 FONT_MANAGER.set_fallback_chain(if self.cjk_fallback {
                     &["gallery-cjk"]
                 } else {
@@ -218,6 +253,7 @@ impl FontDemo {
                 ui,
                 locale.text("demo.text:fallbackToggle"),
                 text::Style::new(theme),
+                Default::default(),
             );
         });
         text::render(
@@ -227,31 +263,92 @@ impl FontDemo {
                 &[("primary", locale.text(self.primary))],
             ),
             text::Style::new(theme),
+            Default::default(),
         );
         text::render(
             ui,
             &self.status.render(locale),
             text::Style::new(theme).truncate(true),
+            Default::default(),
         );
         ui.add_space(16.0);
-        text::render(ui, "BLACK OPS ONE", text::Style::new(theme).size(32.0));
+        text::render(
+            ui,
+            "BLACK OPS ONE",
+            text::Style::new(theme).size(32.0),
+            Default::default(),
+        );
         ui.add_space(8.0);
         for (label, weight) in [
             (locale.text("demo.text:regular"), FontWeight::Regular),
             (locale.text("demo.text:bold"), FontWeight::Bold),
         ] {
-            text::render(ui, label, text::Style::new(theme));
+            text::render(ui, label, text::Style::new(theme), Default::default());
             text::render(
                 ui,
                 "Hello, dynamic fonts! 0123456789 — 中文字体回退",
                 text::Style::new(theme).size(24.0).font_weight(weight),
+                Default::default(),
             );
+        }
+        ui.add_space(16.0);
+        text::render(
+            ui,
+            locale.text("demo.text:decorations"),
+            text::Style::new(theme),
+            Default::default(),
+        );
+        // Lines take an egui Stroke, as in TextFormat: width and color of their own.
+        let primary = theme.colors.primary.l6;
+        let muted = theme.colors.gray.l6;
+        text::render(
+            ui,
+            locale.text("demo.text:underline"),
+            text::Style::new(theme).underline(egui::Stroke::new(1.0, primary)),
+            Default::default(),
+        );
+        text::render(
+            ui,
+            locale.text("demo.text:strikethrough"),
+            text::Style::new(theme)
+                .color(muted)
+                .strikethrough(egui::Stroke::new(1.0, muted)),
+            Default::default(),
+        );
+        text::render(
+            ui,
+            locale.text("demo.text:bothLines"),
+            text::Style::new(theme)
+                .underline(egui::Stroke::new(2.0, primary))
+                .strikethrough(egui::Stroke::new(1.0, theme.colors.red.l6)),
+            Default::default(),
+        );
+        ui.add_space(16.0);
+        text::render(
+            ui,
+            locale.text("demo.text:clickable"),
+            text::Style::new(theme),
+            Default::default(),
+        );
+        // Sense, as in egui's Label: not selectable, so a double click does not select a word.
+        let count = self.double_clicks.to_string();
+        let response = text::render(
+            ui,
+            &locale.format("demo.text:doubleClick", &[("count", &count)]),
+            text::Style::new(theme),
+            text::Options::default()
+                .selectable(false)
+                .sense(egui::Sense::click()),
+        );
+        if response.double_clicked() {
+            self.double_clicks += 1;
         }
         ui.add_space(12.0);
         text::render(
             ui,
             locale.text("demo.text:fallbackHelp"),
             text::Style::new(theme),
+            Default::default(),
         );
     }
 }
@@ -266,7 +363,10 @@ fn apply_download(
     let downloaded_bytes = response.bytes.len();
     let bytes = decode_font(response.bytes)?;
     manager
-        .replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[(bytes.as_slice(), 0)])
+        .replace_family(
+            DEFAULT_FONT_FAMILY_ALIAS,
+            &[(std::sync::Arc::new(bytes), 0)],
+        )
         .map_err(|error| format!("Invalid font file ({error}); use a direct font file URL"))?;
     Ok(downloaded_bytes)
 }
@@ -330,7 +430,7 @@ mod tests {
             assert!(fonts.has_glyph(&font, 'H'));
             assert!(fonts.has_glyph(&font, '0'));
         });
-        let _ = ctx.end_pass();
+        ctx.end_pass().textures_delta.clear();
     }
 
     #[test]

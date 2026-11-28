@@ -30,7 +30,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
-use std::hash::Hash;
 use std::str::FromStr;
 
 use egui::{Id, Response, Ui};
@@ -54,14 +53,24 @@ impl FormState {
 
 /// A form instance, scoped to the parent UI's ID.
 pub struct Form {
-    id_salt: Id,
+    id_salt: egui::IdSalt,
+    submit_on_enter: bool,
 }
 
 impl Form {
-    pub fn new(id_salt: impl Hash) -> Self {
+    pub fn new(id_salt: impl egui::AsIdSalt) -> Self {
         Self {
-            id_salt: Id::new(id_salt),
+            id_salt: egui::IdSalt::new(id_salt),
+            submit_on_enter: true,
         }
+    }
+
+    /// Request submission when Enter ends editing in a registered single-line
+    /// field; the field keeps focus afterwards. Enabled by default. Multiline inputs keep Enter for newlines, and
+    /// Enter used to confirm an IME composition does not submit.
+    pub fn submit_on_enter(mut self, submit_on_enter: bool) -> Self {
+        self.submit_on_enter = submit_on_enter;
+        self
     }
 
     pub fn id(&self, ui: &Ui) -> Id {
@@ -134,6 +143,7 @@ impl Form {
         let mut form = FormUi {
             id,
             state,
+            submit_on_enter: self.submit_on_enter,
             errors: HashMap::new(),
             changed: false,
             submit_requested: false,
@@ -201,6 +211,7 @@ impl<R, D> FormResponse<R, D> {
 pub struct FormUi<'a> {
     id: Id,
     state: &'a mut FormState,
+    submit_on_enter: bool,
     errors: HashMap<Id, String>,
     changed: bool,
     submit_requested: bool,
@@ -208,17 +219,19 @@ pub struct FormUi<'a> {
 }
 
 impl FormUi<'_> {
-    pub fn field_id(&self, key: impl Hash) -> Id {
+    pub fn field_id(&self, key: impl egui::AsIdSalt) -> Id {
         self.id.with(key)
     }
 
     /// Render a field, then validate its updated value. Validation runs each pass;
-    /// messages appear after focus loss or a submit attempt. Keys must be unique
+    /// messages appear after focus loss or a submit attempt. Pressing Enter in a
+    /// single-line input requests submission unless disabled with
+    /// [`Form::submit_on_enter`]. Keys must be unique
     /// within a form. Hidden/unregistered fields do not participate in validation.
     pub fn field<V>(
         &mut self,
         ui: &mut Ui,
-        key: impl Hash,
+        key: impl egui::AsIdSalt,
         value: &mut V,
         render: impl FnOnce(&mut Ui, &mut V) -> Response,
         validate: impl FnOnce(&V) -> Result<(), String>,
@@ -232,7 +245,7 @@ impl FormUi<'_> {
     pub fn field_with_error<V>(
         &mut self,
         ui: &mut Ui,
-        key: impl Hash,
+        key: impl egui::AsIdSalt,
         value: &mut V,
         render: impl FnOnce(&mut Ui, &mut V) -> Response,
         validate: impl FnOnce(&V) -> Result<(), String>,
@@ -243,10 +256,23 @@ impl FormUi<'_> {
         self.changed |= response.changed();
         if response.lost_focus() {
             self.state.touched.insert(id);
+            // A single-line TextEdit surrenders focus on Enter; this is egui's
+            // documented idiom for "editing finished with Enter".
+            if self.submit_on_enter && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                self.request_submit();
+                // Keep focus in the input after submitting, like an HTML form.
+                response.request_focus();
+            }
         }
         if let Err(error) = validate(value) {
             if self.state.submit_attempted || self.state.touched.contains(&id) {
-                render_error(ui, &error);
+                let message = ui.scope(|ui| render_error(ui, &error)).response.id;
+                // Like `aria-invalid` with `aria-describedby`: screen readers
+                // announce the error together with the field.
+                ui.ctx().accesskit_node_builder(response.id, |node| {
+                    node.set_invalid(egui::accesskit::Invalid::True);
+                    node.push_described_by(message.accesskit_id());
+                });
             }
             self.errors.insert(id, error);
         }
@@ -318,7 +344,7 @@ mod tests {
     fn managed_draft_survives_frames_resets_and_can_be_removed() {
         let ctx = egui::Context::default();
         for stage in 0..4 {
-            let _ = ctx.run_ui(Default::default(), |ui| {
+            ctx.run_ui(Default::default(), |ui| {
                 let result = Form::new("managed").show::<String, _>(ui, |form, _, draft| {
                     match stage {
                         0 => {
@@ -354,7 +380,9 @@ mod tests {
                     );
                     assert!(ui.data(|d| d.get_temp::<FormState>(id)).is_none());
                 }
-            });
+            })
+            .textures_delta
+            .clear();
         }
     }
 
@@ -363,11 +391,13 @@ mod tests {
         // Rc<Cell<_>> is neither Send nor Sync.
         let mut data = std::rc::Rc::new(std::cell::Cell::new(7));
         let ctx = egui::Context::default();
-        let _ = ctx.run_ui(Default::default(), |ui| {
+        ctx.run_ui(Default::default(), |ui| {
             Form::new("borrowed").show_with_data(ui, &mut data, |_, _, value| {
                 value.set(8);
             });
-        });
+        })
+        .textures_delta
+        .clear();
         assert_eq!(data.get(), 8);
     }
 
@@ -375,8 +405,8 @@ mod tests {
     fn cached_state_is_scoped_to_form_and_context() {
         let ctx = egui::Context::default();
         let mut draft = String::new();
-        let _ = ctx.run_ui(Default::default(), |ui| {
-            egui::CentralPanel::default().show_inside(ui, |ui| {
+        ctx.run_ui(Default::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 let a = Form::new("a").id(ui);
                 let b = Form::new("b").id(ui);
                 let result = Form::new("a").show_with_data(ui, &mut draft, |form, ui, draft| {
@@ -405,7 +435,9 @@ mod tests {
                 Form::new("a").remove_state(ui);
                 assert!(ui.data(|d| d.get_temp::<FormState>(a)).is_none());
             });
-        });
+        })
+        .textures_delta
+        .clear();
     }
 
     #[test]
@@ -413,8 +445,8 @@ mod tests {
         let ctx = egui::Context::default();
         let mut state = FormState::default();
         let mut draft = 42;
-        let _ = ctx.run_ui(Default::default(), |ui| {
-            egui::CentralPanel::default().show_inside(ui, |ui| {
+        ctx.run_ui(Default::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 let result = Form::new("explicit").show_with_state(
                     ui,
                     &mut draft,
@@ -443,6 +475,79 @@ mod tests {
                         .is_none()
                 );
             });
-        });
+        })
+        .textures_delta
+        .clear();
+    }
+
+    #[test]
+    fn enter_in_single_line_field_submits_unless_disabled() {
+        let enter = || egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        // Returns whether the Enter pass reported `submitted`.
+        let run = |multiline: bool, submit_on_enter: bool| {
+            let ctx = egui::Context::default();
+            let mut draft = String::from("Alice");
+            let mut submitted = false;
+            let mut focused_after = false;
+            for pass in 0..4 {
+                let events = if pass == 2 { vec![enter()] } else { vec![] };
+                ctx.run_ui(
+                    egui::RawInput {
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        let result = Form::new("enter")
+                            .submit_on_enter(submit_on_enter)
+                            .show_with_data(ui, &mut draft, |form, ui, draft| {
+                                let response = form.field(
+                                    ui,
+                                    "name",
+                                    draft,
+                                    |ui, value| {
+                                        if multiline {
+                                            ui.text_edit_multiline(value)
+                                        } else {
+                                            ui.text_edit_singleline(value)
+                                        }
+                                    },
+                                    |_| Ok(()),
+                                );
+                                if pass == 0 {
+                                    response.request_focus();
+                                }
+                                if pass == 3 {
+                                    focused_after = response.has_focus();
+                                }
+                            });
+                        if pass == 2 {
+                            submitted = result.submitted;
+                        }
+                    },
+                )
+                .textures_delta
+                .clear();
+            }
+            (submitted, draft, focused_after)
+        };
+        assert_eq!(
+            run(false, true),
+            (true, "Alice".into(), true),
+            "submits and keeps focus"
+        );
+        assert_eq!(
+            run(false, false),
+            (false, "Alice".into(), false),
+            "Enter only ends editing when disabled"
+        );
+        let (submitted, draft, focused) = run(true, true);
+        assert!(!submitted && focused);
+        assert_eq!(draft, "Alice\n", "multiline keeps Enter for newlines");
     }
 }

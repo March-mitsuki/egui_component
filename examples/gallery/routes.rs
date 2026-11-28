@@ -34,14 +34,18 @@ impl ComponentGroup {
 pub enum Component {
     SegmentedControl,
     ColorPicker,
+    Calendar,
+    DatePicker,
     Slider,
     Progress,
     Accordion,
     Avatar,
     Button,
     Card,
+    Checkbox,
     Code,
     Dialog,
+    Drawer,
     Divider,
     Field,
     Form,
@@ -65,9 +69,13 @@ impl Component {
         Self::Avatar,
         Self::Button,
         Self::Card,
+        Self::Checkbox,
         Self::Code,
         Self::ColorPicker,
+        Self::Calendar,
+        Self::DatePicker,
         Self::Dialog,
+        Self::Drawer,
         Self::Divider,
         Self::Field,
         Self::Form,
@@ -93,13 +101,17 @@ impl Component {
             Self::Progress => "progress",
             Self::Slider => "slider",
             Self::ColorPicker => "color-picker",
+            Self::Calendar => "calendar",
+            Self::DatePicker => "date-picker",
             Self::SegmentedControl => "segmented-control",
             Self::Accordion => "accordion",
             Self::Avatar => "avatar",
             Self::Button => "button",
             Self::Card => "card",
+            Self::Checkbox => "checkbox",
             Self::Code => "code",
             Self::Dialog => "dialog",
+            Self::Drawer => "drawer",
             Self::Divider => "divider",
             Self::Field => "field",
             Self::Form => "form",
@@ -123,13 +135,17 @@ impl Component {
             Self::Progress => locale.text("component.progress:name"),
             Self::Slider => locale.text("component.slider:name"),
             Self::ColorPicker => locale.text("component.colorPicker:name"),
+            Self::Calendar => locale.text("component.calendar:name"),
+            Self::DatePicker => locale.text("component.datePicker:name"),
             Self::SegmentedControl => locale.text("component.segmentedControl:name"),
             Self::Accordion => locale.text("component.accordion:name"),
             Self::Avatar => locale.text("component.avatar:name"),
             Self::Button => locale.text("component.button:name"),
             Self::Card => locale.text("component.card:name"),
+            Self::Checkbox => locale.text("component.checkbox:name"),
             Self::Code => locale.text("component.code:name"),
             Self::Dialog => locale.text("component.dialog:name"),
+            Self::Drawer => locale.text("component.drawer:name"),
             Self::Divider => locale.text("component.divider:name"),
             Self::Field => locale.text("component.field:name"),
             Self::Form => locale.text("component.form:name"),
@@ -153,13 +169,17 @@ impl Component {
             Self::Progress => ComponentGroup::Feedback,
             Self::Slider => ComponentGroup::Inputs,
             Self::ColorPicker => ComponentGroup::Inputs,
+            Self::Calendar => ComponentGroup::Inputs,
+            Self::DatePicker => ComponentGroup::Inputs,
             Self::SegmentedControl => ComponentGroup::Inputs,
             Self::Accordion => ComponentGroup::Layout,
             Self::Avatar => ComponentGroup::Identity,
             Self::Button => ComponentGroup::Actions,
             Self::Card => ComponentGroup::Layout,
+            Self::Checkbox => ComponentGroup::Inputs,
             Self::Code => ComponentGroup::Content,
             Self::Dialog => ComponentGroup::Feedback,
+            Self::Drawer => ComponentGroup::Feedback,
             Self::Divider => ComponentGroup::Layout,
             Self::Field => ComponentGroup::Inputs,
             Self::Form => ComponentGroup::Inputs,
@@ -183,13 +203,17 @@ impl Component {
             Self::Progress => locale.text("component.progress:description"),
             Self::Slider => locale.text("component.slider:description"),
             Self::ColorPicker => locale.text("component.colorPicker:description"),
+            Self::Calendar => locale.text("component.calendar:description"),
+            Self::DatePicker => locale.text("component.datePicker:description"),
             Self::SegmentedControl => locale.text("component.segmentedControl:description"),
             Self::Accordion => locale.text("component.accordion:description"),
             Self::Avatar => locale.text("component.avatar:description"),
             Self::Button => locale.text("component.button:description"),
             Self::Card => locale.text("component.card:description"),
+            Self::Checkbox => locale.text("component.checkbox:description"),
             Self::Code => locale.text("component.code:description"),
             Self::Dialog => locale.text("component.dialog:description"),
+            Self::Drawer => locale.text("component.drawer:description"),
             Self::Divider => locale.text("component.divider:description"),
             Self::Field => locale.text("component.field:description"),
             Self::Form => locale.text("component.form:description"),
@@ -213,13 +237,17 @@ impl Component {
             Self::Progress => include_str!("pages/progress.rs"),
             Self::Slider => include_str!("pages/slider.rs"),
             Self::ColorPicker => include_str!("pages/color_picker.rs"),
+            Self::Calendar => include_str!("pages/calendar.rs"),
+            Self::DatePicker => include_str!("pages/date_picker.rs"),
             Self::SegmentedControl => include_str!("pages/segmented_control.rs"),
             Self::Accordion => include_str!("pages/accordion.rs"),
             Self::Avatar => include_str!("pages/avatar.rs"),
             Self::Button => include_str!("pages/button.rs"),
             Self::Card => include_str!("pages/card.rs"),
+            Self::Checkbox => include_str!("pages/checkbox.rs"),
             Self::Code => include_str!("pages/code.rs"),
             Self::Dialog => include_str!("pages/dialog.rs"),
+            Self::Drawer => include_str!("pages/drawer.rs"),
             Self::Divider => include_str!("pages/divider.rs"),
             Self::Field => include_str!("pages/field.rs"),
             Self::Form => include_str!("pages/form.rs"),
@@ -246,6 +274,7 @@ pub enum Doc {
     Styling,
     Theming,
     Routing,
+    Ecml,
 }
 impl Doc {
     pub const ALL: &'static [Self] = &[
@@ -253,6 +282,7 @@ impl Doc {
         Self::Styling,
         Self::Theming,
         Self::Routing,
+        Self::Ecml,
     ];
     pub fn slug(self) -> &'static str {
         match self {
@@ -260,6 +290,7 @@ impl Doc {
             Self::Styling => "styling",
             Self::Theming => "theming",
             Self::Routing => "routing",
+            Self::Ecml => "ecml",
         }
     }
     pub fn title(self, locale: crate::i18n::Locale) -> &'static str {
@@ -268,6 +299,7 @@ impl Doc {
             Self::Styling => locale.text("doc.styling:title"),
             Self::Theming => locale.text("doc.theming:title"),
             Self::Routing => locale.text("doc.routing:title"),
+            Self::Ecml => locale.text("doc.ecml:title"),
         }
     }
     pub fn description(self, locale: crate::i18n::Locale) -> &'static str {
@@ -276,15 +308,219 @@ impl Doc {
             Self::Styling => locale.text("doc.styling:description"),
             Self::Theming => locale.text("doc.theming:description"),
             Self::Routing => locale.text("doc.routing:description"),
+            Self::Ecml => locale.text("doc.ecml:description"),
         }
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EcmlGroup {
+    Basics,
+    Tags,
+    Runtime,
+}
+impl EcmlGroup {
+    pub const ALL: [Self; 3] = [Self::Basics, Self::Tags, Self::Runtime];
+    pub fn label(self, locale: crate::i18n::Locale) -> &'static str {
+        locale.text(match self {
+            Self::Basics => "ecml.group:basics",
+            Self::Tags => "ecml.group:tags",
+            Self::Runtime => "ecml.group:runtime",
+        })
+    }
+}
+
+/// One page of the ECML guide; its example and live demo live in `ecml_docs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EcmlTopic {
+    QuickStart,
+    Bindings,
+    Syntax,
+    Loops,
+    NestedLoops,
+    Conditionals,
+    Styling,
+    Components,
+    Text,
+    Button,
+    IconButton,
+    TextEdit,
+    Switch,
+    Checkbox,
+    SegmentedControl,
+    Progress,
+    Icon,
+    Layout,
+    Frame,
+    Card,
+    Separator,
+    Template,
+    Slot,
+    Sources,
+    Diagnostics,
+}
+impl EcmlTopic {
+    /// Reading order: the sidebar and previous/next links follow it.
+    pub const ALL: &'static [Self] = &[
+        Self::QuickStart,
+        Self::Bindings,
+        Self::Syntax,
+        Self::Loops,
+        Self::NestedLoops,
+        Self::Conditionals,
+        Self::Styling,
+        Self::Components,
+        Self::Text,
+        Self::Button,
+        Self::IconButton,
+        Self::TextEdit,
+        Self::Switch,
+        Self::Checkbox,
+        Self::SegmentedControl,
+        Self::Progress,
+        Self::Icon,
+        Self::Layout,
+        Self::Frame,
+        Self::Card,
+        Self::Separator,
+        Self::Template,
+        Self::Slot,
+        Self::Sources,
+        Self::Diagnostics,
+    ];
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::QuickStart => "quick-start",
+            Self::Bindings => "bindings",
+            Self::Syntax => "syntax",
+            Self::Text => "text",
+            Self::Button => "button",
+            Self::IconButton => "icon-button",
+            Self::SegmentedControl => "segmented-control",
+            Self::Progress => "progress",
+            Self::Icon => "icon",
+            Self::TextEdit => "text-edit",
+            Self::Switch => "switch",
+            Self::Checkbox => "checkbox",
+            Self::Layout => "layout",
+            Self::Frame => "frame",
+            Self::Card => "card",
+            Self::Separator => "separator",
+            Self::Loops => "loops",
+            Self::NestedLoops => "nested-loops",
+            Self::Conditionals => "conditionals",
+            Self::Styling => "dynamic-styling",
+            Self::Components => "components",
+            Self::Template => "template",
+            Self::Slot => "slot",
+            Self::Sources => "hot-reload",
+            Self::Diagnostics => "diagnostics",
+        }
+    }
+    pub fn group(self) -> EcmlGroup {
+        match self {
+            Self::QuickStart
+            | Self::Bindings
+            | Self::Syntax
+            | Self::Loops
+            | Self::NestedLoops
+            | Self::Conditionals
+            | Self::Styling
+            | Self::Components => EcmlGroup::Basics,
+            Self::Text
+            | Self::Button
+            | Self::IconButton
+            | Self::SegmentedControl
+            | Self::Progress
+            | Self::Icon
+            | Self::TextEdit
+            | Self::Switch
+            | Self::Checkbox
+            | Self::Layout
+            | Self::Frame
+            | Self::Card
+            | Self::Separator
+            | Self::Template
+            | Self::Slot => EcmlGroup::Tags,
+            Self::Sources | Self::Diagnostics => EcmlGroup::Runtime,
+        }
+    }
+    /// The tag a Tags page documents; its title is the tag name, never translated.
+    pub fn tag(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Text => "text",
+            Self::Button => "button",
+            Self::IconButton => "icon_button",
+            Self::SegmentedControl => "segmented_control",
+            Self::Progress => "progress",
+            Self::Icon => "icon",
+            Self::TextEdit => "text_edit",
+            Self::Switch => "switch",
+            Self::Checkbox => "checkbox",
+            Self::Layout => "layout",
+            Self::Frame => "frame",
+            Self::Card => "card",
+            Self::Separator => "separator",
+            Self::Template => "template",
+            Self::Slot => "slot",
+            _ => return None,
+        })
+    }
+    pub fn title(self, locale: crate::i18n::Locale) -> &'static str {
+        if let Some(tag) = self.tag() {
+            return tag;
+        }
+        locale.text(match self {
+            Self::QuickStart => "ecml.quickStart:title",
+            Self::Bindings => "ecml.bindings:title",
+            Self::Syntax => "ecml.syntax:title",
+            Self::Loops => "ecml.loops:title",
+            Self::NestedLoops => "ecml.nestedLoops:title",
+            Self::Conditionals => "ecml.conditionals:title",
+            Self::Styling => "ecml.styling:title",
+            Self::Components => "ecml.components:title",
+            Self::Sources => "ecml.sources:title",
+            Self::Diagnostics => "ecml.diagnostics:title",
+            _ => unreachable!("tag pages are titled by their tag"),
+        })
+    }
+    pub fn body(self, locale: crate::i18n::Locale) -> &'static str {
+        locale.text(match self {
+            Self::QuickStart => "ecml.quickStart:body",
+            Self::Bindings => "ecml.bindings:body",
+            Self::Syntax => "ecml.syntax:body",
+            Self::Text => "ecml.text:body",
+            Self::Button => "ecml.button:body",
+            Self::IconButton => "ecml.iconButton:body",
+            Self::SegmentedControl => "ecml.segmentedControl:body",
+            Self::Progress => "ecml.progress:body",
+            Self::Icon => "ecml.icon:body",
+            Self::TextEdit => "ecml.textEdit:body",
+            Self::Switch => "ecml.switch:body",
+            Self::Checkbox => "ecml.checkbox:body",
+            Self::Loops => "ecml.loops:body",
+            Self::NestedLoops => "ecml.nestedLoops:body",
+            Self::Conditionals => "ecml.conditionals:body",
+            Self::Styling => "ecml.styling:body",
+            Self::Components => "ecml.components:body",
+            Self::Template => "ecml.template:body",
+            Self::Slot => "ecml.slot:body",
+            Self::Layout => "ecml.layout:body",
+            Self::Frame => "ecml.frame:body",
+            Self::Card => "ecml.card:body",
+            Self::Separator => "ecml.separator:body",
+            Self::Sources => "ecml.sources:body",
+            Self::Diagnostics => "ecml.diagnostics:body",
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Page {
     Home,
     ThemeGenerator,
     Docs(Doc),
     Component(Component),
+    Ecml(EcmlTopic),
     NotFound(String),
 }
 impl Route for Page {
@@ -300,6 +536,17 @@ impl Route for Page {
         }
         if path == "/components" {
             return Self::Component(Component::Button);
+        }
+        if path == "/ecml" {
+            return Self::Ecml(EcmlTopic::QuickStart);
+        }
+        if let Some(params) = PathPattern::new("/ecml/:topic").unwrap().match_path(path) {
+            if let Some(topic) = EcmlTopic::ALL
+                .iter()
+                .find(|topic| Some(topic.slug()) == params.get("topic"))
+            {
+                return Self::Ecml(*topic);
+            }
         }
         if let Some(params) = PathPattern::new("/docs/:page").unwrap().match_path(path) {
             if let Some(doc) = Doc::ALL
@@ -328,6 +575,7 @@ impl Route for Page {
             Self::ThemeGenerator => "/theme-generator".into(),
             Self::Docs(doc) => format!("/docs/{}", doc.slug()),
             Self::Component(component) => format!("/components/{}", component.slug()),
+            Self::Ecml(topic) => format!("/ecml/{}", topic.slug()),
             Self::NotFound(path) => path.clone(),
         }
     }
@@ -411,6 +659,7 @@ mod tests {
                     .into_iter()
                     .chain(Doc::ALL.iter().copied().map(Page::Docs))
                     .chain(Component::ALL.iter().copied().map(Page::Component))
+                    .chain(EcmlTopic::ALL.iter().copied().map(Page::Ecml))
                 {
                     let route = GalleryRoute::new(locale, page);
                     let path = route.to_deployment_path(base);
@@ -441,6 +690,7 @@ mod tests {
                 .into_iter()
                 .chain(Doc::ALL.iter().copied().map(Page::Docs))
                 .chain(Component::ALL.iter().copied().map(Page::Component))
+                .chain(EcmlTopic::ALL.iter().copied().map(Page::Ecml))
                 .chain([Page::NotFound("/missing".into())])
             {
                 let route = GalleryRoute::new(locale, page);
@@ -494,6 +744,7 @@ mod tests {
             .into_iter()
             .chain(Doc::ALL.iter().copied().map(Page::Docs))
             .chain(Component::ALL.iter().copied().map(Page::Component))
+            .chain(EcmlTopic::ALL.iter().copied().map(Page::Ecml))
         {
             assert_eq!(Page::from_path(&page.to_path()), page);
         }
@@ -505,11 +756,14 @@ mod tests {
             Page::from_path("/components"),
             Page::Component(Component::Button)
         );
+        assert_eq!(Page::from_path("/ecml"), Page::Ecml(EcmlTopic::QuickStart));
         for path in [
             "/missing",
             "/docs/missing",
             "/components/missing",
             "/components/button/extra",
+            "/ecml/missing",
+            "/docs/ecml/extra",
         ] {
             assert_eq!(Page::from_path(path), Page::NotFound(path.into()));
         }

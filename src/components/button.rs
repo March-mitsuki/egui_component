@@ -1,3 +1,4 @@
+use super::focus;
 use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
 
 use crate::{
@@ -5,7 +6,7 @@ use crate::{
     theme::{ButtonPalette, ButtonSize, ButtonVariant, Color, Theme},
 };
 
-#[derive(Clone, PartialEq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum ButtonState {
     #[default]
     None,
@@ -15,6 +16,7 @@ pub enum ButtonState {
 
 #[derive(Clone)]
 pub struct Style {
+    pub focus_ring: crate::theme::FocusRing,
     pub padding_x: f32,
     pub height: f32,
     pub corner_radius: CornerRadius,
@@ -27,7 +29,8 @@ pub struct Style {
     pub gap: f32,
     /// 是否强制固定宽度
     pub width: Option<f32>,
-    pub state: ButtonState,
+    /// 整组内容的水平对齐方式，默认居中。
+    pub content_align: egui::Align,
 }
 
 #[derive(Clone)]
@@ -82,6 +85,7 @@ impl Style {
         };
         let palette = match_button_palette(theme, color, variant);
         Self {
+            focus_ring: theme.focus_ring,
             height,
             padding_x,
             text_size,
@@ -92,7 +96,7 @@ impl Style {
             icon_right,
             gap,
             width: None,
-            state: ButtonState::None,
+            content_align: egui::Align::Center,
         }
     }
 
@@ -498,37 +502,66 @@ impl Style {
         self
     }
 
-    pub fn state(mut self, state: ButtonState) -> Self {
-        self.state = state;
+    pub fn content_align(mut self, align: egui::Align) -> Self {
+        self.content_align = align;
         self
     }
 }
 
-pub fn render(ui: &mut Ui, text: &str, style: Style) -> egui::Response {
+/// Behavior of [`render`], separate from visual styling.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options<'a> {
+    /// Disabled or loading; `ButtonState::None` (default) is clickable.
+    pub state: ButtonState,
+    /// Screen-reader name, like `aria-label`; never drawn. `None` (default) uses the button text.
+    pub aria_label: Option<&'a str>,
+}
+impl<'a> Options<'a> {
+    pub fn state(mut self, state: ButtonState) -> Self {
+        self.state = state;
+        self
+    }
+
+    /// Name the button for screen readers when its text alone is unclear or empty, e.g.
+    /// "Delete Buy milk" for one of many Delete buttons. Like `aria-label`, it replaces
+    /// the text.
+    pub fn aria_label(mut self, label: &'a str) -> Self {
+        self.aria_label = Some(label);
+        self
+    }
+}
+
+pub fn render(ui: &mut Ui, text: &str, style: Style, options: Options<'_>) -> egui::Response {
+    render_inner(ui, text, style, options, true)
+}
+
+/// `tab_stop: false` keeps the button clickable but out of the Tab order, for
+/// composite widgets that manage focus with arrow keys (roving tabindex).
+pub(super) fn render_inner(
+    ui: &mut Ui,
+    text: &str,
+    style: Style,
+    options: Options<'_>,
+    tab_stop: bool,
+) -> egui::Response {
     let mut font_id = egui::TextStyle::Button.resolve(ui.style());
     font_id.size = style.text_size;
 
     let icon_size = style.icon_size;
     let has_text = !text.is_empty();
-    let is_loading = style.state == ButtonState::Loading;
+    let is_loading = options.state == ButtonState::Loading;
 
-    // 计算图标占用的宽度
-    let mut icon_width = 0.0_f32;
-    if is_loading {
-        icon_width += icon_size + style.gap;
-    }
-    if let ButtonIcon::Some(_) = &style.icon_left {
-        icon_width += icon_size;
-        if has_text || is_loading {
-            icon_width += style.gap;
-        }
-    }
-    if let ButtonIcon::Some(_) = &style.icon_right {
-        icon_width += icon_size;
-        if has_text || is_loading || matches!(style.icon_left, ButtonIcon::Some(_)) {
-            icon_width += style.gap;
-        }
-    }
+    let has_left_icon = matches!(style.icon_left, ButtonIcon::Some(_));
+    let has_right_icon = matches!(style.icon_right, ButtonIcon::Some(_));
+    let gap_after_spinner = has_left_icon || has_text;
+    let gap_before_text = has_left_icon && has_text;
+    let gap_before_right = has_right_icon && (is_loading || has_left_icon || has_text);
+
+    let icon_count = u8::from(is_loading) + u8::from(has_left_icon) + u8::from(has_right_icon);
+    let gap_count = u8::from(is_loading && gap_after_spinner)
+        + u8::from(gap_before_text)
+        + u8::from(gap_before_right);
+    let icon_width = f32::from(icon_count) * icon_size + f32::from(gap_count) * style.gap;
 
     // 固定宽度模式下限制文字可用宽度，否则不限制（自动撑开）
     let max_text_width = style
@@ -536,7 +569,7 @@ pub fn render(ui: &mut Ui, text: &str, style: Style) -> egui::Response {
         .map(|w| (w - style.padding_x * 2.0 - icon_width).max(0.0))
         .unwrap_or(f32::INFINITY);
 
-    let text_color = match style.state {
+    let text_color = match options.state {
         ButtonState::Disable => style.palette.text_color.gamma_multiply(0.4),
         _ => style.palette.text_color,
     };
@@ -580,39 +613,40 @@ pub fn render(ui: &mut Ui, text: &str, style: Style) -> egui::Response {
     };
 
     // 用截断后的实际宽度计算内容总宽度
-    let mut content_width = if has_text { galley.size().x } else { 0.0 };
-    if is_loading {
-        content_width += icon_size + style.gap;
-    }
-    if let ButtonIcon::Some(_) = &style.icon_left {
-        content_width += icon_size;
-        if has_text || is_loading {
-            content_width += style.gap;
-        }
-    }
-    if let ButtonIcon::Some(_) = &style.icon_right {
-        content_width += icon_size;
-        if has_text || is_loading || matches!(style.icon_left, ButtonIcon::Some(_)) {
-            content_width += style.gap;
-        }
-    }
+    let content_width = icon_width + if has_text { galley.size().x } else { 0.0 };
 
     let total_width = style.width.unwrap_or(content_width + style.padding_x * 2.0);
     let size = egui::vec2(total_width, style.height);
 
-    let sense = match style.state {
-        ButtonState::None => egui::Sense::click(),
-        ButtonState::Disable | ButtonState::Loading => egui::Sense::hover(),
+    let sense = match options.state {
+        ButtonState::None if tab_stop => egui::Sense::click(),
+        ButtonState::None => egui::Sense::CLICK,
+        // Loading stays focusable without clicking (like `aria-disabled`), so a
+        // keyboard user who just activated it does not lose focus.
+        ButtonState::Loading => egui::Sense::FOCUSABLE,
+        ButtonState::Disable => egui::Sense::hover(),
     };
-    let (rect, response) = ui.allocate_exact_size(size, sense);
+    // Like egui's Button: the button fills the space the layout gives it, so a
+    // justified layout stretches it, and the painted and clickable areas match.
+    let response = ui.allocate_response(size, sense);
+    let rect = response.rect;
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            options.state == ButtonState::None && ui.is_enabled(),
+            options.aria_label.unwrap_or(text),
+        )
+    });
+    // Buttons inside a menu popup take part in its arrow-key navigation.
+    super::menu_nav::register(&response, false);
 
     // 绘制背景 (0.2s 渐变)
-    let is_hovered = response.hovered() && style.state == ButtonState::None;
+    let is_hovered = response.hovered() && options.state == ButtonState::None;
     let animation_factor = ui
         .ctx()
         .animate_bool_with_time(response.id, is_hovered, 0.2);
 
-    let fill_color = match style.state {
+    let fill_color = match options.state {
         ButtonState::Disable => style.palette.normal_bg.gamma_multiply(0.5),
         ButtonState::Loading => style.palette.normal_bg,
         ButtonState::None => {
@@ -628,7 +662,7 @@ pub fn render(ui: &mut Ui, text: &str, style: Style) -> egui::Response {
         }
     };
 
-    let stroke = match style.state {
+    let stroke = match options.state {
         ButtonState::Disable => Stroke::new(
             style.palette.stroke.width,
             style.palette.stroke.color.gamma_multiply(0.4),
@@ -641,11 +675,14 @@ pub fn render(ui: &mut Ui, text: &str, style: Style) -> egui::Response {
         style.corner_radius,
         fill_color,
         stroke,
-        StrokeKind::Outside,
+        StrokeKind::Inside,
     );
 
-    // 绘制内容（图标和文字水平居中排列）
-    let mut cursor_x = rect.center().x - content_width / 2.0;
+    let mut cursor_x = match style.content_align {
+        egui::Align::Min => rect.left() + style.padding_x,
+        egui::Align::Center => rect.center().x - content_width / 2.0,
+        egui::Align::Max => rect.right() - style.padding_x - content_width,
+    };
 
     // Loading spinner（始终在最左边，icon_left 紧随其后）
     if is_loading {
@@ -665,7 +702,10 @@ pub fn render(ui: &mut Ui, text: &str, style: Style) -> egui::Response {
         ui.painter()
             .add(egui::Shape::line(points, Stroke::new(1.5_f32, text_color)));
         ui.ctx().request_repaint();
-        cursor_x += icon_size + style.gap;
+        cursor_x += icon_size;
+        if gap_after_spinner {
+            cursor_x += style.gap;
+        }
     }
 
     // 左侧图标
@@ -678,7 +718,7 @@ pub fn render(ui: &mut Ui, text: &str, style: Style) -> egui::Response {
             .tint(text_color)
             .paint_at(ui, icon_rect);
         cursor_x += icon_size;
-        if has_text {
+        if gap_before_text {
             cursor_x += style.gap;
         }
     }
@@ -692,7 +732,7 @@ pub fn render(ui: &mut Ui, text: &str, style: Style) -> egui::Response {
 
     // 右侧图标
     if let ButtonIcon::Some(icon) = style.icon_right {
-        if has_text || is_loading || matches!(style.icon_left, ButtonIcon::Some(_)) {
+        if gap_before_right {
             cursor_x += style.gap;
         }
         let icon_rect = egui::Rect::from_center_size(
@@ -704,7 +744,9 @@ pub fn render(ui: &mut Ui, text: &str, style: Style) -> egui::Response {
             .paint_at(ui, icon_rect);
     }
 
-    match style.state {
+    focus::ring(ui, &response, rect, style.corner_radius, style.focus_ring);
+
+    match options.state {
         ButtonState::Disable => response.on_hover_cursor(egui::CursorIcon::NotAllowed),
         _ => response.on_hover_cursor(egui::CursorIcon::PointingHand),
     }
@@ -716,7 +758,7 @@ pub fn match_button_palette(
     variant: ButtonVariant,
 ) -> ButtonPalette {
     match color {
-        Some(color) => color.to_button_palette(theme, variant),
+        Some(color) => color.to_button_palette(variant),
         None => match variant {
             ButtonVariant::Solid => ButtonPalette {
                 normal_bg: theme.colors.fg.base,

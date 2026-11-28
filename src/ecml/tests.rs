@@ -1,0 +1,3803 @@
+use super::*;
+use crate::font::weight::FontWeight;
+use crate::theme::{Theme, UiTheme};
+use egui::{Event, PointerButton, Pos2, RawInput};
+use std::collections::HashMap;
+
+#[derive(Default)]
+struct State {
+    name: String,
+    enabled: bool,
+    count: i32,
+    writes: usize,
+    saved: String,
+    blurs: usize,
+}
+fn builder() -> Builder<State> {
+    View::<State>::builder()
+        .model(
+            "name",
+            |s| s.name.clone(),
+            |s, v| {
+                s.name = v;
+                s.writes += 1;
+            },
+        )
+        .model(
+            "enabled",
+            |s| s.enabled,
+            |s, v| {
+                s.enabled = v;
+                s.writes += 1;
+            },
+        )
+        .bind("count", |s| s.count)
+        .bind("disabled", |s| !s.enabled)
+        .on("increment", |s| s.count += 1)
+        .on("save", |s| s.saved = s.name.clone())
+        .on("blur", |s| s.blurs += 1)
+}
+fn view(template: &str) -> View<State> {
+    builder()
+        .load(Source::inline("test.ecml", template))
+        .unwrap()
+}
+fn theme() -> Theme {
+    UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+        .unwrap()
+        .light
+}
+fn frame<S: 'static>(
+    ctx: &egui::Context,
+    view: &mut View<S>,
+    state: &mut S,
+    events: Vec<Event>,
+    multi: bool,
+) {
+    let theme = theme();
+    let output = ctx.run_ui(
+        RawInput {
+            events,
+            screen_rect: Some(egui::Rect::from_min_size(
+                Pos2::ZERO,
+                egui::vec2(600.0, 500.0),
+            )),
+            ..Default::default()
+        },
+        |ui| {
+            view.show(ui, &theme, state);
+            if multi && ui.ctx().current_pass_index() == 0 {
+                ui.ctx().request_discard("ECML multipass test");
+            }
+        },
+    );
+    if multi {
+        assert_eq!(output.platform_output.num_completed_passes, 2);
+    }
+    output.drop_without_applying_deltas();
+}
+fn click(ctx: &egui::Context, view: &mut View<State>, state: &mut State, id: &str) {
+    let pos = view.response(id).unwrap().rect.center();
+    click_at(ctx, view, state, pos);
+}
+fn click_at<S: 'static>(ctx: &egui::Context, view: &mut View<S>, state: &mut S, pos: Pos2) {
+    for pressed in [true, false] {
+        frame(
+            ctx,
+            view,
+            state,
+            vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+            true,
+        );
+    }
+}
+
+#[test]
+fn strict_schema_and_types_have_source_locations() {
+    for (source, message) in [
+        ("<input />", "unknown component 'input'"),
+        ("<text_edit e-model=\"enabled\" />", "takes String"),
+        ("<switch e-model=\"disabled\" />", "read-only"),
+        ("<switch />", "unknown binding"),
+        ("<text nope=\"1\" />", "unknown attribute"),
+        ("<layout item_spacing.x=\"NaN\" />", "is not a number"),
+        ("<text size=\"giant\" />", "must be one of"),
+        ("<button @click=\"missing\" />", "unknown handler"),
+        ("<button :disabled=\"count\" />", "takes bool"),
+        ("<text>{{missing}}</text>", "unknown binding"),
+        (
+            "<layout><text id=\"a\"/><text id=\"a\"/></layout>",
+            "unique",
+        ),
+        ("<text><button /></text>", "only layout"),
+        ("<layout>lost text</layout>", "text content"),
+        ("<text id=\"a\" id=\"b\" />", "duplicate attribute"),
+        ("<text>{{ name </text>", "unclosed"),
+        ("<text></button>", "expected </text>"),
+        ("<text/><text/>", "one root"),
+    ] {
+        let error = builder()
+            .load(Source::inline("bad.ecml", format!("\n{source}")))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.file, "bad.ecml");
+        assert_eq!(error.line, 2);
+    }
+    assert!(
+        builder()
+            .bind("name", |_| String::new())
+            .load(Source::inline("x", "<text/>"))
+            .err()
+            .unwrap()
+            .message
+            .contains("duplicate binding")
+    );
+}
+
+#[test]
+fn clicks_and_model_edits_submit_once_across_passes() {
+    let ctx = egui::Context::default();
+    let mut view = view(
+        "<layout><text_edit id=\"name\" e-model=\"name\" width=\"200.0\"/><switch id=\"toggle\" e-model=\"enabled\"/><button id=\"click\" @click=\"increment\">Add</button><button id=\"save\" @click=\"save\">Save</button></layout>",
+    );
+    let mut state = State::default();
+    for _ in 0..2 {
+        frame(&ctx, &mut view, &mut state, vec![], true);
+    }
+    click(&ctx, &mut view, &mut state, "click");
+    assert_eq!(state.count, 1);
+    click(&ctx, &mut view, &mut state, "toggle");
+    assert!(state.enabled);
+    assert_eq!(state.writes, 1);
+    view.response("name").unwrap().request_focus();
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![Event::Text("abc".into())],
+        true,
+    );
+    assert_eq!(state.name, "abc");
+    assert_eq!(state.writes, 2);
+    click(&ctx, &mut view, &mut state, "save");
+    assert_eq!(state.saved, "abc");
+}
+
+#[test]
+fn explicit_identity_keeps_focus_cursor_and_instance_isolation() {
+    let ctx = egui::Context::default();
+    let initial = "<layout><text_edit id=\"name\" e-model=\"name\" width=\"200.0\"/></layout>";
+    let mut a = view(initial);
+    let mut state = State::default();
+    frame(&ctx, &mut a, &mut state, vec![], false);
+    let id = a.response("name").unwrap().id;
+    a.response("name").unwrap().request_focus();
+    frame(
+        &ctx,
+        &mut a,
+        &mut state,
+        vec![Event::Text("abc".into())],
+        true,
+    );
+    let cursor = egui::text_edit::TextEditState::load(&ctx, id)
+        .unwrap()
+        .cursor
+        .char_range();
+    a.replace("<layout><text>Inserted before</text><layout main_dir=\"left_to_right\"><text_edit id=\"name\" e-model=\"name\" width=\"200.0\"/></layout></layout>");
+    frame(&ctx, &mut a, &mut state, vec![], true);
+    assert_eq!(a.response("name").unwrap().id, id);
+    assert!(a.response("name").unwrap().has_focus());
+    assert_eq!(
+        egui::text_edit::TextEditState::load(&ctx, id)
+            .unwrap()
+            .cursor
+            .char_range(),
+        cursor
+    );
+    frame(
+        &ctx,
+        &mut a,
+        &mut state,
+        vec![Event::Text("d".into())],
+        true,
+    );
+    assert_eq!(state.name, "abcd");
+    let mut b = view(initial);
+    let mut other = State::default();
+    ctx.run_ui(Default::default(), |ui| {
+        a.show(ui, &theme(), &mut state);
+        b.show(ui, &theme(), &mut other);
+    })
+    .drop_without_applying_deltas();
+    assert_ne!(
+        a.response("name").unwrap().id,
+        b.response("name").unwrap().id
+    );
+    assert!(!b.response("name").unwrap().has_focus());
+    assert_eq!(other.name, "");
+}
+
+#[test]
+fn replacement_is_atomic_at_frame_boundary_and_errors_recover() {
+    let ctx = egui::Context::default();
+    let mut v = view("<button id=\"old\" @click=\"increment\">Old</button>");
+    let mut state = State {
+        count: 7,
+        ..Default::default()
+    };
+    let theme = theme();
+    ctx.run_ui(Default::default(), |ui| {
+        v.show(ui, &theme, &mut state);
+        assert!(v.response("old").is_some());
+        if ui.ctx().current_pass_index() == 0 {
+            v.replace("<button id=\"new\" @click=\"increment\">New</button>");
+            ui.ctx().request_discard("replacement test");
+        }
+    })
+    .drop_without_applying_deltas();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(v.response("new").is_some());
+    v.replace("<input />");
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(v.last_error().is_some());
+    assert!(v.response("new").is_some());
+    assert_eq!(state.count, 7);
+    v.replace("<button id=\"fixed\" @click=\"increment\">Fixed</button>");
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(v.last_error().is_none());
+    assert!(v.response("fixed").is_some());
+    assert_eq!(state.count, 7);
+}
+
+#[test]
+fn boolean_disable_and_entities_work() {
+    let ctx = egui::Context::default();
+    let mut view = view(
+        "<button id=\"click\" :disabled=\"!enabled\" @click=\"increment\">&lt;{{count}} &amp; test&gt;</button>",
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    click(&ctx, &mut view, &mut state, "click");
+    assert_eq!(state.count, 0);
+    state.enabled = true;
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    click(&ctx, &mut view, &mut state, "click");
+    assert_eq!(state.count, 1);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn watcher_wakes_idle_ui_handles_atomic_save_and_keeps_latest() {
+    use std::{
+        fs,
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+        time::{Duration, Instant},
+    };
+    let dir = std::env::temp_dir().join(format!(
+        "ecml-test-{}-{}",
+        std::process::id(),
+        NEXT_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    static NEXT_FILE: AtomicUsize = AtomicUsize::new(0);
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("view.ecml");
+    fs::write(&path, "<text>old</text>").unwrap();
+    let mut view = builder().load(Source::file(&path)).unwrap();
+    let ctx = egui::Context::default();
+    let mut state = State::default();
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let counter = wakes.clone();
+    ctx.set_request_repaint_callback(move |_| {
+        counter.fetch_add(1, Ordering::Relaxed);
+    });
+    for _ in 0..4 {
+        frame(&ctx, &mut view, &mut state, vec![], false);
+    }
+    let before = wakes.load(Ordering::Relaxed);
+    fs::write(
+        dir.join("save.tmp"),
+        "<text_edit id=\"latest\" e-model=\"name\" />",
+    )
+    .unwrap();
+    fs::rename(dir.join("save.tmp"), &path).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while wakes.load(Ordering::Relaxed) == before && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        wakes.load(Ordering::Relaxed) > before,
+        "watcher must wake without show polling"
+    );
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(view.response("latest").is_some());
+    fs::write(&path, "<input/>").unwrap();
+    std::thread::sleep(Duration::from_millis(350));
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(view.last_error().is_some());
+    assert!(view.response("latest").is_some());
+    for n in 0..8 {
+        fs::write(&path, format!("<button id=\"v{n}\">new</button>")).unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(350));
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(view.last_error().is_none());
+    assert!(view.response("v7").is_some());
+    drop(view);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn dotted_attributes_are_strict_and_aliases_are_rejected() {
+    let parsed = parser::parse(
+        "<layout\n item_spacing.x = '8'\titem_spacing.y=\"12\"/>",
+        "spacing.ecml",
+    )
+    .unwrap();
+    assert_eq!(parsed.root.attrs["item_spacing.x"].value, "8");
+    assert_eq!(parsed.root.attrs["item_spacing.y"].value, "12");
+    for name in [".x", "item_spacing.", "item_spacing..x", "item_spacing.1"] {
+        assert!(
+            parser::parse(&format!("<layout {name}=\"8\"/>"), "bad.ecml").is_err(),
+            "{name}"
+        );
+    }
+    for attribute in [
+        "gap=\"8\"",
+        "gap_x=\"8\"",
+        "item_spacing_x=\"8\"",
+        "item_spacing.z=\"8\"",
+        "align=\"min\"",
+        "wrap=\"true\"",
+        "direction=\"left_to_right\"",
+        "set_width=\"100.0\"",
+    ] {
+        let error = builder()
+            .load(Source::inline(
+                "bad.ecml",
+                format!("<layout\n  {attribute}/>"),
+            ))
+            .err()
+            .unwrap();
+        assert!(error.message.contains("unknown attribute"), "{error}");
+        assert_eq!((error.line, error.column), (2, 3));
+    }
+    for tag in ["row", "column"] {
+        assert!(
+            builder()
+                .load(Source::inline("bad.ecml", format!("<{tag}/>")))
+                .is_err()
+        );
+    }
+    for direction in ["horizontal", "vertical", "rtl"] {
+        assert!(
+            builder()
+                .load(Source::inline(
+                    "bad.ecml",
+                    format!("<layout main_dir=\"{direction}\"/>")
+                ))
+                .is_err()
+        );
+    }
+    for value in ["-1", "NaN", "inf"] {
+        assert!(
+            builder()
+                .load(Source::inline(
+                    "bad.ecml",
+                    format!("<layout item_spacing.y=\"{value}\"/>")
+                ))
+                .is_err()
+        );
+    }
+    assert!(
+        parser::parse(
+            "<layout item_spacing.x='1' item_spacing.x='2'/>",
+            "bad.ecml"
+        )
+        .is_err()
+    );
+    assert!(
+        builder()
+            .load(Source::inline("bad.ecml", "<button item_spacing.x='8'/>"))
+            .is_err()
+    );
+}
+
+#[test]
+fn layout_spacing_inherits_per_axis_and_does_not_leak() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout item_spacing.x="31.0" item_spacing.y="19.0">
+        <layout main_dir="left_to_right" item_spacing.x="7.0">
+            <button id="a">A</button><button id="b">B</button>
+        </layout>
+        <layout main_dir="left_to_right">
+            <button id="c">C</button><button id="d">D</button>
+        </layout>
+    </layout>"#,
+    );
+    let mut defaults =
+        view(r#"<layout><button id="a">A</button><button id="b">B</button></layout>"#);
+    let mut horizontal = view(
+        r#"<layout main_dir="left_to_right"><button id="a">A</button><button id="b">B</button></layout>"#,
+    );
+    let mut state = State::default();
+    let theme = theme();
+    ctx.run_ui(Default::default(), |ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(13.0, 17.0);
+        v.show(ui, &theme, &mut state);
+        let rect = |id| v.response(id).unwrap().rect;
+        assert!((rect("b").left() - rect("a").right() - 7.0).abs() < 0.1);
+        assert!((rect("d").left() - rect("c").right() - 31.0).abs() < 0.1);
+        assert!((rect("c").top() - rect("a").bottom() - 19.0).abs() < 0.1);
+        assert_eq!(ui.spacing().item_spacing, egui::vec2(13.0, 17.0));
+        defaults.show(ui, &theme, &mut state);
+        assert!(
+            (defaults.response("b").unwrap().rect.top()
+                - defaults.response("a").unwrap().rect.bottom()
+                - 17.0)
+                .abs()
+                < 0.1
+        );
+        horizontal.show(ui, &theme, &mut state);
+        assert!(
+            (horizontal.response("b").unwrap().rect.left()
+                - horizontal.response("a").unwrap().rect.right()
+                - 13.0)
+                .abs()
+                < 0.1
+        );
+        assert_eq!(ui.spacing().item_spacing, egui::vec2(13.0, 17.0));
+    })
+    .drop_without_applying_deltas();
+}
+
+#[test]
+fn error_window_can_be_disabled_while_last_error_remains() {
+    let windows = |show_window: bool| {
+        let ctx = egui::Context::default();
+        let mut v = builder()
+            .error_window(show_window)
+            .load(Source::inline("test.ecml", "<text>Ok</text>"))
+            .unwrap();
+        let mut state = State::default();
+        v.replace("<input />");
+        frame(&ctx, &mut v, &mut state, vec![], false);
+        assert!(v.last_error().is_some());
+        ctx.memory(|m| {
+            m.layer_ids()
+                .filter(|layer| layer.order == egui::Order::Middle)
+                .count()
+        })
+    };
+    assert_eq!(windows(true), 1);
+    assert_eq!(windows(false), 0);
+}
+
+// ---- e-for ----
+
+#[derive(Clone)]
+struct Todo {
+    id: u32,
+    title: String,
+    done: bool,
+}
+#[derive(Default)]
+struct Todos {
+    todos: Vec<Todo>,
+    hide_done: bool,
+    selected: Option<u32>,
+    draft: String,
+    removed: Vec<u32>,
+    /// `done` values seen by a row getter drawn after the row's checkbox.
+    seen: std::cell::RefCell<Vec<bool>>,
+}
+fn todo(id: u32, title: &str) -> Todo {
+    Todo {
+        id,
+        title: title.into(),
+        done: false,
+    }
+}
+fn todos() -> Builder<Todos> {
+    View::<Todos>::builder()
+        .model("draft", |s| s.draft.clone(), |s, v| s.draft = v)
+        .model("hide_done", |s| s.hide_done, |s, v| s.hide_done = v)
+        .bind("count", |s| s.todos.len() as i64)
+        .list(
+            "todos",
+            |s| Box::new(s.todos.iter().filter(move |t| !(s.hide_done && t.done))),
+            |s, id| s.todos.iter_mut().find(|t| t.id == *id),
+            |t| t.id,
+            |row| {
+                row.model("done", |t| t.done, |t, v| t.done = v)
+                    .model("title", |t| t.title.clone(), |t, v| t.title = v)
+                    .bind("label", |_, t| format!("#{} {}", t.id, t.title))
+                    .bind("selected", |s, t| s.selected == Some(t.id))
+                    .bind("probe", |s, t| {
+                        s.seen.borrow_mut().push(t.done);
+                        String::new()
+                    })
+                    .on("remove", |s, id| {
+                        s.removed.push(*id);
+                        s.todos.retain(|t| t.id != *id);
+                    })
+                    .on("select", |s, id| s.selected = Some(*id))
+            },
+        )
+}
+const ROWS: &str = r#"<layout>
+    <layout e-for="todo in todos" id="row" main_dir="left_to_right">
+        <checkbox id="done" e-model="todo.done" />
+        <text>{{ todo.probe }}</text>
+        <text_edit id="title" e-model="todo.title" width="120.0" />
+        <button id="remove" :disabled="todo.selected" @click="todo.remove">Remove</button>
+        <button id="select" @click="todo.select">{{ todo.label }}</button>
+    </layout>
+    <text_edit id="draft" e-model="draft" width="120.0" />
+</layout>"#;
+fn todo_view(template: &str) -> View<Todos> {
+    todos()
+        .load(Source::inline("todos.ecml", template))
+        .unwrap()
+}
+fn row_click(ctx: &egui::Context, view: &mut View<Todos>, state: &mut Todos, id: &str, key: u32) {
+    let pos = view.row_response(id, &key).unwrap().rect.center();
+    click_at(ctx, view, state, pos);
+}
+
+#[test]
+fn rows_follow_the_iterator_and_row_handlers_get_their_key_once() {
+    let ctx = egui::Context::default();
+    let mut view = todo_view(ROWS);
+    let mut state = Todos {
+        todos: vec![todo(1, "a"), todo(2, "b"), todo(3, "c")],
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    for key in [1, 2, 3] {
+        assert!(view.row_response("remove", &key).is_some());
+    }
+    // Loop controls are not exposed through the root lookup.
+    assert!(view.response("remove").is_none());
+    assert!(view.response("draft").is_some());
+    row_click(&ctx, &mut view, &mut state, "remove", 2);
+    assert_eq!(state.removed, [2]);
+    assert_eq!(state.todos.iter().map(|t| t.id).collect::<Vec<_>>(), [1, 3]);
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(view.row_response("remove", &2).is_none());
+    // Row bindings may read the whole state.
+    row_click(&ctx, &mut view, &mut state, "select", 3);
+    assert_eq!(state.selected, Some(3));
+    // `selected` disables removing row 3 only.
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    row_click(&ctx, &mut view, &mut state, "remove", 3);
+    assert_eq!(state.removed, [2]);
+    // Rust filters the rows.
+    state.todos[0].done = true;
+    state.hide_done = true;
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(view.row_response("remove", &1).is_none());
+    assert!(view.row_response("remove", &3).is_some());
+}
+
+#[test]
+fn loop_writes_commit_after_the_loop_and_rows_read_old_values_until_then() {
+    let ctx = egui::Context::default();
+    let mut view = todo_view(ROWS);
+    let mut state = Todos {
+        todos: vec![todo(1, "a"), todo(2, "b")],
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    state.seen.borrow_mut().clear();
+    row_click(&ctx, &mut view, &mut state, "done", 2);
+    assert!(state.todos[1].done);
+    assert!(!state.todos[0].done);
+    // The press frame draws nothing new; on the release frame the first pass draws
+    // row 2's probe after its checkbox but before the commit, so it still sees false.
+    // The second pass then shows the committed value.
+    let seen = state.seen.borrow().clone();
+    assert_eq!(&seen[seen.len() - 4..], [false, false, false, true]);
+    // A row text edit writes through the key lookup.
+    view.row_response("title", &1).unwrap().request_focus();
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![Event::Text("!".into())],
+        true,
+    );
+    assert_eq!(state.todos[0].title, "a!");
+    assert_eq!(state.todos[1].title, "b");
+}
+
+#[test]
+fn row_identity_follows_the_key_when_rows_move() {
+    let ctx = egui::Context::default();
+    let mut view = todo_view(ROWS);
+    let mut state = Todos {
+        todos: vec![todo(1, "a"), todo(2, "b")],
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    let id = view.row_response("title", &2).unwrap().id;
+    assert_ne!(id, view.row_response("title", &1).unwrap().id);
+    view.row_response("title", &2).unwrap().request_focus();
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![Event::Text("x".into())],
+        true,
+    );
+    // Insert before and reorder: row 2 keeps its id and focus.
+    state.todos.insert(0, todo(9, "new"));
+    state.todos.swap(1, 2);
+    frame(&ctx, &mut view, &mut state, vec![], true);
+    let moved = view.row_response("title", &2).unwrap();
+    assert_eq!(moved.id, id);
+    assert!(moved.has_focus());
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![Event::Text("y".into())],
+        true,
+    );
+    assert_eq!(state.todos[1].title, "bxy");
+    assert_eq!(state.todos[0].title, "new");
+}
+
+#[test]
+fn duplicate_keys_render_the_first_row_and_report_until_fixed() {
+    let ctx = egui::Context::default();
+    let mut view = todos()
+        .error_window(false)
+        .load(Source::inline("todos.ecml", ROWS))
+        .unwrap();
+    let mut state = Todos {
+        todos: vec![todo(1, "first"), todo(1, "second"), todo(2, "b")],
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    let error = view.last_error().unwrap();
+    assert!(
+        error.message.contains("list 'todos' has duplicate key 1"),
+        "{error}"
+    );
+    assert_eq!((error.file.as_str(), error.line), ("todos.ecml", 2));
+    assert!(view.row_response("remove", &2).is_some());
+    state.seen.borrow_mut().clear();
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert_eq!(state.seen.borrow().len(), 2, "the duplicate row is skipped");
+    state.todos.remove(1);
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(view.last_error().is_none());
+}
+
+#[test]
+fn root_writes_inside_a_loop_are_buffered_too() {
+    let ctx = egui::Context::default();
+    let mut view = todo_view(
+        r#"<layout><layout e-for="t in todos"><text_edit id="d" e-model="draft" width="120.0" /><text>{{ draft }}</text></layout></layout>"#,
+    );
+    let mut state = Todos {
+        todos: vec![todo(1, "a")],
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    view.row_response("d", &1).unwrap().request_focus();
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![Event::Text("hi".into())],
+        true,
+    );
+    assert_eq!(state.draft, "hi");
+}
+
+#[test]
+fn checkbox_edits_a_root_bool_model() {
+    let ctx = egui::Context::default();
+    let mut v = view(r#"<checkbox id="c" e-model="enabled">Enabled {{ count }}</checkbox>"#);
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    click(&ctx, &mut v, &mut state, "c");
+    assert!(state.enabled);
+    assert_eq!(state.writes, 1);
+}
+
+#[test]
+fn a_computed_model_reads_a_calculation_and_writes_through_its_setter() {
+    // "All done": read as a calculation, written by applying it to every todo.
+    let builder = todos().model(
+        "all_done",
+        |s| s.todos.iter().all(|t| t.done),
+        |s, v| s.todos.iter_mut().for_each(|t| t.done = v),
+    );
+    let mut v = builder
+        .load(Source::inline(
+            "test.ecml",
+            r#"<checkbox id="all" e-model="all_done" />"#,
+        ))
+        .unwrap();
+    let ctx = egui::Context::default();
+    let mut state = Todos {
+        todos: vec![todo(1, "a"), todo(2, "b")],
+        ..Default::default()
+    };
+    state.todos[0].done = true;
+    let all = |v: &mut View<Todos>, state: &mut Todos| {
+        let pos = v.response("all").unwrap().rect.center();
+        click_at(&ctx, v, state, pos);
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    all(&mut v, &mut state);
+    assert!(state.todos.iter().all(|t| t.done));
+    all(&mut v, &mut state);
+    assert!(state.todos.iter().all(|t| !t.done));
+}
+
+#[test]
+fn loop_errors_have_source_locations() {
+    for (source, message) in [
+        (r#"<text e-for="t in todos" />"#, "root element"),
+        (
+            r#"<layout><text e-for="t in missing" /></layout>"#,
+            "unknown list 'missing'",
+        ),
+        (
+            r#"<layout><text e-for="t of todos" /></layout>"#,
+            "<alias> in <list>",
+        ),
+        (
+            r#"<layout><text e-for="t in" /></layout>"#,
+            "<alias> in <list>",
+        ),
+        (
+            r#"<layout><text e-for="t.x in todos" /></layout>"#,
+            "plain names",
+        ),
+        (
+            r#"<layout><text e-for="draft in todos" /></layout>"#,
+            "collides",
+        ),
+        (
+            r#"<layout><text e-for="todos in todos" /></layout>"#,
+            "collides",
+        ),
+        (
+            r#"<layout><text>{{ t.label }}</text></layout>"#,
+            "not a loop alias",
+        ),
+        (
+            r#"<layout><text e-for="t in todos" /><text>{{ t.label }}</text></layout>"#,
+            "not a loop alias",
+        ),
+        (
+            r#"<layout><text e-for="t in todos">{{ t.nope }}</text></layout>"#,
+            "unknown row binding 'nope'",
+        ),
+        (
+            r#"<layout><button e-for="t in todos" @click="t.nope" /></layout>"#,
+            "unknown handler 't.nope'",
+        ),
+        (
+            r#"<layout><checkbox e-for="t in todos" e-model="t.selected" /></layout>"#,
+            "read-only",
+        ),
+        (
+            r#"<layout><checkbox e-for="t in todos" e-model="t.title" /></layout>"#,
+            "takes bool",
+        ),
+        (
+            r#"<layout><text e-for="t in todos">{{ todos }}</text></layout>"#,
+            "unknown binding 'todos'",
+        ),
+        (
+            r#"<layout><layout e-for="t in todos"><text e-for="t in todos" /></layout></layout>"#,
+            "outer alias",
+        ),
+        (
+            r#"<layout><layout e-for="t in todos"><text e-for="u in t.missing" /></layout></layout>"#,
+            "unknown row list 'missing' for 't'",
+        ),
+        (
+            r#"<layout><text e-for="u in t.items" /></layout>"#,
+            "not a loop alias",
+        ),
+        (
+            r#"<layout><layout e-for="t in todos"><text id="a" /><text id="a" /></layout></layout>"#,
+            "unique",
+        ),
+    ] {
+        let error = todos()
+            .load(Source::inline("bad.ecml", format!("\n{source}")))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+    for (builder, message) in [
+        (todos().bind("todos", |_| 1), "collides"),
+        (
+            todos().list(
+                "more",
+                |s| Box::new(s.todos.iter()),
+                |s, id| s.todos.iter_mut().find(|t| t.id == *id),
+                |t| t.id,
+                |row| row.bind("x", |_, _| 1).bind("x", |_, _| 2),
+            ),
+            "duplicate row binding 'x'",
+        ),
+    ] {
+        let error = builder.load(Source::inline("x", "<text/>")).err().unwrap();
+        assert!(error.message.contains(message), "{error}");
+    }
+}
+
+// ---- nested e-for ----
+
+#[derive(Clone)]
+struct Item {
+    id: u32,
+    label: String,
+    done: bool,
+}
+#[derive(Default)]
+struct Groups {
+    groups: Vec<(String, Vec<Item>)>,
+    removed: Vec<(String, u32)>,
+    /// `(group, done)` seen by an item getter drawn after the item's checkbox.
+    seen: std::cell::RefCell<Vec<(String, bool)>>,
+}
+fn item(id: u32, label: &str) -> Item {
+    Item {
+        id,
+        label: label.into(),
+        done: false,
+    }
+}
+fn groups() -> Builder<Groups> {
+    View::<Groups>::builder().list(
+        "groups",
+        |s| Box::new(s.groups.iter()),
+        |s, name| s.groups.iter_mut().find(|g| g.0 == *name),
+        |g| g.0.clone(),
+        |group| {
+            group
+                .bind("name", |_, g| g.0.clone())
+                .bind("size", |_, g| g.1.len() as i64)
+                .list(
+                    "items",
+                    |_, g| Box::new(g.1.iter()),
+                    |g, id| g.1.iter_mut().find(|i| i.id == *id),
+                    |i| i.id,
+                    |item| {
+                        item.model("done", |i| i.done, |i, v| i.done = v)
+                            .bind("label", |_, i| i.label.clone())
+                            .bind("probe", |s, i| {
+                                let group = s
+                                    .groups
+                                    .iter()
+                                    .find(|g| g.1.iter().any(|j| j.id == i.id))
+                                    .map_or(String::new(), |g| g.0.clone());
+                                s.seen.borrow_mut().push((group, i.done));
+                                String::new()
+                            })
+                            .on("remove", |s, (group, id)| {
+                                s.removed.push((group.clone(), *id));
+                                if let Some(g) = s.groups.iter_mut().find(|g| g.0 == *group) {
+                                    g.1.retain(|i| i.id != *id);
+                                }
+                            })
+                    },
+                )
+        },
+    )
+}
+const GROUPS: &str = r#"<layout>
+    <layout e-for="group in groups" id="group">
+        <text>{{ group.name }} ({{ group.size }})</text>
+        <layout e-for="item in group.items" id="item" main_dir="left_to_right">
+            <checkbox id="done" e-model="item.done">{{ item.label }} in {{ group.name }}</checkbox>
+            <text>{{ item.probe }}</text>
+            <button id="remove" @click="item.remove">Remove</button>
+        </layout>
+    </layout>
+</layout>"#;
+fn group_view() -> View<Groups> {
+    groups()
+        .error_window(false)
+        .load(Source::inline("groups.ecml", GROUPS))
+        .unwrap()
+}
+fn group_click(
+    ctx: &egui::Context,
+    view: &mut View<Groups>,
+    state: &mut Groups,
+    id: &str,
+    key: u32,
+) {
+    let pos = view.row_response(id, &key).unwrap().rect.center();
+    click_at(ctx, view, state, pos);
+}
+
+#[test]
+fn nested_loops_write_through_parents_and_handlers_get_the_key_path() {
+    let ctx = egui::Context::default();
+    let mut view = group_view();
+    let mut state = Groups {
+        groups: vec![
+            ("fruit".into(), vec![item(1, "apple"), item(2, "pear")]),
+            ("veg".into(), vec![item(3, "leek")]),
+        ],
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    for key in [1, 2, 3] {
+        assert!(view.row_response("done", &key).is_some());
+    }
+    // Inner rows reach their own registrations and the outer alias.
+    state.seen.borrow_mut().clear();
+    group_click(&ctx, &mut view, &mut state, "done", 3);
+    assert!(state.groups[1].1[0].done);
+    assert!(!state.groups[0].1.iter().any(|i| i.done));
+    // Buffered until the outermost loop ends: the release frame's first pass still
+    // sees false for item 3, and its second pass sees the committed value.
+    let seen = state.seen.borrow().clone();
+    let leek: Vec<_> = seen
+        .iter()
+        .filter(|(g, _)| g == "veg")
+        .map(|s| s.1)
+        .collect();
+    assert_eq!(&leek[leek.len() - 2..], [false, true]);
+    group_click(&ctx, &mut view, &mut state, "remove", 2);
+    assert_eq!(state.removed, [("fruit".to_owned(), 2)]);
+    assert_eq!(state.groups[0].1.len(), 1);
+    assert!(view.last_error().is_none());
+}
+
+#[test]
+fn nested_identity_and_duplicates_are_per_parent() {
+    let ctx = egui::Context::default();
+    let mut view = group_view();
+    let mut state = Groups {
+        groups: vec![
+            ("a".into(), vec![item(1, "x"), item(1, "dup")]),
+            ("b".into(), vec![item(2, "y")]),
+        ],
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    let error = view.last_error().unwrap();
+    assert!(
+        error.message.contains("list 'items' has duplicate key 1"),
+        "{error}"
+    );
+    assert_eq!(error.line, 4);
+    // The same child key under another parent is not a duplicate.
+    state.groups[0].1.pop();
+    state.groups[1].1.push(item(1, "also x"));
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(view.last_error().is_none());
+    // Moving a group keeps its rows' identity.
+    let before = view.row_response("remove", &2).unwrap().id;
+    state.groups.swap(0, 1);
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert_eq!(view.row_response("remove", &2).unwrap().id, before);
+}
+
+#[test]
+fn three_levels_pass_the_full_key_path() {
+    type Tree = (Vec<(u32, Vec<(u32, Vec<u32>)>)>, Vec<((u32, u32), u32)>);
+    let mut view = View::<Tree>::builder()
+        .list(
+            "a",
+            |s| Box::new(s.0.iter()),
+            |s, k| s.0.iter_mut().find(|x| x.0 == *k),
+            |x| x.0,
+            |a| {
+                a.list(
+                    "b",
+                    |_, x| Box::new(x.1.iter()),
+                    |x, k| x.1.iter_mut().find(|y| y.0 == *k),
+                    |y| y.0,
+                    |b| {
+                        b.list(
+                            "c",
+                            |_, y| Box::new(y.1.iter()),
+                            |y, k| y.1.iter_mut().find(|z| **z == *k),
+                            |z| *z,
+                            |c| {
+                                c.bind("value", |_, z| *z as i64)
+                                    .on("pick", |s, path| s.1.push(*path))
+                            },
+                        )
+                    },
+                )
+            },
+        )
+        .load(Source::inline(
+            "tree.ecml",
+            r#"<layout><layout e-for="x in a"><layout e-for="y in x.b"><button e-for="z in y.c" id="pick" @click="z.pick">{{ z.value }}</button></layout></layout></layout>"#,
+        ))
+        .unwrap();
+    let ctx = egui::Context::default();
+    let mut state: Tree = (
+        vec![(1, vec![(10, vec![100, 101])]), (2, vec![(20, vec![200])])],
+        vec![],
+    );
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    let pos = view.row_response("pick", &200u32).unwrap().rect.center();
+    click_at(&ctx, &mut view, &mut state, pos);
+    assert_eq!(state.1, [((2, 20), 200)]);
+}
+
+// ---- e-if and fragment ----
+
+#[test]
+fn conditional_chains_draw_the_first_true_branch() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout>
+    <switch id="toggle" e-model="enabled" />
+    <!-- comments may sit inside a chain -->
+    <button e-if="enabled" id="on">On</button>
+    <!-- between branches -->
+    <button e-else-if="!enabled" id="off">Off</button>
+    <button e-else id="never">Never</button>
+    <text id="after">after</text>
+</layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(v.response("on").is_none());
+    assert!(v.response("off").is_some());
+    assert!(v.response("never").is_none());
+    click(&ctx, &mut v, &mut state, "toggle");
+    assert!(state.enabled);
+    assert!(v.response("on").is_some());
+    assert!(v.response("off").is_none());
+}
+
+#[test]
+fn hidden_branches_allocate_no_space() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout><switch id="toggle" e-model="enabled" /><button e-if="enabled" id="b">B</button><text id="after">after</text></layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let gap = v.response("after").unwrap().rect.min.y - v.response("toggle").unwrap().rect.max.y;
+    assert!(gap <= 10.0, "hidden button left a gap of {gap}");
+    state.enabled = true;
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(v.response("after").unwrap().rect.min.y >= v.response("b").unwrap().rect.max.y);
+}
+
+#[test]
+fn a_false_root_condition_draws_nothing() {
+    let ctx = egui::Context::default();
+    let mut v = view(r#"<text e-if="enabled" id="t">shown</text>"#);
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(v.response("t").is_none());
+    state.enabled = true;
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(v.response("t").is_some());
+}
+
+#[test]
+fn fragments_draw_children_into_the_parent_layout() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout main_dir="left_to_right">
+    <button id="a">A</button>
+    <template e-if="enabled"><button id="b">B</button><button id="c">C</button></template>
+</layout>"#,
+    );
+    let mut state = State {
+        enabled: true,
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let [a, b, c] = ["a", "b", "c"].map(|id| v.response(id).unwrap().rect);
+    assert_eq!((a.min.y, b.min.y, c.min.y), (a.min.y, a.min.y, a.min.y));
+    assert!(a.max.x < b.min.x && b.max.x < c.min.x);
+    // A root fragment draws several top-level elements into the host Ui.
+    let mut v = view(r#"<template><text id="x">1</text><text id="y">2</text></template>"#);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(v.response("x").unwrap().rect.max.y <= v.response("y").unwrap().rect.min.y);
+}
+
+#[test]
+fn conditions_and_fragments_work_inside_loops() {
+    let ctx = egui::Context::default();
+    let mut view = todo_view(
+        r#"<layout main_dir="left_to_right">
+    <template e-for="t in todos" id="rows">
+        <button e-if="t.selected" id="sel">{{ t.label }}</button>
+        <button e-else id="pick" @click="t.select">{{ t.label }}</button>
+    </template>
+</layout>"#,
+    );
+    let mut state = Todos {
+        todos: vec![todo(1, "a"), todo(2, "b")],
+        selected: Some(2),
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(view.row_response("sel", &2).is_some());
+    assert!(view.row_response("sel", &1).is_none());
+    let pick = view.row_response("pick", &1).unwrap().rect;
+    // Fragment rows stay in the parent's row.
+    assert_eq!(pick.min.y, view.row_response("sel", &2).unwrap().rect.min.y);
+    row_click(&ctx, &mut view, &mut state, "pick", 1);
+    assert_eq!(state.selected, Some(1));
+    assert!(view.row_response("sel", &1).is_some());
+    assert!(view.row_response("pick", &2).is_some());
+}
+
+#[test]
+fn conditional_errors_have_source_locations() {
+    for (source, message) in [
+        ("<text e-else />", "the root has none"),
+        ("<text e-else-if=\"enabled\" />", "the root has none"),
+        ("<layout><text e-else /></layout>", "must directly follow"),
+        (
+            "<layout><text e-if=\"enabled\" /><text /><text e-else /></layout>",
+            "must directly follow",
+        ),
+        (
+            "<layout><text e-if=\"enabled\" /><text e-else /><text e-else /></layout>",
+            "must directly follow",
+        ),
+        (
+            "<layout><text e-if=\"\" /></layout>",
+            "needs a registered bool name",
+        ),
+        (
+            "<layout><text e-if=\"!\" /></layout>",
+            "needs a registered bool name",
+        ),
+        ("<layout><text e-if=\"count\" /></layout>", "takes bool"),
+        (
+            "<layout><text e-if=\"nope\" /></layout>",
+            "unknown binding 'nope'",
+        ),
+        (
+            "<layout><text e-if=\"enabled\" e-else /></layout>",
+            "only one of",
+        ),
+        (
+            "<layout><text e-else=\"x\" /></layout>",
+            "e-else takes no value",
+        ),
+        ("<layout><text disabled /></layout>", "expected '='"),
+        (
+            "<layout><text e-if=\"enabled\" e-for=\"t in todos\" /></layout>",
+            "cannot be combined with e-for",
+        ),
+        ("<template size=\"sm\" />", "unknown attribute 'size'"),
+        ("<template>loose text</template>", "text content"),
+        (
+            "<layout><text e-if=\"enabled\" id=\"a\" /><text e-else id=\"a\" /></layout>",
+            "unique",
+        ),
+    ] {
+        let error = builder()
+            .load(Source::inline("bad.ecml", format!("\n{source}")))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
+// ---- text_edit events and focus ----
+
+fn key(key: egui::Key) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    }
+}
+fn focused(v: &View<State>, id: &str) -> bool {
+    v.response(id).is_some_and(|r| r.has_focus())
+}
+
+#[test]
+fn each_focus_loss_fires_one_text_edit_handler() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout><text_edit id="t" e-model="name" width="200.0" @submit="save" @cancel="increment" @blur="blur" /><button id="other">Other</button></layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    v.response("t").unwrap().request_focus();
+    // Text and Enter in one frame: the edit is written before the handler runs.
+    frame(
+        &ctx,
+        &mut v,
+        &mut state,
+        vec![Event::Text("abc".into()), key(egui::Key::Enter)],
+        true,
+    );
+    assert_eq!(state.saved, "abc");
+    assert_eq!((state.count, state.blurs), (0, 0));
+    // @submit keeps focus so the next entry can be typed straight away.
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(focused(&v, "t"));
+    frame(&ctx, &mut v, &mut state, vec![key(egui::Key::Escape)], true);
+    assert_eq!((state.count, state.blurs), (1, 0));
+    assert!(!focused(&v, "t"));
+    v.response("t").unwrap().request_focus();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    click(&ctx, &mut v, &mut state, "other");
+    assert_eq!((state.count, state.blurs), (1, 1));
+    assert_eq!(state.saved, "abc", "submit ran once");
+}
+
+#[test]
+fn focus_loss_without_a_specific_handler_fires_blur() {
+    let ctx = egui::Context::default();
+    let mut v = view(r#"<text_edit id="t" e-model="name" width="200.0" @blur="blur" />"#);
+    let mut state = State::default();
+    for k in [egui::Key::Enter, egui::Key::Escape] {
+        frame(&ctx, &mut v, &mut state, vec![], false);
+        v.response("t").unwrap().request_focus();
+        frame(&ctx, &mut v, &mut state, vec![], false);
+        frame(&ctx, &mut v, &mut state, vec![key(k)], true);
+    }
+    assert_eq!(state.blurs, 2);
+    // Without @submit, Enter keeps egui's behavior and ends editing.
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(!focused(&v, "t"));
+}
+
+#[test]
+fn autofocus_focuses_a_control_when_it_appears() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout><switch id="toggle" e-model="enabled" /><text_edit e-if="enabled" id="t" e-model="name" width="200.0" autofocus="true" /></layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    click(&ctx, &mut v, &mut state, "toggle");
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(focused(&v, "t"), "focused when its branch appears");
+    // It is not focused again on every frame once the user leaves it.
+    frame(&ctx, &mut v, &mut state, vec![key(egui::Key::Escape)], true);
+    for _ in 0..2 {
+        frame(&ctx, &mut v, &mut state, vec![], false);
+    }
+    assert!(!focused(&v, "t"));
+    // Hiding and showing it again focuses it again.
+    state.enabled = false;
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    state.enabled = true;
+    for _ in 0..2 {
+        frame(&ctx, &mut v, &mut state, vec![], false);
+    }
+    assert!(focused(&v, "t"));
+    // On the View's first show too.
+    let mut v = view(r#"<text_edit id="t" e-model="name" autofocus="true" />"#);
+    for _ in 0..2 {
+        frame(&ctx, &mut v, &mut state, vec![], false);
+    }
+    assert!(focused(&v, "t"));
+}
+
+#[test]
+fn row_text_edit_events_reach_row_handlers() {
+    let ctx = egui::Context::default();
+    let mut view = todo_view(
+        r#"<layout><layout e-for="todo in todos" id="row"><text_edit id="title" e-model="todo.title" width="120.0" @submit="todo.select" @blur="todo.remove" /></layout></layout>"#,
+    );
+    let mut state = Todos {
+        todos: vec![todo(1, "a"), todo(2, "b")],
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    view.row_response("title", &2).unwrap().request_focus();
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![Event::Text("!".into()), key(egui::Key::Enter)],
+        true,
+    );
+    assert_eq!(state.selected, Some(2));
+    assert_eq!(state.todos[1].title, "b!");
+    assert!(state.removed.is_empty());
+}
+
+#[test]
+fn text_edit_event_errors_have_source_locations() {
+    for (source, message) in [
+        (
+            r#"<text_edit e-model="name" @submit="missing" />"#,
+            "unknown handler 'missing'",
+        ),
+        (
+            r#"<text_edit e-model="name" @blur="t.save" />"#,
+            "not a loop alias",
+        ),
+        (
+            r#"<text_edit e-model="name" autofocus="yes" />"#,
+            "must be one of",
+        ),
+        (
+            r#"<switch e-model="enabled" @blur="save" />"#,
+            "unknown attribute '@blur'",
+        ),
+        (
+            r#"<button @submit="save">x</button>"#,
+            "unknown attribute '@submit'",
+        ),
+    ] {
+        let error = builder()
+            .load(Source::inline("bad.ecml", format!("\n{source}")))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
+#[test]
+fn a_focus_loss_fires_once_with_single_pass_frames() {
+    // egui's lost_focus() stays true for two frames; with one pass per frame (as on
+    // the web) that must still fire a single handler.
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout><button id="other">Other</button><text_edit id="t" e-model="name" width="200.0" @cancel="increment" @blur="blur" /></layout>"#,
+    );
+    let mut state = State::default();
+    let focus = |v: &mut View<State>, state: &mut State| {
+        v.response("t").unwrap().request_focus();
+        frame(&ctx, v, state, vec![], false);
+        frame(&ctx, v, state, vec![], false);
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    focus(&mut v, &mut state);
+    frame(
+        &ctx,
+        &mut v,
+        &mut state,
+        vec![key(egui::Key::Escape)],
+        false,
+    );
+    for _ in 0..3 {
+        frame(&ctx, &mut v, &mut state, vec![], false);
+    }
+    assert_eq!((state.count, state.blurs), (1, 0));
+    // Clicking a control drawn before the field: focus moves before the field draws.
+    focus(&mut v, &mut state);
+    let pos = v.response("other").unwrap().rect.center();
+    for pressed in [true, false] {
+        let events = vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            },
+        ];
+        frame(&ctx, &mut v, &mut state, events, false);
+    }
+    for _ in 0..3 {
+        frame(&ctx, &mut v, &mut state, vec![], false);
+    }
+    assert_eq!((state.count, state.blurs), (1, 1));
+}
+
+/// What one drawn text looks like: its color and its underline and strikethrough.
+#[derive(Debug, PartialEq)]
+struct Drawn {
+    color: egui::Color32,
+    underline: egui::Stroke,
+    strikethrough: egui::Stroke,
+}
+/// Draws one frame and returns the drawn text by content.
+fn drawn(view: &mut View<State>, state: &mut State) -> HashMap<String, Drawn> {
+    let ctx = egui::Context::default();
+    let theme = theme();
+    let mut output = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                Pos2::ZERO,
+                egui::vec2(600.0, 500.0),
+            )),
+            ..Default::default()
+        },
+        |ui| view.show(ui, &theme, state),
+    );
+    output.textures_delta.clear();
+    let mut found = HashMap::new();
+    for clipped in output.shapes {
+        if let egui::Shape::Text(shape) = clipped.shape {
+            let format = &shape.galley.job.sections[0].format;
+            let color = if format.color == egui::Color32::PLACEHOLDER {
+                shape.fallback_color
+            } else {
+                format.color
+            };
+            found.insert(
+                shape.galley.text().to_owned(),
+                Drawn {
+                    color,
+                    underline: format.underline,
+                    strikethrough: format.strikethrough,
+                },
+            );
+        }
+    }
+    found
+}
+
+#[test]
+fn styling_attributes_take_constants_and_conditional_expressions() {
+    let mut view = view(
+        r#"<layout>
+            <text :color="enabled ? $theme.colors.red.l6 : $theme.colors.gray.l6"
+                  :strikethrough="enabled" underline="true">Task</text>
+            <text color="$theme.colors.fg.base">Plain</text>
+            <button :variant="!enabled ? 'ghost' : 'solid'" color="$theme.colors.red">Go</button>
+            <button id="sized" :size="enabled ? 'lg' : disabled ? 'xs' : 'md'">Size</button>
+        </layout>"#,
+    );
+    let t = theme();
+    let line = |color| egui::Stroke::new(1.0, color);
+    let mut state = State::default();
+    let off = drawn(&mut view, &mut state);
+    assert_eq!(
+        off["Task"],
+        Drawn {
+            color: t.colors.gray.l6,
+            underline: line(t.colors.gray.l6),
+            strikethrough: egui::Stroke::NONE,
+        }
+    );
+    assert_eq!(off["Plain"].color, t.colors.fg.base);
+    // A ghost button's text uses the scale's normal color.
+    assert_eq!(off["Go"].color, t.colors.red.l6);
+    assert_eq!(
+        view.response("sized").unwrap().rect.height(),
+        t.button.xs.size
+    );
+
+    state.enabled = true;
+    let on = drawn(&mut view, &mut state);
+    assert_eq!(
+        on["Task"],
+        Drawn {
+            color: t.colors.red.l6,
+            underline: line(t.colors.red.l6),
+            strikethrough: line(t.colors.red.l6),
+        }
+    );
+    // A solid button's text uses the scale's foreground.
+    assert_eq!(on["Go"].color, t.colors.red.foreground);
+    assert_eq!(
+        view.response("sized").unwrap().rect.height(),
+        t.button.lg.size
+    );
+    assert!(view.last_error().is_none());
+}
+
+#[test]
+fn styling_expression_errors_have_source_locations() {
+    for (source, message) in [
+        ("<text :color=\"gray\" />", "expected a quoted value"),
+        ("<text color=\"gray.l6\" />", "is not a color"),
+        (
+            "<text color=\"$theme.colors.gray.l11\" />",
+            "unknown theme color",
+        ),
+        (
+            "<text color=\"$theme.colors.gray\" />",
+            "unknown theme color",
+        ),
+        (
+            "<text color=\"$theme.text_size.md\" />",
+            "only $theme.colors",
+        ),
+        (
+            "<text color=\"$theme.colors.fg.base\" :color=\"$theme.colors.fg.base\" />",
+            "cannot combine",
+        ),
+        (
+            "<button color=\"$theme.colors.gray.l6\" />",
+            "unknown color scale",
+        ),
+        ("<button variant=\"$theme.colors.red\" />", "must be one of"),
+        (
+            "<button :variant=\"enabled ? 'big' : 'solid'\" />",
+            "must be one of",
+        ),
+        (
+            "<button :variant=\"count ? 'ghost' : 'solid'\" />",
+            "takes bool",
+        ),
+        (
+            "<button :variant=\"nope ? 'ghost' : 'solid'\" />",
+            "unknown binding 'nope'",
+        ),
+        ("<button :variant=\"enabled ? 'ghost'\" />", "expected ':'"),
+        ("<button :variant=\"'ghost' : 'solid'\" />", "unexpected"),
+        (
+            "<button :variant=\"enabled ? ghost : 'solid'\" />",
+            "expected a quoted value",
+        ),
+        (
+            "<button :variant=\"? 'ghost' : 'solid'\" />",
+            "needs a registered bool name",
+        ),
+        ("<text :strikethrough=\"count\" />", "takes bool"),
+        ("<text underline=\"yes\" />", "must be one of"),
+    ] {
+        let error = builder()
+            .load(Source::inline("bad.ecml", format!("\n{source}")))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
+#[test]
+fn text_click_events_fire_like_egui_and_make_the_text_unselectable() {
+    let log = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let (clicks, doubles) = (log.clone(), log.clone());
+    let mut v = builder()
+        .on("clicked", move |_| clicks.borrow_mut().push("click"))
+        .on("double_clicked", move |_| {
+            doubles.borrow_mut().push("double")
+        })
+        .load(Source::inline(
+            "test.ecml",
+            r#"<layout>
+                <text id="both" @click="clicked" @double_click="double_clicked">Both</text>
+                <text id="plain">Plain</text>
+            </layout>"#,
+        ))
+        .unwrap();
+    let ctx = egui::Context::default();
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    // Text with events senses clicks; plain text keeps egui's default.
+    assert!(v.response("both").unwrap().sense.senses_click());
+    let plain = v.response("plain").unwrap();
+    assert!(!plain.sense.senses_click() || plain.sense.senses_drag());
+    let pos = v.response("both").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert_eq!(*log.borrow(), ["click"]);
+    // The second release is a click and a double click, in that order, as in browsers.
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert_eq!(*log.borrow(), ["click", "click", "double"]);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn text_double_click_reaches_row_handlers() {
+    let ctx = egui::Context::default();
+    let mut view = todo_view(
+        r#"<layout>
+            <text e-for="todo in todos" id="label" @double_click="todo.select">{{ todo.title }}</text>
+        </layout>"#,
+    );
+    let mut state = Todos {
+        todos: vec![todo(1, "a"), todo(2, "b")],
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    // A single click does not select.
+    row_click(&ctx, &mut view, &mut state, "label", 2);
+    assert_eq!(state.selected, None);
+    row_click(&ctx, &mut view, &mut state, "label", 2);
+    assert_eq!(state.selected, Some(2));
+}
+
+#[test]
+fn text_event_errors_have_source_locations() {
+    for (source, message) in [
+        ("<text @double_click=\"missing\" />", "unknown handler"),
+        ("<text @click=\"\" />", "unknown handler"),
+        (
+            "<switch e-model=\"enabled\" @double_click=\"save\" />",
+            "unknown attribute",
+        ),
+        ("<button @double_click=\"save\" />", "unknown attribute"),
+        ("<text @dblclick=\"save\" />", "unknown attribute"),
+    ] {
+        let error = builder()
+            .load(Source::inline("bad.ecml", format!("\n{source}")))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
+/// Draws one frame with the pointer at `pointer` and returns the painted texts.
+fn painted<S: 'static>(
+    ctx: &egui::Context,
+    view: &mut View<S>,
+    state: &mut S,
+    pointer: Pos2,
+) -> Vec<String> {
+    let theme = theme();
+    let mut output = ctx.run_ui(
+        RawInput {
+            events: vec![Event::PointerMoved(pointer)],
+            screen_rect: Some(egui::Rect::from_min_size(
+                Pos2::ZERO,
+                egui::vec2(600.0, 500.0),
+            )),
+            ..Default::default()
+        },
+        |ui| view.show(ui, &theme, state),
+    );
+    output.textures_delta.clear();
+    output
+        .shapes
+        .into_iter()
+        .filter_map(|clipped| match clipped.shape {
+            egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn contains_pointer_follows_each_row_and_visible_keeps_the_space() {
+    let ctx = egui::Context::default();
+    let mut view = todo_view(
+        r#"<layout>
+            <layout e-for="todo in todos" id="row" main_dir="left_to_right">
+                <text id="title">{{ todo.title }}</text>
+                <button id="remove" :visible="$contains_pointer.row">Delete {{ todo.title }}</button>
+            </layout>
+        </layout>"#,
+    );
+    let mut state = Todos {
+        todos: vec![todo(1, "a"), todo(2, "b")],
+        ..Default::default()
+    };
+    let away = Pos2::new(590.0, 490.0);
+    let texts = painted(&ctx, &mut view, &mut state, away);
+    assert!(!texts.iter().any(|t| t.starts_with("Delete")), "{texts:?}");
+    // A hidden button keeps its space and does not respond.
+    let hidden = view.row_response("remove", &2).unwrap().clone();
+    assert!(hidden.rect.width() > 0.0 && !hidden.enabled());
+    let over_b = view.row_response("title", &2).unwrap().rect.center();
+    let texts = painted(&ctx, &mut view, &mut state, over_b);
+    assert!(texts.contains(&"Delete b".to_owned()), "{texts:?}");
+    assert!(!texts.contains(&"Delete a".to_owned()), "{texts:?}");
+    assert!(view.row_response("remove", &2).unwrap().enabled());
+    assert_eq!(view.row_response("remove", &2).unwrap().rect, hidden.rect);
+    // Moving onto the button keeps the row hovered, unlike egui's hovered().
+    let over_button = hidden.rect.center();
+    let texts = painted(&ctx, &mut view, &mut state, over_button);
+    assert!(texts.contains(&"Delete b".to_owned()), "{texts:?}");
+    assert!(view.last_error().is_none());
+}
+
+#[test]
+fn an_earlier_element_can_follow_a_later_one_a_frame_late() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout main_dir="left_to_right">
+            <text :visible="$contains_pointer.target" :color="!$contains_pointer.target ? $theme.colors.gray.l6 : $theme.colors.red.l6">Hint</text>
+            <button id="target">Target</button>
+            <template visible="false"><text>Hidden</text></template>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    let away = Pos2::new(590.0, 490.0);
+    let texts = painted(&ctx, &mut v, &mut state, away);
+    assert!(!texts.contains(&"Hint".to_owned()));
+    assert!(!texts.contains(&"Hidden".to_owned()));
+    let target = v.response("target").unwrap().rect.center();
+    // The hint is drawn before the target, so it reads the target's last area.
+    let texts = painted(&ctx, &mut v, &mut state, target);
+    assert!(texts.contains(&"Hint".to_owned()), "{texts:?}");
+    assert!(!texts.contains(&"Hidden".to_owned()));
+    let texts = painted(&ctx, &mut v, &mut state, away);
+    assert!(!texts.contains(&"Hint".to_owned()));
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn contains_pointer_and_visible_errors_have_source_locations() {
+    for (source, message) in [
+        (
+            "<text e-if=\"$contains_pointer.nope\" />",
+            "no element has id 'nope'",
+        ),
+        ("<text e-if=\"$hovered.x\" id=\"x\" />", "unknown built-in"),
+        (
+            "<text e-if=\"$contains_pointer.\" />",
+            "no element has id ''",
+        ),
+        (
+            "<layout><template id=\"f\"><text /></template><text e-if=\"$contains_pointer.f\" /></layout>",
+            "has no area of its own",
+        ),
+        ("<text visible=\"maybe\" />", "must be one of"),
+        (
+            "<text visible=\"false\" :visible=\"enabled\" />",
+            "cannot combine",
+        ),
+        ("<text :visible=\"count\" />", "takes bool"),
+    ] {
+        let error = builder()
+            .load(Source::inline("bad.ecml", format!("\n{source}")))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+    // A row element is not one element outside its loop, or in another loop.
+    for source in [
+        r#"<layout><text e-for="todo in todos" id="row" /><text e-if="$contains_pointer.row" /></layout>"#,
+        r#"<layout><text e-for="todo in todos" id="row" /><layout e-for="other in todos"><text e-if="$contains_pointer.row" /></layout></layout>"#,
+    ] {
+        let error = todos()
+            .load(Source::inline("bad.ecml", source))
+            .err()
+            .expect(source);
+        assert!(error.message.contains("not one element here"), "{error}");
+    }
+}
+
+#[test]
+fn an_inner_row_reads_its_own_outer_row() {
+    let ctx = egui::Context::default();
+    let mut view = groups()
+        .load(Source::inline(
+            "groups.ecml",
+            r#"<layout>
+                <layout e-for="group in groups" id="group">
+                    <text id="name">{{ group.name }}</text>
+                    <text e-for="item in group.items" :visible="$contains_pointer.group">{{ group.name }} {{ item.label }}</text>
+                </layout>
+            </layout>"#,
+        ))
+        .unwrap();
+    let mut state = Groups {
+        groups: vec![
+            ("a".into(), vec![item(1, "x")]),
+            ("b".into(), vec![item(2, "y")]),
+        ],
+        removed: vec![],
+        seen: Default::default(),
+    };
+    painted(&ctx, &mut view, &mut state, Pos2::new(590.0, 490.0));
+    let over_b = view
+        .row_response("name", &"b".to_owned())
+        .unwrap()
+        .rect
+        .center();
+    let texts = painted(&ctx, &mut view, &mut state, over_b);
+    assert!(texts.contains(&"b y".to_owned()), "{texts:?}");
+    assert!(!texts.contains(&"a x".to_owned()), "{texts:?}");
+}
+
+#[test]
+fn conditions_join_with_and_binding_tighter_than_or() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout>
+            <text e-if="enabled && disabled">Both</text>
+            <text e-if="disabled || enabled && disabled">Off</text>
+            <text e-if="!enabled && !disabled || enabled">On</text>
+            <text :color="$contains_pointer.target ? $theme.colors.red.l6 : $theme.colors.fg.base">Tom & Jerry &amp; co</text>
+            <button id="target">Target</button>
+        </layout>"#,
+    );
+    let away = Pos2::new(590.0, 490.0);
+    let mut state = State::default();
+    let texts = painted(&ctx, &mut v, &mut state, away);
+    assert!(texts.contains(&"Off".to_owned()), "{texts:?}");
+    assert!(!texts.contains(&"On".to_owned()) && !texts.contains(&"Both".to_owned()));
+    // A bare '&' is literal, as in HTML; entities still decode.
+    assert!(texts.contains(&"Tom & Jerry & co".to_owned()), "{texts:?}");
+    state.enabled = true;
+    let texts = painted(&ctx, &mut v, &mut state, away);
+    assert!(texts.contains(&"On".to_owned()), "{texts:?}");
+    assert!(!texts.contains(&"Off".to_owned()) && !texts.contains(&"Both".to_owned()));
+    for (source, message) in [
+        ("<text e-if=\"(enabled || disabled)\" />", "no parentheses"),
+        (
+            "<text e-if=\"enabled ||\" />",
+            "needs a registered bool name",
+        ),
+        ("<text e-if=\"enabled && count\" />", "takes bool"),
+        (
+            "<text e-if=\"$contains_focus.nope\" />",
+            "no element has id 'nope'",
+        ),
+        ("<text>&nbsp;</text>", "unsupported entity"),
+    ] {
+        let error = builder()
+            .load(Source::inline("bad.ecml", format!("\n{source}")))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
+#[test]
+fn contains_focus_lets_the_keyboard_reach_a_hover_only_button() {
+    let ctx = egui::Context::default();
+    let mut view = todo_view(
+        r#"<layout>
+            <layout e-for="todo in todos" id="row" main_dir="left_to_right">
+                <checkbox id="done" e-model="todo.done" />
+                <button id="remove" :visible="$contains_pointer.row || $contains_focus.row" @click="todo.remove">Delete</button>
+            </layout>
+        </layout>"#,
+    );
+    let mut state = Todos {
+        todos: vec![todo(1, "a"), todo(2, "b")],
+        ..Default::default()
+    };
+    let enabled =
+        |view: &View<Todos>, key: u32| view.row_response("remove", &key).unwrap().enabled();
+    let focused =
+        |view: &View<Todos>, id: &str, key: u32| view.row_response(id, &key).unwrap().has_focus();
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(!enabled(&view, 1) && !enabled(&view, 2));
+    // Tab onto the first checkbox; its row then shows Delete, so the next Tab reaches it.
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![key(egui::Key::Tab)],
+        false,
+    );
+    assert!(focused(&view, "done", 1));
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(enabled(&view, 1) && !enabled(&view, 2));
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![key(egui::Key::Tab)],
+        false,
+    );
+    assert!(focused(&view, "remove", 1));
+    // Leaving the row hides its Delete again.
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![key(egui::Key::Tab)],
+        false,
+    );
+    assert!(focused(&view, "done", 2));
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(!enabled(&view, 1) && enabled(&view, 2));
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![key(egui::Key::Tab)],
+        false,
+    );
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![key(egui::Key::Space)],
+        false,
+    );
+    assert_eq!(state.removed, [2]);
+}
+
+#[test]
+fn aria_label_names_controls_with_interpolation() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut view = todo_view(
+        r#"<layout>
+            <switch e-model="hide_done" aria_label="Hide done" />
+            <layout e-for="todo in todos" main_dir="left_to_right">
+                <checkbox e-model="todo.done" aria_label="{{ todo.title }}" />
+                <button aria_label="Delete {{ todo.title }}" @click="todo.remove">Delete</button>
+            </layout>
+        </layout>"#,
+    );
+    let mut state = Todos {
+        todos: vec![todo(1, "a"), todo(2, "b")],
+        ..Default::default()
+    };
+    let theme = theme();
+    let mut output = ctx.run_ui(RawInput::default(), |ui| view.show(ui, &theme, &mut state));
+    output.textures_delta.clear();
+    let nodes: Vec<_> = output
+        .platform_output
+        .accesskit_update
+        .expect("accesskit enabled")
+        .nodes;
+    let names = |role: Role| -> std::collections::BTreeSet<String> {
+        nodes
+            .iter()
+            .filter(|(_, n)| n.role() == role)
+            .map(|(_, n)| n.label().unwrap_or_default().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        names(Role::Button),
+        ["Delete a".into(), "Delete b".into()].into()
+    );
+    assert_eq!(names(Role::CheckBox), ["a".into(), "b".into()].into());
+    assert_eq!(names(Role::Switch), ["Hide done".into()].into());
+    let error = todos()
+        .load(Source::inline("bad.ecml", "<text aria_label=\"x\" />"))
+        .err()
+        .expect("text takes no aria_label");
+    assert!(error.message.contains("unknown attribute"), "{error}");
+}
+
+/// Draws one frame with `events` and returns the full output.
+fn output<S: 'static>(
+    ctx: &egui::Context,
+    view: &mut View<S>,
+    state: &mut S,
+    events: Vec<Event>,
+) -> egui::FullOutput {
+    let theme = theme();
+    let mut output = ctx.run_ui(
+        RawInput {
+            events,
+            screen_rect: Some(egui::Rect::from_min_size(
+                Pos2::ZERO,
+                egui::vec2(600.0, 500.0),
+            )),
+            ..Default::default()
+        },
+        |ui| view.show(ui, &theme, state),
+    );
+    output.textures_delta.clear();
+    output
+}
+fn text_shapes(output: &egui::FullOutput) -> HashMap<String, std::sync::Arc<egui::Galley>> {
+    output
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) => Some((text.galley.text().to_owned(), text.galley.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn text_takes_theme_sizes_weight_truncate_and_selectable() {
+    let ctx = egui::Context::default();
+    let long = "word ".repeat(60);
+    let mut v = view(&format!(
+        r#"<layout>
+            <text size="sm">Small</text>
+            <text :size="enabled ? 'xl' : 'xs'">Toggled</text>
+            <text font_weight="bold">Bold</text>
+            <text size="heading" font_weight="regular">Light heading</text>
+            <text truncate="true">{long}</text>
+            <text id="plain">Plain</text>
+            <text id="fixed" selectable="false">Fixed</text>
+        </layout>"#
+    ));
+    let t = theme();
+    let mut state = State::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let shapes = text_shapes(&out);
+    let font = |text: &str| shapes[text].job.sections[0].format.font_id.clone();
+    assert_eq!(font("Small").size, t.text_size.sm);
+    assert_eq!(font("Toggled").size, t.text_size.xs);
+    let family = |weight| {
+        crate::consts::FONT_MANAGER.get_egui_font_family(
+            &ctx,
+            crate::consts::DEFAULT_FONT_FAMILY_ALIAS,
+            weight,
+            false,
+        )
+    };
+    assert_eq!(font("Bold").family, family(FontWeight::Bold));
+    // An explicit weight overrides the heading preset's bold, keeping its size.
+    assert_eq!(font("Light heading").family, family(FontWeight::Regular));
+    assert_eq!(font("Light heading").size, t.text_size.lg);
+    assert!(shapes[long.trim()].elided, "truncated to one row");
+    // Selectable text senses clicks and drags for selection; selectable="false" does not.
+    assert!(v.response("plain").unwrap().sense.senses_drag());
+    assert!(!v.response("fixed").unwrap().sense.senses_drag());
+    state.enabled = true;
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert_eq!(
+        text_shapes(&out)["Toggled"].job.sections[0]
+            .format
+            .font_id
+            .size,
+        t.text_size.xl
+    );
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn loading_buttons_and_indeterminate_checkboxes_follow_their_conditions() {
+    use egui::accesskit::{Role, Toggled};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = view(
+        r#"<layout>
+            <button id="save" :loading="enabled" @click="increment">Save</button>
+            <button id="both" loading="true" disabled="true">Both</button>
+            <checkbox e-model="enabled" :indeterminate="!enabled" color="$theme.colors.red" />
+            <switch e-model="enabled" color="$theme.colors.green" />
+        </layout>"#,
+    );
+    let t = theme();
+    let mut state = State::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let nodes = out.platform_output.accesskit_update.clone().unwrap().nodes;
+    let checkbox = nodes
+        .iter()
+        .find(|(_, n)| n.role() == Role::CheckBox)
+        .unwrap();
+    assert_eq!(checkbox.1.toggled(), Some(Toggled::Mixed));
+    let filled = |out: &egui::FullOutput, color| {
+        out.shapes
+            .iter()
+            .any(|clipped| matches!(&clipped.shape, egui::Shape::Rect(rect) if rect.fill == color))
+    };
+    // The indeterminate box is filled with its color scale; the off switch is gray.
+    assert!(filled(&out, t.colors.red.l6));
+    assert!(v.response("save").unwrap().sense.senses_click());
+    // Disabled wins over loading: not focusable either.
+    assert!(!v.response("both").unwrap().sense.is_focusable());
+
+    state.enabled = true;
+    // The switch animates between colors; a new context starts it at its value.
+    let fresh = egui::Context::default();
+    let out = output(&fresh, &mut v, &mut state, vec![]);
+    assert!(
+        filled(&out, t.colors.green.l6),
+        "the on switch uses its scale"
+    );
+    output(&ctx, &mut v, &mut state, vec![]);
+    let save = v.response("save").unwrap().clone();
+    assert!(!save.sense.senses_click() && save.sense.is_focusable());
+    click(&ctx, &mut v, &mut state, "save");
+    assert_eq!(state.count, 0, "a loading button does not fire @click");
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn read_only_and_password_text_edits() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = view(
+        r#"<layout>
+            <text_edit id="name" e-model="name" :read_only="!enabled" autofocus="true"
+                       color="$theme.colors.red" @blur="blur" @submit="save" />
+            <text_edit id="secret" e-model="name" input_type="password"
+                       password_toggle_aria_label="Show {{ name }}" />
+        </layout>"#,
+    );
+    let mut state = State {
+        name: "hunter2".into(),
+        ..Default::default()
+    };
+    output(&ctx, &mut v, &mut state, vec![]);
+    output(&ctx, &mut v, &mut state, vec![]);
+    assert!(focused(&v, "name"), "read-only fields can still be focused");
+    output(&ctx, &mut v, &mut state, vec![Event::Text("x".into())]);
+    output(&ctx, &mut v, &mut state, vec![key(egui::Key::Enter)]);
+    for _ in 0..2 {
+        output(&ctx, &mut v, &mut state, vec![]);
+    }
+    assert_eq!(
+        state.name, "hunter2",
+        "typing does not edit a read-only field"
+    );
+    assert_eq!(
+        (state.saved.as_str(), state.blurs),
+        ("", 0),
+        "read-only fields fire nothing"
+    );
+
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let texts = text_shapes(&out);
+    assert_eq!(
+        texts.keys().filter(|t| t.as_str() == "hunter2").count(),
+        1,
+        "only the plain field shows it"
+    );
+    let nodes = out.platform_output.accesskit_update.clone().unwrap().nodes;
+    assert!(
+        nodes
+            .iter()
+            .any(|(_, n)| n.role() == Role::Button && n.label() == Some("Show hunter2")),
+        "the toggle name supports interpolation"
+    );
+
+    state.enabled = true;
+    output(&ctx, &mut v, &mut state, vec![]);
+    v.response("name").unwrap().request_focus();
+    output(&ctx, &mut v, &mut state, vec![]);
+    output(&ctx, &mut v, &mut state, vec![Event::Text("!".into())]);
+    assert_eq!(
+        state.name, "hunter2!",
+        "editable again once the condition is false"
+    );
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn new_attribute_errors_have_source_locations() {
+    for (source, message) in [
+        (
+            "<text selectable=\"true\" @click=\"increment\" />",
+            "never selectable",
+        ),
+        ("<text font_weight=\"heavy\" />", "must be one of"),
+        ("<text size=\"huge\" />", "must be one of"),
+        (
+            "<text_edit e-model=\"name\" input_type=\"email\" />",
+            "must be one of",
+        ),
+        (
+            "<checkbox e-model=\"enabled\" color=\"red\" />",
+            "not a color scale",
+        ),
+        (
+            "<switch e-model=\"enabled\" :color=\"enabled ? $theme.colors.red.l6 : $theme.colors.red\" />",
+            "color scale",
+        ),
+        ("<button loading=\"maybe\" />", "must be one of"),
+        (
+            "<switch e-model=\"enabled\" indeterminate=\"true\" />",
+            "unknown attribute",
+        ),
+    ] {
+        let error = builder()
+            .load(Source::inline("bad.ecml", format!("\n{source}")))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
+#[test]
+fn true_and_false_are_literals_in_every_condition() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout>
+            <text e-if="false">Never</text>
+            <text e-else-if="!false && true">Always</text>
+            <text e-if="enabled || false">Enabled</text>
+            <text :color="true ? $theme.colors.red.l6 : $theme.colors.gray.l6">Red</text>
+            <button id="off" :disabled="true" @click="increment">Off</button>
+            <button id="on" :disabled="!true" :loading="false" @click="increment">On</button>
+        </layout>"#,
+    );
+    let t = theme();
+    let mut state = State::default();
+    let shown = drawn(&mut v, &mut state);
+    assert!(!shown.contains_key("Never") && shown.contains_key("Always"));
+    assert!(!shown.contains_key("Enabled"));
+    assert_eq!(shown["Red"].color, t.colors.red.l6);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    click(&ctx, &mut v, &mut state, "off");
+    assert_eq!(state.count, 0);
+    click(&ctx, &mut v, &mut state, "on");
+    assert_eq!(state.count, 1);
+    state.enabled = true;
+    assert!(drawn(&mut v, &mut state).contains_key("Enabled"));
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn true_and_false_cannot_be_registered_or_used_as_aliases() {
+    let template = || Source::inline("t.ecml", "<text />");
+    let reserved = |error: Error| {
+        assert!(
+            error.message.contains("reserved for bool literals"),
+            "{error}"
+        );
+    };
+    reserved(
+        View::<State>::builder()
+            .bind("true", |s| s.enabled)
+            .load(template())
+            .err()
+            .expect("a binding named true"),
+    );
+    reserved(
+        View::<State>::builder()
+            .on("false", |_| {})
+            .load(template())
+            .err()
+            .expect("a handler named false"),
+    );
+    reserved(
+        todos()
+            .load(Source::inline(
+                "t.ecml",
+                r#"<layout><text e-for="true in todos">x</text></layout>"#,
+            ))
+            .err()
+            .expect("an alias named true"),
+    );
+}
+
+#[derive(Default)]
+struct Liked {
+    liked: bool,
+    count: i32,
+}
+fn liked_view(template: &str) -> Result<View<Liked>, Error> {
+    use crate::icon::ICONS;
+    View::<Liked>::builder()
+        .model("liked", |s| s.liked, |s, v| s.liked = v)
+        .bind("count", |s| s.count)
+        .bind("on", |_| ICONS.eye.clone())
+        .bind("off", |_| ICONS.eye_slash.clone())
+        .on("like", |s| s.liked = !s.liked)
+        .load(Source::inline("liked.ecml", template))
+}
+
+#[test]
+fn button_icons_come_from_icon_bindings_and_follow_conditions() {
+    use crate::icon::ICONS;
+    let ctx = egui::Context::default();
+    let mut v = liked_view(
+        r#"<layout>
+            <button id="plain">Like</button>
+            <button id="like" :icon_left="liked ? on : off" @click="like">Like</button>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Liked::default();
+    // egui registers an icon's bytes when it first draws it.
+    let drawn = |icon: &egui::ImageSource<'static>| ctx.try_load_bytes(icon.uri().unwrap()).is_ok();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let (plain, like) = (
+        v.response("plain").unwrap().rect.width(),
+        v.response("like").unwrap().rect.width(),
+    );
+    assert!(like > plain, "the icon takes space beside the label");
+    assert!(drawn(&ICONS.eye_slash), "liked is false, so the off icon");
+    assert!(!drawn(&ICONS.eye), "the on icon is not drawn yet");
+    let pos = v.response("like").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert!(state.liked);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(drawn(&ICONS.eye), "the condition now picks the on icon");
+    // An icon-only button names itself with aria_label; its label may be bound text.
+    let mut only =
+        liked_view(r#"<button id="only" :icon_right="on" aria_label="Show">{{ count }}</button>"#)
+            .unwrap();
+    frame(&ctx, &mut only, &mut state, vec![], false);
+    assert!(only.last_error().is_none() && v.last_error().is_none());
+}
+
+#[test]
+fn icon_errors_have_source_locations() {
+    for (source, message) in [
+        ("<button icon_left=\"on\">x</button>", "is not an icon"),
+        ("<button :icon_left=\"'on'\">x</button>", "is not an icon"),
+        ("<button :icon_left=\"count\">x</button>", "takes icon"),
+        (
+            "<button :icon_left=\"nope\">x</button>",
+            "unknown binding 'nope'",
+        ),
+        (
+            "<button :icon_left=\"liked ? on : count\">x</button>",
+            "takes icon",
+        ),
+        ("<button :icon_left=\"on\" />", "needs aria_label"),
+        ("<text>{{ on }}</text>", "cannot be shown as text"),
+        ("<text :color=\"on\" />", "is a name"),
+    ] {
+        let error = liked_view(&format!("\n{source}")).err().expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
+#[test]
+fn layouts_take_every_egui_direction_and_max_width() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout cross_align="center">
+            <layout main_dir="right_to_left">
+                <button id="first">First</button>
+                <button id="second">Second</button>
+            </layout>
+            <layout max_width="200.0">
+                <text_edit id="boxed" e-model="name" />
+            </layout>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let rect = |id: &str| v.response(id).unwrap().rect;
+    // Right to left: the first child sits at the right edge, the next to its left.
+    assert!(
+        (rect("first").right() - 600.0).abs() < 1.0,
+        "{:?}",
+        rect("first")
+    );
+    assert!(rect("second").right() < rect("first").left());
+    // A capped layout is placed by the parent's cross_align, here centered.
+    assert!((rect("boxed").width() - 200.0).abs() < 1.0);
+    assert!((rect("boxed").center().x - 300.0).abs() < 1.0);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn bottom_up_layouts_stack_from_the_bottom() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout main_dir="bottom_up">
+            <button id="low">Low</button>
+            <button id="high">High</button>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let rect = |id: &str| v.response(id).unwrap().rect;
+    assert!(rect("high").bottom() <= rect("low").top());
+}
+
+#[test]
+fn cards_frame_their_children_and_separators_draw_lines() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout>
+            <card id="block" size="sm">
+                <text_edit id="inside" e-model="name" />
+                <separator />
+                <text>Below</text>
+            </card>
+            <layout main_dir="left_to_right">
+                <card :size="enabled ? 'lg' : 'sm'"><button id="small">Small</button></card>
+                <separator ratio="0.5" />
+            </layout>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let inside = v.response("inside").unwrap().rect;
+    // In a vertical parent a card spans the width, less its own padding.
+    assert!(
+        inside.width() > 500.0 && inside.width() < 600.0,
+        "{inside:?}"
+    );
+    assert!(inside.left() > 0.0, "the card pads its children");
+    // In a row it fits its content.
+    assert!(v.response("small").unwrap().rect.right() < 300.0);
+    let lines = out
+        .shapes
+        .iter()
+        .filter(|c| matches!(c.shape, egui::Shape::LineSegment { .. }))
+        .count();
+    assert!(lines >= 2, "both separators draw a line");
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn frames_take_egui_frame_fields_and_keep_the_parent_layout() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout><frame id="box" outer_margin="4" inner_margin="6" inner_margin.left="10"
+                fill="$theme.colors.gray.l1" stroke.width="2.0" stroke.color="$theme.colors.red.l6"
+                corner_radius="8" corner_radius.se="0">
+            <button id="a">A</button>
+        </frame>
+        <layout main_dir="left_to_right">
+            <frame :fill="enabled ? $theme.colors.blue.l2 : $theme.colors.gray.l2">
+                <button id="left">Left</button>
+                <button id="right">Right</button>
+            </frame>
+        </layout></layout>"#,
+    );
+    let mut state = State::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let a = v.response("a").unwrap().rect;
+    // outer_margin, the stroke, then inner_margin (left overridden), as egui's total_margin.
+    assert!((a.left() - 16.0).abs() < 0.5, "{a:?}");
+    assert!((a.top() - 12.0).abs() < 0.5, "{a:?}");
+    // The frame's response covers it all, outer margin included, like egui's.
+    let frame = v.response("box").unwrap().rect;
+    assert!(
+        frame.left().abs() < 0.5 && frame.top().abs() < 0.5,
+        "{frame:?}"
+    );
+    assert!(
+        (frame.bottom() - (a.bottom() + 12.0)).abs() < 0.5,
+        "{frame:?}"
+    );
+    // No layout of its own: inside a row, children still go left to right.
+    let (left, right) = (
+        v.response("left").unwrap().rect,
+        v.response("right").unwrap().rect,
+    );
+    assert!(right.left() > left.right() && (right.top() - left.top()).abs() < 0.5);
+    let theme = theme();
+    let rects: Vec<_> = out
+        .shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Rect(r) => Some(r.clone()),
+            _ => None,
+        })
+        .collect();
+    let boxed = rects
+        .iter()
+        .find(|r| r.fill == theme.colors.gray.l1)
+        .expect("the frame paints its fill");
+    assert_eq!(boxed.stroke.width, 2.0);
+    assert_eq!(boxed.stroke.color, theme.colors.red.l6);
+    assert_eq!(
+        boxed.corner_radius,
+        egui::CornerRadius {
+            nw: 8,
+            ne: 8,
+            sw: 8,
+            se: 0
+        }
+    );
+    assert!(
+        rects.iter().any(|r| r.fill == theme.colors.gray.l2),
+        ":fill follows state"
+    );
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn layouts_and_cards_report_their_response() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout id="outer" max_width="300.0">
+            <card id="card" size="sm"><button id="inside">Inside</button></card>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let outer = v.response("outer").unwrap().rect;
+    let card = v.response("card").unwrap().rect;
+    let inside = v.response("inside").unwrap().rect;
+    assert!((outer.width() - 300.0).abs() < 1.0, "{outer:?}");
+    assert!(outer.contains_rect(card) && card.contains_rect(inside));
+    assert!(card.height() > inside.height(), "the card adds its padding");
+}
+
+#[test]
+fn layout_card_and_separator_errors_have_source_locations() {
+    for (source, message) in [
+        ("<layout main_dir=\"up\" />", "must be one of"),
+        ("<layout wrap=\"true\" />", "unknown attribute"),
+        ("<layout max_width=\"-1.0\" />", "must be at least 0.0"),
+        ("<card size=\"xl\" />", "must be one of"),
+        ("<card>Loose text</card>", "text content is only allowed"),
+        ("<separator ratio=\"2.0\" />", "must be from 0.0 to 1.0"),
+        (
+            "<separator><text /></separator>",
+            "only layout, frame, template, slot, card and components",
+        ),
+        (
+            "<layout direction=\"left_to_right\" />",
+            "unknown attribute",
+        ),
+        (
+            "<layout cross_justify=\"yes\" />",
+            "must be one of true, false",
+        ),
+        (
+            "<layout main_align=\"start\" />",
+            "must be one of min, center, max",
+        ),
+        ("<layout opacity=\"1.5\" />", "must be from 0.0 to 1.0"),
+        ("<layout min_height=\"100\" />", "write 100.0"),
+        ("<frame padding=\"4\" />", "unknown attribute"),
+        ("<frame inner_margin=\"200\" />", "integer from -128 to 127"),
+        ("<frame inner_margin.top=\"1.5\" />", "is a float"),
+        ("<frame corner_radius.nw=\"-1\" />", "integer from 0 to 255"),
+        ("<frame fill=\"red\" />", "is not a color"),
+        ("<frame stroke.width=\"-1.0\" />", "must be at least 0.0"),
+        ("<frame main_dir=\"left_to_right\" />", "unknown attribute"),
+        ("<frame>Loose text</frame>", "text content is only allowed"),
+    ] {
+        let error = builder()
+            .load(Source::inline("bad.ecml", format!("\n{source}")))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
+#[derive(Default)]
+struct Metrics {
+    name: String,
+    compact: bool,
+    pad: i8,
+    radius: u8,
+    gap: f32,
+    width: f32,
+    hint: String,
+    draft: String,
+}
+fn metrics() -> Builder<Metrics> {
+    View::<Metrics>::builder()
+        .model("name", |s| s.name.clone(), |s, v| s.name = v)
+        .model("compact", |s| s.compact, |s, v| s.compact = v)
+        .bind("pad", |s| s.pad)
+        .bind("radius", |s| s.radius)
+        .bind("gap", |s| s.gap)
+        .bind("width", |s| s.width)
+        .bind("hint", |s| s.hint.clone())
+        .model("draft", |s| s.draft.clone(), |s, v| s.draft = v)
+}
+fn metrics_view(template: &str) -> View<Metrics> {
+    metrics()
+        .load(Source::inline("metrics.ecml", template))
+        .unwrap()
+}
+
+#[test]
+fn numeric_literals_and_bindings_take_the_egui_field_type_exactly() {
+    for source in [
+        r#"<frame inner_margin="-4" outer_margin="4_i8" corner_radius="5u8" stroke.width="1.5e1" />"#,
+        r#"<layout item_spacing.x="8." item_spacing.y="1_000.0_f32" max_width="320.0" />"#,
+        r#"<frame :inner_margin.top="pad" :corner_radius="compact ? 2 : radius" :stroke.width="gap" />"#,
+        r#"<separator :ratio="compact ? 0.5 : 1.0" />"#,
+    ] {
+        metrics()
+            .load(Source::inline("ok.ecml", source))
+            .unwrap_or_else(|e| panic!("{source}: {e}"));
+    }
+    for (source, message) in [
+        (
+            r#"<frame inner_margin="5_i32" />"#,
+            "is i32, but this attribute takes i8",
+        ),
+        (r#"<frame inner_margin="1.0" />"#, "is a float"),
+        (r#"<layout item_spacing.y="8" />"#, "write 8.0"),
+        (
+            r#"<layout max_width="8_i8" />"#,
+            "is i8, but this attribute takes f32",
+        ),
+        (r#"<frame corner_radius="-1" />"#, "integer from 0 to 255"),
+        (
+            r#"<frame inner_margin="128" />"#,
+            "integer from -128 to 127",
+        ),
+        (r#"<frame :inner_margin="'4'" />"#, "write numbers unquoted"),
+        (
+            r#"<frame inner_margin="pad" />"#,
+            ":inner_margin=\"pad\" for a binding",
+        ),
+        (
+            r#"<frame :inner_margin.top="gap" />"#,
+            "has type f32, but this attribute takes i8",
+        ),
+        (
+            r#"<frame :corner_radius="pad" />"#,
+            "has type i8, but this attribute takes u8",
+        ),
+        (
+            r#"<layout :max_width="pad" />"#,
+            "has type i8, but this attribute takes f32",
+        ),
+        (
+            r#"<separator :ratio="compact ? 2.0 : 1.0" />"#,
+            "must be from 0.0 to 1.0",
+        ),
+        (
+            r#"<frame inner_margin="4" :inner_margin="pad" />"#,
+            "cannot combine",
+        ),
+    ] {
+        let error = metrics()
+            .load(Source::inline("bad.ecml", format!("\n{source}")))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
+#[test]
+fn numeric_bindings_set_frame_and_layout_fields_each_pass() {
+    let ctx = egui::Context::default();
+    let mut v = metrics_view(
+        r#"<layout :item_spacing.y="compact ? 0.0 : gap">
+            <frame id="box" :inner_margin.top="pad" :inner_margin.left="compact ? 0 : pad">
+                <button id="a">A</button>
+            </frame>
+            <button id="b">B</button>
+        </layout>"#,
+    );
+    let mut state = Metrics {
+        pad: 20,
+        gap: 30.0,
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let rect = |v: &View<Metrics>, id: &str| v.response(id).unwrap().rect;
+    assert!(
+        (rect(&v, "a").top() - 20.0).abs() < 0.5,
+        "{:?}",
+        rect(&v, "a")
+    );
+    assert!(
+        (rect(&v, "a").left() - 20.0).abs() < 0.5,
+        "{:?}",
+        rect(&v, "a")
+    );
+    let gap = rect(&v, "b").top() - rect(&v, "box").bottom();
+    assert!((gap - 30.0).abs() < 0.5, "{gap}");
+    // Bindings are read each pass, and conditions pick literals or bindings.
+    state.pad = 4;
+    state.compact = true;
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(
+        (rect(&v, "a").top() - 4.0).abs() < 0.5,
+        "{:?}",
+        rect(&v, "a")
+    );
+    assert!(rect(&v, "a").left().abs() < 0.5, "{:?}", rect(&v, "a"));
+    assert!((rect(&v, "b").top() - rect(&v, "box").bottom()).abs() < 0.5);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn f32_bindings_outside_the_egui_range_are_clamped_and_reported() {
+    let ctx = egui::Context::default();
+    let mut v = metrics_view(
+        "<layout>\n    <text_edit id=\"t\" e-model=\"name\" :width=\"width\" />\n</layout>",
+    );
+    let mut state = Metrics {
+        width: -5.0,
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let error = v.last_error().expect("a negative width is reported");
+    assert!(
+        error.message.contains("':width' is -5.0") && error.message.contains("drawn as 0.0"),
+        "{error}"
+    );
+    assert_eq!((error.line, error.column), (2, 38), "{error}");
+    state.width = f32::NAN;
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(v.last_error().is_some_and(|e| e.message.contains("NaN")));
+    // Fixing the value clears the report on the next pass.
+    state.width = 150.0;
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(v.last_error().is_none());
+    assert!((v.response("t").unwrap().rect.width() - 150.0).abs() < 1.0);
+}
+
+#[test]
+fn text_attributes_take_quoted_text_bindings_and_conditions() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = metrics_view(
+        r#"<layout>
+            <button :aria_label="compact ? 'Short {{ name }}' : 'It\'s {{ name }}'">x</button>
+            <switch e-model="compact" :aria_label="hint" />
+            <text_edit e-model="draft" :placeholder="compact ? '$5 off' : '{{ name }}?'" />
+        </layout>"#,
+    );
+    let mut state = Metrics {
+        name: "Ann".into(),
+        hint: "Compact".into(),
+        ..Default::default()
+    };
+    let theme = theme();
+    let mut labels = |state: &mut Metrics| {
+        let mut output = ctx.run_ui(RawInput::default(), |ui| v.show(ui, &theme, state));
+        output.textures_delta.clear();
+        let nodes = output.platform_output.accesskit_update.unwrap().nodes;
+        let label = |role: Role| {
+            nodes
+                .iter()
+                .find(|(_, n)| n.role() == role)
+                .and_then(|(_, n)| n.label())
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let texts: Vec<String> = output
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        (label(Role::Button), label(Role::Switch), texts)
+    };
+    let (button, switch, texts) = labels(&mut state);
+    assert_eq!(button, "It's Ann");
+    assert_eq!(switch, "Compact");
+    assert!(texts.iter().any(|t| t == "Ann?"), "{texts:?}");
+    state.compact = true;
+    let (button, _, texts) = labels(&mut state);
+    assert_eq!(button, "Short Ann");
+    assert!(texts.iter().any(|t| t == "$5 off"), "{texts:?}");
+    for (source, message) in [
+        (
+            r#"<text_edit e-model="name" :placeholder="$theme.colors.red" />"#,
+            "is not text",
+        ),
+        (
+            r#"<text_edit e-model="name" :placeholder="'{{ nope }}'" />"#,
+            "unknown binding 'nope'",
+        ),
+        (r#"<button :aria_label="4">x</button>"#, "is not text"),
+        (
+            r#"<button aria_label="a" :aria_label="hint">x</button>"#,
+            "cannot combine",
+        ),
+    ] {
+        let error = metrics()
+            .load(Source::inline("bad.ecml", format!("\n{source}")))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
+#[test]
+fn layouts_take_egui_ui_sizing() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout>
+            <layout id="sized" width="200.0" height="120.0"><text>A</text></layout>
+            <layout id="grown" min_width="100.0" min_height="150.0"><text>B</text></layout>
+            <layout id="row" main_dir="left_to_right" take_available_width="true">
+                <button>X</button>
+            </layout>
+            <layout id="capped" max_width="80.0" max_height="30.0"><text>C</text></layout>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let rect = |id: &str| v.response(id).unwrap().rect;
+    assert!(
+        (rect("sized").width() - 200.0).abs() < 0.5,
+        "{:?}",
+        rect("sized")
+    );
+    assert!(
+        (rect("sized").height() - 120.0).abs() < 0.5,
+        "{:?}",
+        rect("sized")
+    );
+    assert!(rect("grown").width() >= 100.0 && rect("grown").height() >= 150.0);
+    assert!(
+        (rect("row").width() - 600.0).abs() < 0.5,
+        "{:?}",
+        rect("row")
+    );
+    assert!(rect("capped").width() <= 80.0 && rect("capped").height() <= 30.0);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn layouts_take_every_egui_layout_field() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout>
+            <layout id="wrap" main_dir="left_to_right" main_wrap="true" max_width="120.0">
+                <button id="w1">One</button><button>Two</button>
+                <button>Three</button><button id="w4">Four</button>
+            </layout>
+            <layout cross_justify="true"><button id="wide">Wide</button></layout>
+            <layout id="centered" height="200.0" main_justify="true" main_align="center">
+                <text id="middle">Middle</text>
+            </layout>
+            <layout id="tall" height="100.0" main_justify="true">
+                <button id="stretched">Stretched</button>
+            </layout>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let rect = |id: &str| v.response(id).unwrap().rect;
+    assert!(
+        rect("w4").top() >= rect("w1").bottom(),
+        "main_wrap starts new rows: {:?} {:?} {:?}",
+        rect("w1"),
+        rect("w4"),
+        rect("wrap")
+    );
+    assert!(
+        (rect("wide").width() - 600.0).abs() < 0.5,
+        "{:?}",
+        rect("wide")
+    );
+    // Like egui's Button, a button paints the whole justified slot, not only its response.
+    let painted = |r: egui::Rect| {
+        out.shapes.iter().any(|c| {
+            matches!(&c.shape, egui::Shape::Rect(shape) if (shape.rect.width() - r.width()).abs() < 0.5
+                && (shape.rect.height() - r.height()).abs() < 0.5)
+        })
+    };
+    assert!(painted(rect("wide")), "cross_justify stretches the button");
+    assert!(
+        (rect("stretched").height() - 100.0).abs() < 0.5 && painted(rect("stretched")),
+        "main_justify stretches it along the main axis: {:?}",
+        rect("stretched")
+    );
+    // A text keeps its size, and main_align places it in the justified slot.
+    let middle = (out.shapes.iter())
+        .find_map(|c| match &c.shape {
+            egui::Shape::Text(t) if t.galley.text() == "Middle" => {
+                Some(egui::Rect::from_min_size(t.pos, t.galley.size()))
+            }
+            _ => None,
+        })
+        .expect("the text is painted");
+    let centered = rect("centered");
+    assert!(
+        (middle.center().y - centered.center().y).abs() < 1.0,
+        "{middle:?} in {centered:?}"
+    );
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn layouts_disable_and_fade_their_subtree() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout>
+            <layout :disabled="disabled"><button id="off" @click="increment">Off</button></layout>
+            <button id="on" @click="increment">On</button>
+        </layout>"#,
+    );
+    let mut state = State::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    click(&ctx, &mut v, &mut state, "off");
+    assert_eq!(state.count, 0, "a disabled layout disables its children");
+    click(&ctx, &mut v, &mut state, "on");
+    assert_eq!(state.count, 1, "siblings stay enabled");
+    state.enabled = true;
+    // egui hit-tests against the previous pass's widgets, so let the enabled button register.
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    click(&ctx, &mut v, &mut state, "off");
+    assert_eq!(state.count, 2, ":disabled follows its binding");
+
+    let shapes = |template: &str| {
+        let mut v = view(template);
+        let out = output(&ctx, &mut v, &mut State::default(), vec![]);
+        // egui's painter turns every shape into a Noop at opacity 0.
+        (out.shapes.iter())
+            .filter(|c| !matches!(c.shape, egui::Shape::Noop))
+            .count()
+    };
+    assert!(shapes(r#"<layout><button>B</button></layout>"#) > 0);
+    assert_eq!(
+        shapes(r#"<layout opacity="0.0"><button>B</button></layout>"#),
+        0
+    );
+}
+
+#[test]
+fn layout_sizing_bindings_are_f32_and_clamped() {
+    let ctx = egui::Context::default();
+    let mut v = metrics_view(
+        r#"<layout id="box" :min_height="width" :opacity="gap"><text>A</text></layout>"#,
+    );
+    let mut state = Metrics {
+        width: 140.0,
+        gap: 2.0,
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(v.response("box").unwrap().rect.height() >= 140.0);
+    let error = v.last_error().expect("opacity 2.0 is out of range");
+    assert!(
+        error
+            .message
+            .contains("':opacity' is 2.0, but must be from 0.0 to 1.0"),
+        "{error}"
+    );
+    assert!(
+        metrics()
+            .load(Source::inline(
+                "bad.ecml",
+                r#"<layout :min_height="pad" />"#
+            ))
+            .err()
+            .unwrap()
+            .message
+            .contains("has type i8, but this attribute takes f32")
+    );
+}
+
+#[test]
+fn a_bound_height_spacer_centers_a_measured_group_from_rust() {
+    // The host pattern from ecml_hello_world: Rust reads the group's height from the
+    // previous show and binds the space above it; an empty layout with a height takes it.
+    let ctx = egui::Context::default();
+    let mut v = metrics_view(
+        r#"<layout cross_align="center">
+            <layout :height="width" />
+            <layout id="page" max_width="200.0">
+                <text>One</text>
+                <text>Two</text>
+                <text>Three</text>
+            </layout>
+        </layout>"#,
+    );
+    let mut state = Metrics::default();
+    let theme = theme();
+    let mut passes = 0;
+    for _ in 0..2 {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(600.0, 500.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                let available = ui.available_height();
+                let page = v.response("page").map_or(0.0, |r| r.rect.height());
+                let top = ((available - page) / 2.0 - ui.spacing().item_spacing.y).max(0.0);
+                if top != state.width {
+                    state.width = top;
+                    ui.ctx().request_discard("center");
+                }
+                v.show(ui, &theme, &mut state);
+            },
+        );
+        output.textures_delta.clear();
+        passes += output.platform_output.num_completed_passes;
+    }
+    let page = v.response("page").unwrap().rect;
+    assert!(page.height() > 40.0, "{page:?}");
+    assert!((page.center().y - 250.0).abs() < 0.5, "{page:?}");
+    // The 200-point box is centered horizontally; the response covers its content.
+    assert!((page.left() - 200.0).abs() < 0.5, "{page:?}");
+    // The first frame measures and redraws once; the second is already stable.
+    assert_eq!(passes, 3);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn hello_world_centers_its_card_and_fits_its_window() {
+    // ecml_hello_world's template and host code, at its window size.
+    #[derive(Default)]
+    struct Hello {
+        name: String,
+        count: i32,
+        enabled: bool,
+        dark: bool,
+        top_space: f32,
+    }
+    let mut v = View::<Hello>::builder()
+        .model("name", |s| s.name.clone(), |s, value| s.name = value)
+        .model("enabled", |s| s.enabled, |s, value| s.enabled = value)
+        .bind("count", |s| s.count)
+        .bind("top_space", |s| s.top_space)
+        .bind("can_increment", |s| s.enabled && s.count < 10)
+        .bind("theme_label", |s| {
+            if s.dark { "Light mode" } else { "Dark mode" }.to_owned()
+        })
+        .on("increment", |s| s.count += 1)
+        .on("reset", |s| s.count = 0)
+        .on("toggle_theme", |s| s.dark = !s.dark)
+        .load(Source::inline(
+            "counter.ecml",
+            include_str!("../../examples/ecml_hello_world/counter.ecml"),
+        ))
+        .unwrap();
+    let ctx = egui::Context::default();
+    let theme = theme();
+    let mut state = Hello {
+        enabled: true,
+        ..Default::default()
+    };
+    let mut panel = egui::Rect::NOTHING;
+    for size in [
+        egui::vec2(480.0, 460.0),
+        egui::vec2(480.0, 460.0),
+        egui::vec2(480.0, 800.0),
+    ] {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, size)),
+                ..Default::default()
+            },
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    panel = ui.available_rect_before_wrap();
+                    let available = ui.available_height();
+                    let card = v.response("page").map_or(0.0, |r| r.rect.height());
+                    let gap = ui.spacing().item_spacing.y;
+                    let top_space = ((available - card) / 2.0 - gap).max(0.0);
+                    if top_space != state.top_space {
+                        state.top_space = top_space;
+                        ui.ctx().request_discard("center the ECML card");
+                    }
+                    v.show(ui, &theme, &mut state);
+                });
+            },
+        );
+        output.textures_delta.clear();
+        let page = v.response("page").unwrap().rect;
+        assert!(
+            (page.center().y - panel.center().y).abs() < 1.0,
+            "{size:?}: card {page:?} in panel {panel:?}"
+        );
+        let button = v.response("increment").unwrap().rect;
+        assert!(
+            panel.contains_rect(button),
+            "button {button:?} outside {panel:?}"
+        );
+        let (toggle, input) = (v.response("enabled").unwrap(), v.response("name").unwrap());
+        assert!(
+            toggle.rect.top() - input.rect.bottom() < 120.0,
+            "a row consumed the remaining window height"
+        );
+    }
+    assert!(v.last_error().is_none());
+}
+
+#[derive(Default)]
+struct Board {
+    filter: String,
+    ratio: f32,
+    total: i32,
+    dark: bool,
+    removed: usize,
+}
+fn board_view(template: &str) -> Result<View<Board>, Error> {
+    use crate::icon::ICONS;
+    View::<Board>::builder()
+        .model("filter", |s| s.filter.clone(), |s, v| s.filter = v)
+        .model("dark", |s| s.dark, |s, v| s.dark = v)
+        .bind("ratio", |s| s.ratio)
+        .bind("total", |s| s.total)
+        .bind("on", |_| ICONS.eye.clone())
+        .bind("off", |_| ICONS.eye_slash.clone())
+        .on("toggle", |s| s.dark = !s.dark)
+        .on("remove", |s| s.removed += 1)
+        .load(Source::inline("board.ecml", template))
+}
+fn access_nodes(output: &egui::FullOutput) -> Vec<egui::accesskit::Node> {
+    output
+        .platform_output
+        .accesskit_update
+        .clone()
+        .expect("accesskit enabled")
+        .nodes
+        .into_iter()
+        .map(|(_, node)| node)
+        .collect()
+}
+
+#[test]
+fn icon_buttons_take_icon_bindings_name_themselves_and_click() {
+    use crate::icon::ICONS;
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = board_view(
+        r#"<icon_button id="theme" size="sm" variant="outline" :icon="dark ? on : off"
+                        :aria_label="dark ? 'Light mode' : 'Dark mode'" @click="toggle" />"#,
+    )
+    .unwrap();
+    let mut state = Board::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let size = v.response("theme").unwrap().rect.size();
+    assert_eq!(
+        size,
+        egui::vec2(theme().button.sm.size, theme().button.sm.size)
+    );
+    let named = access_nodes(&out)
+        .iter()
+        .any(|n| n.role() == Role::Button && n.label() == Some("Dark mode"));
+    assert!(named, "aria_label names the icon button");
+    assert!(ctx.try_load_bytes(ICONS.eye_slash.uri().unwrap()).is_ok());
+    let pos = v.response("theme").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert!(state.dark);
+    output(&ctx, &mut v, &mut state, vec![]);
+    assert!(
+        ctx.try_load_bytes(ICONS.eye.uri().unwrap()).is_ok(),
+        "the condition picks on"
+    );
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn tooltips_show_their_text_while_the_target_has_keyboard_focus() {
+    let ctx = egui::Context::default();
+    let mut v = board_view(
+        r#"<layout main_dir="left_to_right">
+            <icon_button id="remove" :icon="on" aria_label="Delete a" tooltip="Delete {{ total }}"
+                         @click="remove" />
+            <button id="save" tooltip="Save it">Save</button>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Board {
+        total: 3,
+        ..Default::default()
+    };
+    let shown = |out: &egui::FullOutput, text: &str| text_shapes(out).contains_key(text);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(!shown(&out, "Delete 3"), "hidden until hovered or focused");
+    output(&ctx, &mut v, &mut state, vec![key(egui::Key::Tab)]);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(v.response("remove").unwrap().has_focus());
+    assert!(
+        shown(&out, "Delete 3"),
+        "keyboard focus shows the interpolated tooltip"
+    );
+    assert!(!shown(&out, "Save it"));
+    output(&ctx, &mut v, &mut state, vec![key(egui::Key::Tab)]);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(
+        shown(&out, "Save it") && !shown(&out, "Delete 3"),
+        "button tooltips too"
+    );
+}
+
+#[test]
+fn progress_fills_the_row_and_reads_its_name_and_value() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = board_view(
+        r#"<layout>
+            <progress id="done" :value="ratio" aria_label="Completed" />
+            <progress id="busy" width="120.0" height="4.0" />
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Board {
+        ratio: 0.6,
+        ..Default::default()
+    };
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    // The 600 point wide screen, less the root Ui's margins.
+    let done = v.response("done").unwrap().rect;
+    assert!(done.width() > 560.0, "fills the row: {done:?}");
+    assert_eq!(
+        v.response("busy").unwrap().rect.size(),
+        egui::vec2(120.0, 4.0)
+    );
+    let bar = access_nodes(&out)
+        .into_iter()
+        .find(|n| n.role() == Role::ProgressIndicator && n.label() == Some("Completed"))
+        .expect("aria_label names the bar");
+    assert_eq!(bar.numeric_value().map(f64::round), Some(60.0));
+    // A bound value outside 0.0..=1.0 is clamped and reported.
+    state.ratio = 1.5;
+    output(&ctx, &mut v, &mut state, vec![]);
+    let error = v.last_error().expect("out of range");
+    assert!(error.message.contains("must be from 0.0 to 1.0"), "{error}");
+}
+
+#[test]
+fn segmented_control_writes_the_chosen_value_to_a_string_model() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = board_view(
+        r#"<segmented_control id="filter" e-model="filter">
+            <choice value="all">All {{ total }}</choice>
+            <choice value="active">Active</choice>
+            <choice value="completed">Completed</choice>
+        </segmented_control>"#,
+    )
+    .unwrap();
+    let mut state = Board {
+        filter: "all".into(),
+        total: 5,
+        ..Default::default()
+    };
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let radios: Vec<_> = access_nodes(&out)
+        .into_iter()
+        .filter(|n| n.role() == Role::RadioButton)
+        .map(|n| n.label().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(radios.len(), 3);
+    assert!(
+        radios.contains(&"All 5".to_owned()),
+        "labels interpolate: {radios:?}"
+    );
+    let group = v.response("filter").unwrap().rect;
+    click_at(
+        &ctx,
+        &mut v,
+        &mut state,
+        egui::pos2(group.right() - 4.0, group.center().y),
+    );
+    assert_eq!(state.filter, "completed");
+    // A model matching no choice selects none, and is left alone until one is chosen.
+    state.filter = "other".into();
+    output(&ctx, &mut v, &mut state, vec![]);
+    assert_eq!(state.filter, "other");
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn icons_take_style_fields_and_an_optional_name() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = board_view(
+        r#"<layout>
+            <icon id="big" :icon="on" box_size="48.0" icon_size="24.0"
+                  color="$theme.colors.fg.subtle" aria_label="Nothing to do" />
+            <icon id="plain" :icon="off" />
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Board::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert_eq!(
+        v.response("big").unwrap().rect.size(),
+        egui::vec2(48.0, 48.0)
+    );
+    let md = theme().text_size.md;
+    assert_eq!(v.response("plain").unwrap().rect.size(), egui::vec2(md, md));
+    let images: Vec<_> = access_nodes(&out)
+        .into_iter()
+        .filter(|n| n.role() == Role::Image)
+        .map(|n| n.label().map(str::to_owned))
+        .collect();
+    assert!(images.contains(&Some("Nothing to do".into())), "{images:?}");
+}
+
+#[test]
+fn new_component_errors_have_source_locations() {
+    for (source, message) in [
+        ("<icon_button aria_label=\"x\" />", "needs :icon"),
+        ("<icon_button :icon=\"on\" />", "needs aria_label"),
+        (
+            "<icon_button icon=\"on\" aria_label=\"x\" />",
+            "is not an icon",
+        ),
+        (
+            "<icon_button :icon=\"on\" aria_label=\"x\" disabled=\"true\" />",
+            "unknown attribute",
+        ),
+        ("<icon />", "needs :icon"),
+        ("<icon :icon=\"on\" color=\"red\" />", "is not a color"),
+        ("<progress value=\"1.5\" />", "must be from 0.0 to 1.0"),
+        ("<progress :value=\"total\" />", "takes f32"),
+        ("<text tooltip=\"x\" />", "unknown attribute"),
+        (
+            "<segmented_control e-model=\"dark\"><choice value=\"a\">A</choice></segmented_control>",
+            "takes String",
+        ),
+        (
+            "<segmented_control e-model=\"filter\" />",
+            "at least one <choice",
+        ),
+        (
+            "<segmented_control e-model=\"filter\"><text /></segmented_control>",
+            "accepts only <choice>",
+        ),
+        (
+            "<segmented_control e-model=\"filter\"><choice>A</choice></segmented_control>",
+            "needs value",
+        ),
+        (
+            "<segmented_control e-model=\"filter\"><choice value=\"a\" id=\"x\">A</choice></segmented_control>",
+            "takes only value",
+        ),
+        (
+            "<segmented_control e-model=\"filter\"><choice value=\"a\" e-if=\"dark\">A</choice></segmented_control>",
+            "takes only value",
+        ),
+        (
+            "<segmented_control e-model=\"filter\"><choice value=\"a\">A</choice><choice value=\"a\">B</choice></segmented_control>",
+            "duplicate choice value",
+        ),
+        (
+            "<layout><choice value=\"a\" /></layout>",
+            "unknown component 'choice'",
+        ),
+    ] {
+        let error = board_view(&format!("\n{source}")).err().expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
+// ---- imports, props and slots ----
+
+/// An inline root with other files its imports may name, by path from the root.
+fn files<S: 'static>(builder: Builder<S>, files: &[(&str, &str)]) -> Result<View<S>, Error> {
+    let (root, rest) = files.split_first().expect("a root file");
+    let mut source = Source::inline(root.0, root.1);
+    for (name, text) in rest {
+        source = source.with_import(*name, *text);
+    }
+    builder.load(source)
+}
+const PANEL: &str = r#"define Props {
+    title: String,
+}
+define Slots {
+    default,
+    footer,
+}
+<frame id="box" inner_margin="4">
+    <layout>
+        <text id="title">{{ title }}</text>
+        <slot />
+        <slot name="footer"><text id="fallback">No footer</text></slot>
+    </layout>
+</frame>"#;
+const FIELD: &str = r#"<!-- A labelled text field. -->
+import Panel from "../panel.ecml"
+define Props {
+    value: &mut String,
+    label: String,
+    locked: bool = false
+}
+<layout main_dir="left_to_right">
+    <text id="label">{{ label }}</text>
+    <text_edit id="input" e-model="value" :disabled="locked" width="120.0" />
+</layout>"#;
+
+#[test]
+fn components_take_props_and_fill_slots_from_the_caller() {
+    let ctx = egui::Context::default();
+    let mut view = files(
+        builder(),
+        &[
+            (
+                "ui/root.ecml",
+                r#"import Panel from "./panel.ecml"
+import Field from "./parts/field.ecml"
+
+<layout>
+    <Panel id="panel" title="Settings {{ count }}">
+        <Field id="field" :value="name" label="Name" :locked="disabled" />
+        <template #footer>
+            <button id="inc" @click="increment">Inc</button>
+        </template>
+    </Panel>
+    <Panel id="plain" :title="'Plain'" />
+</layout>"#,
+            ),
+            ("ui/panel.ecml", PANEL),
+            ("ui/parts/field.ecml", FIELD),
+        ],
+    )
+    .unwrap();
+    let mut state = State {
+        enabled: true,
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    // The instance's id names the component's root; ids inside it are prefixed by it.
+    assert!(view.response("panel").is_some());
+    assert!(view.response("panel.title").is_some());
+    assert!(view.response("plain.title").is_some());
+    // Slot content belongs to the caller: its ids are the caller's.
+    assert!(view.response("inc").is_some());
+    assert!(view.response("field.input").is_some());
+    // A slot the caller does not fill draws its fallback.
+    assert!(view.response("panel.fallback").is_none());
+    assert!(view.response("plain.fallback").is_some());
+    click(&ctx, &mut view, &mut state, "inc");
+    assert_eq!(state.count, 1);
+    // A &mut prop writes through to the caller's model.
+    view.response("field.input").unwrap().request_focus();
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![Event::Text("Ann".into())],
+        true,
+    );
+    assert_eq!(state.name, "Ann");
+    // A bool prop takes the caller's condition.
+    state.enabled = false;
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(!view.response("field.input").unwrap().enabled());
+}
+
+#[test]
+fn component_errors_name_the_file_and_where_it_is_used() {
+    let root = |body: &str| {
+        format!(
+            "import Field from \"./field.ecml\"\nimport Panel from \"./panel.ecml\"\n<layout>\n{body}\n</layout>"
+        )
+    };
+    let cases: Vec<(String, &str, &str)> = vec![
+        (
+            root("<Field :value=\"name\" />"),
+            FIELD,
+            "needs prop 'label'",
+        ),
+        (
+            root("<Field :value=\"count\" label=\"x\" />"),
+            FIELD,
+            "has type i32",
+        ),
+        (
+            root("<Field value=\"name\" label=\"x\" />"),
+            FIELD,
+            "pass a writable binding",
+        ),
+        (
+            root("<Field :value=\"name\" label=\"x\" size=\"2\" />"),
+            FIELD,
+            "has no prop 'size'",
+        ),
+        (
+            root("<Field :value=\"name\" label=\"x\" @click=\"increment\" />"),
+            FIELD,
+            "has no events",
+        ),
+        (
+            root("<Field :value=\"name\" label=\"x\"><text /></Field>"),
+            FIELD,
+            "takes no content",
+        ),
+        (
+            root("<Panel title=\"t\"><template #side><text /></template></Panel>"),
+            FIELD,
+            "has no slot 'side'",
+        ),
+        (
+            root("<Panel title=\"t\"><text #footer /></Panel>"),
+            FIELD,
+            "belongs on a <template>",
+        ),
+        (
+            root("<Panel title=\"t\"><text /><template #default><text /></template></Panel>"),
+            FIELD,
+            "other content cannot fill it",
+        ),
+        (root("<fragment />"), FIELD, "unknown component 'fragment'"),
+        (root("<slot />"), FIELD, "belongs in imported files"),
+        (
+            root("<Field :value=\"name\" label=\"x\" />"),
+            "define Props { value: &mut String, label: String, }\n<text_edit e-model=\"label\" />",
+            "declare it as label: &mut String",
+        ),
+        (
+            root("<Field :value=\"name\" label=\"x\" />"),
+            "define Props { value: &mut String, label: String, }\n<layout :width=\"label\" />",
+            "has type String",
+        ),
+        (
+            root("<Field :value=\"name\" label=\"x\" />"),
+            "define Props { value: &mut String, label: String, }\n<text>{{ missing }}</text>",
+            "unknown binding 'missing' (in <Field> at root.ecml:4:1)",
+        ),
+        (
+            root("<text />"),
+            "define Props { value: Strin, }\n<text />",
+            "unknown type 'Strin'",
+        ),
+        (
+            root("<text />"),
+            "define Props { value: &mut String = \"x\", }\n<text />",
+            "takes no default",
+        ),
+        (
+            root("<text />"),
+            "define Props { on: bool = yes, }\n<text />",
+            "write true or false",
+        ),
+        // An imported file is checked even when nothing draws it.
+        (
+            root("<text />"),
+            "<text>{{ missing }}</text>",
+            "unknown binding 'missing'",
+        ),
+        (
+            root("<text />"),
+            "define Slots { default, }\n<layout><slot /><slot /></layout>",
+            "drawn twice",
+        ),
+        (
+            root("<text />"),
+            "define Slots { default, }\n<layout><slot name=\"footer\" /></layout>",
+            "not declared",
+        ),
+    ];
+    let plain = FIELD.replace("import Panel from \"../panel.ecml\"\n", "");
+    for (root_text, field, message) in cases {
+        let field = if field == FIELD {
+            plain.as_str()
+        } else {
+            field
+        };
+        let error = files(
+            builder(),
+            &[
+                ("root.ecml", &root_text),
+                ("field.ecml", field),
+                ("panel.ecml", PANEL),
+            ],
+        )
+        .err()
+        .unwrap_or_else(|| panic!("{root_text} / {field} loads"));
+        assert!(
+            error.message.contains(message),
+            "{root_text} / {field}: {error}"
+        );
+    }
+    // Errors inside a component are located in its own file.
+    let error = files(
+        builder(),
+        &[
+            ("root.ecml", &root("<Field :value=\"name\" label=\"x\" />")),
+            (
+                "field.ecml",
+                "define Props { value: &mut String, label: String, }\n\n<text>{{ missing }}</text>",
+            ),
+            ("panel.ecml", PANEL),
+        ],
+    )
+    .err()
+    .unwrap();
+    assert_eq!((error.file.as_str(), error.line), ("field.ecml", 3));
+}
+
+#[test]
+fn imports_may_cycle_but_drawing_may_not_recurse() {
+    let a = "import B from \"./b.ecml\"\n<layout><B /></layout>";
+    // b imports a without drawing it: allowed, as in TypeScript.
+    let b = "import A from \"./a.ecml\"\n<text>b</text>";
+    assert!(files(builder(), &[("a.ecml", a), ("b.ecml", b)]).is_ok());
+    let b = "import A from \"./a.ecml\"\n<layout><A /></layout>";
+    let error = files(builder(), &[("a.ecml", a), ("b.ecml", b)])
+        .err()
+        .unwrap();
+    assert!(
+        error
+            .message
+            .contains("draws itself: a.ecml → b.ecml → a.ecml"),
+        "{error}"
+    );
+    // A component may not be drawn inside itself through a slot of its own content
+    // either, but the same component may be nested by the caller.
+    let panel = files(
+        builder(),
+        &[
+            (
+                "root.ecml",
+                "import Panel from \"./panel.ecml\"\n<Panel title=\"a\"><Panel title=\"b\" /></Panel>",
+            ),
+            ("panel.ecml", PANEL),
+        ],
+    );
+    assert!(panel.is_ok(), "{:?}", panel.err());
+}
+
+#[test]
+fn file_prologues_are_strict() {
+    for (source, message) in [
+        ("import A from \"a.ecml\"\n<text />", "start with ./"),
+        (
+            "import A from \"./a.ecml\";\n<text />",
+            "one import per line",
+        ),
+        ("import button from \"./a.ecml\"\n<text />", "built-in tag"),
+        (
+            "import A from \"./a.ecml\"\nimport A from \"./a.ecml\"\n<text />",
+            "imported twice",
+        ),
+        (
+            "import A from \"./missing.ecml\"\n<text />",
+            "cannot read './missing.ecml'",
+        ),
+        (
+            "define Props { a: bool, }\n<text />",
+            "define Props belongs in imported files",
+        ),
+        ("define Things { }\n<text />", "unknown definition"),
+        (
+            "hello <text />",
+            "expected import, define or the root element",
+        ),
+    ] {
+        let error = files(builder(), &[("root.ecml", source), ("a.ecml", "<text />")])
+            .err()
+            .unwrap_or_else(|| panic!("{source} loads"));
+        assert!(error.message.contains(message), "{source}: {error}");
+    }
+    for props in [
+        "define Props { a: bool = true }",
+        "define Props { a: bool = true, }",
+        "define Props {\n    a: String = 'x',\n    <!-- a comment -->\n    b: f32 = 8.0,\n}",
+        "define Props {}",
+    ] {
+        let component = format!("{props}\n<text />");
+        files(
+            builder(),
+            &[
+                ("root.ecml", "import A from \"./a.ecml\"\n<A />"),
+                ("a.ecml", &component),
+            ],
+        )
+        .unwrap_or_else(|e| panic!("{props}: {e}"));
+    }
+    for (props, message) in [
+        ("define Props { a bool }", "expected ':'"),
+        ("define Props { a: bool b: f32 }", "expected ',' or '}'"),
+        ("define Props { a: Row }", "expected Row<list>"),
+        ("define Props { a: fn(x) }", "write fn()"),
+        ("define Props { a: bool, a: f32 }", "defined twice"),
+    ] {
+        let component = format!("{props}\n<text />");
+        let error = files(
+            builder(),
+            &[
+                ("root.ecml", "import A from \"./a.ecml\"\n<text />"),
+                ("a.ecml", &component),
+            ],
+        )
+        .err()
+        .unwrap_or_else(|| panic!("{props} loads"));
+        assert!(error.message.contains(message), "{props}: {error}");
+    }
+}
+
+#[test]
+fn row_and_list_props_alias_the_callers_rows() {
+    let ctx = egui::Context::default();
+    let mut view = files(
+        todos(),
+        &[
+            (
+                "todos.ecml",
+                r#"import Row from "./row.ecml"
+import Titles from "./titles.ecml"
+<layout>
+    <Row e-for="todo in todos" id="row" :todo="todo" :on_remove="todo.remove" />
+    <Titles id="titles" :items="todos" />
+</layout>"#,
+            ),
+            (
+                "row.ecml",
+                r#"define Props {
+    todo: Row<todos>,
+    on_remove: fn(),
+}
+<layout id="line" main_dir="left_to_right">
+    <checkbox id="done" e-model="todo.done" />
+    <text :strikethrough="$contains_pointer.line">{{ todo.title }}</text>
+    <button id="remove" @click="on_remove">Remove</button>
+</layout>"#,
+            ),
+            (
+                "titles.ecml",
+                r#"define Props {
+    items: List<todos>,
+}
+<layout>
+    <text e-for="t in items" id="title">{{ t.title }}</text>
+</layout>"#,
+            ),
+        ],
+    )
+    .unwrap();
+    let mut state = Todos {
+        todos: vec![todo(1, "a"), todo(2, "b")],
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(view.row_response("row.title", &1).is_none());
+    assert!(view.row_response("titles.title", &2).is_some());
+    row_click(&ctx, &mut view, &mut state, "row.done", 1);
+    assert!(state.todos[0].done);
+    row_click(&ctx, &mut view, &mut state, "row.remove", 2);
+    assert_eq!(state.removed, [2]);
+    // Loop aliases stay in the file that writes the loop.
+    let error = files(
+        todos(),
+        &[
+            (
+                "todos.ecml",
+                "import Row from \"./row.ecml\"\n<layout><Row e-for=\"todo in todos\" /></layout>",
+            ),
+            ("row.ecml", "<text>{{ todo.title }}</text>"),
+        ],
+    )
+    .err()
+    .unwrap();
+    assert!(
+        error.message.contains("'todo' is not a loop alias"),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_watcher_reloads_when_an_imported_file_changes() {
+    use std::{fs, time::Duration};
+    let dir = std::env::temp_dir().join(format!("ecml-imports-{}", std::process::id()));
+    fs::create_dir_all(dir.join("parts")).unwrap();
+    let root = dir.join("root.ecml");
+    fs::write(
+        &root,
+        "import Part from \"./parts/part.ecml\"\n<layout><Part id=\"part\" /></layout>",
+    )
+    .unwrap();
+    fs::write(dir.join("parts/part.ecml"), "<text id=\"old\">old</text>").unwrap();
+    let mut view = builder().load(Source::file(&root)).unwrap();
+    let ctx = egui::Context::default();
+    let mut state = State::default();
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(view.response("part").is_some());
+    fs::write(
+        dir.join("parts/part.ecml"),
+        "import Other from \"./other.ecml\"\n<layout id=\"new\"><Other id=\"other\" /></layout>",
+    )
+    .unwrap();
+    fs::write(dir.join("parts/other.ecml"), "<text id=\"inner\">x</text>").unwrap();
+    let mut found = false;
+    for _ in 0..40 {
+        std::thread::sleep(Duration::from_millis(50));
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        if view.response("part.other").is_some() {
+            found = true;
+            break;
+        }
+    }
+    assert!(found, "{:?}", view.last_error());
+    // The file imported only after the first load is watched too.
+    fs::write(
+        dir.join("parts/other.ecml"),
+        "<text id=\"changed\">y</text>",
+    )
+    .unwrap();
+    let mut found = false;
+    for _ in 0..40 {
+        std::thread::sleep(Duration::from_millis(50));
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        if view.response("part.other").is_some() && view.last_error().is_none() {
+            found = true;
+            break;
+        }
+    }
+    assert!(found);
+    drop(view);
+    fs::remove_dir_all(dir).unwrap();
+}

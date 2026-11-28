@@ -1,0 +1,79 @@
+import Panel from "./panel.ecml"
+import TodoRow from "./todo_row.ecml"
+import EmptyState from "./empty_state.ecml"
+
+<layout cross_align="center">
+    <!-- A centered column: the outer layout centers the capped one; the frame adds the
+         page margin above and below. -->
+    <frame inner_margin.top="40" inner_margin.bottom="24">
+    <layout max_width="528.0" item_spacing.y="20.0">
+        <!-- Header: title and summary on the left, the theme toggle at the end of the row. -->
+        <layout main_dir="left_to_right" item_spacing.x="16.0">
+            <layout item_spacing.y="6.0">
+                <text size="heading" font_weight="bold">Todos</text>
+                <text size="sm" color="$theme.colors.fg.subtle">{{ summary }}</text>
+            </layout>
+            <!-- right_to_left pushes its children to the end of the row. The button flips a
+                 bool; the Rust host picks the theme from it. -->
+            <layout main_dir="right_to_left">
+                <icon_button id="theme" variant="outline" :icon="dark ? sun : moon"
+                             :aria_label="dark ? 'Switch to light mode' : 'Switch to dark mode'"
+                             :tooltip="dark ? 'Light mode' : 'Dark mode'" @click="toggle_dark" />
+            </layout>
+        </layout>
+        <!-- Rust computes the ratio; the bar fills the row. -->
+        <progress e-if="has_todos" :value="done_ratio" height="6.0" aria_label="Completed" />
+        <!-- Everything inside <Panel> fills its default slot. -->
+        <Panel>
+            <!-- The Add button is drawn first from the right; the field takes the rest. -->
+            <layout main_dir="right_to_left" item_spacing.x="8.0" cross_align="center">
+                <button id="add" :icon_left="plus" :disabled="!can_add" @click="add">Add</button>
+                <text_edit id="draft" e-model="draft" placeholder="What needs to be done?"
+                           autofocus="true" @submit="add" />
+            </layout>
+            <template e-if="has_todos">
+                <!-- The row is as tall as the filter's track before anything is placed, so
+                     cross_align centers the checkbox against it. The group at the end takes
+                     height: a nested row's box is placed at that height, while min_height
+                     would only grow it downwards after placing. -->
+                <layout main_dir="left_to_right" cross_align="center" min_height="32.0">
+                    <!-- Mark all as complete, lined up with the rows' checkboxes. all_done is
+                         a computed model: checked when every todo is done, setting it sets
+                         every todo. While only some are done it shows as indeterminate. -->
+                    <frame inner_margin.left="12">
+                        <checkbox id="toggle_all" e-model="all_done" :indeterminate="some_done"
+                                  aria_label="Mark all as complete" />
+                    </frame>
+                    <!-- The filter, at the end of the row: a segmented control on a track
+                         drawn by a frame. Rust turns the chosen value into its filter. -->
+                    <layout main_dir="right_to_left" cross_align="center" height="32.0">
+                        <frame fill="$theme.colors.bg.base" stroke.width="1.0"
+                               stroke.color="$theme.colors.gray.l1" corner_radius="9" inner_margin="3">
+                            <segmented_control id="filter" e-model="filter">
+                                <choice value="all">All {{ total }}</choice>
+                                <choice value="active">Active {{ remaining }}</choice>
+                                <choice value="completed">Completed {{ done }}</choice>
+                            </segmented_control>
+                        </frame>
+                    </layout>
+                </layout>
+                <layout item_spacing.y="2.0">
+                    <TodoRow e-for="todo in todos" :todo="todo" />
+                </layout>
+                <separator />
+                <layout main_dir="left_to_right" item_spacing.x="4.0" cross_align="center">
+                    <text size="sm" color="$theme.colors.fg.subtle">{{ remaining_text }}</text>
+                    <layout main_dir="right_to_left" cross_align="center">
+                        <button e-if="any_done" id="clear" size="sm" variant="ghost"
+                                @click="clear_completed">Clear completed</button>
+                    </layout>
+                </layout>
+            </template>
+            <EmptyState e-else />
+        </Panel>
+        <layout cross_align="center">
+            <text size="xs" color="$theme.colors.gray.l7">Double-click a todo to edit it · Edit the .ecml files while this runs</text>
+        </layout>
+    </layout>
+    </frame>
+</layout>

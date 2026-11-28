@@ -1,6 +1,6 @@
 //! A theme-driven slider. Numeric text entry is deliberately left to TextEdit.
 use crate::theme::Theme;
-use egui::{Color32, Response, Sense, Stroke, Ui, WidgetInfo};
+use egui::{Color32, Response, Sense, Ui, WidgetInfo};
 use std::ops::RangeInclusive;
 
 #[derive(Clone)]
@@ -12,10 +12,7 @@ pub struct Style {
     pub track_color: Color32,
     pub fill_color: Color32,
     pub thumb_color: Color32,
-    pub focus_color: Color32,
-    pub disabled: bool,
-    /// Keyboard increment. None uses one hundredth of the range.
-    pub step: Option<f32>,
+    pub focus_ring: crate::theme::FocusRing,
 }
 impl Style {
     pub fn new(theme: &Theme) -> Self {
@@ -27,27 +24,42 @@ impl Style {
             track_color: theme.colors.gray.l2,
             fill_color: theme.colors.primary.l6,
             thumb_color: theme.colors.primary.l6,
-            focus_color: theme.colors.primary.l6,
-            disabled: false,
-            step: None,
+            focus_ring: theme.focus_ring,
         }
     }
     pub fn width(mut self, width: f32) -> Self {
         self.width = width;
         self
     }
+}
+/// Supports dragging, track clicks, arrow keys, Home, End.
+/// Behavior of [`render`], separate from visual styling.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+    pub disabled: bool,
+    /// Keyboard increment. None uses one hundredth of the range.
+    pub step: Option<f32>,
+}
+impl Options {
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
+
     pub fn step(mut self, step: f32) -> Self {
         self.step = Some(step);
         self
     }
 }
-/// Supports dragging, track clicks, arrow keys, Home, End.
-pub fn render(ui: &mut Ui, value: &mut f32, range: RangeInclusive<f32>, style: Style) -> Response {
-    let enabled = ui.is_enabled() && !style.disabled;
+
+pub fn render(
+    ui: &mut Ui,
+    value: &mut f32,
+    range: RangeInclusive<f32>,
+    style: Style,
+    options: Options,
+) -> Response {
+    let enabled = ui.is_enabled() && !options.disabled;
     let (rect, mut response) = ui.allocate_exact_size(
         egui::vec2(
             style.width.min(ui.available_width()).max(20.0),
@@ -77,8 +89,9 @@ pub fn render(ui: &mut Ui, value: &mut f32, range: RangeInclusive<f32>, style: S
             *value = lo + ((pos.x - x0) / (x1 - x0)).clamp(0.0, 1.0) * (hi - lo);
             response.request_focus();
         }
+        super::focus::lock_arrows(ui, &response);
         if response.has_focus() {
-            let step = style
+            let step = options
                 .step
                 .filter(|s| s.is_finite() && *s > 0.0)
                 .unwrap_or((hi - lo) / 100.0);
@@ -107,6 +120,14 @@ pub fn render(ui: &mut Ui, value: &mut f32, range: RangeInclusive<f32>, style: S
         response.mark_changed();
     }
     response.widget_info(|| WidgetInfo::slider(enabled, *value as f64, ""));
+    let step = options.step.filter(|s| s.is_finite() && *s > 0.0);
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_min_numeric_value(lo as f64);
+        node.set_max_numeric_value(hi as f64);
+        if let Some(step) = step {
+            node.set_numeric_value_step(step as f64);
+        }
+    });
     // No Context visuals are read: colors come exclusively from Style.
     let fade = |c: Color32| if enabled { c } else { c.gamma_multiply(0.4) };
     let center = egui::pos2(x0 + (*value - lo) / (hi - lo) * (x1 - x0), rect.center().y);
@@ -121,15 +142,9 @@ pub fn render(ui: &mut Ui, value: &mut f32, range: RangeInclusive<f32>, style: S
         style.track_height,
         fade(style.fill_color),
     );
-    if response.has_focus() {
-        ui.painter().circle_stroke(
-            center,
-            style.thumb_radius + 3.0,
-            Stroke::new(1.5_f32, style.focus_color),
-        );
-    }
     ui.painter()
         .circle_filled(center, style.thumb_radius, fade(style.thumb_color));
+    super::focus::circle(ui, &response, center, style.thumb_radius, style.focus_ring);
     response.on_hover_cursor(if enabled {
         egui::CursorIcon::PointingHand
     } else {
@@ -150,7 +165,7 @@ mod tests {
         let mut value = 0.0;
         let mut run = |events: Vec<egui::Event>, disabled: bool, focus: bool| {
             let mut rect = egui::Rect::NOTHING;
-            let _ = ctx.run_ui(
+            ctx.run_ui(
                 egui::RawInput {
                     events,
                     ..Default::default()
@@ -160,14 +175,17 @@ mod tests {
                         ui,
                         &mut value,
                         -10.0..=10.0,
-                        Style::new(&theme).width(200.0).step(1.0).disabled(disabled),
+                        Style::new(&theme).width(200.0),
+                        Options::default().step(1.0).disabled(disabled),
                     );
                     rect = r.rect;
                     if focus {
                         r.request_focus();
                     }
                 },
-            );
+            )
+            .textures_delta
+            .clear();
             (value, rect)
         };
         let (_, rect) = run(vec![], false, false);

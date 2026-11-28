@@ -1,0 +1,143 @@
+//! `ecml::source!`: the root file in native debug builds, and in release and WASM builds the
+//! root and every file it imports, embedded.
+//!
+//! The macro reads only the import lines before each file's root element, enough to find
+//! every file to embed. The runtime parser checks everything else, including those lines,
+//! when the View loads.
+use proc_macro::TokenStream;
+use quote::quote;
+use std::collections::HashSet;
+use syn::{LitStr, parse_macro_input};
+
+pub fn source(input: TokenStream) -> TokenStream {
+    let root = parse_macro_input!(input as LitStr);
+    let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
+    let root_name = normalize(&root.value());
+    let absolute = |name: &str| format!("{manifest}/{name}");
+    let root_path = absolute(&root_name);
+    let embedded = match collect(&root_name, &absolute) {
+        Ok(files) => {
+            let imports = files[1..].iter().map(|name| {
+                let path = absolute(name);
+                quote! { .with_import(#name, include_str!(#path)) }
+            });
+            quote! {
+                ::egui_component::ecml::Source::inline(#root_name, include_str!(#root_path))
+                    #(#imports)*
+            }
+        }
+        // Only release and WASM builds need the files now; a native debug build reads them
+        // when it loads and reports problems in its error window.
+        Err(message) => quote! { compile_error!(#message) },
+    };
+    quote! {{
+        #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
+        let source = ::egui_component::ecml::Source::file(#root_path);
+        #[cfg(any(not(debug_assertions), target_arch = "wasm32"))]
+        let source = { #embedded };
+        source
+    }}
+    .into()
+}
+
+/// The root and every file it imports, directly or not, each once, root first.
+fn collect(root: &str, absolute: &dyn Fn(&str) -> String) -> Result<Vec<String>, String> {
+    let mut files = vec![root.to_owned()];
+    let mut seen: HashSet<String> = files.iter().cloned().collect();
+    let mut next = 0;
+    while next < files.len() {
+        let name = files[next].clone();
+        let text = std::fs::read_to_string(absolute(&name))
+            .map_err(|e| format!("ecml::source!: cannot read {name}: {e}"))?;
+        for spec in imports(&text).map_err(|m| format!("ecml::source!: {name}: {m}"))? {
+            let found = resolve(&name, &spec);
+            if seen.insert(found.clone()) {
+                files.push(found);
+            }
+        }
+        next += 1;
+    }
+    Ok(files)
+}
+
+/// The paths of `import Name from "./path"` lines before the root element.
+fn imports(text: &str) -> Result<Vec<String>, String> {
+    let mut found = vec![];
+    let mut rest = text;
+    loop {
+        rest = rest.trim_start();
+        if let Some(after) = rest.strip_prefix("<!--") {
+            let end = after.find("-->").ok_or("unterminated comment")?;
+            rest = &after[end + 3..];
+        } else if let Some(after) = keyword(rest, "import") {
+            let line_end = after.find('\n').unwrap_or(after.len());
+            let line = &after[..line_end];
+            let quote = line
+                .find(['"', '\''])
+                .ok_or("expected a quoted import path")?;
+            let mark = line.as_bytes()[quote] as char;
+            let path = &line[quote + 1..];
+            let end = path.find(mark).ok_or("unterminated import path")?;
+            found.push(path[..end].to_owned());
+            rest = &after[line_end..];
+        } else if let Some(after) = keyword(rest, "define") {
+            rest = skip_block(after)?;
+        } else {
+            return Ok(found);
+        }
+    }
+}
+fn keyword<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+    text.strip_prefix(word)
+        .filter(|after| after.starts_with(char::is_whitespace))
+}
+/// Skips to just after the `}` closing a define block, stepping over quoted defaults and
+/// comments.
+fn skip_block(text: &str) -> Result<&str, String> {
+    let mut rest = text;
+    let mut quote: Option<char> = None;
+    while let Some(c) = rest.chars().next() {
+        if quote.is_none() && rest.starts_with("<!--") {
+            let end = rest.find("-->").ok_or("unterminated comment")?;
+            rest = &rest[end + 3..];
+            continue;
+        }
+        rest = &rest[c.len_utf8()..];
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '}') => return Ok(rest),
+            _ => {}
+        }
+    }
+    Err("unterminated define block".into())
+}
+/// The same lexical resolution as the runtime's: relative to the importing file's folder.
+fn resolve(base: &str, spec: &str) -> String {
+    match base.rsplit_once('/') {
+        Some((dir, _)) => normalize(&format!("{dir}/{spec}")),
+        None => normalize(spec),
+    }
+}
+fn normalize(path: &str) -> String {
+    let path = path.replace('\\', "/");
+    let absolute = path.starts_with('/');
+    let mut parts: Vec<&str> = vec![];
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|p| *p != "..") => {
+                parts.pop();
+            }
+            ".." if absolute => {}
+            part => parts.push(part),
+        }
+    }
+    let joined = parts.join("/");
+    if absolute {
+        format!("/{joined}")
+    } else {
+        joined
+    }
+}

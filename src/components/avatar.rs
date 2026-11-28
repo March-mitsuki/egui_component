@@ -1,11 +1,12 @@
+use super::focus;
 use crate::theme::{AvatarSize, Theme};
 use egui::{Color32, Response, Sense, Ui};
 
 pub struct Style {
+    pub focus_ring: crate::theme::FocusRing,
     pub size: f32,
     pub bg_color: Color32,
     pub text_color: Color32,
-    pub sense: Sense,
 }
 
 impl Style {
@@ -16,10 +17,11 @@ impl Style {
             AvatarSize::Lg => theme.avatar.lg.size,
         };
         Self {
+            focus_ring: theme.focus_ring,
             size,
             bg_color: theme.colors.primary.l6,
             text_color: theme.colors.fg.base,
-            sense: Sense::click(),
+            // Avatars are not Tab stops unless made clickable with `.sense(...)`.
         }
     }
 
@@ -49,7 +51,23 @@ impl Style {
         self.text_color = color;
         self
     }
+}
 
+/// Behavior of [`render`], separate from visual styling.
+#[derive(Clone, Copy, Debug)]
+pub struct Options {
+    /// `Sense::hover()` (default) keeps the avatar inert; pass `Sense::click()` to make it a
+    /// button named after `name`.
+    pub sense: Sense,
+}
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            sense: Sense::hover(),
+        }
+    }
+}
+impl Options {
     pub fn sense(mut self, sense: Sense) -> Self {
         self.sense = sense;
         self
@@ -58,7 +76,9 @@ impl Style {
 
 /// ## Arguments
 ///   - `ui`: The UI to render the avatar on.
-///   - `url`: The URL of the avatar. Supports 'http(s)://' or 'file://'.
+///   - `url`: The URL of the avatar, e.g. 'http(s)://' or 'file://'. Loading it requires the
+///     matching egui_extras image loaders (e.g. `http`, `file`, `image`) enabled in your app
+///     and `egui_extras::install_image_loaders` called once.
 ///   - `name`: The name of the avatar. Uses the first character as default if image fails.
 ///   - `style`: The style of the avatar.
 pub fn render(
@@ -66,11 +86,19 @@ pub fn render(
     url: impl Into<String>,
     name: impl Into<String>,
     style: Style,
+    options: Options,
 ) -> Response {
     let url = url.into();
     let name = name.into();
     let size = egui::vec2(style.size, style.size);
-    let (rect, response) = ui.allocate_at_least(size, style.sense);
+    let (rect, response) = ui.allocate_at_least(size, options.sense);
+    // Screen readers announce the name, like an <img alt>, or a button when clickable.
+    let role = if options.sense.is_focusable() {
+        egui::Role::Button
+    } else {
+        egui::Role::Image
+    };
+    response.widget_info(|| egui::WidgetInfo::labeled(role, ui.is_enabled(), &name));
 
     // 用作用域块隔离 painter 借用
     {
@@ -100,5 +128,12 @@ pub fn render(
             .paint_at(ui, rect);
     }
 
+    focus::circle(
+        ui,
+        &response,
+        rect.center(),
+        style.size / 2.0,
+        style.focus_ring,
+    );
     response
 }

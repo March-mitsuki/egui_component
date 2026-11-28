@@ -11,8 +11,6 @@ pub struct Style {
     /// Minimum viewport height, including inside another scroll area.
     pub min_height: Option<f32>,
     pub auto_shrink: [bool; 2],
-    /// Apply an explicit offset for this frame, e.g. when switching pages.
-    pub scroll_offset: Option<egui::Vec2>,
 }
 impl Style {
     pub fn new(theme: &Theme) -> Self {
@@ -24,7 +22,6 @@ impl Style {
             max_height: None,
             min_height: None,
             auto_shrink: [true, true],
-            scroll_offset: None,
         }
     }
 
@@ -35,7 +32,6 @@ impl Style {
             max_height: None,
             min_height: None,
             auto_shrink: [true, true],
-            scroll_offset: None,
         }
     }
 
@@ -51,11 +47,6 @@ impl Style {
 
     pub fn auto_shrink(mut self, axes: [bool; 2]) -> Self {
         self.auto_shrink = axes;
-        self
-    }
-
-    pub fn scroll_offset(mut self, offset: egui::Vec2) -> Self {
-        self.scroll_offset = Some(offset);
         self
     }
 
@@ -78,12 +69,26 @@ pub enum ScrollAxes {
     Both,
 }
 
+/// Behavior of [`render`] and [`render_global`], separate from visual styling.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+    /// Apply an explicit offset for this frame, e.g. when switching pages.
+    pub scroll_offset: Option<egui::Vec2>,
+}
+impl Options {
+    pub fn scroll_offset(mut self, offset: egui::Vec2) -> Self {
+        self.scroll_offset = Some(offset);
+        self
+    }
+}
+
 pub fn render_global(
     ui: &mut Ui,
-    id_salt: impl std::hash::Hash,
+    id_salt: impl egui::AsIdSalt,
     scroll_axes: ScrollAxes,
     renderer: impl FnOnce(&mut Ui),
     style: Style,
+    options: Options,
 ) {
     style.outer_frame.show(ui, |ui| {
         let scroll_axes = match scroll_axes {
@@ -102,7 +107,7 @@ pub fn render_global(
                     .min(style.max_height.unwrap_or(f32::INFINITY)),
             )
             .auto_shrink(style.auto_shrink);
-        if let Some(offset) = style.scroll_offset {
+        if let Some(offset) = options.scroll_offset {
             scroll = scroll.scroll_offset(offset);
         }
         scroll.show(ui, |ui| {
@@ -113,15 +118,25 @@ pub fn render_global(
     });
 }
 
+/// Render a scroll area with this crate's scrollbar style.
+///
+/// The scrollbar style is applied to the `Ui` that hosts the content, so any
+/// native `egui::ScrollArea` nested inside `renderer` inherits it as well
+/// (non-floating, 6px bar, opaque handle). Wrap the nested area in
+/// `ui.scope(|ui| { ui.spacing_mut().scroll = ...; ... })` if it needs a
+/// different look.
 pub fn render(
     ui: &mut Ui,
-    id_salt: impl std::hash::Hash,
+    id_salt: impl egui::AsIdSalt,
     scroll_axes: ScrollAxes,
     renderer: impl FnOnce(&mut Ui),
     style: Style,
+    options: Options,
 ) {
     style.outer_frame.show(ui, |ui| {
-        let style_origin = change_style(ui);
+        // `Frame::show` gives us a child `Ui`, so this style change stays
+        // inside the frame and never leaks to the caller's `ui`.
+        set_style(ui.style_mut());
         let scroll_axes = match scroll_axes {
             ScrollAxes::Vertical => [false, true],
             ScrollAxes::Horizontal => [true, false],
@@ -138,7 +153,7 @@ pub fn render(
                     .min(style.max_height.unwrap_or(f32::INFINITY)),
             )
             .auto_shrink(style.auto_shrink);
-        if let Some(offset) = style.scroll_offset {
+        if let Some(offset) = options.scroll_offset {
             scroll = scroll.scroll_offset(offset);
         }
         scroll.show(ui, |ui| {
@@ -146,21 +161,7 @@ pub fn render(
                 renderer(ui);
             });
         });
-        ui.set_style(style_origin);
     });
-}
-
-/// change style for current ui
-///
-/// ### Returns
-///
-/// the style before change. can be used to restore style
-pub fn change_style(ui: &mut Ui) -> egui::Style {
-    let style_origin = (**ui.style()).clone();
-    let mut style = style_origin.clone();
-    set_style(&mut style);
-    ui.set_style(style);
-    style_origin
 }
 
 /// mutate style for global context
@@ -168,7 +169,7 @@ pub fn mutate_style(ctx: &Context) {
     ctx.global_style_mut(set_style);
 }
 
-fn set_style(style: &mut egui::Style) {
+pub(super) fn set_style(style: &mut egui::Style) {
     style.spacing.scroll.floating = false;
     style.spacing.scroll.bar_width = 6.0;
     style.spacing.scroll.floating_width = 6.0;
@@ -190,7 +191,7 @@ mod tests {
     #[test]
     fn padding_keeps_the_viewport_at_the_parent_edges() {
         let ctx = Context::default();
-        let _ = ctx.run_ui(
+        ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -213,6 +214,7 @@ mod tests {
                         Style::new_no_frame()
                             .auto_shrink([false, false])
                             .padding(egui::Margin::same(24)),
+                        Default::default(),
                     );
                 });
                 assert!((response.response.rect.right() - available.right()).abs() < 1.0);
@@ -220,13 +222,15 @@ mod tests {
                 assert!((content_origin.x - available.left() - 24.0).abs() < 1.0);
                 assert!((content_origin.y - available.top() - 24.0).abs() < 1.0);
             },
-        );
+        )
+        .textures_delta
+        .clear();
     }
 
     #[test]
     fn nested_viewport_respects_explicit_minimum_height() {
         let ctx = Context::default();
-        let _ = ctx.run_ui(Default::default(), |ui| {
+        ctx.run_ui(Default::default(), |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 let response = ui.scope(|ui| {
                     render(
@@ -240,10 +244,13 @@ mod tests {
                             .min_height(180.0)
                             .max_height(180.0)
                             .auto_shrink([false, false]),
+                        Default::default(),
                     );
                 });
                 assert!((response.response.rect.height() - 180.0).abs() < 1.0);
             });
-        });
+        })
+        .textures_delta
+        .clear();
     }
 }

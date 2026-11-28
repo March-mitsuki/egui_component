@@ -1,0 +1,15 @@
+<!-- Shown while there are no todos. Bindings registered in Rust, such as square_check,
+     are visible in every file. -->
+<layout cross_align="center" item_spacing.y="8.0">
+    <layout max_width="48.0">
+        <frame outer_margin.top="32" fill="$theme.colors.bg.accent" corner_radius="12"
+               inner_margin="12">
+            <icon :icon="square_check" box_size="24.0" icon_size="24.0"
+                  color="$theme.colors.fg.subtle" />
+        </frame>
+    </layout>
+    <text font_weight="semi_bold">Nothing to do yet</text>
+    <frame outer_margin.bottom="24">
+        <text size="sm" color="$theme.colors.fg.subtle">Add a todo above to get started.</text>
+    </frame>
+</layout>

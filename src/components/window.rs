@@ -1,3 +1,4 @@
+use super::focus;
 use crate::components::icon_button;
 use crate::icon::ICONS;
 use crate::theme::Theme;
@@ -27,7 +28,6 @@ impl WindowState {
 pub struct Style {
     pub frame: egui::Frame,
     pub header_frame: egui::Frame,
-    pub init_pos: egui::Pos2,
     /// resize 允许的最小宽度
     /// 如果没有那么是自动计算的 header 的宽度
     pub min_width: Option<f32>,
@@ -40,8 +40,6 @@ pub struct Style {
     pub height: Option<f32>,
     /// Header bar height
     pub header_height: f32,
-    /// Whether the window is collapsible
-    pub collapsible: bool,
     /// Close button style
     pub close_button_style: icon_button::Style,
 }
@@ -60,20 +58,13 @@ impl Style {
         Self {
             frame: card_frame.frame,
             header_frame,
-            init_pos: egui::pos2(150.0, 150.0),
             min_width: None,
             min_height: None,
             width: None,
             height: None,
             header_height: 36.0,
-            collapsible: true,
             close_button_style: icon_button::Style::new_ghost_sm(theme).icon_size(20.0),
         }
-    }
-
-    pub fn init_pos(mut self, init_pos: egui::Pos2) -> Self {
-        self.init_pos = init_pos;
-        self
     }
 
     pub fn min_width(mut self, min_width: f32) -> Self {
@@ -106,13 +97,52 @@ impl Style {
         self
     }
 
+    pub fn close_button_style(mut self, close_button_style: icon_button::Style) -> Self {
+        self.close_button_style = close_button_style;
+        self
+    }
+}
+
+/// Behavior of [`render`], separate from visual styling.
+#[derive(Clone, Copy, Debug)]
+pub struct Options<'a> {
+    /// Where the window first appears. Defaults to (150, 150).
+    pub init_pos: egui::Pos2,
+    /// Whether the window can be collapsed. Defaults to `true`.
+    pub collapsible: bool,
+    /// Screen-reader name of the close button, like `aria-label`. Defaults to "Close".
+    pub close_aria_label: &'a str,
+    /// Screen-reader name of the collapse toggle. Defaults to "Collapse".
+    pub collapse_aria_label: &'a str,
+}
+impl Default for Options<'_> {
+    fn default() -> Self {
+        Self {
+            init_pos: egui::pos2(150.0, 150.0),
+            collapsible: true,
+            close_aria_label: "Close",
+            collapse_aria_label: "Collapse",
+        }
+    }
+}
+impl<'a> Options<'a> {
+    pub fn init_pos(mut self, init_pos: egui::Pos2) -> Self {
+        self.init_pos = init_pos;
+        self
+    }
+
     pub fn collapsible(mut self, collapsible: bool) -> Self {
         self.collapsible = collapsible;
         self
     }
 
-    pub fn close_button_style(mut self, close_button_style: icon_button::Style) -> Self {
-        self.close_button_style = close_button_style;
+    pub fn close_aria_label(mut self, label: &'a str) -> Self {
+        self.close_aria_label = label;
+        self
+    }
+
+    pub fn collapse_aria_label(mut self, label: &'a str) -> Self {
+        self.collapse_aria_label = label;
         self
     }
 }
@@ -124,12 +154,13 @@ pub fn render(
     title: impl FnOnce(&mut Ui, &mut WindowState),
     content: impl FnOnce(&mut Ui, &mut WindowState),
     style: Style,
+    options: Options<'_>,
 ) {
     // 1. Load or initialize window state
     let mut state = WindowState::load(ctx, id).unwrap_or_else(|| {
         let is_open_init = open.as_ref().map_or(true, |o| **o);
         WindowState {
-            pos: style.init_pos,
+            pos: options.init_pos,
             is_collapsed: false,
             is_open: is_open_init,
             min_size: egui::vec2(
@@ -201,7 +232,7 @@ pub fn render(
         );
 
         // 2. Register the drag detector FIRST
-        let drag_response = ui.interact(header_rect, id.with("header_drag"), egui::Sense::drag());
+        let drag_response = ui.interact(header_rect, id.with("header_drag"), egui::Sense::DRAG);
 
         if drag_response.dragged() {
             state.pos += drag_response.drag_delta();
@@ -217,14 +248,25 @@ pub fn render(
                 ui.set_height(style.header_height - outer_magin_y as f32);
 
                 // 1. Collapse Toggle Button
-                if style.collapsible {
+                if options.collapsible {
                     let (collapse_rect, collapse_response) =
                         ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::click());
 
                     if collapse_response.clicked() {
                         state.is_collapsed = !state.is_collapsed;
                     }
-                    collapse_response.on_hover_cursor(egui::CursorIcon::PointingHand);
+                    collapse_response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::DisclosureTriangle,
+                            ui.is_enabled(),
+                            options.collapse_aria_label,
+                        )
+                    });
+                    let expanded = !state.is_collapsed;
+                    ui.ctx()
+                        .accesskit_node_builder(collapse_response.id, |node| {
+                            node.set_expanded(expanded)
+                        });
 
                     // Animate the collapse icon rotation
                     let openness = ui
@@ -237,6 +279,14 @@ pub fn render(
                         .tint(tint)
                         .rotate(angle, egui::vec2(0.5, 0.5))
                         .paint_at(ui, collapse_rect);
+                    focus::ring(
+                        ui,
+                        &collapse_response,
+                        collapse_rect,
+                        style.close_button_style.corner_radius,
+                        style.close_button_style.focus_ring,
+                    );
+                    collapse_response.on_hover_cursor(egui::CursorIcon::PointingHand);
                 }
 
                 // 2. Title closure
@@ -250,6 +300,7 @@ pub fn render(
                     if icon_button::render(
                         ui,
                         ICONS.close.clone(),
+                        options.close_aria_label,
                         style.close_button_style.clone(),
                     )
                     .clicked()

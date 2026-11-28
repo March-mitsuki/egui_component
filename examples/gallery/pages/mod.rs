@@ -2,9 +2,11 @@ pub mod accordion;
 pub mod avatar;
 pub mod button;
 pub mod card;
+pub mod checkbox;
 pub mod code;
 pub mod dialog;
 pub mod divider;
+pub mod drawer;
 pub mod field;
 pub mod form;
 pub mod icon;
@@ -27,3 +29,7 @@ pub mod segmented_control;
 pub mod slider;
 
 pub mod progress;
+
+pub mod calendar;
+
+pub mod date_picker;

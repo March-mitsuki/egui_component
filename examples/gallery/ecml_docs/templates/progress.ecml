@@ -1,0 +1,8 @@
+<layout item_spacing.y="12.0">
+    <!-- value is an f32 from 0.0 to 1.0; Rust computes the ratio. -->
+    <text size="sm">{{ done }} of {{ total }} todos done</text>
+    <progress :value="done_ratio" aria_label="Completed todos" />
+    <progress value="0.35" width="200.0" height="4.0" aria_label="Upload" />
+    <!-- Without value the bar is indeterminate. -->
+    <progress width="200.0" aria_label="Loading" />
+</layout>

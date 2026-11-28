@@ -16,7 +16,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| {
             // Set up custom fonts from our font manager
-            egui_component::consts::FONT_MANAGER.set_egui_fonts(&cc.egui_ctx);
+            egui_component::consts::FONT_MANAGER.apply(&cc.egui_ctx);
             egui_extras::install_image_loaders(&cc.egui_ctx);
 
             Ok(Box::new(MyApp {
@@ -41,7 +41,7 @@ impl eframe::App for MyApp {
 
         let theme = &self.ui_theme.light;
 
-        egui::CentralPanel::default().show_inside(ui, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.heading("Custom Window Component Example");
             ui.add_space(8.0);
 
@@ -53,15 +53,14 @@ impl eframe::App for MyApp {
                 if button::render(
                     ui,
                     "Re-open Window",
-                    button::Style::new_solid_md(theme),
-                ).clicked() {
+                    button::Style::new_solid_md(theme), Default::default()).clicked() {
                     self.is_open = true;
                 }
             } else {
                 ui.label("Use the custom header bar (the dark top bar) to drag, collapse, or close the window.");
             }
 
-            let window_id = egui::Id::new("custom_drag_window");
+            let window_id = egui::Id::unique("custom_drag_window");
 
             // Render the window using the new reusable component
             window::render(
@@ -77,6 +76,7 @@ impl eframe::App for MyApp {
                         ui.ctx(),
                         &text_style.font_family,
                         text_style.font_weight,
+                        false,
                     );
 
                     let galley = ui.painter().layout_no_wrap(
@@ -101,12 +101,11 @@ impl eframe::App for MyApp {
                         button::render(
                             ui,
                             "Click Me",
-                            button::Style::new_solid_md(theme),
-                        );
+                            button::Style::new_solid_md(theme), Default::default());
                     });
                 },
-                window::Style::new(theme)
-                    .init_pos(egui::pos2(150.0, 150.0)),
+                window::Style::new(theme),
+                window::Options::default().init_pos(egui::pos2(150.0, 150.0)),
             );
         });
     }

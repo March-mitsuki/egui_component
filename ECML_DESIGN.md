@@ -1,0 +1,947 @@
+# Contributing to ECML
+
+[English](ECML_DESIGN.md) | [中文](ECML_DESIGN.zh.md)
+
+This guide defines the goals, architectural boundaries, and behavioral contracts
+for contributors to the optional `ecml` feature. Read it before changing the
+language, binding API, renderer, or reload pipeline. For application integration
+see the [ECML user guide](examples/ecml_hello_world/README.md); for supported
+syntax, see the gallery's ECML page (`examples/gallery/ecml_docs/`). General
+repository workflow is documented in [Contributing](CONTRIBUTE.md).
+
+## Goals and boundaries
+
+ECML (egui Component Markup Language) lets developers change supported UI
+structure, text, and styling while an application runs, without recompiling Rust
+or losing application state. Templates describe UI; Rust owns state and business
+behavior. Changes to Rust handlers, registrations, components, or language support
+still require compilation.
+
+The runtime must remain host-independent. It accepts `egui::Ui` and this library's
+`Theme`, reuses existing components, and leaves windows, input, rendering, and
+repaint scheduling to the host. Do not introduce eframe, winit, or a renderer as
+ECML runtime dependencies. eframe is only an example launcher. A host such as
+bevy_egui must use a compatible egui version and honor repaint requests; the
+current callbacks have no Send/Sync bounds, so integration must account for
+main-thread storage. A runnable Bevy integration is not currently provided.
+
+Keep ECML optional, with any future parser/watcher dependencies feature-gated and
+platform-specific where necessary. Plain Rust component users must not need to
+adopt ECML or an additional public layout API.
+
+ECML is a Vue style custom markup language, not XML/HTML/Vue compatibility, CSS layout,
+Rust code generation, reflection, or a scripting environment. Do not expose
+arbitrary fields or callable Rust functions through strings.
+
+## Module responsibilities
+
+| File | Responsibility |
+| --- | --- |
+| `src/ecml/mod.rs` | Module declarations and re-exports only; no implementation |
+| `src/ecml/runtime.rs` | Public value/binding types, builder, View lifecycle, rendering, model writes and event dispatch |
+| `src/ecml/parser.rs` | Markup and prologue (import, define) parsing, source offsets, grammar and input limits; no application-state access |
+| `src/ecml/template.rs` | Registration/schema validation, component expansion (props, slots, scopes) and compilation into typed renderable nodes |
+| `src/ecml/source.rs` | Sources, import resolution into a bundle of files, and native background polling of every file |
+| `style_macros/src/ecml.rs` | `ecml::source!`: finds the imported files at compile time and embeds them in release and WASM builds |
+| `src/ecml/tests.rs` | Grammar, binding, layout, interaction, identity and reload regression tests |
+
+The pipeline is source → parsed files (a bundle: the root and everything it
+imports) → schema/binding validation with components expanded → renderable nodes →
+existing component calls. Parse on load or replacement, not each frame.
+Resolve binding and handler names during validation so drawing uses indices.
+Keep the public `egui_component::ecml::*` paths stable when reorganizing internals.
+
+## Language and naming conventions
+
+- Component tags use the exact public component module name, such as `text_edit`.
+  Do not add `input` or other aliases. A module's existence does not automatically
+  make it a supported ECML component; an explicit adapter is required.
+- `layout`, `template` and `slot` are reserved built-in constructs: `layout` maps
+  directly to egui, `template` groups elements without a layout, and `slot` marks
+  where a component draws its caller's content. Do not add
+  public Row/Column components solely to support markup, or accept `row`/`column`
+  as aliases.
+- An adapter maps styling attributes (`size`, `variant`, `color`, ...) to the
+  component's `Style` and every other attribute (`disabled`, `placeholder`,
+  `aria_label`, events) to its `Options`, following the component API conventions
+  in [CONTRIBUTE.md](CONTRIBUTE.md#component-api-conventions).
+- Preserve egui field names and snake_case. Structured properties use dotted
+  paths such as `item_spacing.x`, not `gap_x` or `item_spacing_x`.
+- The parser retains the complete attribute name. The schema explicitly defines
+  each supported path, value type, default, and mapping. Dotted UI properties do
+  not imply nested application-state binding or automatic Rust reflection.
+- Use `e-` for directives, `:` for dynamic properties and `@` for events. Current
+  expressions are registered names, text interpolation, conditions (`true`,
+  `false`, `!`, `&&`, `||`, `$contains_pointer.<id>`, `$contains_focus.<id>`), and `cond ? value : value`
+  in styling attributes (see Dynamic styling). Computations belong in Rust getters.
+- Reject unknown tags/attributes, duplicates, invalid values, unresolved names
+  and type/capability mismatches. Never silently ignore unsupported syntax or
+  perform lossy conversions.
+
+The custom grammar requires one root and quoted attribute values; the bare
+`e-else` and `#name` are the only attributes without a value. Before the root
+come only comments, `import` lines and `define` blocks (see Components). It
+supports self-closing elements, text, comments, and five named entities
+(`amp`, `lt`, `gt`, `quot`, `apos`). As in HTML, an `&` that does not start
+`&name;` is literal, so conditions write `a && b` without escaping. Names use ASCII segments starting with a letter
+or underscore, followed by letters, digits, underscores or hyphens; attribute
+paths may join segments with dots, with optional `:`/`@`/`#` prefixes. `true` and
+`false` are reserved for bool literals: registered bindings, handlers and lists,
+and `e-for` aliases, cannot use them. A file and everything it imports are
+limited to 256 KiB together, 256 files, and 64 element levels per file. Errors carry file, line and column;
+text interpolation errors currently point to the containing element.
+
+## Layout contract
+
+Map layout settings to egui rather than inventing another layout engine. Specify
+both child placement and space allocation when adding a property.
+
+Attribute names are egui's field or builder names: `egui::Layout`'s fields, and
+the `Ui` setters without their `set_` prefix (`max_width` does what
+`Ui::set_max_width` does), as egui's own builders such as `ScrollArea::max_height`
+name them.
+
+| Setting | Current behavior |
+| --- | --- |
+| `main_dir` | `Layout::main_dir`: `top_down` by default; also `bottom_up`, `left_to_right` and `right_to_left` |
+| `main_wrap` | `Layout::main_wrap`, bool: start a new row (or column) when the next child does not fit |
+| `main_align` | `Layout::main_align`: `min` by default, `center` or `max`. As in egui it only moves a child inside a justified slot, so it pairs with `main_justify`; it does not center a group |
+| `main_justify` | `Layout::main_justify`, bool: each child's slot spans the main axis |
+| `cross_align` | `Layout::cross_align`: `min` by default, `center` or `max` |
+| `cross_justify` | `Layout::cross_justify`, bool: each child's slot spans the cross axis |
+| `width`, `height` | `Ui::set_width`/`set_height`: both the minimum and the maximum |
+| `min_width`, `min_height` | `Ui::set_min_width`/`set_min_height`: grow the layout to at least this size; never shrink it |
+| `max_width`, `max_height` | `Ui::set_max_width`/`set_max_height`: cap the box at `min(max, available)`; the parent's `cross_align` places a narrower box (center it with `cross_align="center"` on the parent). Content wider than the cap still overflows, as in egui |
+| `take_available_width`, `take_available_height` | `Ui::take_available_width`/`take_available_height`, bool: fill the rest of that axis |
+| `item_spacing.x`, `item_spacing.y` | `Spacing::item_spacing`; omitted axes inherit independently from the parent Ui |
+| `disabled` | `Ui::disable`, bool: every child is disabled, whatever its own `disabled` says |
+| `opacity` | `Ui::multiply_opacity`, `f32` from `0.0` to `1.0`; nested layouts multiply |
+| Scope | Every setting affects the layout and descendants, never siblings or the surrounding Rust Ui |
+| Horizontal allocation | Start at `ui.spacing().interact_size.y` height (or `height`/`max_height`) and grow with content, as `Ui::horizontal` does |
+| Vertical allocation | Use available width and report the used region to the parent; do not implicitly stretch all children |
+
+Sizes, spacing and `opacity` are `f32` (see Numbers) and the bools take `true`,
+`false` or a `:` condition; `main_dir`, `main_align` and `cross_align` stay constant.
+Sizes apply in egui's order: `width`/`height`, then the minimums, then the maximums,
+then `take_available_*`.
+
+Axes remain physical x/y when direction changes. A `right_to_left` row takes the
+remaining width and draws its first child at the right edge, so nesting one at
+the end of a `left_to_right` row pushes its children to the end, as egui does.
+Drawing order is also Tab order, so a `right_to_left` group is tabbed through
+from right to left. `bottom_up` takes the remaining height, like egui's. Layout
+adds no scrolling, clipping, or content shrinking; egui overflow and the enclosing
+clip apply. A text_edit without an explicit width still uses available width. Do
+not accidentally give a horizontal row all the remaining height: this can move
+subsequent controls outside the viewport.
+
+Wrapping needs one step beyond egui's `main_wrap`: every element is drawn inside
+its own scoped child Ui (for stable IDs), and egui only wraps when a widget asks
+the placer for a size, which a scope does not. So in a `main_wrap` layout the
+runtime remembers each child's size from the previous pass and calls
+`Ui::end_row` before a child that would not fit the rest of a non-empty row, as
+egui's placer would; a new or changed size redraws the pass (`request_discard`),
+so the first frame already wraps. An `e-for` is one child here, and its rows wrap
+inside it.
+
+Justification sizes a child's slot. As with egui's own widgets, a button fills
+its slot, so `cross_justify` gives full-width buttons, while text, switch and
+checkbox keep their size and the layout's alignment places them in it: so
+`main_justify` with `main_align="center"` centers a single text. Scroll areas, grids and panels need their own contracts rather
+than implicit behavior in `layout`.
+
+## Frame contract
+
+`layout` and `frame` are the built-in containers. Each maps to one egui child Ui,
+and the attributes on the tag apply only to that Ui or frame: `layout` takes
+`Layout` fields and Ui settings such as spacing and size, `frame` takes only
+`egui::Frame` fields. Neither accepts the other's attributes; when you need both,
+nest them, as Rust code does with `Frame::show(ui, |ui| ui.with_layout(...))`.
+
+`<frame>` draws `egui::Frame::new()` with the given fields around its children.
+Like egui's, its content Ui keeps the parent's layout, so a frame inside a
+`left_to_right` row lays its children out left to right; nest a `layout` to change
+that. Each field defaults to `Frame::new()`: no margin, fill, stroke or rounding.
+
+| Attribute | egui field |
+| --- | --- |
+| `inner_margin`, `inner_margin.left`/`.right`/`.top`/`.bottom` | `inner_margin: Margin`. The bare name sets every side and a side attribute overrides it; integers from -128 to 127, as `Margin` uses `i8` |
+| `outer_margin`, `outer_margin.<side>` | `outer_margin: Margin`, the same way |
+| `fill`, `:fill` | `fill: Color32`, from a `$theme.colors…` path |
+| `stroke.width`, `stroke.color`, `:stroke.color` | `stroke: Stroke`. The width is a finite nonnegative `f32` and egui counts it in the frame's total margin, between the outer and inner margins |
+| `corner_radius`, `corner_radius.nw`/`.ne`/`.sw`/`.se` | `corner_radius: CornerRadius`; integers from 0 to 255, as it uses `u8` |
+
+`shadow` is not supported yet. Every field also takes a `:` expression, so a
+margin or radius can come from a binding of its egui type (see Numbers).
+
+`layout`, `frame` and `card` with an `id` report their egui response to
+`View::response(id)`: the layout's allocated region, and for a frame or card the
+whole frame, outer margin included, as `Frame::show` reports it.
+
+`card` and `separator` are components with layout effects:
+
+- `<card size="sm|md|lg">` (default `md`, also `:size`) wraps its children in the
+  Rust `card` component's themed frame (padding, corner radius, background and
+  border) and stacks them top-down; nest a `layout` for another direction or for
+  spacing. Like a block element, a card in a vertical parent spans the available
+  width, and in a row it fits its content.
+- `<separator ratio="0.5" />` draws a line across the parent's main axis using
+  the Rust `separator` component, `ratio` (0.0 to 1.0, default 1.0) of the available
+  length. It takes no children.
+
+## State, interaction and identity
+
+State belongs to the caller. View stores accessors and handlers, not long-lived
+mutable field references or a JSON copy of application state. `.model()` registers
+a getter returning a value and an owned-value setter; the getter either clones a
+field or computes a value (such as "all done", whose setter applies to every row),
+so reads cost one clone at most, as before, since a `Value` owns its data; `.bind()` registers a read-only getter;
+`.on()` registers an explicit handler. Validate types without evaluating getters.
+Current values are String, bool, i8, u8, i32, i64, f32 and icons
+(`egui::ImageSource<'static>`, such as `icon::lucide::HEART`; see Icons). Each keeps
+its Rust type, with no coercion between them (see Numbers); editable controls accept String for
+text_edit and bool for switch and checkbox. Getters are evaluated on demand without dependency
+tracking or caching and must not have business side effects. Setters should only
+synchronously update state. External effects belong in explicit handlers, which
+must not block rendering with long work.
+
+The `Theme` is an argument of `View::show`, not state: the host passes it on every
+call and `$theme` paths read whichever theme they receive, so switching light and
+dark needs no recompilation. A template cannot replace it. To let the interface
+switch themes, register a bool (`.model("dark", ...)` for a switch, or a handler
+that flips it for a button), and have the host pick the theme from that bool and
+update egui's own visuals to match. Both examples do this. No runtime helper is
+planned: it is a few lines of application code, and the host already owns the
+theme and the egui context.
+
+A View represents one mount in one Context/viewport, shown once per pass. Use
+separate Views for multiple mounts. Preserve this update contract:
+
+1. At the first show of a new frame, adopt a valid pending template.
+2. Render components and write model edits immediately.
+3. Collect clicks and run handlers in tree order after traversal; handlers see
+   model updates from that traversal.
+4. Request repaint after edits or handlers. Later passes show the resulting state
+   without resubmitting model writes or handlers. text_edit is read-only on those
+   passes to prevent replaying edits.
+
+This is at-most-once submission, not rollback for discarded egui passes. Template
+replacement must not change the tree between passes of the same frame.
+
+Explicit IDs must be nonempty and unique within a View. Identity combines an
+instance namespace, viewport, explicit ID (or automatic structural path), and tag.
+Compatible explicitly identified controls retain focus/editing state across
+moves; changing the tag changes identity. Automatic IDs are not stable across
+structural edits. Removing and reinserting a node does not guarantee clearing
+egui memory. Future numeric editors must preserve intermediate text such as `-`
+and `1.` separately from business values. Application-level drafts, save and
+cancel remain Rust responsibilities.
+
+## Sources, hot reload and diagnostics
+
+`ecml::source!("path")` resolves against the caller's `CARGO_MANIFEST_DIR` and
+selects its branch in the caller's compilation context:
+
+| Caller configuration | Source |
+| --- | --- |
+| Native with debug assertions | File with hot reload |
+| Native without debug assertions | Compile-time `include_str!` embedding of the root and every imported file |
+| WASM, with or without debug assertions | Compile-time embedding, likewise |
+
+`source!` is a proc macro in `style_macros`. It reads each file's prologue at
+compile time, follows the imports (lexically, as the runtime does), and emits an
+inline source with `Source::with_import` per file; every file is an
+`include_str!`, so editing any of them rebuilds the crate. It scans only import
+lines, so it duplicates no grammar beyond that; a file it cannot read or scan
+becomes a `compile_error!` in the embedding branch only, and a native debug build
+reports the same problem at load through the usual error path. The macro
+packages resources, not semantic validation: `.load()` still parses/validates at
+runtime. Initial errors return `Error`; no startup error placeholder exists.
+
+`Source::inline` (plus `with_import` for the files it imports) and native
+`Source::file` provide explicit overrides. Inline names are normalized paths, and
+imports resolve against them as against files.
+
+The native worker polls every 150 ms, rereads every file of the last load and,
+when any changed, rereads the whole import graph from the root, so newly imported
+files are watched too. It
+holds only the latest candidate and never accesses State or handlers. The first
+show supplies a Context/viewport for wakeup. The UI thread validates a candidate
+at the next frame boundary and replaces the tree only on success. Invalid edits
+or read failures keep the previous tree and expose an error window and
+`last_error()`; a valid replacement clears the error. State and registered
+handlers survive. View drop stops and joins the worker. `View::replace(text)`
+also stages a replacement of the root file, rereading its imports; parsing that
+explicit call is synchronous.
+
+Retain bounded work, idle wakeup, atomic-save recovery and latest-candidate
+behavior if replacing polling with an OS watcher. File and embedded sources must
+share the same validation/rendering path. Browser hot reload would need a host
+transport, not native filesystem polling.
+
+## Loops (e-for)
+
+This section defines the `e-for` contract. The syntax reference and an editable
+demo are on the gallery's ECML page; changes to the behavior below must update
+this document first.
+
+### Template syntax
+
+```html
+<layout e-for="todo in todos" id="todo_row" main_dir="left_to_right" item_spacing.x="8.0">
+    <checkbox e-model="todo.done" />
+    <text>{{ todo.title }}</text>
+    <button variant="ghost" @click="todo.remove">Delete</button>
+</layout>
+```
+
+- `e-for="<alias> in <list>"` repeats the element itself and is allowed on any
+  element except the root. Alias and list names follow the name-segment rules.
+- Keys are not declared in templates. Rust provides them when registering the
+  list, which keeps the expression language small and prevents position-as-key.
+- `alias.name` resolves only to row bindings or row handlers explicitly
+  registered for that list; it is not field reflection or a nested state path.
+  Unprefixed names still resolve to root registrations.
+- Row events are written `@click="todo.remove"`; call syntax such as
+  `remove(todo)` is not supported. The alias determines which row a handler gets.
+- No index is exposed. Ordinals and other derived values belong in Rust row getters.
+
+### Rust registration
+
+```rust
+.list(
+    "todos",
+    |s| Box::new(s.todos.iter().filter(|t| s.filter.matches(t))), // read: Rust filters and sorts
+    |s, id| s.todos.iter_mut().find(|t| t.id == *id),             // write: locate by key
+    |t| t.id,                                                     // key: Clone + Eq + Hash + Debug + 'static
+    |row| row
+        .model("done", |t| t.done, |t, v| t.done = v)
+        .bind("title", |_s, t| t.title.clone())
+        .bind("selected", |s, t| s.selected == Some(t.id))
+        .on("remove", |s, id| s.todos.retain(|t| t.id != *id)),
+)
+```
+
+- The read accessor returns an iterator borrowing `&S`
+  (`Box<dyn Iterator<Item = &T>>`), so Rust can filter and sort and storage need
+  not be a Vec. Reads must keep returning an iterator. Keys need `Debug` so that
+  duplicate keys can be reported.
+- Writes and handlers locate rows only by key: model writes call the lookup
+  accessor (`for<'a> Fn(&'a mut S, &K) -> Option<&'a mut T>`); `None` drops the write and
+  requests a repaint. Row handlers are `FnMut(&mut S, &K)`. Never locate by
+  position, since earlier handlers may have added or removed rows.
+- Row `bind` getters receive `(&S, &T)` for values derived from global state; row
+  `model` getters return a value borrowed from `&T`, and setters receive only
+  `&mut T` and write synchronously.
+- Row registration names are unique within their list; list names share the
+  namespace of root bindings and handlers and must not collide with them.
+
+### Runtime semantics
+
+- The iterator borrows `&S` during traversal. All model writes inside a loop body
+  (row and root models) are buffered and committed in tree order after that loop
+  finishes: row writes through the lookup accessor, root writes through root setters.
+- Within the same pass, nodes in the same loop after a write therefore still read
+  the old value. The write requests a repaint and the next pass shows the new
+  value; this is an accepted trade-off that avoids mutable borrow conflicts and
+  per-row re-lookup.
+- Clicks still run after the whole tree traversal in component-tree order; row
+  events carry a cloned key. The at-most-once-per-frame commit and read-only
+  later passes are unchanged.
+- Duplicate keys cannot be found at compile time. At runtime only the first row
+  with a key renders; later duplicates are skipped and reported with the list
+  name and key through the error window and `last_error()`, never silently. This
+  runtime error is recomputed on every pass and clears once the keys are unique;
+  a template error takes precedence in `last_error()`. Rows are type-erased
+  internally (`dyn Any`), and keys are cloned into an `Rc` for buffered writes and
+  row events.
+- No virtualization; scrolling long lists belongs to a separately specified `scroll_area`.
+
+### Identity
+
+- Row identity = loop node identity (explicit `id` or automatic structural path)
+  + hash of the row key; nodes inside a row continue with explicit IDs or
+  structural paths within the row template.
+- Adding, removing, sorting or inserting rows therefore does not affect focus or
+  edit state of other rows.
+- Prefer an explicit `id` on the `e-for` element; otherwise hot reload that
+  restructures outer nodes changes loop identity and loses focus inside rows.
+- Explicit IDs remain unique within the View; an ID in a row template counts once
+  and is combined with the row key at runtime. In v1, `View::response(id)` does
+  not return nodes inside loops; a list-and-key lookup API may be added later.
+
+### Compile-time errors (v1)
+
+Report with location: unknown list; malformed `e-for` value; alias colliding with
+a root registration or outer alias; alias used outside its loop; unregistered
+`alias.name` or `alias.list`; `e-model` on a read-only row binding; value type
+mismatch; `e-for` on the root; duplicate row registration names; a list name that
+collides with a binding or handler at the same level; `e-for` together with a
+conditional directive (see below).
+
+### Nested loops
+
+Nesting uses the same explicit registration, not reflection: a row builder
+registers a child list, and `e-for="item in group.items"` resolves `group.items`
+to that registration exactly as `group.name` resolves to a row binding.
+
+```html
+<layout e-for="group in groups" id="group">
+    <text size="heading">{{ group.name }}</text>
+    <layout e-for="item in group.items" id="item" main_dir="left_to_right">
+        <text>{{ item.label }}</text>
+        <button @click="item.remove">Delete</button>
+    </layout>
+</layout>
+```
+
+```rust
+.list("groups", |s| Box::new(s.groups.iter()),
+      |s, name| s.groups.iter_mut().find(|g| g.name == *name), |g| g.name.clone(),
+      |group| group
+          .bind("name", |_, g| g.name.clone())
+          .list("items",
+                |_s, g| Box::new(g.items.iter()),          // read: (&S, &parent row)
+                |g, id| g.items.iter_mut().find(|i| i.id == *id), // find: in &mut parent row
+                |i| i.id,
+                |item| item
+                    .bind("label", |_, i| i.label.clone())
+                    .on("remove", |s, (group, id)| { /* key path */ })))
+```
+
+- A child list's read accessor receives `(&S, &T)` for its parent row `T`; its
+  lookup receives `&mut T` and the child key, so writes locate rows level by
+  level from the root. The rows of a child list have the key path
+  `(ParentPath, ChildKey)` as their key type: row handlers receive
+  `(&mut S, &(K1, K2))` at depth two and `&((K1, K2), K3)` at depth three. The
+  key function still returns only the child's own key.
+- Templates name values explicitly: `{{ item.label }}`, not `{{ item }}`.
+- `alias.list` may name any alias in scope, not only the innermost. Inner loops
+  keep access to outer aliases (`group.name` inside the item loop); an inner
+  alias must not repeat an outer one.
+- Writes anywhere inside the outermost loop are buffered until that loop
+  finishes. Duplicate keys are checked among the rows of one parent row; the
+  same child key may appear under different parents. Row identity chains: loop
+  identity + outer key hash + inner loop identity + inner key hash.
+
+## Conditionals (e-if) and templates
+
+```html
+<layout main_dir="left_to_right" item_spacing.x="8.0">
+    <checkbox e-model="todo.done" />
+    <template e-if="todo.editing">
+        <text_edit id="edit" e-model="todo.draft" />
+        <button @click="todo.save">Save</button>
+    </template>
+    <text e-else-if="todo.done">{{ todo.title }} (done)</text>
+    <text e-else>{{ todo.title }}</text>
+</layout>
+```
+
+- `e-if` and `e-else-if` take a condition, exactly like `:disabled`:
+  `cond := all ("||" all)*`, `all := term ("&&" term)*`, where a term is `true`,
+  `false`, a registered bool (root or `alias.name`), `$contains_pointer.<id>` or
+  `$contains_focus.<id>`, optionally negated with `!`. Literals let `e-if="false"`
+  switch a branch off while editing, and make `:disabled="true"` equal to
+  `disabled="true"`. `&&` binds tighter and
+  there are no parentheses; `!` applies to one term. Comparisons and other
+  computations belong in Rust `bind` getters. `e-else` is the only bare attribute in the
+  grammar and takes no value.
+- `e-else-if` and `e-else` must directly follow an `e-if` or `e-else-if` sibling
+  element; comments may sit between them. A chain renders at most its first true
+  branch, and `e-else` ends a chain.
+- Conditions are evaluated once per pass when the chain is drawn. Outside loops
+  earlier writes are immediate, so a later condition sees them in the same pass;
+  inside loops writes are buffered, so conditions see them on the next pass. The
+  tree's structure stays fixed between passes; only branch selection changes.
+- A hidden branch draws nothing and allocates no space; `View::response(id)`
+  returns `None` for its nodes. Each branch is its own template element with its
+  own structural path, so switching branches never changes siblings' automatic
+  IDs. Hiding does not guarantee clearing egui memory (like removal), and a
+  focused control loses focus when hidden. Explicit IDs remain unique within
+  their file, across branches too.
+- `e-if` is allowed on the root (a false root draws nothing); `e-else` and
+  `e-else-if` are not, since the root has no siblings.
+- An element carries at most one of `e-if`, `e-else-if` and `e-else`. A
+  conditional directive and `e-for` on the same element are rejected; nest them
+  instead, with a template when no layout is wanted. Filtering rows belongs in the
+  list's read accessor.
+
+`template` is a reserved built-in like `layout`: it groups elements without
+creating a layout. Its children are drawn directly into the parent Ui and inherit
+its direction and spacing, so a template inside a horizontal layout keeps its
+children in the row. It accepts only `id` and the directives `e-if`,
+`e-else-if`, `e-else` and `e-for`, and no text content. An `id` identifies the
+template for loops (row identity = template identity + key); its children keep
+their own explicit IDs or structural paths. A template may be the root, so a
+file can draw several top-level elements into the host Ui. Directly inside a
+component's tag, `<template #name>` fills that component's slot instead (see
+Components). Unlike HTML's `<template>`, its content is always drawn. There is no
+`<>` shorthand.
+
+Compile-time errors, with location: `e-else`/`e-else-if` without a preceding
+conditional sibling, or on the root; a value on `e-else`; an empty, unknown or
+non-bool condition; several conditional directives on one element; a
+conditional directive together with `e-for`; any other attribute or text on a
+template.
+
+## Components (import, props and slots)
+
+A file's prologue, before its single root element, holds comments, `import` lines
+and `define` blocks. A file is a component: its root is what its tag draws.
+
+```html
+<!-- todo_row.ecml -->
+import Badge from "./badge.ecml"
+define Props {
+    todo: Row<todos>,
+    tint: Color = $theme.colors.red,
+}
+define Slots {
+    default,
+    actions,
+}
+<layout main_dir="left_to_right">
+    <checkbox e-model="todo.done" />
+    <slot />
+    <slot name="actions"><text>No actions</text></slot>
+</layout>
+```
+
+- `import Name from "./path.ecml"`: one per line, no semicolon. Paths are relative
+  to the importing file and start with `./` or `../`; they are resolved
+  lexically (no symlink resolution), so each file has one name. The name is the
+  author's choice, any tag name not built in (`BUILT_INS` in `template.rs`), and
+  is not normalized or tied to the file name. A name imported twice in one file is
+  an error.
+- `define Props { ... }` and `define Slots { ... }`: at most one of each, in any
+  order with the imports; other `define` names are errors, keeping the keyword
+  free for later blocks. Entries are comma-separated, with an optional trailing
+  comma, and blocks may hold comments. The root file declares neither, since
+  `View::show` passes no props and fills no slots.
+- A prop is `name: Type` with an optional `= literal` default; props without one
+  are required. Types are explicit, as in Rust: `String`, `bool`, `i8`, `u8`,
+  `i32`, `i64`, `f32`, `icon`, `Color` (a `$theme.colors.<scale>`, as button's
+  `color` takes; `theme::Color` in Rust), `Color32` (one `$theme` color), `&mut T`
+  (a writable value for `e-model`), `fn()` (a handler), `Row<list>` and
+  `List<list>` (a row of, or a whole, registered list; child lists are written
+  `Row<projects.tasks>`). Defaults are literals of scalar and color types only.
+  `:` is reserved for types; a later optional annotation form needs no new syntax.
+- Callers pass a constant with `name="..."` (text interpolates) and anything else
+  with `:name="..."`. A `:` value is one name or literal: conditions are accepted
+  for `bool` props, and other computations belong in Rust binds. `@` attributes on
+  an instance are errors; handlers are `fn()` props.
+- Props are aliases resolved at compile time, not copies. A `&mut` prop is the
+  caller's writable path, a `fn()` prop the caller's handler, a `Row` prop the
+  caller's loop row (its `Ref::Row` depth), and a `bool` prop the caller's
+  condition. Passing a writable path to a `T` prop is allowed, like `&mut` to `&`;
+  passing anything else to `&mut T` is not. Types are checked exactly where a prop
+  is passed (against the caller's registrations) and where it is used (against the
+  declared type). `Row`/`List` types compare by the registered list, so a row of
+  `projects.tasks` is not a `Row<todos>`.
+- Scope: a frame (the root file, or one instance) sees its own props, then the
+  View's registrations. Props shadow registrations; loop aliases may not collide
+  with either. Loop aliases and `$contains_*` ids resolve only in the frame that
+  writes them; a component cannot see its caller's loop variables except through
+  props.
+- Identity: every instance prefixes the ids written in it, so instances never
+  clash; with an id on the tag, the prefix is `<id>.` and the component's root
+  takes the tag's id, so the caller's `$contains_pointer.<id>` and
+  `View::response("<id>")` see the root, and `View::response("<id>.<inner>")` an
+  element inside it. Without an id the prefix is the instance's structural path.
+  Structural paths extend the instance's path, so automatic IDs follow it as
+  they follow any element. A component whose root is a template, slot, loop, or
+  such a component has no area of its own.
+- Slots: `<slot />` draws the default slot and `<slot name="x">` slot `x`, both
+  declared in `define Slots`. The caller's loose children fill `default`;
+  `<template #x>` directly inside the tag fills `x` and takes no other attribute.
+  Filling an undeclared slot, filling one twice, or mixing loose content with
+  `<template #default>` is an error. Slot content is compiled in the caller's
+  frame, with the caller's names, aliases and ids, at the caller's loop depth;
+  `<slot>` children are the fallback, compiled in the component's frame. Each slot
+  is drawn at most once and not inside the component's `e-for`, so caller ids stay
+  unique and slot content never repeats per row. Scoped slots (data from the
+  component to the content) are future work; they would add parameters to
+  `define Slots` entries.
+- Cycles: each file is read once, so imports may form cycles, as in TypeScript.
+  Drawing may not recurse: an instance whose file is already being drawn in its
+  chain is an error naming the chain (`a.ecml → b.ecml → a.ecml`). Slot content
+  uses its caller's chain, so a caller may nest a component inside its own slot.
+  Recursive components wait for recursive list registrations, since registered
+  list depth is finite. Expansion is bounded to 32 nested and 4096 instances.
+- Errors inside a component point at its file and append each enclosing instance:
+  `(in <TodoRow> at todos.ecml:12:9)`. Components no file draws are compiled once
+  with placeholder props, so their mistakes surface before first use.
+- `e-for` is allowed on a component's root (the View root still rejects it), and
+  instances take `e-for`, the conditional directives, `id` and `visible`.
+
+
+## Dynamic styling
+
+```html
+<text :color="todo.done ? $theme.colors.gray.l6 : $theme.colors.fg.base"
+      :strikethrough="todo.done">{{ todo.title }}</text>
+<button :variant="showing_all ? 'outline' : 'ghost'" color="$theme.colors.red">All</button>
+<button :variant="!enabled ? 'ghost' : at_limit ? 'surface' : 'solid'">Chained</button>
+```
+
+- A styling attribute is a constant or, with a `:` prefix, an expression. A
+  constant is a bare word (`variant="ghost"`), a theme path
+  (`color="$theme.colors.gray.l6"`) or a number (`width="120.0"`). An element cannot carry both `name` and
+  `:name`.
+- The expression grammar is deliberately small:
+  `expr := value | cond "?" value ":" expr`, where `value` is a quoted word
+  (`'ghost'`, single quotes because the attribute uses double quotes), a theme
+  path, a number (`4`, `8.0`), or a registered binding of the attribute's type
+  (`my_icon`, `todo.indent`), and
+  `cond` is a condition as in `e-if` (terms joined with `&&` and `||`). An
+  expression without `?` is one value; with `?`, the condition goes first and may
+  start with a `$` name such as `$contains_pointer`. The value chosen when a condition holds is a single value;
+  chaining happens in the else position and the first true condition wins. Bool
+  attributes (`underline`, `strikethrough`, `disabled`) take `true`/`false` or,
+  as `:name`, a condition directly. There is no arithmetic, comparison or call;
+  computations belong in Rust `bind` getters.
+- `$theme` is reserved. Its paths mirror the Rust `Theme` fields:
+  `$theme.colors.<scale>.<foreground|l0..l9>` and
+  `$theme.colors.<bg|fg>.<base|subtle|accent>` are colors, and
+  `$theme.colors.<scale>` is a whole scale (button `color`). Scales are primary,
+  gray, red, green, blue, yellow and orange. Paths are matched against a fixed
+  table when the template compiles (no reflection) and looked up in the Theme
+  passed to `View::show`, so a light/dark switch restyles without recompiling.
+  Other `Theme` fields are not exposed yet.
+- Every value is type-checked at compile time against its attribute: words must
+  be one of the attribute's choices, colors must be color paths and scales must
+  be scale paths, numbers must have the attribute's egui type, and a binding must
+  have the attribute's value type. Icons, numbers and text can come from
+  bindings; Rust bindings cannot return colors or variants yet.
+- Supported now, each as a constant or a `:` expression:
+  - text `size` (the theme text sizes `xxs`–`xl`, or `heading`, the large bold
+    preset), `font_weight` (`thin` … `black`, overriding the preset's weight),
+    `color`, `underline`, `strikethrough`, `truncate`, `selectable`;
+  - button `size`, `variant`, `color`, `disabled`, `loading` (disabled wins when
+    both hold);
+  - text_edit `size`, `variant`, `color`, `disabled`, `read_only`, `input_type`
+    (`text`, `password`);
+  - icon_button `size`, `variant`, `color`;
+  - switch `size`, `color`, `disabled`; checkbox `size`, `color`, `disabled`,
+    `indeterminate`; segmented_control `disabled`;
+  - icon `color`, a theme color like text's;
+  - layout `main_wrap`, `main_justify`, `cross_justify`,
+    `take_available_width`, `take_available_height` and `disabled`;
+  - the numeric attributes: layout sizes, `item_spacing.x`, `item_spacing.y` and
+    `opacity`; frame margins, `corner_radius` and `stroke.width`; button and
+    text_edit `width`; separator `ratio`; progress `value`, `width`, `height`;
+    icon `box_size`, `icon_size`;
+  - the text attributes `placeholder`, `aria_label`, `tooltip` and
+    `password_toggle_aria_label`.
+
+  `color` on button, icon_button, text_edit, switch and checkbox is a color scale, passed to
+  the component's `_color` constructors. Text lines are 1 point wide in the text
+  color, mapping to `text::Style::underline`/`strikethrough`. `main_dir`,
+  `main_align` and `cross_align` stay constant. In a text attribute a static value is text as
+  written, with `{{ }}` interpolation, so it may start with `$` or a digit; in
+  `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` each quoted value is such
+  text, and a bare name shows one binding as text. `\'` and `\\` write a quote and
+  a backslash inside quotes; `&apos;` cannot, since the parser decodes entities
+  before the expression is read. Raw `Style`
+  fields such as padding, corner radius or palettes are not exposed: the theme
+  decides them, and per-template overrides would need a separate mechanism.
+- Expressions are evaluated each pass when the element is drawn, with the same
+  read rules as `:disabled`: inside loops, buffered writes show on the next pass.
+  Styling never changes identity.
+
+## Numbers
+
+Numeric attributes set egui fields and take exactly those fields' Rust types, as
+Rust code would:
+
+| Type | Attributes |
+| --- | --- |
+| `i8` (`egui::Margin`) | frame `inner_margin`, `outer_margin` and their sides |
+| `u8` (`egui::CornerRadius`) | frame `corner_radius` and its corners |
+| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; frame `stroke.width`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size` |
+
+- Literals are Rust decimal literals: `4`, `-4`, `1_000`, `8.0`, `8.`, `1.5e2`.
+  A suffix is optional and must match the field (`4_i8`, `4i8`, `8.0_f32`), so
+  `4_i32` on a margin is an error. As in Rust, an `f32` field needs a float
+  literal (`8.0`, not `8`) and an integer field an integer. Hex, octal and binary
+  literals are not supported.
+- A binding must have the field's type exactly: register a margin as `i8`, a
+  radius as `u8` and a width as `f32`. An `i32` or `i64` binding on a margin is a
+  load error naming the expected type. Convert and clamp in the Rust getter
+  (`(h / 2.0).clamp(-128.0, 127.0) as i8`).
+- Fields egui restricts further are checked as well: sizes, spacing and
+  `stroke.width` must be finite and nonnegative, and `ratio`, `opacity` and
+  progress `value` from 0.0 to 1.0. Literals outside the range fail to load. A binding outside it is
+  clamped when drawn (NaN to the minimum) and reported through `last_error()` at
+  the attribute, until a later pass reads a valid value.
+- There is no arithmetic. Compute values in Rust and bind the result; a template
+  only picks between literals and bindings with conditions.
+
+## Text input events and focus
+
+```html
+<text_edit id="new" e-model="draft" autofocus="true" @submit="add" />
+<text_edit e-if="todo.editing" id="edit" e-model="todo.draft" autofocus="true"
+           @submit="todo.save" @blur="todo.save" @cancel="todo.cancel" />
+```
+
+| Event | Fires when the focused text_edit loses focus because of |
+| --- | --- |
+| `@submit` | Enter (single-line only) |
+| `@cancel` | Escape |
+| `@blur` | anything else, such as a click elsewhere or Tab |
+
+- Every focus loss fires exactly one handler: the specific one when it is
+  registered, otherwise `@blur`. So `@submit="save" @blur="save"` saves once, and
+  Escape never runs a `@blur` save when `@cancel` is registered. In egui, Enter
+  and Escape end editing, unlike in a browser. Detection follows egui's idiom
+  (`lost_focus()` plus the key pressed this frame), as in `Form`; Enter that
+  confirms an IME composition does not submit. egui keeps `lost_focus()` true for
+  two frames, so with one pass per frame (as on the web) a View skips a loss it
+  already reported on the previous frame unless the field was focused again in
+  between; keep the single-pass regression test.
+- Handlers take no arguments, like `@click`; root and row handlers
+  (`todo.save`) are allowed. They run with clicks after the traversal, in tree
+  order, on the first pass of a frame only; edits typed in the same frame (and
+  buffered loop writes) are committed first. Disabled and read-only fields fire
+  nothing.
+- A text_edit with `@submit` keeps focus after Enter (focus is requested again),
+  so an entry field can add several items in a row. If the handler hides the
+  field, it is gone on the next pass and focus ends there. Without `@submit`,
+  egui's behavior is unchanged.
+- `autofocus="true"` requests focus when the control appears: on the View's
+  first show, when an `e-if` branch switches to it, or when its loop row is
+  added. A View remembers which autofocus controls it drew on the previous frame;
+  hot reload that keeps their identity does not refocus. If several appear in
+  one frame, the last one drawn gets focus. Disabled fields are not focused. The
+  request is repeated once on the next frame, before the field is drawn: a field
+  first drawn unfocused can lose a late request on the web, where the text agent
+  only takes keyboard input for a field that draws focused.
+- Multiline input is not supported in ECML yet. When it is added to `text_edit`
+  (mapped to `render_multiline`), Enter inserts a newline and `@submit` is
+  rejected on multiline fields; `@cancel` and `@blur` keep their meaning.
+  Single-line-only and multiline-only attributes are validated per mode.
+
+## Pointer state and visibility
+
+```html
+<layout e-for="todo in todos" id="todo" main_dir="left_to_right">
+    <text>{{ todo.title }}</text>
+    <button :visible="$contains_pointer.todo || $contains_focus.todo"
+            aria_label="Delete {{ todo.title }}" @click="todo.remove">Delete</button>
+</layout>
+```
+
+- `$contains_pointer.<id>` is a built-in condition, usable wherever a bool name is
+  (`e-if`, `:disabled`, `:visible`, bool attributes and `cond ?` in styling), and
+  negatable with `!`. It follows egui's `Response::contains_pointer()`: true while
+  the pointer is over the element's area, even over a child widget. egui's
+  `hovered()` is false over a child, so it would hide a row's button as soon as
+  the pointer reached it.
+- In immediate mode an element's area is known only after it is drawn, so the
+  View records the area of every element with an id on each show and the
+  condition compares the last recorded area with this frame's pointer
+  (`Context::rect_contains_pointer`). Ancestors, earlier and later elements all
+  work the same way, a frame late; egui repaints on pointer movement, so the lag
+  is not visible. An element not drawn on the last show (new, hidden by `e-if`)
+  reads false.
+- The id must name one element where the condition is used: an element outside
+  loops, or one in a loop that also encloses the condition (the same row; outer
+  rows of nested loops too). A row element referenced from outside its loop, or
+  from another loop, is a compile-time error, as are unknown ids, templates and
+  slots (no area of their own) and other `$` names.
+- Feedback loops: if a change driven by `$contains_pointer` moves or resizes the
+  element it reads (for example `e-if` inserting an element before it, or a
+  wider variant), the element can leave the pointer, the condition turns false,
+  the layout returns and the pointer is over it again, flickering every frame.
+  Keep such changes layout-neutral: use `:visible` instead of `e-if`, and colors
+  or same-size variants.
+- `visible`/`:visible` is accepted on every element, templates included. When
+  false the element keeps its space but is not drawn and does not respond, like
+  egui's `Ui::set_invisible` (CSS `visibility: hidden`); `e-if` removes it (CSS
+  `display: none`). An invisible control is also disabled, so it cannot take
+  focus; a control shown only on hover is unreachable by keyboard unless its
+  condition also uses `$contains_focus`.
+- `$contains_focus.<id>` is true while keyboard focus is on a control inside the
+  element, like CSS `:focus-within`, with the same id rules as
+  `$contains_pointer`. While drawing, the View notes whether a control inside each
+  element with an id `has_focus()`, and the condition reads the last show's
+  result, a frame late. With
+  `:visible="$contains_pointer.row || $contains_focus.row"`, tabbing onto the
+  row's first control shows the hidden one, and the next Tab reaches it; Tabbing
+  out of the row hides it again. The hidden control must not be the row's only
+  focusable control, or focus can never enter the row.
+- An invisible control still has an AccessKit node, marked disabled: egui gives
+  every focusable widget one and offers no way to leave it out of the tree.
+  Screen readers that list controls may show the hidden ones as unavailable.
+- Applications can also read the last show's responses in Rust: `View::response(id)`
+  for elements outside loops, copied into state before `show` and exposed with
+  `.bind`. Row responses are not public yet.
+
+## Text click events
+
+```html
+<text id="title" @double_click="todo.edit">{{ todo.title }}</text>
+```
+
+- `@click` and `@double_click` on text map to egui's `Response::clicked()` and
+  `double_clicked()`; the names follow egui, not HTML's `dblclick`. Handlers take
+  no arguments and run like `@click` on buttons: root or row handlers, after the
+  traversal, on the first pass of a frame.
+- A text with either event is drawn with `text::Options::selectable(false)` and
+  `.sense(Sense::click())`, so a double click does not also select a word. Text
+  without events keeps egui's default (selectable, `Sense::hover()`), and
+  `selectable="false"` turns selection off. `selectable` together with an event is
+  a compile-time error, since clickable text is never selectable. ECML exposes no
+  `sense` attribute: the events decide it.
+- egui reports the second release of a double click as a click as well, so a double
+  click fires `@click` twice and `@double_click` once, like browsers' click, click,
+  dblclick. In one frame `@click` runs first. Single clicks are not delayed to tell
+  them apart; bind only `@double_click` when a click must do nothing.
+- Clickable text is a Tab stop: Space or Enter fires `@click` (egui's fake click),
+  and egui marks focus with an underline. A double click has no keyboard
+  equivalent, so pair it with another control, as the todo app's Edit button does.
+- Triple and secondary clicks and other events are not supported yet; add them
+  the same way, under egui's names.
+
+## Icons
+
+```rust
+View::<State>::builder()
+    .bind("heart", |_| icon::lucide::HEART)
+    .bind("heart_off", |_| icon::lucide::HEART_OFF)
+    .list("todos", read, find, key, |row| row.bind("icon", |_, t| t.icon.clone()))
+```
+
+```html
+<button :icon_left="liked ? heart : heart_off" @click="toggle_like">Like</button>
+<button variant="ghost" :icon_left="settings" aria_label="Settings" />
+```
+
+- An icon is a value type like String or bool: `.bind()` (or a row's `.bind()`)
+  returning `egui::ImageSource<'static>` registers one, so the built-in `ICONS`,
+  Lucide constants, and an app's own `include_image!` SVGs all work. Templates
+  name icons; they cannot construct them.
+- button's `:icon_left` and `:icon_right` take an icon binding or a `cond ? a : b`
+  expression choosing between them, mapping to `button::Style::icon_left`/
+  `icon_right`. The static form (`icon_left="heart"`) is rejected, since icons come
+  only from bindings, as are non-icon bindings and quoted words.
+- icon_button and icon take their image from a required `:icon`, with the same
+  rules, mapping to the `icon` parameter of `icon_button::render` and
+  `icon::render`.
+- Templates do not get a built-in `$icons` path like `$theme`: a table naming every
+  Lucide icon would link all of them into the binary, while bindings link only the
+  icons an app uses.
+- Icons are never shown as text: `{{ heart }}` is a compile-time error.
+- A button whose label is empty needs `aria_label`, or screen readers could not
+  name it; this is checked when the template compiles. A label that is only
+  interpolation counts as text.
+- `Value::Icon` compares icons by URI, as egui loads them. `Value` no longer
+  implements `Eq`, since `ImageSource` does not.
+
+## Accessible names
+
+```html
+<checkbox e-model="todo.done" aria_label="{{ todo.title }}" />
+<button aria_label="Delete {{ todo.title }}" @click="todo.remove">Delete</button>
+<switch e-model="dark" aria_label="Dark mode" />
+```
+
+- `aria_label` on button, checkbox, switch, icon and progress maps to the
+  components' `Options::aria_label`, and on icon_button to the `aria_label`
+  parameter of `icon_button::render`, which is why it is required there: the name screen readers announce, replacing the visible
+  text, like HTML `aria-label`. It is never drawn. Use it when the visible text
+  alone is unclear (many rows' "Delete") or missing (a checkbox without content, a
+  switch).
+- Like `placeholder` it interpolates, and `:aria_label` picks between texts with a
+  condition (see Dynamic styling).
+- An icon without `aria_label` is decorative and skipped by screen readers; with
+  one it is read as an image. A progress bar's name is read with its percentage.
+- Other elements reject it: text is read as itself, layouts and templates draw no
+  control, and text_edit has no name override in Rust yet. Labelling a text_edit
+  (Rust `field` already links a visible label) and other ARIA properties are future
+  work.
+
+## Tooltips
+
+```html
+<icon_button :icon="trash" aria_label="Delete {{ todo.title }}" tooltip="Delete"
+             @click="todo.remove" />
+```
+
+- `tooltip` on button and icon_button calls `tooltip::render` with the control's
+  response and the text, drawn with the theme's default text style and
+  `tooltip::Style::new`. It shows while the control is hovered or has keyboard
+  focus, and Escape hides it, as the Rust component does.
+- It is an attribute rather than a tag because the Rust tooltip attaches to a
+  target's response and takes no space of its own. Its content is text only,
+  with interpolation and `:tooltip`; richer content would need a slot and is
+  future work. Other elements reject it.
+
+## Segmented control
+
+```html
+<segmented_control e-model="filter">
+    <choice value="all">All {{ total }}</choice>
+    <choice value="active">Active</choice>
+</segmented_control>
+```
+
+- `e-model` takes a `String` model. Each `<choice>` maps to one entry of the
+  `choices` parameter of `segmented_control::render`: `value` is what the model
+  takes when it is chosen, and its text content, with interpolation, the label.
+  Choices are told apart by position when drawing, so values only need to be
+  unique; a duplicate is a load error.
+- `<choice>` is not a component: it is valid only directly inside
+  segmented_control, takes only `value` (no `id`, `visible` or directives) and
+  holds only text. A segmented_control holds at least one choice and nothing else.
+- A model matching no value selects nothing; the group's Tab stop is then its
+  first choice, as in Rust. The model is written only when a choice is activated.
+- Rust enums are mapped in the binding's getter and setter; ECML has no enum
+  values.
+
+## Extending ECML
+
+For a new component/property, define its name, type, defaults, supported dynamic
+bindings/events, scope, and identity implications. Add schema validation and a
+renderer mapping to an existing component or native layout operation. Include a
+positive test and a meaningful failure/behavior regression. Document new syntax
+on the gallery's ECML page with an editable demo (a template in
+`examples/gallery/ecml_docs/templates/` plus en/zh/ja copy), and update both
+language versions of this design guide when contracts change. New syntax is
+designed here first and moves to the gallery once implemented; runtime contracts
+and invariants stay here. New ECML examples are only for complete application
+scenarios and are named `ecml_*`.
+
+Current adapters are layout, frame, template, slot, card, separator, text, button,
+icon_button, icon, progress, segmented_control, text_edit, switch and checkbox,
+plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives and imported
+components. Events
+are `@click`, the text_edit events and the text click events above. Other events,
+multiline input, Rust-computed style values, other `$theme` fields, nested state
+paths, custom Rust slots, scoped slots, recursive components, more types/components, derive helpers, lazy models and browser hot reload are
+future work, not accepted syntax. A derive helper must remain optional and
+generate the same explicit registration model.
+
+## Validation before submitting
+
+Run from the repository root:
+
+```sh
+cargo fmt --all --check
+cargo test --features ecml --lib
+cargo check --features ecml --example ecml_hello_world
+cargo check --release --features ecml --example ecml_hello_world
+cargo test --features ecml --example ecml_todo_app
+cargo check --features ecml --lib --target wasm32-unknown-unknown
+```
+
+Install the WASM target if needed. For UI changes, also run the example and check
+that controls fit its default window, not just that responses exist. Preserve
+regressions for multipass input/clicks, focus/cursor retention, isolated instances,
+spacing inheritance and scope, invalid-template recovery, and idle file wakeup.
+Also run `cargo test --example gallery`, which checks every gallery ECML demo.
+Update English and Chinese design documents together; keep contracts and
+implementation details here, syntax reference and demos in the gallery, and
+application setup in the user guide.

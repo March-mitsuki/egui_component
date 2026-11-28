@@ -6,6 +6,8 @@ Contributions to egui_component are welcome: bug fixes, components, documentatio
 translations, and reproducible bug reports. Discuss substantial API changes or new
 features in an issue before implementation so the scope can be agreed upon.
 
+For ECML changes, also read the [ECML contributor design guide](ECML_DESIGN.md) for feature-specific goals, boundaries, and behavioral contracts.
+
 ## Branches and merge policy
 
 Changes flow through `feature branch → dev → main`.
@@ -70,7 +72,11 @@ Useful locations:
 - `src/`: components, styling, fonts, and library APIs.
 - `style_macros/`: styling procedural macros.
 - `router/`: routing library.
-- `examples/gallery/`: native/Web gallery, documentation, and translations.
+- `examples/gallery/`: native/Web gallery, documentation, and translations,
+  including the ECML syntax reference and interactive demos.
+- `examples/ecml_*/`: ECML application examples; directories and example names
+  start with `ecml_`. Add one only for a complete application scenario (such as
+  `ecml_hello_world` or `ecml_todo_app`); single-syntax demos belong in the gallery.
 - `examples/theme.json`: example light and dark themes.
 - `tests/`: integration tests and publishing-tool tests.
 
@@ -122,6 +128,66 @@ uv run python -m unittest discover -s tests -p 'test_*.py'
 
 Commit generated Lucide assets and their Rust index together when updating icons;
 see [Lucide icon maintenance](#lucide-icon-maintenance) below.
+
+## Component API conventions
+
+Each component module exposes `render(ui, ..., style: Style, options: Options)`.
+A component with nothing but appearance to configure, such as `card` or
+`progress`, takes no `Options` until it gains a behavior setting:
+
+- `Style` holds appearance only: colors, sizes, spacing, fonts, frames,
+  alignment, animation timing, and how content is laid out (such as `truncate`
+  or `max_rows`). Theme-based constructors (`new_*`) and builders set it.
+- `Options` holds everything else: interaction (`disabled`, `read_only`,
+  `sense`, `selectable`, `step`, close behavior), state (`indeterminate`,
+  `is_invalid`, a loading button, the initial open state, position or scroll
+  offset), content text (`placeholder`, `title`, `description`), and semantics
+  and accessible names (`aria_label`, `current_kind`).
+- `Options` implements `Default` with the previous behavior and has builders, so
+  most calls pass `Default::default()`. Strings are borrowed `&'a str`; derive
+  `Clone, Copy, Debug` when the fields allow it.
+- The main `render` takes `Options`; another public function takes its own
+  `<Function>Options`, such as `HeaderOptions` for `render_header`. `Options`
+  comes after `style`, and before a trailing content closure.
+- A name that a control cannot do without, because it has no visible text, is a
+  positional parameter instead, as in `icon_button::render(ui, icon, aria_label,
+  style)`.
+- Use egui's names where egui has one (`sense`, `selectable`). In ECML, styling
+  attributes map to `Style` and the rest to `Options`.
+
+## Upgrading egui and eframe
+
+Update all nine dependency declarations below together when changing the supported
+egui release series. Keep the existing feature flags for each target unless the
+migration requires changing them.
+
+| Manifest | Declarations to update |
+| --- | --- |
+| [`Cargo.toml`](Cargo.toml) | `egui` and `egui_extras` in dependencies, plus `eframe` in both native and WASM dev-dependencies |
+| [`examples/router/Cargo.toml`](examples/router/Cargo.toml) | `eframe` in both native and WASM dependencies |
+| [`examples/gallery/web/Cargo.toml`](examples/gallery/web/Cargo.toml) | `egui_extras` in shared dependencies, plus `eframe` in both native and WASM dependencies |
+
+Scan all manifests for these declarations, including any added since this list
+was written.
+
+```sh
+rg -n '^\s*(egui|egui_extras|eframe)\s*=' -g Cargo.toml
+```
+
+1. Check the upstream release notes for API changes and the minimum Rust version.
+   Update toolchain settings if the new release requires it.
+2. Run `cargo check --workspace --all-targets --all-features` to resolve the
+   dependencies and refresh the root `Cargo.lock`. Check
+   `cargo tree --workspace --target all -d --locked` for multiple egui release
+   series. Review third-party dependencies that still pull in the old series,
+   especially those that exchange egui types with this library.
+3. Run the [workspace checks](#checks-and-coding-expectations), launch the native
+   gallery with `cargo run --example gallery --locked`, and build the browser
+   gallery with `trunk build --release --locked`. Exercise both galleries and
+   commit the updated lockfile with the manifests.
+4. Record the new supported egui series in both changelogs and note that downstream
+   applications must align dependencies that exchange egui types, such as
+   `egui::Ui` and `egui::Context`.
 
 ## Gallery development
 

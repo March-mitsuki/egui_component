@@ -1,15 +1,20 @@
+//! An on/off switch.
+//!
+//! Space toggles a focused switch; Enter does not, matching checkbox, so Enter
+//! stays free for form submission.
+use super::focus;
 use egui::{Color32, CornerRadius, Response, Sense, Stroke, StrokeKind, Ui};
 
 use crate::theme::{Color, Theme};
 
 #[derive(Clone)]
 pub struct Style {
+    pub focus_ring: crate::theme::FocusRing,
     pub height: f32,
     pub width: f32,
     pub on_bg_color: Color32,
     pub off_bg_color: Color32,
     pub knob_color: Color32,
-    pub disabled: bool,
 }
 
 impl Style {
@@ -19,8 +24,8 @@ impl Style {
             width: 36.0,
             on_bg_color: theme.colors.primary.l6,
             off_bg_color: theme.colors.gray.l3,
-            knob_color: theme.colors.primary.foreground.unwrap_or(Color32::WHITE),
-            disabled: false,
+            knob_color: theme.colors.primary.foreground,
+            focus_ring: theme.focus_ring,
         }
     }
 
@@ -30,8 +35,8 @@ impl Style {
             width: 28.0,
             on_bg_color: theme.colors.primary.l6,
             off_bg_color: theme.colors.gray.l3,
-            knob_color: theme.colors.primary.foreground.unwrap_or(Color32::WHITE),
-            disabled: false,
+            knob_color: theme.colors.primary.foreground,
+            focus_ring: theme.focus_ring,
         }
     }
 
@@ -45,8 +50,8 @@ impl Style {
             width: 44.0,
             on_bg_color: theme.colors.primary.l6,
             off_bg_color: theme.colors.gray.l3,
-            knob_color: theme.colors.primary.foreground.unwrap_or(Color32::WHITE),
-            disabled: false,
+            knob_color: theme.colors.primary.foreground,
+            focus_ring: theme.focus_ring,
         }
     }
 
@@ -56,8 +61,8 @@ impl Style {
             width: 28.0,
             on_bg_color: color.l6,
             off_bg_color: theme.colors.gray.l3,
-            knob_color: color.foreground.unwrap_or(Color32::WHITE),
-            disabled: false,
+            knob_color: color.foreground,
+            focus_ring: theme.focus_ring,
         }
     }
 
@@ -67,8 +72,8 @@ impl Style {
             width: 36.0,
             on_bg_color: color.l6,
             off_bg_color: theme.colors.gray.l3,
-            knob_color: color.foreground.unwrap_or(Color32::WHITE),
-            disabled: false,
+            knob_color: color.foreground,
+            focus_ring: theme.focus_ring,
         }
     }
 
@@ -78,8 +83,8 @@ impl Style {
             width: 44.0,
             on_bg_color: color.l6,
             off_bg_color: theme.colors.gray.l3,
-            knob_color: color.foreground.unwrap_or(Color32::WHITE),
-            disabled: false,
+            knob_color: color.foreground,
+            focus_ring: theme.focus_ring,
         }
     }
 
@@ -97,26 +102,51 @@ impl Style {
         self.knob_color = color;
         self
     }
+}
 
+/// Behavior of [`render`], separate from visual styling.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options<'a> {
+    pub disabled: bool,
+    /// Screen-reader name, like `aria-label`; never drawn. `None` (default) leaves the
+    /// switch unnamed, or named by its [`field`](super::field) label.
+    pub aria_label: Option<&'a str>,
+}
+impl<'a> Options<'a> {
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
+
+    /// Name the switch for screen readers, e.g. "Dark mode". A switch draws no text,
+    /// so give it a name unless a [`field`](super::field) label names it.
+    pub fn aria_label(mut self, label: &'a str) -> Self {
+        self.aria_label = Some(label);
+        self
+    }
 }
 
-pub fn render(ui: &mut Ui, on: &mut bool, style: Style) -> Response {
+pub fn render(ui: &mut Ui, on: &mut bool, style: Style, options: Options<'_>) -> Response {
     let size = egui::vec2(style.width, style.height);
-    let sense = if style.disabled {
+    let sense = if options.disabled {
         Sense::hover()
     } else {
         Sense::click()
     };
     let (rect, mut response) = ui.allocate_exact_size(size, sense);
 
-    if response.clicked() && !style.disabled {
+    if super::activation::toggle_requested(ui, &response) && !options.disabled {
         *on = !*on;
         response.mark_changed();
     }
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::Role::Switch,
+            !options.disabled && ui.is_enabled(),
+            *on,
+            options.aria_label.unwrap_or_default(),
+        )
+    });
 
     // Smooth transition animations
     let animation_factor = ui.ctx().animate_bool_with_time(response.id, *on, 0.15);
@@ -125,7 +155,7 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style) -> Response {
     let inactive_bg = style.off_bg_color;
 
     // Background color (disabled has opacity adjustment)
-    let fill_color = if style.disabled {
+    let fill_color = if options.disabled {
         let base = if *on { active_bg } else { inactive_bg };
         base.gamma_multiply(0.4)
     } else {
@@ -142,7 +172,7 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style) -> Response {
         corner_radius,
         fill_color,
         Stroke::NONE,
-        StrokeKind::Outside,
+        StrokeKind::Inside,
     );
 
     // Draw knob
@@ -153,14 +183,14 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style) -> Response {
     let knob_center_x = x_start + (x_end - x_start) * animation_factor;
     let knob_center = egui::pos2(knob_center_x, rect.center().y);
 
-    let knob_color = if style.disabled {
+    let knob_color = if options.disabled {
         style.knob_color.gamma_multiply(0.6)
     } else {
         style.knob_color
     };
 
     // Knob shadow
-    if !style.disabled {
+    if !options.disabled {
         let shadow_center = knob_center + egui::vec2(0.0, 1.0);
         ui.painter()
             .circle_filled(shadow_center, r, Color32::from_black_alpha(35));
@@ -168,9 +198,57 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style) -> Response {
 
     ui.painter().circle_filled(knob_center, r, knob_color);
 
-    if style.disabled {
+    focus::ring(ui, &response, rect, corner_radius, style.focus_ring);
+    if options.disabled {
         response.on_hover_cursor(egui::CursorIcon::NotAllowed)
     } else {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::UiTheme;
+    use egui::{Event, Key, Modifiers, RawInput};
+
+    fn key(key: Key) -> Event {
+        Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    fn pass(ctx: &egui::Context, events: Vec<Event>, on: &mut bool, style: &Style) -> Response {
+        let mut out = None;
+        ctx.run_ui(
+            RawInput {
+                events,
+                ..Default::default()
+            },
+            |ui| out = Some(render(ui, on, style.clone(), Options::default())),
+        )
+        .textures_delta
+        .clear();
+        out.unwrap()
+    }
+
+    #[test]
+    fn space_toggles_but_enter_does_not() {
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light;
+        let ctx = egui::Context::default();
+        let style = Style::new(&theme);
+        let mut on = false;
+        pass(&ctx, vec![], &mut on, &style).request_focus();
+        pass(&ctx, vec![], &mut on, &style);
+        pass(&ctx, vec![key(Key::Enter)], &mut on, &style);
+        assert!(!on, "Enter is for form submission");
+        let r = pass(&ctx, vec![key(Key::Space)], &mut on, &style);
+        assert!(on && r.changed());
     }
 }

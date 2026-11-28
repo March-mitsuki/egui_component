@@ -26,13 +26,74 @@ Thanks to its non-intrusive design, you can seamlessly use it in any `eframe` or
 - **🎨 Flexible Styling System**: Highly decoupled; every visual attribute of each component is fully customizable.
 - **🌓 Color Mode Friendly**: Native support for dark/light mode switching.
 
+## Supported egui versions
+
+| `egui_component` | Supported egui version |
+| --- | --- |
+| 0.4.0 | 0.37 |
+| 0.3.0 | 0.34 |
+| 0.2.0 | 0.34 |
+
 ## 📦 Installation
+
+### Stable Version (via crates.io)
 
 Add the following dependency to your `Cargo.toml` file:
 
-```toml
+```
 [dependencies]
 egui_component = "0.3.0"
+```
+
+### Development Version (from the dev branch)
+
+Add the following dependency to your `Cargo.toml` file:
+
+```
+[dependencies]
+egui_component = { git = "https://github.com/March-mitsuki/egui_component", branch = "dev" }
+```
+
+### Optional features
+
+| Feature | Provides |
+| --- | --- |
+| `calendar` | `calendar` and `date_picker` components (adds `time`) |
+| `code` | Syntax-highlighted `code` component (adds `syntect`) |
+| `lucide_icon` | The complete Lucide SVG icon set |
+| `ecml` | Experimental ECML markup runtime |
+| `full` | All of the above |
+
+```toml
+egui_component = { version = "0.3.0", features = ["full"] }
+```
+
+### Optional calendar components
+
+`calendar` and `date_picker` depend on the [`time`](https://crates.io/crates/time) date library, so they live behind the `calendar` feature:
+
+```toml
+egui_component = { version = "0.3.0", features = ["calendar"] }
+```
+
+Without the feature, neither the components nor the `time` dependency are compiled.
+
+### Optional code component
+
+The syntax-highlighted `code` component uses `egui_extras` with [`syntect`](https://crates.io/crates/syntect), which is heavy, so it lives behind the `code` feature:
+
+```toml
+egui_component = { version = "0.3.0", features = ["code"] }
+```
+
+### Image loaders
+
+`egui_component` only enables the SVG loader of `egui_extras`, which the built-in icons need. Call `egui_extras::install_image_loaders(ctx)` once at startup. To load other images, such as `avatar` URLs over `http(s)://` or `file://`, enable the matching loaders on your own `egui_extras` dependency:
+
+```toml
+egui_extras = { version = "0.37", features = ["http", "file", "image"] }
+# or every loader:
+# egui_extras = { version = "0.37", features = ["all_loaders"] }
 ```
 
 ### Optional Lucide icons
@@ -67,7 +128,10 @@ use egui_component::theme::{UiTheme, ColorMode};
 
 fn my_page(ui: &mut egui::Ui) {
     // 1. Load theme configuration (Recommended to load once during app initialization and store in global or persistent state)
+    // 
     // Example code assumes you have a valid theme.json
+    // If you don't have one yet, you can generate it using our online tool:
+    // https://march-mitsuki.github.io/egui_component/en/theme-generator
     let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
 
     // 2. Select the current color mode (e.g., using the dark theme)
@@ -75,13 +139,13 @@ fn my_page(ui: &mut egui::Ui) {
 
     ui.horizontal(|ui| {
         // Use built-in presets for quick rendering and interaction handling
-        if button::render(ui, "Solid", button::Style::new_solid_md(theme)).clicked() {
+        if button::render(ui, "Solid", button::Style::new_solid_md(theme), Default::default()).clicked() {
             println!("Solid button clicked!");
         }
 
-        button::render(ui, "Surface", button::Style::new_surface_md(theme));
-        button::render(ui, "Outline", button::Style::new_outline_md(theme));
-        button::render(ui, "Ghost", button::Style::new_ghost_md(theme));
+        button::render(ui, "Surface", button::Style::new_surface_md(theme), Default::default());
+        button::render(ui, "Outline", button::Style::new_outline_md(theme), Default::default());
+        button::render(ui, "Ghost", button::Style::new_ghost_md(theme), Default::default());
     });
 }
 ```
@@ -96,33 +160,52 @@ cargo run --example gallery
 
 For local browser setup and builds, see the [contribution guide](CONTRIBUTE.md#development-setup).
 
+### Using with Bevy
+
+See the [examples/bevy](examples/bevy/) directory.
+
 ### Dynamic fonts
 
 Use egui's default fonts, or load bundled or runtime font bytes through `FONT_MANAGER`. Call `FONT_MANAGER.apply(ctx)` during each egui UI pass before rendering components, and perform font family lookups within the UI pass.
 
 ```rust,ignore
 use egui_component::consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
-use egui_component::font::weight::FontWeight;
+use egui_component::font::{manager::FontManager, weight::FontWeight};
+use std::sync::Arc;
 
 // After downloading or reading font bytes (application-owned I/O):
 FONT_MANAGER.replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[
-    (regular_bytes.as_slice(), 0),
-    (bold_bytes.as_slice(), 0),
+    (Arc::new(regular_bytes), 0),
+    (Arc::new(bold_bytes), 0),
 ])?;
-FONT_MANAGER.load_from_bytes("cjk", &cjk_bytes, 0)?;
+// One collection file, read once: its faces share the bytes.
+let cjk = FontManager::read_file("/path/to/NotoSansCJK-VF.otf.ttc")?; // native only
+FONT_MANAGER.load_from_bytes("cjk", cjk.clone(), 2)?; // face 2: Simplified Chinese
 FONT_MANAGER.set_fallback_chain(&["cjk"]);
 ctx.request_repaint(); // Wake an idle application after asynchronous loading.
 
 // During the UI pass, before rendering components:
 FONT_MANAGER.apply(ctx);
-let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Bold);
+let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Bold, false);
 ```
 
-Use `replace_family` to replace a whole family, `load_from_bytes` to add or replace a single font, and `set_fallback_chain` to configure missing-character fallback. Remove fonts with `remove_face` or `remove_family`. After asynchronous loading, call `ctx.request_repaint()` to display the update.
+Use `replace_family` to replace a whole family, `load_from_bytes` to add or replace a single font, and `set_fallback_chain` to configure missing-character fallback. Font bytes are shared, not copied: pass them in an `Arc`, and clone one to register several faces of a collection (`.ttc`/`.otc`) by index. A variable font with a `wght` axis draws every weight, so one file gives a family Regular through Bold. Remove fonts with `remove_face` or `remove_family`. After asynchronous loading, call `ctx.request_repaint()` to display the update.
+
+The faces of a CJK collection such as Noto Sans CJK cover the same characters but draw them in different regions' shapes (Noto Sans CJK: 0 Japanese, 1 Korean, 2 Simplified Chinese, 3 Traditional Chinese, 4 Hong Kong). Register the face that matches the UI's language as the default family or first in the fallback chain, and others under their own names for text in another language, selected with the text style's `font_family`.
 
 File and system font loading are native-only; Web applications should supply font bytes. Provide existing application fonts through `FontManager::with_base_fonts` or `set_base_fonts`, then let that manager handle subsequent Context font updates.
 
 The gallery's **Text** page demonstrates font switching, fallback, and loading fonts from a URL.
+
+### ECML prototype (optional)
+
+Enable the `ecml` feature for component-named markup and native Debug template hot reload that preserves Rust state.
+
+```sh
+cargo run --features ecml --example ecml_hello_world
+```
+
+Edit `examples/ecml_hello_world/counter.ecml` while the app runs. Supported tags are built-in `layout`, `template` and `slot` and components `text`, `button`, `text_edit`, `switch`, and `checkbox`; lists render with `e-for` and conditionals with `e-if`/`e-else-if`/`e-else`, and a file can import other `.ecml` files as components. `cargo run --features ecml --example ecml_todo_app` runs a complete todo list built this way. This is experimental; see the gallery's [ECML page](https://march-mitsuki.github.io/egui_component/en/ecml/set-up-a-view) for the syntax with live demos, and the [ECML example guide](examples/ecml_hello_world/README.md) for integration and hot reload.
 
 ## 🌍 Who's using egui_component ?
 

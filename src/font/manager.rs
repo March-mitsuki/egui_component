@@ -15,12 +15,31 @@ use crate::{consts::DEFAULT_FONT_FAMILY_ALIAS, font::weight::FontWeight};
 const MAX_FONT_FILE_SIZE: usize = 50 * 1024 * 1024;
 static NEXT_MANAGER_ID: AtomicUsize = AtomicUsize::new(1);
 
+/// Shared, immutable font file bytes: egui's [`egui::epaint::text::Blob`]. Cloning one
+/// does not copy the file, so a collection (`.ttc`/`.otc`) read once can register each of
+/// its faces, and every weight of a variable face, without holding the file twice.
+pub use egui::epaint::text::Blob;
+
 #[derive(Clone)]
 pub struct FontFace {
-    pub data: Arc<[u8]>,
+    pub data: Blob,
     pub index: usize,
+    /// The weight the face declares (OS/2). A variable face also draws `weights`.
     pub weight: FontWeight,
     pub italic: bool,
+    /// For a variable face with a `wght` axis, the lightest and boldest weight it draws.
+    /// `None` for a static face, which draws only `weight`.
+    pub weights: Option<(FontWeight, FontWeight)>,
+}
+
+impl FontFace {
+    /// The weights this face draws: its axis range for a variable face, else its own weight.
+    pub fn drawn_weights(&self) -> impl Iterator<Item = FontWeight> + '_ {
+        let (lightest, boldest) = self.weights.unwrap_or((self.weight, self.weight));
+        FontWeight::ALL
+            .into_iter()
+            .filter(move |w| (lightest..=boldest).contains(w))
+    }
 }
 
 #[cfg(test)]
@@ -39,8 +58,15 @@ impl FamilyKey {
 #[derive(Clone)]
 struct RegisteredFace {
     face: FontFace,
-    // Prepared on ingestion, then shared across revisions and contexts.
-    egui_data: Arc<egui::FontData>,
+    // One per drawn weight, prepared on ingestion, then shared across revisions and
+    // contexts. A variable face's instances set `wght` and share the face's bytes.
+    instances: Vec<(FontWeight, Arc<egui::FontData>)>,
+}
+
+impl RegisteredFace {
+    fn same_source(&self, other: &Self) -> bool {
+        self.instances[0].1 == other.instances[0].1
+    }
 }
 
 struct FontState {
@@ -71,7 +97,8 @@ struct SubmittedFonts {
 
 /// Mutable font catalog. Call [`Self::apply`] before rendering each frame.
 ///
-/// Updates are atomic; egui activates submitted definitions on its next pass.
+/// Updates are atomic. egui activates submitted definitions immediately if its
+/// fonts are initialized and unused this pass, or at the start of the next pass.
 /// One manager may serve multiple contexts. A context has one font catalog owner:
 /// supply application fonts through [`Self::set_base_fonts`] rather than calling
 /// `Context::set_fonts` independently after applying this manager.
@@ -113,8 +140,10 @@ impl FontManager {
         }
     }
 
+    /// Reads a font file once, to register one or more of its faces with
+    /// [`Self::load_from_bytes`] or [`Self::replace_family`].
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn load_from_file(&self, family: &str, path: impl AsRef<path::Path>) -> anyhow::Result<()> {
+    pub fn read_file(path: impl AsRef<path::Path>) -> anyhow::Result<Blob> {
         let path = path.as_ref();
         anyhow::ensure!(
             path.is_absolute(),
@@ -128,29 +157,51 @@ impl FontManager {
         );
         let mut data = Vec::new();
         file.read_to_end(&mut data)?;
-        self.load_from_bytes(family, &data, 0)
+        Ok(Arc::new(data))
     }
 
-    fn parse_face(data: &[u8], index: usize) -> anyhow::Result<RegisteredFace> {
+    fn parse_face(data: &Blob, index: usize) -> anyhow::Result<RegisteredFace> {
+        let bytes = (**data).as_ref();
         anyhow::ensure!(
-            data.len() <= MAX_FONT_FILE_SIZE,
+            bytes.len() <= MAX_FONT_FILE_SIZE,
             "Font file is too large (>50MB)"
         );
         let index_u32 = u32::try_from(index)?;
-        let parsed = ttf_parser::Face::parse(data, index_u32)
+        let parsed = ttf_parser::Face::parse(bytes, index_u32)
             .map_err(|e| anyhow::anyhow!("Failed to parse font: {e}"))?;
+        let weights = parsed
+            .variation_axes()
+            .into_iter()
+            .find(|axis| axis.tag == ttf_parser::Tag::from_bytes(b"wght"))
+            .and_then(|axis| {
+                // Only the named weights inside the axis are drawn.
+                let inside = |w: &FontWeight| {
+                    (axis.min_value..=axis.max_value).contains(&f32::from(w.numeric()))
+                };
+                let lightest = FontWeight::ALL.into_iter().find(inside)?;
+                let boldest = FontWeight::ALL.into_iter().rev().find(inside)?;
+                Some((lightest, boldest))
+            });
         let face = FontFace {
-            data: Arc::from(data),
+            data: data.clone(),
             index,
             weight: FontWeight::from_numeric(parsed.weight().to_number()),
             italic: parsed.is_italic(),
+            weights,
         };
-        let mut egui_data = egui::FontData::from_owned(data.to_vec());
-        egui_data.index = index_u32;
-        Ok(RegisteredFace {
-            face,
-            egui_data: Arc::new(egui_data),
-        })
+        let base = egui::FontData::from_blob(data.clone(), index_u32);
+        let instances = match weights {
+            None => vec![(face.weight, Arc::new(base))],
+            Some(_) => face
+                .drawn_weights()
+                .map(|weight| {
+                    let mut tweak = egui::FontTweak::default();
+                    tweak.coords.push(b"wght", f32::from(weight.numeric()));
+                    (weight, Arc::new(base.clone().tweak(tweak)))
+                })
+                .collect(),
+        };
+        Ok(RegisteredFace { face, instances })
     }
 
     fn family_key(family: &str) -> anyhow::Result<FamilyKey> {
@@ -160,17 +211,22 @@ impl FontManager {
     }
 
     /// Insert or replace the face with this family, parsed weight and italic style.
+    /// `index` picks a face of a collection (`.ttc`/`.otc`); use `0` for a single font.
+    /// A variable face with a `wght` axis draws every weight on the axis.
     /// Invalid data leaves the catalog unchanged. Call `apply` to submit changes.
-    pub fn load_from_bytes(&self, family: &str, data: &[u8], index: usize) -> anyhow::Result<()> {
+    ///
+    /// `data` is shared, not copied: `Arc::new(bytes)` or `Arc::new(include_bytes!(..))`,
+    /// or a [`Blob`] from [`Self::read_file`], cloned for each face of a collection.
+    pub fn load_from_bytes(&self, family: &str, data: Blob, index: usize) -> anyhow::Result<()> {
         let key = Self::family_key(family)?;
-        let face = Self::parse_face(data, index)?;
+        let face = Self::parse_face(&data, index)?;
         let mut state = self.state.write();
         let faces = state.families.entry(key).or_default();
         if let Some(existing) = faces
             .iter_mut()
             .find(|f| f.face.weight == face.face.weight && f.face.italic == face.face.italic)
         {
-            if existing.egui_data == face.egui_data {
+            if existing.same_source(&face) {
                 return Ok(());
             }
             *existing = face;
@@ -185,7 +241,7 @@ impl FontManager {
     /// Atomically replace a complete family with `(font bytes, collection index)` pairs.
     /// All faces are validated before committing. Empty input and duplicate weight/style
     /// slots are errors; use `remove_family` to remove a family.
-    pub fn replace_family(&self, family: &str, sources: &[(&[u8], usize)]) -> anyhow::Result<()> {
+    pub fn replace_family(&self, family: &str, sources: &[(Blob, usize)]) -> anyhow::Result<()> {
         let key = Self::family_key(family)?;
         anyhow::ensure!(
             !sources.is_empty(),
@@ -205,11 +261,7 @@ impl FontManager {
         );
         let mut state = self.state.write();
         if state.families.get(&key).is_some_and(|old| {
-            old.len() == faces.len()
-                && old
-                    .iter()
-                    .zip(&faces)
-                    .all(|(a, b)| a.egui_data == b.egui_data)
+            old.len() == faces.len() && old.iter().zip(&faces).all(|(a, b)| a.same_source(b))
         }) {
             return Ok(());
         }
@@ -253,7 +305,7 @@ impl FontManager {
     /// #[cfg(target_arch = "wasm32")]
     /// font_manager.load_from_bytes(
     ///     "my-font",
-    ///     include_bytes!("../assets/MyFont-Regular.ttf"),
+    ///     Arc::new(include_bytes!("../assets/MyFont-Regular.ttf")),
     ///     0,
     /// )?;
     /// ```
@@ -268,6 +320,8 @@ impl FontManager {
         use font_kit::source::SystemSource;
 
         let source = SystemSource::new();
+        // Faces of one collection file share its bytes.
+        let mut files: std::collections::HashMap<path::PathBuf, Blob> = Default::default();
 
         let mut loaded_count = 0usize;
         let mut found_family: Option<&str> = None;
@@ -286,26 +340,24 @@ impl FontManager {
             for handle in handles {
                 let (font_data, font_index) = match handle {
                     font_kit::handle::Handle::Path { path, font_index } => {
-                        let mut file = match File::open(&path) {
-                            Ok(f) => f,
-                            Err(e) => {
-                                tracing::warn!("Cannot open font file {:?}: {}", path, e);
-                                continue;
-                            }
+                        let data = match files.get(path) {
+                            Some(data) => data.clone(),
+                            None => match Self::read_file(path) {
+                                Ok(data) => files.entry(path.clone()).or_insert(data).clone(),
+                                Err(e) => {
+                                    tracing::warn!("Cannot read font file {:?}: {}", path, e);
+                                    continue;
+                                }
+                            },
                         };
-                        let mut data = Vec::new();
-                        if let Err(e) = file.read_to_end(&mut data) {
-                            tracing::warn!("Cannot read font file {:?}: {}", path, e);
-                            continue;
-                        }
                         (data, *font_index as usize)
                     }
                     font_kit::handle::Handle::Memory { bytes, font_index } => {
-                        (bytes.to_vec(), *font_index as usize)
+                        (Arc::new(bytes.to_vec()) as Blob, *font_index as usize)
                     }
                 };
 
-                match self.load_from_bytes(alias, &font_data, font_index) {
+                match self.load_from_bytes(alias, font_data, font_index) {
                     Ok(()) => loaded_count += 1,
                     Err(e) => tracing::warn!("Skipping font face in '{}': {}", family_name, e),
                 }
@@ -343,17 +395,14 @@ impl FontManager {
 
         let (font_data, font_index) = match font_handle {
             font_kit::handle::Handle::Path { path, font_index } => {
-                let mut file = File::open(&path)?;
-                let mut data = Vec::new();
-                file.read_to_end(&mut data)?;
-                (data, font_index as usize)
+                (Self::read_file(&path)?, font_index as usize)
             }
             font_kit::handle::Handle::Memory { bytes, font_index } => {
-                (bytes.to_vec(), font_index as usize)
+                (Arc::new(bytes.to_vec()) as Blob, font_index as usize)
             }
         };
 
-        self.load_from_bytes(alias, &font_data, font_index)?;
+        self.load_from_bytes(alias, font_data, font_index)?;
         tracing::info!("Loaded single-weight fallback font for alias '{}'", alias);
         Ok(())
     }
@@ -385,17 +434,34 @@ impl FontManager {
         )
     }
 
+    /// The font data key of one weight a registered face draws. A static face's key is
+    /// its slot's; a variable face's instances add the weight they draw, so they never
+    /// collide with a static face of that weight.
+    fn data_key(&self, family: &FamilyKey, face: &FontFace, weight: FontWeight) -> String {
+        let key = self.font_key(family, face.weight, face.italic);
+        match face.weights {
+            None => key,
+            Some(_) => format!("{key}@{}", weight.numeric()),
+        }
+    }
+
+    /// The face and weight closest to `weight`: nearest weight first, then the requested
+    /// style, then a static face over a variable instance of the same weight.
     fn closest(
         faces: &[RegisteredFace],
         weight: FontWeight,
         italic: bool,
-    ) -> Option<&RegisteredFace> {
-        faces.iter().min_by_key(|f| {
-            (
-                f.face.weight.numeric().abs_diff(weight.numeric()),
-                f.face.italic != italic,
-            )
-        })
+    ) -> Option<(&RegisteredFace, FontWeight)> {
+        faces
+            .iter()
+            .flat_map(|f| f.instances.iter().map(move |(w, _)| (f, *w)))
+            .min_by_key(|(f, w)| {
+                (
+                    w.numeric().abs_diff(weight.numeric()),
+                    f.face.italic != italic,
+                    f.face.weights.is_some(),
+                )
+            })
     }
 
     fn build_definitions(&self, state: &FontState) -> egui::FontDefinitions {
@@ -411,11 +477,12 @@ impl FontManager {
         );
         for (family, faces) in &state.families {
             for registered in faces {
-                let face = &registered.face;
-                definitions.font_data.insert(
-                    self.font_key(family, face.weight, face.italic),
-                    registered.egui_data.clone(),
-                );
+                for (weight, data) in &registered.instances {
+                    definitions.font_data.insert(
+                        self.data_key(family, &registered.face, *weight),
+                        data.clone(),
+                    );
+                }
             }
         }
         let mut families: Vec<_> = state.families.keys().cloned().collect();
@@ -428,12 +495,12 @@ impl FontManager {
                 for italic in [false, true] {
                     let mut chain = Vec::new();
                     for fallback in std::iter::once(&family).chain(&state.fallback_chain) {
-                        if let Some(face) = state
+                        if let Some((face, drawn)) = state
                             .families
                             .get(fallback)
                             .and_then(|faces| Self::closest(faces, weight, italic))
                         {
-                            let key = self.font_key(fallback, face.face.weight, face.face.italic);
+                            let key = self.data_key(fallback, &face.face, drawn);
                             if !chain.contains(&key) {
                                 chain.push(key);
                             }
@@ -473,15 +540,15 @@ impl FontManager {
     }
 
     /// Submit changed fonts once per context/version. Safe to call every frame.
-    /// Returns true when a new catalog was queued. egui activates it next pass;
-    /// queries below keep using the currently active definitions in the meantime.
+    /// Returns true when a new catalog was submitted. Family queries use the
+    /// definitions currently active in this context.
     pub fn apply(&self, ctx: &egui::Context) -> bool {
         let snapshot = self.snapshot();
         let submitted = SubmittedFonts {
             manager_id: self.id,
             revision: snapshot.revision,
         };
-        let id = egui::Id::new("egui_component/font_catalog");
+        let id = egui::Id::unique("egui_component/font_catalog");
         if ctx.data(|data| data.get_temp::<SubmittedFonts>(id)) == Some(submitted) {
             return false;
         }
@@ -491,22 +558,9 @@ impl FontManager {
         true
     }
 
-    /// Compatibility entry point; now applies revisions instead of running only once.
-    pub fn set_egui_fonts(&self, ctx: &egui::Context) {
-        self.apply(ctx);
-    }
-
     /// Resolve a family against this context's active fonts. Call during an egui pass.
+    /// Falls back to the default family, then to egui's proportional font.
     pub fn get_egui_font_family(
-        &self,
-        ctx: &egui::Context,
-        family: &str,
-        weight: FontWeight,
-    ) -> egui::FontFamily {
-        self.get_egui_font_family_with_style(ctx, family, weight, false)
-    }
-
-    pub fn get_egui_font_family_with_style(
         &self,
         ctx: &egui::Context,
         family: &str,
@@ -534,12 +588,16 @@ impl FontManager {
     }
 
     pub fn default_egui_font_family(&self, ctx: &egui::Context) -> egui::FontFamily {
-        self.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Regular)
+        self.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Regular, false)
     }
 
     pub fn find_closest_weight(faces: &[FontFace], target: FontWeight) -> Option<&FontFace> {
-        faces
-            .iter()
-            .min_by_key(|f| (f.weight.numeric().abs_diff(target.numeric()), f.italic))
+        faces.iter().min_by_key(|f| {
+            let nearest = f
+                .drawn_weights()
+                .map(|w| w.numeric().abs_diff(target.numeric()))
+                .min();
+            (nearest, f.italic)
+        })
     }
 }

@@ -1,53 +1,69 @@
 use crate::i18n::Locale;
 use eframe::egui;
-use egui_component::{components::accordion, theme::Theme};
+use egui_component::{
+    components::{accordion, separator, text},
+    theme::Theme,
+};
 
 pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
+    let style_origin = (**ui.style()).clone();
+    let mut style = style_origin.clone();
+    style.spacing.item_spacing.y = 0.0;
+    ui.set_style(style);
+
     let id = ui.make_persistent_id("accordion-basic");
     accordion::render(
         ui,
         id,
         locale.text("accordion:basic"),
-        Some(locale.text("accordion:description")),
         None,
         |ui| {
             ui.label(locale.text("accordion:body"));
         },
-        accordion::Style::new(theme).default_open(true),
+        accordion::Style::new(theme),
+        accordion::Options::default()
+            .default_open(true)
+            .description(locale.text("accordion:description")),
     );
-    ui.add_space(12.0);
+    separator::render(ui, 1.0);
+
     let id = ui.make_persistent_id("accordion-second");
     accordion::render(
         ui,
         id,
         locale.text("accordion:advanced"),
         None,
-        None,
         |ui| {
             ui.label(locale.text("accordion:independent"));
             let _ = ui.button(locale.text("accordion:action"));
         },
-        accordion::Style::new(theme),
+        accordion::Style::new(theme).show_body_guide(true),
+        Default::default(),
     );
-    ui.add_space(12.0);
+    separator::render(ui, 1.0);
+
     let id = ui.make_persistent_id("accordion-disabled");
     accordion::render(
         ui,
         id,
         locale.text("common:disabledHeading"),
         None,
-        None,
         |ui| {
             ui.label("Disabled");
         },
-        accordion::Style::new(theme).disabled(true),
+        accordion::Style::new(theme),
+        accordion::Options::default().disabled(true),
     );
+
     ui.add_space(20.0);
-    egui_component::components::text::render(
+    text::render(
         ui,
         locale.text("accordion:exclusive"),
-        egui_component::components::text::Style::new(theme),
+        text::Style::new(theme),
+        Default::default(),
     );
+    ui.add_space(10.0);
+
     let group = ui.make_persistent_id("exclusive-accordion");
     let mut selected = ui.data_mut(|data| data.get_temp::<Option<usize>>(group).unwrap_or(Some(0)));
     for (index, title) in [
@@ -57,18 +73,22 @@ pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
     .into_iter()
     .enumerate()
     {
+        if index > 0 {
+            separator::render(ui, 1.0);
+        }
         let mut open = selected == Some(index);
         accordion::render(
             ui,
             group.with(index),
             title,
-            None,
             Some(&mut open),
             |ui| {
                 ui.label(locale.text("accordion:body"));
             },
             accordion::Style::new(theme),
+            Default::default(),
         );
+
         if open {
             selected = Some(index);
         } else if selected == Some(index) {
@@ -76,4 +96,6 @@ pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
         }
     }
     ui.data_mut(|data| data.insert_temp(group, selected));
+
+    ui.set_style(style_origin);
 }

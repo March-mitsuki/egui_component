@@ -2,11 +2,13 @@ use egui::{Color32, CornerRadius, Image, Rect, Rgba, Sense, StrokeKind, Ui, vec2
 
 use crate::theme::{ButtonPalette, ButtonSize, ButtonVariant, Color, Theme};
 
-use super::button::match_button_palette;
+use super::{button::match_button_palette, focus};
 
 #[derive(Clone)]
 pub struct Style {
-    pub size: f32,
+    pub focus_ring: crate::theme::FocusRing,
+    pub width: f32,
+    pub height: f32,
     pub icon_size: f32,
     pub corner_radius: CornerRadius,
     pub palette: ButtonPalette,
@@ -43,7 +45,9 @@ impl Style {
         };
         let palette = match_button_palette(theme, color, variant);
         Self {
-            size,
+            focus_ring: theme.focus_ring,
+            width: size,
+            height: size,
             icon_size,
             corner_radius,
             palette,
@@ -178,8 +182,20 @@ impl Style {
         Self::new(theme, Some(color), ButtonSize::Lg, ButtonVariant::Ghost)
     }
 
+    /// Sets both the width and height of the button.
     pub fn size(mut self, size: f32) -> Self {
-        self.size = size;
+        self.width = size;
+        self.height = size;
+        self
+    }
+
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = height;
         self
     }
 
@@ -199,10 +215,19 @@ impl Style {
     }
 }
 
-pub fn render(ui: &mut Ui, icon: egui::ImageSource, style: Style) -> egui::Response {
-    // 预留正方形空间
-    let size = vec2(style.size, style.size);
+/// `aria_label` is the accessible name read by screen readers, like
+/// `aria-label`; icon-only buttons have no other text. It is not drawn.
+pub fn render(
+    ui: &mut Ui,
+    icon: egui::ImageSource,
+    aria_label: &str,
+    style: Style,
+) -> egui::Response {
+    let size = vec2(style.width, style.height);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), aria_label));
+    super::menu_nav::register(&response, false);
 
     // 绘制背景 (0.2s 渐变)
     let is_hovered = response.hovered();
@@ -224,7 +249,7 @@ pub fn render(ui: &mut Ui, icon: egui::ImageSource, style: Style) -> egui::Respo
         style.corner_radius,
         fill_color,
         style.palette.stroke,
-        StrokeKind::Outside,
+        StrokeKind::Inside,
     );
 
     // 居中绘制图标
@@ -234,5 +259,6 @@ pub fn render(ui: &mut Ui, icon: egui::ImageSource, style: Style) -> egui::Respo
         .tint(style.palette.text_color)
         .paint_at(ui, icon_rect);
 
+    focus::ring(ui, &response, rect, style.corner_radius, style.focus_ring);
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

@@ -27,8 +27,12 @@ impl Style {
     }
 }
 
-pub fn render(ui: &mut Ui, renderer: impl FnOnce(&mut Ui), style: Style) {
-    style.frame.show(ui, |ui| {
-        renderer(ui);
-    });
+/// Draws `renderer` inside the card's frame. Like `egui::Frame::show`, returns the
+/// closure's value and the response for the whole card, frame included.
+pub fn render<R>(
+    ui: &mut Ui,
+    renderer: impl FnOnce(&mut Ui) -> R,
+    style: Style,
+) -> egui::InnerResponse<R> {
+    style.frame.show(ui, renderer)
 }

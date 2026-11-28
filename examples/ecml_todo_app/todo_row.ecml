@@ -1,0 +1,36 @@
+<!-- One todo. The props are aliases: todo is the caller's row, so e-model and the row
+     handlers below edit and act on that row. -->
+define Props {
+    todo: Row<todos>,
+}
+<!-- The row fills while the pointer is over it. -->
+<frame id="todo" corner_radius="8"
+       inner_margin.left="12" inner_margin.right="6" inner_margin.top="6"
+       inner_margin.bottom="6"
+       :fill="$contains_pointer.todo && !todo.editing ? $theme.colors.bg.accent : $theme.colors.bg.subtle">
+    <!-- While editing, only the field and its hint are shown, as in TodoMVC. -->
+    <layout e-if="todo.editing" item_spacing.y="6.0">
+        <text_edit id="edit" e-model="todo.draft" autofocus="true"
+                   @submit="todo.save" @blur="todo.save" @cancel="todo.cancel" />
+        <text size="xs" color="$theme.colors.fg.subtle">Enter to save · Esc to cancel</text>
+    </layout>
+    <layout e-else main_dir="left_to_right" item_spacing.x="12.0" cross_align="center">
+        <checkbox id="done" e-model="todo.done" aria_label="{{ todo.title }}" />
+        <text id="title" @double_click="todo.edit" truncate="true"
+              :color="todo.done ? $theme.colors.gray.l7 : $theme.colors.fg.base"
+              :strikethrough="todo.done">{{ todo.title }}</text>
+        <!-- Row actions at the end of the row, shown while the pointer or keyboard focus
+             is in the row; they keep their space so the row does not shift.
+             right_to_left draws, and so tabs through, Delete before Edit. -->
+        <layout main_dir="right_to_left" item_spacing.x="4.0" cross_align="center"
+                :visible="$contains_pointer.todo || $contains_focus.todo">
+            <icon_button id="remove" size="sm" variant="ghost" color="$theme.colors.red"
+                         :icon="trash" aria_label="Delete {{ todo.title }}"
+                         tooltip="Delete" @click="todo.remove" />
+            <!-- Double-click cannot be done from the keyboard; the button can. -->
+            <icon_button id="edit_button" size="sm" variant="ghost" :icon="pencil"
+                         aria_label="Edit {{ todo.title }}" tooltip="Edit"
+                         @click="todo.edit" />
+        </layout>
+    </layout>
+</frame>

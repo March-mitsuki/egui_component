@@ -1,0 +1,34 @@
+<layout cross_align="center">
+    <!-- Vertical centering: Rust measures the card ("page") and binds the f32 space
+         above it; an empty layout with a height takes up that space. -->
+    <layout :height="top_space" />
+    <!-- A centered card: the outer layout centers the capped one horizontally. -->
+    <layout id="page" max_width="400.0">
+        <card size="lg">
+            <layout item_spacing.y="12.0">
+                <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+                    <text size="heading">ECML live preview</text>
+                    <!-- right_to_left pushes the button to the end of the row. The handler flips
+                         a bool in the state; the Rust host picks the theme. -->
+                    <layout main_dir="right_to_left" cross_align="center">
+                        <button id="theme" size="sm" variant="ghost" @click="toggle_theme">{{ theme_label }}</button>
+                    </layout>
+                </layout>
+                <text size="sm" color="$theme.colors.fg.subtle">Edit and save counter.ecml while the app runs.</text>
+                <text_edit id="name" e-model="name" placeholder="Your name" />
+                <text>Hello, {{ name }}</text>
+                <separator />
+                <text size="sm" color="$theme.colors.fg.subtle">Count</text>
+                <text size="xl" font_weight="bold">{{ count }}</text>
+                <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+                    <switch id="enabled" size="sm" e-model="enabled" aria_label="Enable increment" />
+                    <text size="sm">Enable increment</text>
+                    <layout main_dir="right_to_left" item_spacing.x="8.0" cross_align="center">
+                        <button id="increment" :disabled="!can_increment" @click="increment">Increment</button>
+                        <button variant="outline" @click="reset">Reset</button>
+                    </layout>
+                </layout>
+            </layout>
+        </card>
+    </layout>
+</layout>
