@@ -3320,8 +3320,8 @@ fn new_component_errors_have_source_locations() {
             "at least one <choice",
         ),
         (
-            "<segmented_control e-model=\"filter\"><text /></segmented_control>",
-            "accepts only <choice>",
+            "<segmented_control e-model=\"filter\"><choice value=\"a\">A</choice><text /></segmented_control>",
+            "holds only <choice> and <template>",
         ),
         (
             "<segmented_control e-model=\"filter\"><choice>A</choice></segmented_control>",
@@ -3329,11 +3329,15 @@ fn new_component_errors_have_source_locations() {
         ),
         (
             "<segmented_control e-model=\"filter\"><choice value=\"a\" id=\"x\">A</choice></segmented_control>",
-            "takes only value",
+            "among choices takes no id",
         ),
         (
-            "<segmented_control e-model=\"filter\"><choice value=\"a\" e-if=\"dark\">A</choice></segmented_control>",
-            "takes only value",
+            "<segmented_control e-model=\"filter\"><choice value=\"a\" :visible=\"dark\">A</choice></segmented_control>",
+            "among choices takes no :visible",
+        ),
+        (
+            "<segmented_control e-model=\"filter\"><choice value=\"a\" size=\"sm\">A</choice></segmented_control>",
+            "unknown attribute 'size'",
         ),
         (
             "<segmented_control e-model=\"filter\"><choice value=\"a\">A</choice><choice value=\"a\">B</choice></segmented_control>",
@@ -3341,7 +3345,7 @@ fn new_component_errors_have_source_locations() {
         ),
         (
             "<layout><choice value=\"a\" /></layout>",
-            "unknown component 'choice'",
+            "<choice> belongs in <segmented_control> or <select>",
         ),
     ] {
         let error = board_view(&format!("\n{source}")).err().expect(source);
@@ -3922,10 +3926,13 @@ fn required_targets_reject_none_and_option_bindings() {
     );
     let error = View::<Maybe>::builder()
         .model("label", |s| s.label.clone(), |s, v| s.label = v)
-        .load(Source::inline("x", "<text/>"))
+        .load(Source::inline("x", r#"<text_edit e-model="label" />"#))
         .err()
         .expect("an Option model");
-    assert!(error.message.contains("not supported yet"), "{error}");
+    assert!(
+        error.message.contains("only select's e-model accepts"),
+        "{error}"
+    );
 }
 
 #[derive(Default)]
@@ -4425,4 +4432,171 @@ fn scroll_area_attributes_are_checked() {
     fails(r#"<scroll_area max_height="10" />"#, "is an integer");
     fails(r#"<scroll_area padding="4.0" />"#, "is a float");
     fails(r#"<scroll_area :padding="none" />"#, "this one is required");
+}
+
+#[derive(Default)]
+struct Picks {
+    choice: String,
+    maybe: Option<String>,
+    /// (id, name, active)
+    items: Vec<(u32, String, bool)>,
+}
+fn picks(template: &str) -> Result<View<Picks>, Error> {
+    View::<Picks>::builder()
+        .model("choice", |s| s.choice.clone(), |s, v| s.choice = v)
+        .model("maybe", |s| s.maybe.clone(), |s, v| s.maybe = v)
+        .list(
+            "items",
+            |s| Box::new(s.items.iter()),
+            |s, id| s.items.iter_mut().find(|i| i.0 == *id),
+            |i| i.0,
+            |row| {
+                row.bind("id", |_, i| i.0.to_string())
+                    .bind("name", |_, i| i.1.clone())
+                    .bind("active", |_, i| i.2)
+            },
+        )
+        .load(Source::inline("picks.ecml", template))
+}
+fn picks_state() -> Picks {
+    Picks {
+        items: vec![
+            (1, "Alpha".into(), true),
+            (2, "Beta".into(), false),
+            (3, "Gamma".into(), true),
+        ],
+        ..Default::default()
+    }
+}
+/// Where each text is painted.
+fn text_at(out: &egui::FullOutput) -> HashMap<String, Pos2> {
+    out.shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Text(t) => Some((
+                t.galley.text().to_owned(),
+                t.pos + t.galley.rect.center().to_vec2(),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn choices_repeat_and_branch_like_any_element() {
+    let ctx = egui::Context::default();
+    let mut v = picks(
+        r#"<segmented_control e-model="choice">
+            <choice value="">All</choice>
+            <choice e-for="item in items" :value="item.id">{{ item.name }}</choice>
+            <template e-for="item in items">
+                <choice e-if="item.active" :value="'on-' ">x</choice>
+            </template>
+        </segmented_control>"#,
+    );
+    // Two active rows give the same constant value: a duplicate found when drawing.
+    let mut state = picks_state();
+    let out = output(&ctx, v.as_mut().unwrap(), &mut state, vec![]);
+    let v = v.as_mut().unwrap();
+    let shown = text_at(&out);
+    for label in ["All", "Alpha", "Beta", "Gamma", "x"] {
+        assert!(shown.contains_key(label), "{label} in {shown:?}");
+    }
+    let error = v.last_error().expect("a duplicate value");
+    assert!(
+        error.message.contains("duplicate choice value 'on-'"),
+        "{error}"
+    );
+
+    click_at(&ctx, v, &mut state, shown["Beta"]);
+    assert_eq!(state.choice, "2", ":value comes from the row");
+    // An empty list leaves the static choice.
+    state.items.clear();
+    let out = output(&ctx, v, &mut state, vec![]);
+    assert!(text_at(&out).contains_key("All"));
+    assert!(v.last_error().is_none(), "the error clears");
+}
+
+#[test]
+fn select_writes_the_chosen_value_and_shows_its_label() {
+    let ctx = egui::Context::default();
+    let mut v = picks(
+        r#"<layout>
+            <select id="pick" e-model="choice" width="200.0">
+                <choice value="none">Nothing</choice>
+                <template e-for="item in items">
+                    <choice e-if="item.active" :value="item.id">{{ item.name }}</choice>
+                </template>
+            </select>
+            <select id="maybe" e-model="maybe" placeholder="Pick one" is_invalid>
+                <choice e-for="item in items" :value="item.name">{{ item.name }}</choice>
+            </select>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = picks_state();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let shown = text_at(&out);
+    assert!(shown.contains_key("Pick one"), "None shows the placeholder");
+    assert!(
+        shown.contains_key("Select..."),
+        "no match shows Rust's placeholder"
+    );
+    assert_eq!(v.response("pick").unwrap().rect.width(), 200.0);
+
+    // Open the first select, then choose Gamma; Beta is filtered out by e-if.
+    let pos = v.response("pick").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let shown = text_at(&out);
+    assert!(shown.contains_key("Nothing") && !shown.contains_key("Beta"));
+    click_at(&ctx, &mut v, &mut state, shown["Gamma"]);
+    assert_eq!(state.choice, "3");
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let shown = text_at(&out);
+    assert!(
+        shown.contains_key("Gamma") && !shown.contains_key("Nothing"),
+        "closed, showing the label"
+    );
+
+    // An Option<String> model is written as Some.
+    let pos = v.response("maybe").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let beta = text_at(&out)["Beta"];
+    click_at(&ctx, &mut v, &mut state, beta);
+    assert_eq!(state.maybe.as_deref(), Some("Beta"));
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn choice_containers_are_checked() {
+    let fails = |template: &str, expected: &str| {
+        let error = picks(template).err().expect(template);
+        assert!(error.message.contains(expected), "{template}: {error}");
+    };
+    fails(
+        r#"<select e-model="choice"><choice value="a">A</choice><template><text /></template></select>"#,
+        "<select> holds only <choice> and <template>",
+    );
+    fails(
+        r#"<select e-model="choice"><template id="t"><choice value="a">A</choice></template></select>"#,
+        "among choices takes no id",
+    );
+    fails(
+        r#"<select e-model="choice"><choice e-for="item in items" e-if="item.active" :value="item.id">x</choice></select>"#,
+        "cannot be combined with e-for",
+    );
+    fails(
+        r#"<select e-model="choice"><template><choice value="a">A</choice><choice value="a">B</choice></template></select>"#,
+        "duplicate choice value 'a'",
+    );
+    fails(
+        r#"<select e-model="choice"><template /></select>"#,
+        "at least one <choice",
+    );
+    fails(
+        r#"<select e-model="choice"><choice :value="item.id">x</choice></select>"#,
+        "not a loop alias",
+    );
 }

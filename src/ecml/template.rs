@@ -8,7 +8,10 @@ use super::{
 use crate::theme::{
     self, ButtonSize, ButtonVariant, SetColor, TextEditSize, TextEditVariant, Theme,
 };
-use crate::{components::text_edit::InputType, font::weight::FontWeight};
+use crate::{
+    components::{select::SelectSize, text_edit::InputType},
+    font::weight::FontWeight,
+};
 use egui::Color32;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -609,8 +612,35 @@ pub(super) enum Kind {
     /// `<choice>` is a value written to the String model and its label.
     SegmentedControl {
         model: Ref,
-        choices: Vec<(String, Vec<TextPart>)>,
+        /// `Choice` nodes, possibly inside loops, conditionals and templates.
+        choices: Vec<Node>,
         disabled: BoolExpr,
+        /// Where the element is written, for duplicate values found when drawing.
+        file: Rc<str>,
+        line: usize,
+        column: usize,
+    },
+    /// One option of a segmented_control or select: the String the model takes, and the
+    /// label. Only drawn by its container.
+    Choice {
+        value: TextExpr,
+        label: Vec<TextPart>,
+    },
+    /// A dropdown, like the Rust `select` component, writing the chosen choice's value to
+    /// a String or `Option<String>` model.
+    Select {
+        model: Ref,
+        choices: Vec<Node>,
+        size: Expr<SelectSize>,
+        color: Option<Expr<ThemeScale>>,
+        width: Option<Float>,
+        popup_max_height: Option<Float>,
+        placeholder: Option<OptText>,
+        disabled: BoolExpr,
+        is_invalid: BoolExpr,
+        file: Rc<str>,
+        line: usize,
+        column: usize,
     },
     TextEdit {
         model: Ref,
@@ -739,16 +769,7 @@ fn widget_names<S>(
 /// A registered value: its index, type, whether `.model()` made it writable, and whether
 /// it is an `Option`.
 type Names = HashMap<String, (usize, ValueKind, bool, bool)>;
-/// The registration error for a `.model()` of an `Option` type.
-fn optional_model(name: &str, optional: bool, writable: bool) -> Result<(), String> {
-    if optional && writable {
-        Err(format!(
-            "'{name}' is a model of an Option type, which is not supported yet; register it with .bind()"
-        ))
-    } else {
-        Ok(())
-    }
-}
+
 struct ListNames {
     index: usize,
     /// `todos`, or `projects.tasks` for a child list, as `Row<...>` and `List<...>` name it.
@@ -769,7 +790,6 @@ impl ListNames {
             widgets: widget_names(&list.widgets, &format!(" in list '{}'", list.name))?,
         };
         for (i, b) in list.bindings.iter().enumerate() {
-            optional_model(&b.name, b.optional, b.set.is_some())?;
             if !identifier(&b.name)
                 || names
                     .bindings
@@ -964,6 +984,7 @@ fn bool_attrs(tag: &str) -> &'static [&'static str] {
         "button" => &["disabled", "loading"],
         "text_edit" => &["disabled", "read_only", "autofocus"],
         "switch" | "segmented_control" => &["disabled"],
+        "select" => &["disabled", "is_invalid"],
         "checkbox" => &["disabled", "indeterminate"],
         "scroll_area" => &[
             "with_frame",
@@ -990,6 +1011,7 @@ const BUILT_INS: &[&str] = &[
     "icon",
     "progress",
     "segmented_control",
+    "select",
     "text_edit",
     "switch",
     "checkbox",
@@ -1024,7 +1046,6 @@ impl Registry {
                     reserved_hint(&b.name)
                 ));
             }
-            optional_model(&b.name, b.optional, b.set.is_some())?;
             if result
                 .bindings
                 .insert(b.name.clone(), (i, b.kind, b.set.is_some(), b.optional))
@@ -1062,6 +1083,7 @@ impl Registry {
             scopes: vec![],
             instances: 0,
             used: HashSet::new(),
+            choices: None,
         };
         let root = bundle.units[0].doc.root.clone();
         compiler.push_frame(
@@ -1366,6 +1388,9 @@ struct Compiler<'r> {
     instances: usize,
     /// Units drawn at least once.
     used: HashSet<usize>,
+    /// The tag whose choices are being compiled (segmented_control or select), where only
+    /// `<choice>` and `<template>` may appear.
+    choices: Option<&'static str>,
 }
 impl<'r> Compiler<'r> {
     #[allow(clippy::too_many_arguments)]
@@ -1702,7 +1727,11 @@ impl<'r> Compiler<'r> {
             return Err(self.error(
                 e,
                 attr,
-                format!("binding '{name}' is Option<{actual}>, which only optional attributes accept; decide what to show for None in the Rust getter"),
+                if writable {
+                    format!("binding '{name}' is a model of Option<{actual}>, which only select's e-model accepts")
+                } else {
+                    format!("binding '{name}' is Option<{actual}>, which only optional attributes accept; decide what to show for None in the Rust getter")
+                },
             ));
         }
         if writable && !can_write {
@@ -2315,6 +2344,38 @@ impl<'r> Compiler<'r> {
         Ok(parts)
     }
     fn node(&mut self, e: Element, path: String, root: bool) -> Result<Node, Error> {
+        match self.choices {
+            Some(owner) if !matches!(e.tag.as_str(), "choice" | "template") => {
+                return Err(self.error(
+                    &e,
+                    "",
+                    format!(
+                        "<{owner}> holds only <choice> and <template> elements holding choices, not <{}>",
+                        e.tag
+                    ),
+                ));
+            }
+            Some(_) => {
+                if let Some(attr) = ["id", "visible", ":visible"]
+                    .into_iter()
+                    .find(|a| e.attrs.contains_key(*a))
+                {
+                    return Err(self.error(
+                        &e,
+                        attr,
+                        format!("<{}> among choices takes no {attr}", e.tag),
+                    ));
+                }
+            }
+            None if e.tag == "choice" => {
+                return Err(self.error(
+                    &e,
+                    "",
+                    "<choice> belongs in <segmented_control> or <select>",
+                ));
+            }
+            None => {}
+        }
         if e.attrs.contains_key("e-for") {
             return self.repeat(e, path, root);
         }
@@ -2360,10 +2421,16 @@ impl<'r> Compiler<'r> {
             "icon" => &["icon", ":icon", "box_size", ":box_size", "icon_size", ":icon_size", "color", ":color", "aria_label", ":aria_label"],
             "progress" => &["value", ":value", "width", ":width", "height", ":height", "aria_label", ":aria_label"],
             "segmented_control" => &["disabled", ":disabled", "e-model"],
+            "choice" => &["value", ":value"],
+            "select" => &[
+                "e-model", "size", ":size", "color", ":color", "width", ":width",
+                "popup_max_height", ":popup_max_height", "placeholder", ":placeholder",
+                "disabled", ":disabled", "is_invalid", ":is_invalid",
+            ],
             "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", ":width", "placeholder", ":placeholder", "disabled", ":disabled", "read_only", ":read_only", "input_type", ":input_type", "password_toggle_aria_label", ":password_toggle_aria_label", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
             "switch" => &["size", ":size", "color", ":color", "disabled", ":disabled", "aria_label", ":aria_label", "e-model"],
             "checkbox" => &["size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate", "aria_label", ":aria_label", "e-model"],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, text_edit, switch, checkbox (no aliases), and the names this file imports", e.tag))),
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, select, text_edit, switch, checkbox (no aliases), and the names this file imports", e.tag))),
         };
         let widget = e.tag.starts_with("x-");
         // Every element may be hidden while keeping its space.
@@ -2413,21 +2480,29 @@ impl<'r> Compiler<'r> {
         if !widget
             && !matches!(
                 e.tag.as_str(),
-                "layout" | "frame" | "template" | "card" | "scroll_area" | "segmented_control"
+                "layout"
+                    | "frame"
+                    | "template"
+                    | "card"
+                    | "scroll_area"
+                    | "segmented_control"
+                    | "select"
             )
             && !e.children.is_empty()
         {
             return Err(self.error(
                 &e,
                 "",
-                "only layout, frame, template, slot, card, scroll_area and components accept child elements, and segmented_control accepts choice",
+                "only layout, frame, template, slot, card, scroll_area and components accept child elements, and segmented_control and select accept choice",
             ));
         }
-        if !matches!(e.tag.as_str(), "text" | "button" | "checkbox") && !e.text.trim().is_empty() {
+        if !matches!(e.tag.as_str(), "text" | "button" | "checkbox" | "choice")
+            && !e.text.trim().is_empty()
+        {
             return Err(self.error(
                 &e,
                 "",
-                "text content is only allowed inside text, button and checkbox",
+                "text content is only allowed inside text, button, checkbox and choice",
             ));
         }
         let kind = if widget {
@@ -2501,6 +2576,57 @@ impl<'r> Compiler<'r> {
             "template" => Kind::Fragment {
                 children: self.children(e.children, &path)?,
             },
+            "choice" => {
+                let Some(value) = self.text_attr(&e, "value", false)?.map(required) else {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "<choice> needs value, the String the model takes when it is chosen",
+                    ));
+                };
+                Kind::Choice {
+                    value,
+                    label: self.text(&e, "", e.text.trim())?,
+                }
+            }
+            "select" => {
+                let at = self.error(&e, "", "");
+                let model = self.binding(
+                    &e,
+                    "e-model",
+                    self.attr(&e, "e-model", ""),
+                    Some(ValueKind::String),
+                    true,
+                    true,
+                )?;
+                Kind::Select {
+                    model,
+                    choices: self.choice_children(&e, "select", &path)?,
+                    size: self.value(
+                        &e,
+                        "size",
+                        SelectSize::Md,
+                        &words(
+                            "size",
+                            &[
+                                ("xs", SelectSize::Xs),
+                                ("sm", SelectSize::Sm),
+                                ("md", SelectSize::Md),
+                                ("lg", SelectSize::Lg),
+                            ],
+                        ),
+                    )?,
+                    color: self.optional(&e, "color", &|l| self.scale(l))?,
+                    width: self.optional_length(&e, "width")?,
+                    popup_max_height: self.length(&e, "popup_max_height")?,
+                    placeholder: self.text_attr(&e, "placeholder", true)?,
+                    disabled: self.flag(&e, "disabled")?,
+                    is_invalid: self.flag(&e, "is_invalid")?,
+                    file: self.file(),
+                    line: at.line,
+                    column: at.column,
+                }
+            }
             "scroll_area" => {
                 let flag_or = |name: &str, default: BoolExpr| -> Result<BoolExpr, Error> {
                     if e.attrs.contains_key(name) || e.attrs.contains_key(&format!(":{name}")) {
@@ -2712,59 +2838,15 @@ impl<'r> Compiler<'r> {
                     true,
                     false,
                 )?;
-                let mut choices: Vec<(String, Vec<TextPart>)> = vec![];
-                for child in &e.children {
-                    if child.tag != "choice" {
-                        return Err(self.error(
-                            child,
-                            "",
-                            format!(
-                                "<segmented_control> accepts only <choice>, not <{}>",
-                                child.tag
-                            ),
-                        ));
-                    }
-                    self.bare(child, &|_| false)?;
-                    if let Some(name) = child.attrs.keys().find(|name| *name != "value") {
-                        return Err(self.error(
-                            child,
-                            name,
-                            format!("unknown attribute '{name}' on <choice>; it takes only value"),
-                        ));
-                    }
-                    if !child.children.is_empty() {
-                        return Err(self.error(child, "", "<choice> holds only its label text"));
-                    }
-                    let Some(value) = child.attrs.get("value") else {
-                        return Err(self.error(
-                            child,
-                            "",
-                            "<choice> needs value, the String the model takes when it is selected",
-                        ));
-                    };
-                    if choices.iter().any(|(v, _)| *v == value.value) {
-                        return Err(self.error(
-                            child,
-                            "value",
-                            format!("duplicate choice value '{}'", value.value),
-                        ));
-                    }
-                    choices.push((
-                        value.value.clone(),
-                        self.text(child, "", child.text.trim())?,
-                    ));
-                }
-                if choices.is_empty() {
-                    return Err(self.error(
-                        &e,
-                        "",
-                        "<segmented_control> needs at least one <choice value=\"...\">",
-                    ));
-                }
+                let at = self.error(&e, "", "");
+                let choices = self.choice_children(&e, "segmented_control", &path)?;
                 Kind::SegmentedControl {
                     model,
                     choices,
                     disabled: self.flag(&e, "disabled")?,
+                    file: self.file(),
+                    line: at.line,
+                    column: at.column,
                 }
             }
             "text_edit" => {
@@ -2874,6 +2956,64 @@ impl<'r> Compiler<'r> {
             _ => unreachable!(),
         };
         Ok(kind)
+    }
+    /// The choices of a segmented_control or select: `<choice>` elements, possibly
+    /// repeated or conditional, and `<template>` elements grouping them.
+    fn choice_children(
+        &mut self,
+        e: &Element,
+        owner: &'static str,
+        path: &str,
+    ) -> Result<Vec<Node>, Error> {
+        fn has_choice(elements: &[Element]) -> bool {
+            elements
+                .iter()
+                .any(|c| c.tag == "choice" || (c.tag == "template" && has_choice(&c.children)))
+        }
+        if !has_choice(&e.children) {
+            return Err(self.error(
+                e,
+                "",
+                format!("<{owner}> needs at least one <choice value=\"...\">"),
+            ));
+        }
+        // Constant values of unconditional choices are checked now; the rest when drawn.
+        fn constants<'e>(elements: &'e [Element], out: &mut Vec<&'e Element>) {
+            for child in elements {
+                if ["e-for", "e-if", "e-else-if", "e-else"]
+                    .iter()
+                    .any(|d| child.attrs.contains_key(*d))
+                {
+                    continue;
+                }
+                match child.tag.as_str() {
+                    "choice" => out.push(child),
+                    "template" => constants(&child.children, out),
+                    _ => {}
+                }
+            }
+        }
+        let mut fixed = vec![];
+        constants(&e.children, &mut fixed);
+        let mut seen: Vec<&str> = vec![];
+        for choice in fixed {
+            if let Some(value) = choice.attrs.get("value")
+                && !value.value.contains("{{")
+            {
+                if seen.contains(&value.value.as_str()) {
+                    return Err(self.error(
+                        choice,
+                        "value",
+                        format!("duplicate choice value '{}'", value.value),
+                    ));
+                }
+                seen.push(&value.value);
+            }
+        }
+        let outer = self.choices.replace(owner);
+        let result = self.children(e.children.clone(), path);
+        self.choices = outer;
+        result
     }
     /// `<x-name>` or `<x-alias.name>`: a registered Rust widget, its props, events and slots.
     fn widget(&mut self, mut e: Element, path: &str) -> Result<Kind, Error> {

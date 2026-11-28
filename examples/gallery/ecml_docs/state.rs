@@ -17,6 +17,8 @@ pub struct State {
     pub filter: String,
     /// The Rust widget demo's slider, from 0.0 to 1.0.
     pub volume: f32,
+    /// The select demo's project, by name; `None` until one is chosen.
+    pub project: Option<String>,
 }
 pub struct Project {
     pub name: String,
@@ -46,6 +48,13 @@ pub fn builder() -> ecml::Builder<State> {
         )
         // A segmented_control writes the value of the chosen <choice>.
         .model("filter", |s| s.filter.clone(), |s, value| s.filter = value)
+        // A select also takes an Option<String> model: None shows the placeholder.
+        .model(
+            "picked_project",
+            |s| s.project.clone(),
+            |s, value| s.project = value,
+        )
+        .bind("has_picked_project", |s| s.project.is_some())
         // Read-only values and calculations.
         .bind("count", |s| s.count)
         // Icons are values too; templates choose among them by name.
@@ -83,6 +92,7 @@ pub fn builder() -> ecml::Builder<State> {
         // Handlers for @click.
         .on("increment", |s| s.count += 1)
         .on("reset", |s| s.count = 0)
+        .on("clear_picked_project", |s| s.project = None)
         .on("toggle_enabled", |s| s.enabled = !s.enabled)
         // Text input events: one fires per focus loss.
         .on("submitted", |s| {

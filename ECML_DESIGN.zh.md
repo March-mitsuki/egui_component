@@ -444,10 +444,44 @@ View::<State>::builder()
 </segmented_control>
 ```
 
-- `e-model` 接受 `String` model。每个 `<choice>` 对应 `segmented_control::render` 的 `choices` 参数中的一项：`value` 是选中它时 model 的值，元素内的文字（支持插值）是标签。绘制时按位置区分选项，所以 value 只需不重复；重复会在加载时报错。
-- `<choice>` 不是组件：它只能直接写在 segmented_control 里，只接受 `value`（不接受 `id`、`visible` 或指令），只能包含文字。segmented_control 至少包含一个 choice，且不能包含其他内容。
+- `e-model` 接受 `String` model。每个选项对应 `segmented_control::render` 的 `choices` 参数中的一项；选项的写法见“选项（choice）”。绘制时按位置区分选项。
 - model 与所有 value 都不匹配时没有选项被选中；此时分组的 Tab 停靠点是第一个选项，与 Rust 相同。只有选项被激活时才会写入 model。
 - Rust 枚举在 binding 的 getter 和 setter 里转换；ECML 没有枚举值。
+
+## 选项（choice）
+
+```html
+<select e-model="project" placeholder="Pick a project">
+    <choice value="">All projects</choice>
+    <choice e-for="p in projects" :value="p.id">{{ p.name }}</choice>
+    <template e-for="m in members">
+        <choice e-if="m.active" :value="m.id">{{ m.name }}</choice>
+    </template>
+</select>
+```
+
+segmented_control 和 select 的选项使用同一套规则：
+
+- `<choice>` 不是组件，只能写在 segmented_control 或 select 中。`value` 是选中它时写入 model 的 String，可以是常量（支持插值），也可以用 `:value` 写 String binding 或 `cond ? 'a' : 'b'`；元素内的文字（支持插值）是标签。`<choice>` 只能包含文字，不接受 `id` 和 `visible`。
+- `<choice>` 可以写 `e-for`、`e-if`、`e-else-if` 和 `e-else`，与 Vue 的 `<option v-for>` 相同：`e-for` 重复 `<choice>` 自身，别名在它的属性和文字中可用。与其他元素一样，`e-for` 和条件指令不能写在同一个元素上；需要按行筛选时，在 Rust 的列表读取函数中过滤，或用外层的 `<template e-for>` 包住带 `e-if` 的 `<choice>`。
+- 容器中只能包含 `<choice>`，以及只包含 `<choice>` 的 `<template>`（可以嵌套）。这里的 `<template>` 只用于分组和指令，不接受 `id` 和 `visible`。容器至少要写一个 `<choice>` 元素，但运行时可以没有选项（例如列表为空）。
+- 同一层中无条件的常量 value 重复会在加载时报错。其他重复（来自循环、binding 或条件分支）只能在运行时发现：只保留第一个，其余跳过，并通过错误窗口和 `last_error()` 报告，规则与列表的重复 key 相同。
+
+## Select
+
+```html
+<select e-model="priority" size="sm" width="200.0" placeholder="Choose a priority" :is_invalid="missing_priority">
+    <choice value="low">Low</choice>
+    <choice value="high">High</choice>
+</select>
+```
+
+- 映射到 `select::render`，弹出菜单中的每一项用 `select::render_item` 绘制。选项的写法见“选项（choice）”。
+- `e-model` 接受 `String` 或 `Option<String>` model。触发器显示与 model 匹配的选项的标签；没有匹配的选项（或 model 为 `None`）时显示 placeholder。选中一项时写入它的 value（`Option<String>` 时写入 `Some`），然后关闭弹出菜单。select 自身不会写入 `None`；需要清除时，用 handler 或其他控件修改状态。
+- `size`（`xs`、`sm`、`md`、`lg`，映射 `SelectSize`）和 `color`（色阶）传给 `Style::new`。`width` 映射 `Style::width`，是可选属性，可以写 `none`；`popup_max_height` 是 f32，映射 `Style::popup_max_height`。
+- `placeholder`（文字，支持插值，默认是 Rust 的 "Select..."）、`disabled` 和 `is_invalid` 映射 `Options` 中的同名字段，可以写 `:` 表达式，bool 属性可以用简写。`popup_close_behavior` 暂不开放：选中后总是关闭弹出菜单。
+- 弹出菜单的 id 由元素的 ECML 身份派生，所以多个 select（包括循环中的）互不干扰。键盘导航沿用 Rust 组件的实现。
+- Rust 的 select 没有 `aria_label` 选项，ECML 也不单独提供。
 
 ## Scroll area
 
@@ -491,7 +525,7 @@ View::<State>::builder()
   - `T` 的 binding 或字面量可以用在可选目标上，自动包成 `Some`，就像可写路径可以传给 `T` prop。
   - `Option<T>` 的 binding 只能用在可选目标上，不会自动解包；用在必填目标上会报错。
   - `{{ }}` 插值、`e-if` 和条件中的 term 不接受 `Option`：没有值时显示什么、条件算真还是假，在 Rust getter 里决定，ECML 不定义"空值为假"之类的隐式规则。
-- 本轮只开放只读的 Option binding。可写的 Option model（`e-model` 写入 `None`，例如 select 的"未选择"）随 select 一起设计。ECML 组件的 `define Props` 支持 `Option<T>` 也留作以后，届时沿用同样的规则。
+- `.model()` 也可以注册 `Option<T>`，但目前只有 select 的 `e-model` 接受 `Option<String>` model（见“Select”）；其他 `e-model` 和 `&mut` prop 使用 Option model 会报错。ECML 组件的 `define Props` 支持 `Option<T>` 留作以后，届时沿用同样的规则。
 
 ## Rust 控件（x- 标签）
 
@@ -590,7 +624,7 @@ View::<State>::builder()
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、frame、template、slot、card、scroll_area、separator、text、button、icon_button、icon、progress、segmented_control、text_edit、switch、checkbox，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`。可选属性接受 `none` 和只读的 `Option` binding。其他事件、多行输入、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、template、slot、card、scroll_area、separator、text、button、icon_button、icon、progress、segmented_control、select、text_edit、switch、checkbox，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`。可选属性接受 `none` 和只读的 `Option` binding。其他事件、多行输入、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 

@@ -908,18 +908,75 @@ View::<State>::builder()
 </segmented_control>
 ```
 
-- `e-model` takes a `String` model. Each `<choice>` maps to one entry of the
-  `choices` parameter of `segmented_control::render`: `value` is what the model
-  takes when it is chosen, and its text content, with interpolation, the label.
-  Choices are told apart by position when drawing, so values only need to be
-  unique; a duplicate is a load error.
-- `<choice>` is not a component: it is valid only directly inside
-  segmented_control, takes only `value` (no `id`, `visible` or directives) and
-  holds only text. A segmented_control holds at least one choice and nothing else.
+- `e-model` takes a `String` model. Each choice maps to one entry of the
+  `choices` parameter of `segmented_control::render`; see Choices for how they
+  are written. Choices are told apart by position when drawing.
 - A model matching no value selects nothing; the group's Tab stop is then its
   first choice, as in Rust. The model is written only when a choice is activated.
 - Rust enums are mapped in the binding's getter and setter; ECML has no enum
   values.
+
+## Choices
+
+```html
+<select e-model="project" placeholder="Pick a project">
+    <choice value="">All projects</choice>
+    <choice e-for="p in projects" :value="p.id">{{ p.name }}</choice>
+    <template e-for="m in members">
+        <choice e-if="m.active" :value="m.id">{{ m.name }}</choice>
+    </template>
+</select>
+```
+
+segmented_control and select share these rules for their choices:
+
+- `<choice>` is not a component and is valid only in segmented_control or select.
+  `value` is the String written to the model when it is chosen: a constant (with
+  interpolation), or with `:value` a String binding or `cond ? 'a' : 'b'`. Its
+  text content, with interpolation, is the label. A `<choice>` holds only text
+  and takes no `id` or `visible`.
+- A `<choice>` may carry `e-for`, `e-if`, `e-else-if` and `e-else`, as Vue's
+  `<option v-for>`: `e-for` repeats the `<choice>` itself, and the alias is
+  available in its attributes and text. As on any element, `e-for` and a
+  conditional cannot share an element; to filter rows, filter in the Rust list
+  reader, or wrap a `<choice e-if>` in a `<template e-for>`.
+- The container holds only `<choice>` elements and `<template>` elements that
+  hold only choices (they may nest). Such a `<template>` only groups and carries
+  directives; it takes no `id` or `visible`. The container must contain at least
+  one `<choice>` element, but may have no choices at run time (an empty list).
+- Duplicate constant values among unconditional choices at one level are load
+  errors. Other duplicates (from loops, bindings or branches) only show at run
+  time: the first one is kept, the rest are skipped and reported through the
+  error window and `last_error()`, as duplicate list keys are.
+
+## Select
+
+```html
+<select e-model="priority" size="sm" width="200.0" placeholder="Choose a priority" :is_invalid="missing_priority">
+    <choice value="low">Low</choice>
+    <choice value="high">High</choice>
+</select>
+```
+
+- It maps to `select::render`, and draws each popup entry with
+  `select::render_item`. See Choices for how choices are written.
+- `e-model` takes a `String` or `Option<String>` model. The trigger shows the
+  label of the choice matching the model, or the placeholder when none matches
+  (or the model is `None`). Choosing writes the choice's value (as `Some` for an
+  `Option<String>`) and closes the popup. select never writes `None` itself;
+  clear it from a handler or another control.
+- `size` (`xs`, `sm`, `md`, `lg`, mapping to `SelectSize`) and `color` (a color
+  scale) go to `Style::new`. `width` maps to `Style::width` and is an optional
+  attribute that takes `none`; `popup_max_height` is an f32 that maps to
+  `Style::popup_max_height`.
+- `placeholder` (text with interpolation, defaulting to Rust's "Select..."),
+  `disabled` and `is_invalid` map to the `Options` fields of the same names and
+  take `:` expressions; the bool ones take the shorthand. `popup_close_behavior`
+  is not exposed yet: choosing always closes the popup.
+- The popup id derives from the element's ECML identity, so several selects,
+  including ones in loops, never interfere. Keyboard navigation is the Rust
+  component's.
+- Rust's select has no `aria_label` option, so ECML offers none either.
 
 ## Scroll area
 
@@ -998,10 +1055,10 @@ View::<State>::builder()
   - `{{ }}` interpolation, `e-if` and condition terms reject `Option`. What to
     show for no value, or whether it counts as true, is decided in the Rust
     getter; ECML defines no implicit rule such as "none is false".
-- Only read-only Option bindings are added now. Writable Option models
-  (`e-model` writing `None`, such as select's "nothing selected") are designed
-  together with select. `Option<T>` in an ECML component's `define Props` is also
-  left for later and will follow the same rules.
+- `.model()` may register an `Option<T>` too, but for now only select's
+  `e-model` takes an `Option<String>` model (see Select); any other `e-model` or
+  `&mut` prop rejects an Option model. `Option<T>` in an ECML component's
+  `define Props` is left for later and will follow the same rules.
 
 ## Rust widgets (x- tags)
 
@@ -1162,8 +1219,8 @@ and invariants stay here. New ECML examples are only for complete application
 scenarios and are named `ecml_*`.
 
 Current adapters are layout, frame, template, slot, card, scroll_area, separator,
-text, button, icon_button, icon, progress, segmented_control, text_edit, switch
-and checkbox,
+text, button, icon_button, icon, progress, segmented_control, select, text_edit,
+switch and checkbox,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported
 components and Rust widgets as `x-` tags. Events are `@click`, the text_edit
 events, the text click events, and `@click`, `@double_click` and

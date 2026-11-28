@@ -15,7 +15,7 @@ use super::{source, template};
 use crate::{
     components::{
         button, card, checkbox, icon, icon_button, progress, scroll_area, segmented_control,
-        separator, switch, text, text_edit, tooltip,
+        select, separator, switch, text, text_edit, tooltip,
     },
     theme::Theme,
 };
@@ -1067,6 +1067,96 @@ impl<S: 'static> Runtime<'_, S> {
             _ => unreachable!("validated icon binding"),
         }
     }
+    /// The choices of a segmented_control or select this pass, as `(value, label)`:
+    /// loops and conditionals expand, and a duplicate value keeps only its first choice
+    /// and is reported at `at`.
+    fn choices(
+        &mut self,
+        access: &Access<'_, S>,
+        nodes: &[Node],
+        at: (&Rc<str>, usize, usize),
+    ) -> Vec<(String, String)> {
+        let mut out = vec![];
+        let mut duplicate = None;
+        self.collect_choices(access, nodes, &mut out, &mut duplicate);
+        if let Some(value) = duplicate
+            && self.runtime_error.is_none()
+        {
+            self.runtime_error = Some(Error {
+                file: at.0.to_string(),
+                line: at.1,
+                column: at.2,
+                message: format!(
+                    "duplicate choice value '{value}'; only the first choice with it is shown"
+                ),
+            });
+        }
+        out
+    }
+    fn collect_choices(
+        &self,
+        access: &Access<'_, S>,
+        nodes: &[Node],
+        out: &mut Vec<(String, String)>,
+        duplicate: &mut Option<String>,
+    ) {
+        for node in nodes {
+            match &node.kind {
+                Kind::Choice { value, label } => {
+                    let value = self.text_expr(access, value);
+                    if out.iter().any(|(v, _)| *v == value) {
+                        duplicate.get_or_insert(value);
+                    } else {
+                        out.push((value, self.text(access, label)));
+                    }
+                }
+                Kind::Fragment { children } => {
+                    self.collect_choices(access, children, out, duplicate)
+                }
+                Kind::If { branches } => {
+                    if let Some((_, branch)) = branches.iter().find(|(condition, _)| {
+                        condition
+                            .as_ref()
+                            .is_none_or(|condition| self.boolean(access, condition))
+                    }) {
+                        self.collect_choices(access, std::slice::from_ref(branch), out, duplicate);
+                    }
+                }
+                Kind::For { list, body, .. } => {
+                    let (path, parent): (Rc<[usize]>, _) = match *list {
+                        Ref::Root(i) => (Rc::from([i]), None),
+                        Ref::Row { depth, index } => {
+                            let mut path = access.frame(depth).lists.to_vec();
+                            path.push(index);
+                            (path.into(), Some(depth))
+                        }
+                    };
+                    let target = list_at(self.lists, &path);
+                    let body = std::slice::from_ref(&**body);
+                    let (state, frames): (&S, &[Frame<'_>]) = match access {
+                        Access::Root(state) => (state, &[]),
+                        Access::Rows { state, frames } => (state, frames),
+                    };
+                    let (parent_item, parent_path): (&dyn Any, Option<&dyn Any>) = match parent {
+                        Some(depth) => (frames[depth].item, Some(&*frames[depth].key.path)),
+                        None => (state, None),
+                    };
+                    // Duplicate keys only repeat rows; the loop shows the first anyway.
+                    let _ = (target.rows)(state, parent_item, parent_path, &mut |item, key| {
+                        let mut frames = frames.to_vec();
+                        frames.push(Frame {
+                            item,
+                            key,
+                            lists: path.clone(),
+                            parent,
+                        });
+                        self.collect_choices(&Access::Rows { state, frames }, body, out, duplicate);
+                    });
+                }
+                _ => unreachable!("only choices, templates and directives hold choices"),
+            }
+        }
+    }
     fn text_expr(&self, access: &Access<'_, S>, expr: &TextExpr) -> String {
         self.text(access, self.pick(access, expr))
     }
@@ -1660,7 +1750,11 @@ fn render<S: 'static>(
                     model,
                     choices,
                     disabled,
+                    file,
+                    line,
+                    column,
                 } => {
+                    let choices = rt.choices(access, choices, (file, *line, *column));
                     let Value::String(current) = rt.get(access, *model) else {
                         unreachable!()
                     };
@@ -1669,12 +1763,11 @@ fn render<S: 'static>(
                         .iter()
                         .position(|(value, _)| *value == current)
                         .unwrap_or(usize::MAX);
-                    let labels: Vec<String> = choices
+                    let items: Vec<(usize, &str)> = choices
                         .iter()
-                        .map(|(_, label)| rt.text(access, label))
+                        .map(|(_, label)| label.as_str())
+                        .enumerate()
                         .collect();
-                    let items: Vec<(usize, &str)> =
-                        labels.iter().map(String::as_str).enumerate().collect();
                     let options = segmented_control::Options::default()
                         .disabled(rt.boolean(access, disabled));
                     let response = segmented_control::render(
@@ -1688,6 +1781,73 @@ fn render<S: 'static>(
                         && let Some((value, _)) = choices.get(selected)
                     {
                         rt.write(access, *model, Value::String(value.clone()));
+                    }
+                    Some(response)
+                }
+                Kind::Choice { .. } => unreachable!("choices are drawn by their container"),
+                Kind::Select {
+                    model,
+                    choices,
+                    size,
+                    color,
+                    width,
+                    popup_max_height,
+                    placeholder,
+                    disabled,
+                    is_invalid,
+                    file,
+                    line,
+                    column,
+                } => {
+                    let choices = rt.choices(access, choices, (file, *line, *column));
+                    let current = match rt.get(access, *model) {
+                        Value::String(value) => Some(value),
+                        _ => None,
+                    };
+                    let selected = choices
+                        .iter()
+                        .position(|(value, _)| Some(value) == current.as_ref());
+                    let mut style = select::Style::new(
+                        theme,
+                        color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
+                        rt.value(access, size),
+                    );
+                    style = style.width(width.as_ref().and_then(|w| rt.optional_float(access, w)));
+                    if let Some(height) = popup_max_height {
+                        style = style.popup_max_height(rt.float(access, height));
+                    }
+                    let placeholder = rt.optional_text(access, placeholder.as_ref());
+                    let mut options = select::Options::default()
+                        .disabled(rt.boolean(access, disabled))
+                        .is_invalid(rt.boolean(access, is_invalid));
+                    if let Some(placeholder) = &placeholder {
+                        options = options.placeholder(placeholder);
+                    }
+                    // The popup belongs to this element, so selects never share one.
+                    let id = rt.instance.with(&node.key).with("ecml_select");
+                    let label = selected.map_or("", |i| choices[i].1.as_str());
+                    let mut chosen = None;
+                    let item_style = style.clone();
+                    let response = select::render(ui, id, label, style, options, |ui| {
+                        for (i, (_, label)) in choices.iter().enumerate() {
+                            if select::render_item(
+                                ui,
+                                label,
+                                selected == Some(i),
+                                &item_style,
+                                theme,
+                            )
+                            .clicked()
+                            {
+                                chosen = Some(i);
+                                egui::Popup::close_id(ui.ctx(), id);
+                            }
+                        }
+                    });
+                    if let Some(i) = chosen
+                        && selected != Some(i)
+                    {
+                        rt.write(access, *model, Value::String(choices[i].0.clone()));
                     }
                     Some(response)
                 }
