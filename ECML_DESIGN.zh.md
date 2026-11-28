@@ -438,11 +438,126 @@ View::<State>::builder()
 - model 与所有 value 都不匹配时没有选项被选中；此时分组的 Tab 停靠点是第一个选项，与 Rust 相同。只有选项被激活时才会写入 model。
 - Rust 枚举在 binding 的 getter 和 setter 里转换；ECML 没有枚举值。
 
+## 可选值与 none
+
+```rust
+View::<State>::builder()
+    .bind("selected_name", |s| s.selected.as_ref().map(|p| p.name.clone())) // Option<String>
+    .bind("limit", |s| s.limit)                                              // f32
+```
+
+```html
+<button :icon_left="loading ? none : save_icon" :tooltip="selected_name">Save</button>
+<button :width="compact ? 96.0 : none">Open</button>
+```
+
+- 可选是目标的性质，不是一种新的值：Rust 里为 `Option` 的属性（如 button 的 `icon_left`、`icon_right`、`width`、`tooltip`，各控件的 `aria_label`，text_edit 的 `placeholder`）和 Rust 控件中声明为 `Option<T>` 的 prop 是可选目标。准确的列表以 schema 为准，在每个属性的说明中标出。
+- `none` 是保留字，只能出现在表达式的值位置，表示"没有值"，等同于不写这个属性。它只能用于可选目标；写在必填目标上会在加载时报错。静态写法 `tooltip="none"` 仍然是文字 "none"，只有 `:` 表达式里的裸 `none` 是保留字。
+- `.bind()` 和行的 `.bind()` 可以返回 `Option<T>`，`T` 是现有的值类型之一。`BindingValue` 为 `Option<T>` 实现，`ValueKind` 带上是否可选的信息。
+- 类型规则保持严格，放宽只有一个方向：
+  - `T` 的 binding 或字面量可以用在可选目标上，自动包成 `Some`，就像可写路径可以传给 `T` prop。
+  - `Option<T>` 的 binding 只能用在可选目标上，不会自动解包；用在必填目标上会报错。
+  - `{{ }}` 插值、`e-if` 和条件中的 term 不接受 `Option`：没有值时显示什么、条件算真还是假，在 Rust getter 里决定，ECML 不定义"空值为假"之类的隐式规则。
+- 本轮只开放只读的 Option binding。可写的 Option model（`e-model` 写入 `None`，例如 select 的"未选择"）随 select 一起设计。ECML 组件的 `define Props` 支持 `Option<T>` 也留作以后，届时沿用同样的规则。
+
+## Rust 控件（x- 标签）
+
+Rust 控件是 ECML 的兜底接口：任何 ECML 还没有适配的组件，或者应用自己的 egui 代码，都可以注册成一个控件，在模板里用 `x-` 前缀的标签绘制。
+
+```rust
+View::<State>::builder()
+    // 叶子控件：返回绘制出的 Response
+    .widget("chart", |w| w
+        .prop::<f32>("max")
+        .prop::<Option<String>>("title")
+        .show(|ui, cx| {
+            let max = cx.prop::<f32>("max");
+            let title = cx.prop::<Option<String>>("title");
+            my_chart(ui, &cx.state().points, max, title.as_deref())
+        }))
+    // 容器：声明 slot，由 Rust 决定 ECML 内容画在哪里
+    .widget("panel", |w| w
+        .slots(["default", "header"])
+        .show(|ui, cx| {
+            egui::Frame::group(ui.style())
+                .show(ui, |ui| {
+                    cx.slot("header", ui);
+                    ui.separator();
+                    cx.slot("default", ui);
+                })
+                .response
+        }))
+    // 修改状态：复制、编辑，再用 cx.update 提交
+    .widget("volume", |w| w.show(|ui, cx| {
+        let mut volume = cx.state().volume;
+        let response = ui.add(egui::Slider::new(&mut volume, 0.0..=1.0));
+        if response.changed() {
+            cx.update(move |s| s.volume = volume);
+        }
+        response
+    }))
+    // 行控件：cx.row() 是这一行的数据，cx.key() 是它的 key，与行的 .on() 相同
+    .list("todos", read, find, key, |rows| rows
+        .widget("avatar", |w| w.show(|ui, cx| avatar(ui, &cx.row().owner))))
+```
+
+```html
+<x-chart id="chart" :max="limit" title="Sales" tooltip="Click to expand"
+         @click="open_detail" @secondary_click="open_menu" />
+
+<x-panel :disabled="busy">
+    <template #header><text>Settings</text></template>
+    <switch e-model="dark" />
+</x-panel>
+
+<layout e-for="todo in todos" main_dir="left_to_right">
+    <x-todo.avatar />
+    <text>{{ todo.title }}</text>
+</layout>
+```
+
+### 命名
+
+- 标签写作 `x-<名字>`，名字是注册名（snake_case，如 `x-line_chart`）；行控件写作 `x-<别名>.<名字>`，与 `@click="todo.remove"` 相同。`x-` 是前缀，不属于名字。
+- 内置标签不含 `-`；import 的名字目前允许 `-`，所以新增一条规则：以 `x-` 开头的 import 名字在加载时报错。这样 `x-` 前缀只属于 Rust 控件，不会与内置标签或组件重名。parser 需要允许标签名中出现 `.`（目前只有属性名允许）。
+- 注册名在同一作用域（根或同一个列表的行）内唯一，重复注册会在 `build` 时报错。
+
+### Rust 注册
+
+- `.widget(name, |w| w ... .show(f))`：`w` 是一个声明构建器，`.prop::<T>(name)`、`.slots([...])` 声明接口，`.show(f)` 给出绘制函数，返回完成的声明。没有 props 或 slot 时直接写 `|w| w.show(f)`。
+- `f: Fn(&mut egui::Ui, &mut Cx<S>) -> egui::Response`。它是 `Fn` 而不是 `FnMut`，所以同一个控件可以嵌套在自己的 slot 里；需要内部可变状态时用 `Cell`/`RefCell`，或存在 egui memory 里。`Cx` 提供：
+  - `state() -> &S`：读取状态。循环里的列表迭代器借用着状态，所以任何位置都只能读。
+  - `update(impl FnOnce(&mut S) + 'static)`：修改状态。修改排在队列里，和事件 handler 一起在遍历结束后按树顺序、只在每帧第一个 pass 执行，因此多 pass 时不会重复执行。
+  - `theme() -> &Theme`：传给 `View::show` 的主题。
+  - `prop::<T>(name) -> T`：读取模板传入的值。`T` 必须与声明完全一致（按 `TypeId` 比较）；名字未声明或类型不符是 Rust 代码的错误，直接 panic 并写明声明的类型。
+  - `slot(name, ui) -> egui::Response`：在 `ui` 中绘制调用方填入的内容；没有填写时什么都不画，返回一个空的 Response。
+- 行控件的绘制函数收到 `RowCx<S, T, K>`，它可以当作 `Cx<S>` 使用，另外提供 `row() -> &T`（这一行的数据）和 `key() -> &K`（与行的 `.on()` 收到的 key 路径相同）。
+- `state()` 返回的借用与 `slot()` 不能同时存在，由借用检查器保证。
+- prop 的类型 `T` 是现有值类型之一或它的 `Option`（见"可选值与 none"）。主题颜色、色阶和 variant 不能作为 prop，控件需要时通过 `cx.theme()` 自己读取。
+
+### 模板属性
+
+- 通用：`id`、`visible`/`:visible`，指令 `e-if`、`e-else-if`、`e-else`、`e-for`。
+- `disabled`/`:disabled`：用 `ui.add_enabled_ui` 包住整个控件，slot 内容也随之禁用。
+- `tooltip`/`:tooltip`：对返回的 Response 调用 `tooltip::render`，规则与 button 相同。
+- 事件：`@click`、`@double_click`、`@secondary_click`，分别对应返回的 Response 的 `clicked()`、`double_clicked()`、`secondary_clicked()`，名字跟随 egui。handler 无参数，可以是根或行 handler，与其他事件一样在遍历结束后按树顺序、只在每帧第一个 pass 执行。
+- props：`name="..."` 是常量，`:name="..."` 是表达式，语法与类型检查同"动态样式"，可选 prop 可以写 `none`。必填 prop 未写、写了未声明的 prop，都在加载时报错。String prop 的常量支持 `{{ }}` 插值。
+- slot：规则与 ECML 组件相同。直接写的子元素填充 `default`，`<template #x>` 填充 `x`；只能填充声明过的 slot。没有声明 slot 的控件不能有子元素。
+- `$contains_pointer.<id>`、`$contains_focus.<id>` 和 `View::response("<id>")` 使用返回的 Response。
+
+### 运行时语义
+
+- 绘制函数在元素所在位置直接拿到当前 `ui`，外面不包额外布局，大小由 egui 决定，所以父级 layout 的方向和间距照常作用于它。
+- 身份：和其他元素一样，控件画在以其 ECML 身份（显式 id 或结构路径，循环中再加行 key）为 `scope_id` 的 Ui 里，所以同一个控件出现在多行时，控件内部存在 egui memory 里的状态互不干扰。
+- 绘制函数在 egui 多 pass 时会执行多次，但它只能读状态；`cx.update` 只在第一个 pass 排队，所以仍然遵守"每帧最多提交一次"。修改在遍历结束后才生效，同一帧里排在后面的元素读到的仍是旧值，下一帧显示新值（有修改时会请求重绘）。
+- slot 内容在调用方的 frame 中编译，使用调用方的名字、别名、id 和循环深度；其中的 `e-model` 写回和 handler 遵守 ECML 的常规约定。每个 slot 每帧最多绘制一次，以保证 id 唯一；重复绘制或绘制未声明的 slot 是 Rust 代码的错误，直接 panic。
+- 热更新只替换模板树，注册的控件和其中的闭包保留。
+
 ## 扩展 ECML
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、frame、template、slot、card、separator、text、button、icon_button、icon、progress、segmented_control、text_edit、switch、checkbox，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令和引入的组件。事件有 `@click`、上述 text_edit 事件和 text 的点击事件。其他事件、多行输入、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、自定义 Rust 插槽、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、template、slot、card、separator、text、button、icon_button、icon、progress、segmented_control、text_edit、switch、checkbox，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`。可选属性接受 `none` 和只读的 `Option` binding。其他事件、多行输入、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 

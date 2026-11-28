@@ -1,0 +1,11 @@
+<layout item_spacing.y="12.0">
+    <!-- none leaves an optional attribute unset, as if it were not written. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <switch size="sm" e-model="enabled" aria_label="Enabled" />
+        <button :icon_left="enabled ? heart : none" :width="enabled ? none : 200.0">Like</button>
+    </layout>
+    <!-- next_todo is an Option<String>: without an open todo, the button has no tooltip. -->
+    <button variant="outline" :tooltip="next_todo">Hover for the next open todo</button>
+    <!-- A progress without a value is indeterminate. -->
+    <progress :value="enabled ? done_ratio : none" aria_label="Done" />
+</layout>

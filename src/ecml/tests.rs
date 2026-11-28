@@ -2222,13 +2222,10 @@ fn true_and_false_are_literals_in_every_condition() {
 }
 
 #[test]
-fn true_and_false_cannot_be_registered_or_used_as_aliases() {
+fn true_false_and_none_cannot_be_registered_or_used_as_aliases() {
     let template = || Source::inline("t.ecml", "<text />");
     let reserved = |error: Error| {
-        assert!(
-            error.message.contains("reserved for bool literals"),
-            "{error}"
-        );
+        assert!(error.message.contains("reserved for literals"), "{error}");
     };
     reserved(
         View::<State>::builder()
@@ -2236,6 +2233,13 @@ fn true_and_false_cannot_be_registered_or_used_as_aliases() {
             .load(template())
             .err()
             .expect("a binding named true"),
+    );
+    reserved(
+        View::<State>::builder()
+            .bind("none", |s| s.count)
+            .load(template())
+            .err()
+            .expect("a binding named none"),
     );
     reserved(
         View::<State>::builder()
@@ -3800,4 +3804,421 @@ fn the_watcher_reloads_when_an_imported_file_changes() {
     assert!(found);
     drop(view);
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[derive(Default)]
+struct Maybe {
+    busy: bool,
+    label: Option<String>,
+    ratio: Option<f32>,
+    icon: Option<egui::ImageSource<'static>>,
+    flag: Option<bool>,
+}
+fn maybe_view(template: &str) -> Result<View<Maybe>, Error> {
+    View::<Maybe>::builder()
+        .bind("busy", |s| s.busy)
+        .bind("label", |s| s.label.clone())
+        .bind("ratio", |s| s.ratio)
+        .bind("icon", |s| s.icon.clone())
+        .bind("flag", |s| s.flag)
+        .load(Source::inline("maybe.ecml", template))
+}
+
+#[test]
+fn none_and_option_bindings_leave_optional_attributes_unset() {
+    use crate::icon::ICONS;
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = View::<Maybe>::builder()
+        .bind("busy", |s| s.busy)
+        .bind("label", |s| s.label.clone())
+        .bind("ratio", |s| s.ratio)
+        .bind("icon", |s| s.icon.clone())
+        .model("on", |s| s.busy, |s, v| s.busy = v)
+        .load(Source::inline(
+            "maybe.ecml",
+            r#"<layout>
+                <button id="sized" :width="busy ? none : 120.0" :aria_label="label">Save</button>
+                <button id="iconed" :icon_left="icon">Go</button>
+                <button id="plain">Go</button>
+                <progress id="bar" :value="ratio" aria_label="Upload" />
+                <checkbox e-model="on" aria_label="none" />
+            </layout>"#,
+        ))
+        .unwrap();
+    let mut state = Maybe::default();
+    let label_of = |out: &egui::FullOutput, role: Role| -> Vec<String> {
+        access_nodes(out)
+            .into_iter()
+            .filter(|n| n.role() == role)
+            .filter_map(|n| n.label().map(str::to_owned))
+            .collect()
+    };
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert_eq!(v.response("sized").unwrap().rect.width(), 120.0);
+    assert!(label_of(&out, Role::Button).contains(&"Save".to_owned()));
+    let width = |v: &View<Maybe>, id: &str| v.response(id).unwrap().rect.width();
+    assert_eq!(
+        width(&v, "iconed"),
+        width(&v, "plain"),
+        "a None icon draws none"
+    );
+    let bar = access_nodes(&out)
+        .into_iter()
+        .find(|n| n.role() == Role::ProgressIndicator)
+        .unwrap();
+    assert_eq!(bar.numeric_value(), None, "a None value is indeterminate");
+    assert!(
+        label_of(&out, Role::CheckBox).contains(&"none".to_owned()),
+        "static none is text"
+    );
+
+    state.busy = true;
+    state.label = Some("Saving".into());
+    state.ratio = Some(0.5);
+    state.icon = Some(ICONS.eye.clone());
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert_ne!(
+        width(&v, "sized"),
+        120.0,
+        "none leaves the width to the content"
+    );
+    assert!(label_of(&out, Role::Button).contains(&"Saving".to_owned()));
+    assert!(
+        width(&v, "iconed") > width(&v, "plain"),
+        "Some icon is drawn"
+    );
+    let bar = access_nodes(&out)
+        .into_iter()
+        .find(|n| n.role() == Role::ProgressIndicator)
+        .unwrap();
+    assert_eq!(bar.numeric_value().map(f64::round), Some(50.0));
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn required_targets_reject_none_and_option_bindings() {
+    let fails = |template: &str, expected: &str| {
+        let error = maybe_view(template).err().expect(template);
+        assert!(error.message.contains(expected), "{template}: {error}");
+    };
+    let option = "only optional attributes accept";
+    fails(
+        r#"<layout :width="busy ? none : 8.0" />"#,
+        "this one is required",
+    );
+    fails(r#"<separator :ratio="ratio" />"#, option);
+    fails(r#"<text>{{ label }}</text>"#, option);
+    fails(r#"<text e-if="flag">x</text>"#, option);
+    fails(r#"<button :disabled="flag">x</button>"#, option);
+    fails(r#"<icon :icon="icon" />"#, option);
+    fails(
+        r#"<button :icon_left="icon" :aria_label="busy ? none : 'Go'" />"#,
+        "this one is required",
+    );
+    let error = View::<Maybe>::builder()
+        .model("label", |s| s.label.clone(), |s, v| s.label = v)
+        .load(Source::inline("x", "<text/>"))
+        .err()
+        .expect("an Option model");
+    assert!(error.message.contains("not supported yet"), "{error}");
+}
+
+#[derive(Default)]
+struct Gadgets {
+    volume: f32,
+    limit: f32,
+    title: Option<String>,
+    busy: bool,
+    clicks: usize,
+    double_clicks: usize,
+    menus: usize,
+    open: bool,
+    items: Vec<(u32, String)>,
+    /// What widgets saw while drawing: (tag, enabled, max, title).
+    seen: std::cell::RefCell<Vec<String>>,
+}
+fn gadgets() -> Builder<Gadgets> {
+    View::<Gadgets>::builder()
+        .bind("limit", |s| s.limit)
+        .bind("title", |s| s.title.clone())
+        .bind("busy", |s| s.busy)
+        .model("open", |s| s.open, |s, v| s.open = v)
+        .on("clicked", |s| s.clicks += 1)
+        .on("double_clicked", |s| s.double_clicks += 1)
+        .on("menu", |s| s.menus += 1)
+        .widget("meter", |w| {
+            w.prop::<f32>("max")
+                .prop::<Option<String>>("title")
+                .show(|ui, cx| {
+                    let max = cx.prop::<f32>("max");
+                    let title = cx.prop::<Option<String>>("title");
+                    cx.state()
+                        .seen
+                        .borrow_mut()
+                        .push(format!("meter {} {max} {title:?}", ui.is_enabled()));
+                    let (rect, response) =
+                        ui.allocate_exact_size(egui::vec2(80.0, 20.0), egui::Sense::click());
+                    ui.painter().rect_filled(rect, 0.0, egui::Color32::GRAY);
+                    response
+                })
+        })
+        .widget("volume", |w| {
+            w.show(|ui, cx| {
+                let mut volume = cx.state().volume;
+                let response = ui.add(egui::Slider::new(&mut volume, 0.0..=1.0));
+                if response.changed() {
+                    cx.update(move |s| s.volume = volume);
+                }
+                response
+            })
+        })
+        .widget("bump", |w| {
+            w.show(|ui, cx| {
+                let response = ui.button("Bump");
+                cx.update(|s| s.volume += 1.0);
+                response
+            })
+        })
+        .widget("panel", |w| {
+            w.slots(["default", "header"]).show(|ui, cx| {
+                ui.vertical(|ui| {
+                    cx.slot("header", ui);
+                    cx.slot("default", ui);
+                })
+                .response
+            })
+        })
+        .list(
+            "items",
+            |s| Box::new(s.items.iter()),
+            |s, id| s.items.iter_mut().find(|i| i.0 == *id),
+            |i| i.0,
+            |row| {
+                row.widget("badge", |w| {
+                    w.show(|ui, cx| {
+                        let seen = format!("badge {} {}", cx.key(), cx.row().1);
+                        cx.state().seen.borrow_mut().push(seen);
+                        ui.label(&cx.row().1)
+                    })
+                })
+            },
+        )
+}
+fn gadget_view(template: &str) -> Result<View<Gadgets>, Error> {
+    gadgets().load(Source::inline("gadgets.ecml", template))
+}
+fn seen(state: &Gadgets) -> Vec<String> {
+    state.seen.borrow_mut().drain(..).collect()
+}
+
+#[test]
+fn rust_widgets_read_props_and_fire_events_from_their_response() {
+    let ctx = egui::Context::default();
+    let mut v = gadget_view(
+        r#"<layout>
+            <x-meter id="a" :max="limit" title="Sales" tooltip="Meter"
+                     @click="clicked" @double_click="double_clicked" @secondary_click="menu" />
+            <x-meter id="b" max="2.5" :title="busy ? none : title" :disabled="busy" />
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Gadgets {
+        limit: 9.0,
+        title: Some("Bound".into()),
+        ..Default::default()
+    };
+    output(&ctx, &mut v, &mut state, vec![]);
+    assert_eq!(
+        seen(&state),
+        [
+            "meter true 9 Some(\"Sales\")",
+            "meter true 2.5 Some(\"Bound\")"
+        ]
+    );
+    assert_eq!(v.response("a").unwrap().rect.size(), egui::vec2(80.0, 20.0));
+    state.busy = true;
+    output(&ctx, &mut v, &mut state, vec![]);
+    assert_eq!(seen(&state)[1], "meter false 2.5 None", "disabled and none");
+
+    let pos = v.response("a").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert_eq!(state.clicks, 1, "one click despite two passes");
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert_eq!((state.clicks, state.double_clicks), (2, 1));
+    for pressed in [true, false] {
+        output(
+            &ctx,
+            &mut v,
+            &mut state,
+            vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button: PointerButton::Secondary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    assert_eq!((state.clicks, state.menus), (2, 1));
+    // The tooltip shows while the widget has keyboard focus.
+    let ctx = egui::Context::default();
+    output(&ctx, &mut v, &mut state, vec![key(egui::Key::Tab)]);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(v.response("a").unwrap().has_focus());
+    assert!(text_shapes(&out).contains_key("Meter"), "the tooltip shows");
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn rust_widget_updates_run_once_after_the_traversal() {
+    let ctx = egui::Context::default();
+    let mut v = gadget_view(r#"<x-bump />"#).unwrap();
+    let mut state = Gadgets::default();
+    frame(&ctx, &mut v, &mut state, vec![], true);
+    assert_eq!(state.volume, 1.0, "two passes, one update");
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(state.volume, 2.0);
+}
+
+#[test]
+fn rust_widget_slots_draw_caller_content_in_the_callers_scope() {
+    let ctx = egui::Context::default();
+    let mut v = gadget_view(
+        r#"<x-panel id="outer">
+            <template #header><text>Header</text></template>
+            <checkbox id="open" e-model="open" aria_label="Open" />
+            <x-panel id="inner"><text>Nested</text></x-panel>
+        </x-panel>"#,
+    )
+    .unwrap();
+    let mut state = Gadgets::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let texts = text_shapes(&out);
+    assert!(texts.contains_key("Header") && texts.contains_key("Nested"));
+    let header = v.response("outer").unwrap().rect;
+    assert!(header.height() > 20.0, "the panel holds its content");
+    let pos = v.response("open").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert!(state.open, "e-model works inside a widget slot");
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn row_widgets_receive_their_row_and_key() {
+    let ctx = egui::Context::default();
+    let mut v =
+        gadget_view(r#"<layout><layout e-for="item in items"><x-item.badge /></layout></layout>"#)
+            .unwrap();
+    let mut state = Gadgets {
+        items: vec![(1, "one".into()), (2, "two".into())],
+        ..Default::default()
+    };
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert_eq!(seen(&state), ["badge 1 one", "badge 2 two"]);
+    assert!(text_shapes(&out).contains_key("two"));
+}
+
+#[test]
+fn rust_widget_tags_are_checked_against_their_declaration() {
+    let fails = |template: &str, expected: &str| {
+        let error = gadget_view(template).err().expect(template);
+        assert!(error.message.contains(expected), "{template}: {error}");
+    };
+    fails("<x-gauge />", "unknown Rust widget 'gauge'");
+    fails("<x-meter />", "needs prop 'max' (f32)");
+    fails(r#"<x-meter max="1" />"#, "is an integer");
+    fails(
+        r#"<x-meter max="1.0" size="2" />"#,
+        "its props are max, title",
+    );
+    fails(
+        r#"<x-meter :max="busy ? none : 1.0" />"#,
+        "this one is required",
+    );
+    fails(r#"<x-meter :max="title" />"#, "has type String");
+    fails(
+        r#"<x-meter max="1.0"><text>x</text></x-meter>"#,
+        "declares no slots",
+    );
+    fails(
+        r#"<x-panel><template #footer><text>x</text></template></x-panel>"#,
+        "no slot 'footer'; its slots are default, header",
+    );
+    fails("<x-item.badge />", "not a loop alias");
+    fails(
+        r#"<layout><layout e-for="item in items"><x-item.meter /></layout></layout>"#,
+        "unknown row widget 'meter'",
+    );
+    fails(
+        r#"<x-volume e-model="open" />"#,
+        "unknown attribute 'e-model'",
+    );
+    let import = View::<Gadgets>::builder()
+        .load(
+            Source::inline(
+                "root.ecml",
+                "import x-thing from \"./thing.ecml\"\n<x-thing />",
+            )
+            .with_import("thing.ecml", "<text />"),
+        )
+        .err()
+        .expect("an x- import");
+    assert!(import.message.contains("marks Rust widgets"), "{import}");
+    let registration = |builder: Builder<Gadgets>, expected: &str| {
+        let error = builder
+            .load(Source::inline("x", "<text/>"))
+            .err()
+            .expect(expected);
+        assert!(error.message.contains(expected), "{error}");
+    };
+    registration(
+        gadgets().widget("meter", |w| w.show(|ui, _| ui.label("x"))),
+        "duplicate widget 'meter'",
+    );
+    registration(
+        View::builder().widget("w", |w| {
+            w.prop::<bool>("disabled").show(|ui, _| ui.label("x"))
+        }),
+        "invalid prop name 'disabled'",
+    );
+    registration(
+        View::builder().widget("w", |w| w.slots(["a", "a"]).show(|ui, _| ui.label("x"))),
+        "duplicate slot 'a'",
+    );
+}
+
+#[test]
+#[should_panic(expected = "declares prop 'max' as f32, but it is read as i32")]
+fn reading_a_prop_with_another_type_panics() {
+    let ctx = egui::Context::default();
+    let mut v = View::<Gadgets>::builder()
+        .widget("w", |w| {
+            w.prop::<f32>("max").show(|ui, cx| {
+                cx.prop::<i32>("max");
+                ui.label("x")
+            })
+        })
+        .load(Source::inline("x", r#"<x-w max="1.0" />"#))
+        .unwrap();
+    output(&ctx, &mut v, &mut Gadgets::default(), vec![]);
+}
+
+#[test]
+#[should_panic(expected = "draws slot 'default' twice")]
+fn drawing_a_slot_twice_panics() {
+    let ctx = egui::Context::default();
+    let mut v = View::<Gadgets>::builder()
+        .widget("w", |w| {
+            w.slots(["default"]).show(|ui, cx| {
+                cx.slot("default", ui);
+                cx.slot("default", ui)
+            })
+        })
+        .load(Source::inline("x", r#"<x-w><text>x</text></x-w>"#))
+        .unwrap();
+    output(&ctx, &mut v, &mut Gadgets::default(), vec![]);
 }

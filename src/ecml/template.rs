@@ -3,6 +3,7 @@ use super::{
     parser::{Element, PropType},
     runtime::{Action, Binding, List},
     source::Bundle,
+    widget::Widget,
 };
 use crate::theme::{
     self, ButtonSize, ButtonVariant, SetColor, TextEditSize, TextEditVariant, Theme,
@@ -66,11 +67,25 @@ pub(super) enum Expr<T> {
     Const(T),
     If(BoolExpr, T, Box<Expr<T>>),
 }
+impl<T> Expr<T> {
+    fn map<U>(self, f: &impl Fn(T) -> U) -> Expr<U> {
+        match self {
+            Self::Const(v) => Expr::Const(f(v)),
+            Self::If(c, then, otherwise) => Expr::If(c, f(then), Box::new(otherwise.map(f))),
+        }
+    }
+}
+/// The value of a required attribute, compiled with the optional path's types.
+fn required<T>(expr: Expr<Option<T>>) -> Expr<T> {
+    expr.map(&|v| v.expect("required attributes reject none"))
+}
 /// One value of a numeric attribute: a literal, or a binding of the attribute's type.
+/// `None` is `none`, which only optional attributes accept.
 #[derive(Clone, Copy)]
 pub(super) enum Num<T> {
     Lit(T),
     Bind(Ref),
+    None,
 }
 /// The Rust type of an egui field a numeric attribute sets. Literals and bindings must
 /// have exactly this type, as in Rust: `i8` fields take `5` or `5_i8`, `f32` fields `8.0`.
@@ -250,6 +265,11 @@ pub(super) struct Float {
 pub(super) type Sides<T> = [Expr<Num<T>>; 4];
 /// Text with `{{ }}` interpolation, or `cond ? 'text' : 'text'` from a `:` attribute.
 pub(super) type TextExpr = Expr<Vec<TextPart>>;
+/// The text of an optional attribute: `None` is `none`, and a lone binding of an `Option`
+/// type holding no value also leaves the attribute unset.
+pub(super) type OptText = Expr<Option<Vec<TextPart>>>;
+/// An optional icon attribute: `None` is `none`; the binding may be an `Option` too.
+pub(super) type OptIcon = Expr<Option<Ref>>;
 /// A `$theme.colors.<scale>.<level>` or `$theme.colors.<bg|fg>.<tone>` color, looked up
 /// in the theme being drawn with. Paths mirror the Rust `Theme` fields; nothing is reflected.
 #[derive(Clone, Copy)]
@@ -538,13 +558,13 @@ pub(super) enum Kind {
         variant: Expr<ButtonVariant>,
         color: Option<Expr<ThemeScale>>,
         /// Registered icon bindings, picked per pass like any `:` value.
-        icon_left: Option<Expr<Ref>>,
-        icon_right: Option<Expr<Ref>>,
+        icon_left: Option<OptIcon>,
+        icon_right: Option<OptIcon>,
         width: Option<Float>,
         disabled: BoolExpr,
         loading: BoolExpr,
-        aria_label: Option<TextExpr>,
-        tooltip: Option<TextExpr>,
+        aria_label: Option<OptText>,
+        tooltip: Option<OptText>,
         click: Option<Ref>,
     },
     /// An icon-only button, like the Rust `icon_button` component; `aria_label` names it.
@@ -554,7 +574,7 @@ pub(super) enum Kind {
         variant: Expr<ButtonVariant>,
         color: Option<Expr<ThemeScale>>,
         aria_label: TextExpr,
-        tooltip: Option<TextExpr>,
+        tooltip: Option<OptText>,
         click: Option<Ref>,
     },
     /// A themed image, like the Rust `icon` component: decorative unless `aria_label` names it.
@@ -563,14 +583,14 @@ pub(super) enum Kind {
         box_size: Option<Float>,
         icon_size: Option<Float>,
         color: Option<Expr<ThemeColor>>,
-        aria_label: Option<TextExpr>,
+        aria_label: Option<OptText>,
     },
     /// A progress bar, like the Rust `progress` component; no `value` is indeterminate.
     Progress {
         value: Option<Float>,
         width: Option<Float>,
         height: Option<Float>,
-        aria_label: Option<TextExpr>,
+        aria_label: Option<OptText>,
     },
     /// A single-select group, like the Rust `segmented_control` component. Each
     /// `<choice>` is a value written to the String model and its label.
@@ -585,11 +605,11 @@ pub(super) enum Kind {
         variant: Expr<TextEditVariant>,
         color: Option<Expr<ThemeScale>>,
         width: Option<Float>,
-        placeholder: Option<TextExpr>,
+        placeholder: Option<OptText>,
         disabled: BoolExpr,
         read_only: BoolExpr,
         input_type: Expr<InputType>,
-        password_toggle_aria_label: Option<TextExpr>,
+        password_toggle_aria_label: Option<OptText>,
         autofocus: bool,
         /// Handlers for losing focus by Enter, by Escape, and otherwise.
         submit: Option<Ref>,
@@ -601,7 +621,23 @@ pub(super) enum Kind {
         size: Expr<&'static str>,
         color: Option<Expr<ThemeScale>>,
         disabled: BoolExpr,
-        aria_label: Option<TextExpr>,
+        aria_label: Option<OptText>,
+    },
+    /// A Rust widget (`<x-name>`, or `<x-alias.name>` for a row widget): the application's
+    /// egui code, given its props and slots and wrapped in `disabled` and `tooltip`.
+    Widget {
+        widget: Ref,
+        /// The tag as written, for panic messages from `Cx`.
+        tag: String,
+        /// Each declared prop, in declaration order; `None` is an unset optional prop.
+        props: Vec<Option<WidgetProp>>,
+        /// Filled slots and their content, compiled in the caller's frame.
+        slots: Vec<(String, Vec<Node>)>,
+        disabled: BoolExpr,
+        tooltip: Option<OptText>,
+        click: Option<Ref>,
+        double_click: Option<Ref>,
+        secondary_click: Option<Ref>,
     },
     Checkbox {
         model: Ref,
@@ -610,10 +646,96 @@ pub(super) enum Kind {
         color: Option<Expr<ThemeScale>>,
         disabled: BoolExpr,
         indeterminate: BoolExpr,
-        aria_label: Option<TextExpr>,
+        aria_label: Option<OptText>,
     },
 }
-type Names = HashMap<String, (usize, ValueKind, bool)>;
+/// A Rust widget prop's value, by its declared type.
+pub(super) enum WidgetProp {
+    Text(OptText),
+    Bool(BoolExpr),
+    I8(Expr<Num<i8>>),
+    U8(Expr<Num<u8>>),
+    I32(Expr<Num<i32>>),
+    I64(Expr<Num<i64>>),
+    F32(Expr<Num<f32>>),
+    Icon(OptIcon),
+}
+/// What templates may write on a registered widget's tag.
+#[derive(Clone)]
+struct WidgetNames {
+    index: usize,
+    /// Declared props: name, type and whether it is an `Option`.
+    props: Vec<(String, ValueKind, bool)>,
+    slots: Vec<String>,
+}
+/// Attributes every widget tag takes, which its props cannot be named.
+const WIDGET_ATTRS: &[&str] = &["id", "visible", "disabled", "tooltip"];
+fn widget_names<S>(
+    widgets: &[Widget<S>],
+    scope: &str,
+) -> Result<HashMap<String, WidgetNames>, String> {
+    let mut result = HashMap::new();
+    for (index, widget) in widgets.iter().enumerate() {
+        if !identifier(&widget.name) {
+            return Err(format!(
+                "invalid widget name '{}'{scope}{}",
+                widget.name,
+                reserved_hint(&widget.name)
+            ));
+        }
+        let mut props = vec![];
+        for prop in &widget.props {
+            if !identifier(&prop.name) || WIDGET_ATTRS.contains(&prop.name.as_str()) {
+                return Err(format!(
+                    "invalid prop name '{}' on widget '{}'; props are identifiers other than {}{}",
+                    prop.name,
+                    widget.name,
+                    WIDGET_ATTRS.join(", "),
+                    reserved_hint(&prop.name)
+                ));
+            }
+            if props.iter().any(|(name, _, _)| *name == prop.name) {
+                return Err(format!(
+                    "prop '{}' is declared twice on widget '{}'",
+                    prop.name, widget.name
+                ));
+            }
+            props.push((prop.name.clone(), prop.kind, prop.optional));
+        }
+        let mut slots: Vec<String> = vec![];
+        for slot in &widget.slots {
+            if !identifier(slot) || slots.contains(slot) {
+                return Err(format!(
+                    "invalid or duplicate slot '{slot}' on widget '{}'",
+                    widget.name
+                ));
+            }
+            slots.push(slot.clone());
+        }
+        let names = WidgetNames {
+            index,
+            props,
+            slots,
+        };
+        if result.insert(widget.name.clone(), names).is_some() {
+            return Err(format!("duplicate widget '{}'{scope}", widget.name));
+        }
+    }
+    Ok(result)
+}
+/// A registered value: its index, type, whether `.model()` made it writable, and whether
+/// it is an `Option`.
+type Names = HashMap<String, (usize, ValueKind, bool, bool)>;
+/// The registration error for a `.model()` of an `Option` type.
+fn optional_model(name: &str, optional: bool, writable: bool) -> Result<(), String> {
+    if optional && writable {
+        Err(format!(
+            "'{name}' is a model of an Option type, which is not supported yet; register it with .bind()"
+        ))
+    } else {
+        Ok(())
+    }
+}
 struct ListNames {
     index: usize,
     /// `todos`, or `projects.tasks` for a child list, as `Row<...>` and `List<...>` name it.
@@ -621,6 +743,7 @@ struct ListNames {
     bindings: Names,
     actions: HashMap<String, usize>,
     lists: HashMap<String, ListNames>,
+    widgets: HashMap<String, WidgetNames>,
 }
 impl ListNames {
     fn new<S>(index: usize, list: &List<S>, path: String) -> Result<Self, String> {
@@ -630,12 +753,14 @@ impl ListNames {
             bindings: HashMap::new(),
             actions: HashMap::new(),
             lists: HashMap::new(),
+            widgets: widget_names(&list.widgets, &format!(" in list '{}'", list.name))?,
         };
         for (i, b) in list.bindings.iter().enumerate() {
+            optional_model(&b.name, b.optional, b.set.is_some())?;
             if !identifier(&b.name)
                 || names
                     .bindings
-                    .insert(b.name.clone(), (i, b.kind, b.set.is_some()))
+                    .insert(b.name.clone(), (i, b.kind, b.set.is_some(), b.optional))
                     .is_some()
             {
                 return Err(format!(
@@ -836,17 +961,20 @@ pub(super) struct Registry {
     bindings: Names,
     actions: HashMap<String, usize>,
     lists: HashMap<String, ListNames>,
+    widgets: HashMap<String, WidgetNames>,
 }
 impl Registry {
     pub fn new<S>(
         bindings: &[Binding<S>],
         actions: &[Action<S>],
         lists: &[List<S>],
+        widgets: &[Widget<S>],
     ) -> Result<Self, String> {
         let mut result = Self {
             bindings: HashMap::new(),
             actions: HashMap::new(),
             lists: HashMap::new(),
+            widgets: widget_names(widgets, "")?,
         };
         for (i, b) in bindings.iter().enumerate() {
             if !identifier(&b.name) {
@@ -856,9 +984,10 @@ impl Registry {
                     reserved_hint(&b.name)
                 ));
             }
+            optional_model(&b.name, b.optional, b.set.is_some())?;
             if result
                 .bindings
-                .insert(b.name.clone(), (i, b.kind, b.set.is_some()))
+                .insert(b.name.clone(), (i, b.kind, b.set.is_some(), b.optional))
                 .is_some()
             {
                 return Err(format!("duplicate binding '{}'", b.name));
@@ -925,6 +1054,15 @@ impl Registry {
             |offset: usize, message: String| Error::at(&unit.name, &unit.text, offset, message);
         let mut tags = HashMap::new();
         for (import, &target) in unit.doc.imports.iter().zip(&unit.imports) {
+            if import.name.starts_with("x-") {
+                return Err(at(
+                    import.offset,
+                    format!(
+                        "'{}' starts with x-, which marks Rust widgets; import the file under another name",
+                        import.name
+                    ),
+                ));
+            }
             if BUILT_INS.contains(&import.name.as_str()) {
                 return Err(at(
                     import.offset,
@@ -1084,7 +1222,7 @@ fn chain((condition, node): (Option<BoolExpr>, Node)) -> Node {
         },
     }
 }
-/// A registered or template name. `true` and `false` are reserved for literals.
+/// A registered or template name. `true`, `false` and `none` are reserved for literals.
 fn identifier(s: &str) -> bool {
     let mut chars = s.chars();
     !RESERVED.contains(&s)
@@ -1093,11 +1231,11 @@ fn identifier(s: &str) -> bool {
             .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
-const RESERVED: &[&str] = &["true", "false"];
+const RESERVED: &[&str] = &["true", "false", "none"];
 /// Why `name` failed [`identifier`], when it is a reserved word.
 fn reserved_hint(name: &str) -> &'static str {
     if RESERVED.contains(&name) {
-        "; true and false are reserved for bool literals"
+        "; true, false and none are reserved for literals"
     } else {
         ""
     }
@@ -1317,11 +1455,13 @@ impl<'r> Compiler<'r> {
     }
     /// A numeric attribute of egui type `T`: a literal (`name="4"`), or with a colon a
     /// literal, a `T` binding, or `cond ? a : b`. `check` restricts literals further.
+    /// An `optional` attribute also takes `none` and `Option<T>` bindings.
     fn numeric<T: Numeric>(
         &self,
         e: &Element,
         name: &str,
         check: &dyn Fn(T) -> Result<(), String>,
+        optional: bool,
     ) -> Result<Option<Expr<Num<T>>>, Error> {
         let dynamic = format!(":{name}");
         self.optional(e, name, &|leaf| match leaf {
@@ -1329,7 +1469,8 @@ impl<'r> Compiler<'r> {
                 let value = number_literal::<T>(n)?;
                 check(value).map(|()| Num::Lit(value))
             }
-            Leaf::Name(n) => match self.scalar(e, &dynamic, n, Some(T::KIND), false) {
+            Leaf::Name("none") if optional => Ok(Num::None),
+            Leaf::Name(n) => match self.scalar(e, &dynamic, n, Some(T::KIND), false, optional) {
                 Ok(Scalar::Ref(r)) => Ok(Num::Bind(r)),
                 Ok(Scalar::Lit(v)) => Ok(Num::Lit(T::from_value(&v).expect("checked type"))),
                 Ok(_) => unreachable!("numeric props hold numbers"),
@@ -1345,8 +1486,15 @@ impl<'r> Compiler<'r> {
             }
         })
     }
-    /// An `f32` attribute limited to `min..=max`.
-    fn float(&self, e: &Element, name: &str, min: f32, max: f32) -> Result<Option<Float>, Error> {
+    /// An `f32` attribute limited to `min..=max`; an `optional` one also takes `none`.
+    fn float(
+        &self,
+        e: &Element,
+        name: &str,
+        min: f32,
+        max: f32,
+        optional: bool,
+    ) -> Result<Option<Float>, Error> {
         let range = if max == f32::MAX {
             format!("'{name}' must be at least {min:?}")
         } else {
@@ -1359,7 +1507,7 @@ impl<'r> Compiler<'r> {
                 Err(range.clone())
             }
         };
-        let Some(expr) = self.numeric::<f32>(e, name, &check)? else {
+        let Some(expr) = self.numeric::<f32>(e, name, &check, optional)? else {
             return Ok(None);
         };
         let attr = if e.attrs.contains_key(name) {
@@ -1380,7 +1528,11 @@ impl<'r> Compiler<'r> {
     }
     /// A nonnegative, finite `f32`, such as a width or spacing.
     fn length(&self, e: &Element, name: &str) -> Result<Option<Float>, Error> {
-        self.float(e, name, 0.0, f32::MAX)
+        self.float(e, name, 0.0, f32::MAX, false)
+    }
+    /// A length that is an `Option` in Rust, such as button's `width`.
+    fn optional_length(&self, e: &Element, name: &str) -> Result<Option<Float>, Error> {
+        self.float(e, name, 0.0, f32::MAX, true)
     }
     /// `name` sets all four parts and `name.<part>` overrides one, as for `egui::Margin`
     /// (left, right, top, bottom) and `egui::CornerRadius` (nw, ne, sw, se).
@@ -1392,11 +1544,11 @@ impl<'r> Compiler<'r> {
         zero: T,
     ) -> Result<Sides<T>, Error> {
         let all = self
-            .numeric::<T>(e, name, &|_| Ok(()))?
+            .numeric::<T>(e, name, &|_| Ok(()), false)?
             .unwrap_or(Expr::Const(Num::Lit(zero)));
         let part = |p: &str| -> Result<Expr<Num<T>>, Error> {
             Ok(self
-                .numeric::<T>(e, &format!("{name}.{p}"), &|_| Ok(()))?
+                .numeric::<T>(e, &format!("{name}.{p}"), &|_| Ok(()), false)?
                 .unwrap_or_else(|| all.clone()))
         };
         Ok([
@@ -1413,8 +1565,9 @@ impl<'r> Compiler<'r> {
         name: &str,
         kind: Option<ValueKind>,
         writable: bool,
+        optional: bool,
     ) -> Result<Ref, Error> {
-        match self.scalar(e, attr, name, kind, writable)? {
+        match self.scalar(e, attr, name, kind, writable, optional)? {
             Scalar::Ref(r) | Scalar::Bool(BoolExpr::Binding(r, false)) => Ok(r),
             _ => Err(self.error(
                 e,
@@ -1425,7 +1578,7 @@ impl<'r> Compiler<'r> {
     }
     /// A name in a value position: a prop of the current frame, a row binding
     /// `alias.name`, or a root binding. `kind` is the type required; `None` takes anything
-    /// shown as text.
+    /// shown as text. Only an `optional` attribute accepts a binding of an `Option` type.
     fn scalar(
         &self,
         e: &Element,
@@ -1433,7 +1586,15 @@ impl<'r> Compiler<'r> {
         name: &str,
         kind: Option<ValueKind>,
         writable: bool,
+        optional: bool,
     ) -> Result<Scalar, Error> {
+        if name == "none" {
+            return Err(self.error(
+                e,
+                attr,
+                "none leaves an optional attribute unset, and this one is required",
+            ));
+        }
         if let Some((ty, value)) = self.current().props.get(name) {
             let PropTy::Value {
                 kind: actual,
@@ -1465,23 +1626,31 @@ impl<'r> Compiler<'r> {
                 _ => unreachable!("value props hold values"),
             });
         }
-        let (r, actual, can_write) = if let Some((alias, field)) = name.split_once('.') {
+        let (r, actual, can_write, is_option) = if let Some((alias, field)) = name.split_once('.') {
             let (depth, list) = self.row_list(e, attr, alias)?;
-            let Some(&(index, kind, can_write)) = list.bindings.get(field) else {
+            let Some(&(index, kind, can_write, is_option)) = list.bindings.get(field) else {
                 return Err(self.error(
                     e,
                     attr,
                     format!("unknown row binding '{field}' for '{alias}'"),
                 ));
             };
-            (Ref::Row { depth, index }, kind, can_write)
+            (Ref::Row { depth, index }, kind, can_write, is_option)
         } else {
-            let Some(&(index, kind, can_write)) = self.registry.bindings.get(name) else {
+            let Some(&(index, kind, can_write, is_option)) = self.registry.bindings.get(name)
+            else {
                 return Err(self.error(e, attr, format!("unknown binding '{name}'")));
             };
-            (Ref::Root(index), kind, can_write)
+            (Ref::Root(index), kind, can_write, is_option)
         };
         self.check(e, attr, &format!("binding '{name}'"), actual, kind)?;
+        if is_option && !optional {
+            return Err(self.error(
+                e,
+                attr,
+                format!("binding '{name}' is Option<{actual}>, which only optional attributes accept; decide what to show for None in the Rust getter"),
+            ));
+        }
         if writable && !can_write {
             return Err(self.error(
                 e,
@@ -1517,9 +1686,16 @@ impl<'r> Compiler<'r> {
         }
         Ok(())
     }
-    /// A name shown as text: `{{ name }}`, or `:aria_label="name"`.
-    fn text_parts(&self, e: &Element, attr: &str, name: &str) -> Result<Vec<TextPart>, Error> {
-        Ok(match self.scalar(e, attr, name, None, false)? {
+    /// A name shown as text: `{{ name }}`, or `:aria_label="name"`, where an `optional`
+    /// attribute also takes an `Option` binding.
+    fn text_parts(
+        &self,
+        e: &Element,
+        attr: &str,
+        name: &str,
+        optional: bool,
+    ) -> Result<Vec<TextPart>, Error> {
+        Ok(match self.scalar(e, attr, name, None, false, optional)? {
             Scalar::Ref(r) | Scalar::Bool(BoolExpr::Binding(r, false)) => {
                 vec![TextPart::Binding(r)]
             }
@@ -1851,7 +2027,7 @@ impl<'r> Compiler<'r> {
             return self.contains(e, attr, name, negate);
         }
         Ok(
-            match self.scalar(e, attr, name, Some(ValueKind::Bool), false)? {
+            match self.scalar(e, attr, name, Some(ValueKind::Bool), false, false)? {
                 Scalar::Ref(r) => BoolExpr::Binding(r, negate),
                 Scalar::Bool(expr) if negate => self::negate(expr),
                 Scalar::Bool(expr) => expr,
@@ -2023,12 +2199,15 @@ impl<'r> Compiler<'r> {
         ))
     }
     /// `:icon_left="my_icon"`: an icon binding, or `cond ? a : b` choosing between them.
-    /// Icons come only from bindings, so the static form is rejected.
-    fn icon(&self, e: &Element, name: &str) -> Result<Option<Expr<Ref>>, Error> {
+    /// Icons come only from bindings, so the static form is rejected. An `optional`
+    /// attribute also takes `none` and `Option` icon bindings.
+    fn icon(&self, e: &Element, name: &str, optional: bool) -> Result<Option<OptIcon>, Error> {
         let dynamic = format!(":{name}");
         self.optional(e, name, &|leaf| match leaf {
+            Leaf::Name("none") if optional => Ok(None),
             Leaf::Name(n) => self
-                .binding(e, &dynamic, n, Some(ValueKind::Icon), false)
+                .binding(e, &dynamic, n, Some(ValueKind::Icon), false, optional)
+                .map(Some)
                 .map_err(|error| error.message),
             Leaf::Word(w) | Leaf::Theme(w) | Leaf::Number(w) => Err(format!(
                 "'{w}' is not an icon; write {dynamic}=\"my_icon\" with an icon registered by .bind"
@@ -2038,20 +2217,24 @@ impl<'r> Compiler<'r> {
     /// A text attribute such as `aria_label="Delete {{ todo.title }}"`, or with a colon
     /// `'text'` (interpolated too), a binding shown as text, or `cond ? 'a' : 'b'`. Static
     /// text is taken as written, so it may start with `$` or a digit.
-    fn text_attr(&self, e: &Element, name: &str) -> Result<Option<TextExpr>, Error> {
+    /// An `optional` one also takes `none` and a lone `Option` binding.
+    fn text_attr(&self, e: &Element, name: &str, optional: bool) -> Result<Option<OptText>, Error> {
         let dynamic = format!(":{name}");
         match (e.attrs.get(name), e.attrs.get(&dynamic)) {
             (Some(_), Some(_)) => {
                 Err(self.error(e, &dynamic, format!("cannot combine {name} and {dynamic}")))
             }
-            (Some(a), None) => Ok(Some(Expr::Const(self.text(e, name, &a.value)?))),
+            (Some(a), None) => Ok(Some(Expr::Const(Some(self.text(e, name, &a.value)?)))),
             (None, Some(a)) => self
                 .expr(e, &dynamic, &a.value, &|leaf| match leaf {
                     Leaf::Word(w) => self
                         .text(e, &dynamic, &unescape(w))
+                        .map(Some)
                         .map_err(|error| error.message),
+                    Leaf::Name("none") if optional => Ok(None),
                     Leaf::Name(n) => self
-                        .text_parts(e, &dynamic, n)
+                        .text_parts(e, &dynamic, n, optional)
+                        .map(Some)
                         .map_err(|error| error.message),
                     Leaf::Theme(w) | Leaf::Number(w) => {
                         Err(format!("'{w}' is not text; quote it: '{w}'"))
@@ -2071,7 +2254,7 @@ impl<'r> Compiler<'r> {
                 return Err(self.error(e, attr, "unclosed text interpolation"));
             };
             let name = remaining[..end].trim();
-            parts.extend(self.text_parts(e, attr, name)?);
+            parts.extend(self.text_parts(e, attr, name, false)?);
             remaining = &remaining[end + 2..];
         }
         parts.push(TextPart::Literal(remaining.into()));
@@ -2095,6 +2278,8 @@ impl<'r> Compiler<'r> {
             ));
         }
         let allowed: &[&str] = match e.tag.as_str() {
+            // Widgets check their own attributes, which depend on their declaration.
+            tag if tag.starts_with("x-") => &[],
             // Only id and directives, which are handled before reaching here.
             "template" => &[],
             "layout" => &["main_dir", "main_wrap", ":main_wrap", "main_align", "main_justify", ":main_justify", "cross_align", "cross_justify", ":cross_justify", "width", ":width", "min_width", ":min_width", "max_width", ":max_width", "height", ":height", "min_height", ":min_height", "max_height", ":max_height", "take_available_width", ":take_available_width", "take_available_height", ":take_available_height", "item_spacing.x", ":item_spacing.x", "item_spacing.y", ":item_spacing.y", "disabled", ":disabled", "opacity", ":opacity"],
@@ -2120,9 +2305,11 @@ impl<'r> Compiler<'r> {
             "checkbox" => &["size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate", "aria_label", ":aria_label", "e-model"],
             _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, separator, text, button, icon_button, icon, progress, segmented_control, text_edit, switch, checkbox (no aliases), and the names this file imports", e.tag))),
         };
+        let widget = e.tag.starts_with("x-");
         // Every element may be hidden while keeping its space.
         for name in e.attrs.keys() {
-            if !["id", "visible", ":visible"].contains(&name.as_str())
+            if !widget
+                && !["id", "visible", ":visible"].contains(&name.as_str())
                 && !allowed.contains(&name.as_str())
             {
                 return Err(self.error(
@@ -2159,10 +2346,12 @@ impl<'r> Compiler<'r> {
                 }
             }
         };
-        if !matches!(
-            e.tag.as_str(),
-            "layout" | "frame" | "template" | "card" | "segmented_control"
-        ) && !e.children.is_empty()
+        if !widget
+            && !matches!(
+                e.tag.as_str(),
+                "layout" | "frame" | "template" | "card" | "segmented_control"
+            )
+            && !e.children.is_empty()
         {
             return Err(self.error(
                 &e,
@@ -2177,6 +2366,20 @@ impl<'r> Compiler<'r> {
                 "text content is only allowed inside text, button and checkbox",
             ));
         }
+        let kind = if widget {
+            self.widget(e, &path)?
+        } else {
+            self.built_in(e, path)?
+        };
+        Ok(Node {
+            key,
+            explicit_id,
+            visible,
+            kind,
+        })
+    }
+    /// The kind of a built-in element, whose attributes `node` has checked.
+    fn built_in(&mut self, e: Element, path: String) -> Result<Kind, Error> {
         let kind = match e.tag.as_str() {
             "layout" => {
                 let main_dir = match self.choice(
@@ -2218,7 +2421,7 @@ impl<'r> Compiler<'r> {
                     item_spacing_x: self.length(&e, "item_spacing.x")?,
                     item_spacing_y: self.length(&e, "item_spacing.y")?,
                     disabled: self.flag(&e, "disabled")?,
-                    opacity: self.float(&e, "opacity", 0.0, 1.0)?,
+                    opacity: self.float(&e, "opacity", 0.0, 1.0, false)?,
                     children: self.children(e.children, &path)?,
                 }))
             }
@@ -2251,7 +2454,7 @@ impl<'r> Compiler<'r> {
                 children: self.children(e.children, &path)?,
             },
             "separator" => Kind::Separator {
-                ratio: self.float(&e, "ratio", 0.0, 1.0)?,
+                ratio: self.float(&e, "ratio", 0.0, 1.0, false)?,
             },
             "text" => {
                 let click = self.event(&e, "@click")?;
@@ -2317,13 +2520,13 @@ impl<'r> Compiler<'r> {
                     &words("variant", BUTTON_VARIANTS),
                 )?;
                 let click = self.event(&e, "@click")?;
-                let icon_left = self.icon(&e, "icon_left")?;
-                let icon_right = self.icon(&e, "icon_right")?;
-                let aria_label = self.text_attr(&e, "aria_label")?;
-                if (icon_left.is_some() || icon_right.is_some())
-                    && e.text.trim().is_empty()
-                    && aria_label.is_none()
-                {
+                let icon_left = self.icon(&e, "icon_left", true)?;
+                let icon_right = self.icon(&e, "icon_right", true)?;
+                // An icon-only button must always be named, so its label cannot be none.
+                let icon_only =
+                    (icon_left.is_some() || icon_right.is_some()) && e.text.trim().is_empty();
+                let aria_label = self.text_attr(&e, "aria_label", !icon_only)?;
+                if icon_only && aria_label.is_none() {
                     return Err(self.error(
                         &e,
                         "",
@@ -2338,22 +2541,23 @@ impl<'r> Compiler<'r> {
                     icon_left,
                     icon_right,
                     click,
-                    width: self.length(&e, "width")?,
+                    width: self.optional_length(&e, "width")?,
                     disabled: self.flag(&e, "disabled")?,
                     loading: self.flag(&e, "loading")?,
                     aria_label,
-                    tooltip: self.text_attr(&e, "tooltip")?,
+                    tooltip: self.text_attr(&e, "tooltip", true)?,
                 }
             }
             "icon_button" => {
-                let Some(icon) = self.icon(&e, "icon")? else {
+                let Some(icon) = self.icon(&e, "icon", false)?.map(required) else {
                     return Err(self.error(
                         &e,
                         "",
                         "<icon_button> needs :icon=\"my_icon\" with an icon registered by .bind",
                     ));
                 };
-                let Some(aria_label) = self.text_attr(&e, "aria_label")? else {
+                let Some(aria_label) = self.text_attr(&e, "aria_label", false)?.map(required)
+                else {
                     return Err(self.error(
                         &e,
                         "",
@@ -2371,12 +2575,12 @@ impl<'r> Compiler<'r> {
                     )?,
                     color: self.optional(&e, "color", &|l| self.scale(l))?,
                     aria_label,
-                    tooltip: self.text_attr(&e, "tooltip")?,
+                    tooltip: self.text_attr(&e, "tooltip", true)?,
                     click: self.event(&e, "@click")?,
                 }
             }
             "icon" => {
-                let Some(icon) = self.icon(&e, "icon")? else {
+                let Some(icon) = self.icon(&e, "icon", false)?.map(required) else {
                     return Err(self.error(
                         &e,
                         "",
@@ -2388,14 +2592,14 @@ impl<'r> Compiler<'r> {
                     box_size: self.length(&e, "box_size")?,
                     icon_size: self.length(&e, "icon_size")?,
                     color: self.optional(&e, "color", &|l| self.color(l))?,
-                    aria_label: self.text_attr(&e, "aria_label")?,
+                    aria_label: self.text_attr(&e, "aria_label", true)?,
                 }
             }
             "progress" => Kind::Progress {
-                value: self.float(&e, "value", 0.0, 1.0)?,
+                value: self.float(&e, "value", 0.0, 1.0, true)?,
                 width: self.length(&e, "width")?,
                 height: self.length(&e, "height")?,
-                aria_label: self.text_attr(&e, "aria_label")?,
+                aria_label: self.text_attr(&e, "aria_label", true)?,
             },
             "segmented_control" => {
                 let model = self.binding(
@@ -2404,6 +2608,7 @@ impl<'r> Compiler<'r> {
                     self.attr(&e, "e-model", ""),
                     Some(ValueKind::String),
                     true,
+                    false,
                 )?;
                 let mut choices: Vec<(String, Vec<TextPart>)> = vec![];
                 for child in &e.children {
@@ -2494,12 +2699,13 @@ impl<'r> Compiler<'r> {
                         self.attr(&e, "e-model", ""),
                         Some(ValueKind::String),
                         true,
+                        false,
                     )?,
                     size,
                     variant,
                     color: self.optional(&e, "color", &|l| self.scale(l))?,
-                    placeholder: self.text_attr(&e, "placeholder")?,
-                    width: self.length(&e, "width")?,
+                    placeholder: self.text_attr(&e, "placeholder", true)?,
+                    width: self.optional_length(&e, "width")?,
                     disabled: self.flag(&e, "disabled")?,
                     read_only: self.flag(&e, "read_only")?,
                     input_type: self.value(
@@ -2511,7 +2717,11 @@ impl<'r> Compiler<'r> {
                             &[("text", InputType::Text), ("password", InputType::Password)],
                         ),
                     )?,
-                    password_toggle_aria_label: self.text_attr(&e, "password_toggle_aria_label")?,
+                    password_toggle_aria_label: self.text_attr(
+                        &e,
+                        "password_toggle_aria_label",
+                        true,
+                    )?,
                     autofocus: self.choice(&e, "autofocus", "false", &["true", "false"])? == "true",
                     submit: self.event(&e, "@submit")?,
                     cancel: self.event(&e, "@cancel")?,
@@ -2525,6 +2735,7 @@ impl<'r> Compiler<'r> {
                     self.attr(&e, "e-model", ""),
                     Some(ValueKind::Bool),
                     true,
+                    false,
                 )?,
                 size: self.value(
                     &e,
@@ -2534,7 +2745,7 @@ impl<'r> Compiler<'r> {
                 )?,
                 color: self.optional(&e, "color", &|l| self.scale(l))?,
                 disabled: self.flag(&e, "disabled")?,
-                aria_label: self.text_attr(&e, "aria_label")?,
+                aria_label: self.text_attr(&e, "aria_label", true)?,
             },
             "checkbox" => Kind::Checkbox {
                 model: self.binding(
@@ -2543,6 +2754,7 @@ impl<'r> Compiler<'r> {
                     self.attr(&e, "e-model", ""),
                     Some(ValueKind::Bool),
                     true,
+                    false,
                 )?,
                 label: self.text(&e, "", e.text.trim())?,
                 size: self.value(
@@ -2554,15 +2766,145 @@ impl<'r> Compiler<'r> {
                 color: self.optional(&e, "color", &|l| self.scale(l))?,
                 disabled: self.flag(&e, "disabled")?,
                 indeterminate: self.flag(&e, "indeterminate")?,
-                aria_label: self.text_attr(&e, "aria_label")?,
+                aria_label: self.text_attr(&e, "aria_label", true)?,
             },
             _ => unreachable!(),
         };
-        Ok(Node {
-            key,
-            explicit_id,
-            visible,
-            kind,
+        Ok(kind)
+    }
+    /// `<x-name>` or `<x-alias.name>`: a registered Rust widget, its props, events and slots.
+    fn widget(&mut self, mut e: Element, path: &str) -> Result<Kind, Error> {
+        let name = &e.tag["x-".len()..];
+        let (widget, names) = if let Some((alias, field)) = name.split_once('.') {
+            let (depth, list) = self.row_list(&e, "", alias)?;
+            let Some(names) = list.widgets.get(field) else {
+                return Err(self.error(
+                    &e,
+                    "",
+                    format!("unknown row widget '{field}' for '{alias}'; register it on the list's rows with .widget(\"{field}\", ...)"),
+                ));
+            };
+            (
+                Ref::Row {
+                    depth,
+                    index: names.index,
+                },
+                names.clone(),
+            )
+        } else {
+            let Some(names) = self.registry.widgets.get(name) else {
+                return Err(self.error(
+                    &e,
+                    "",
+                    format!(
+                        "unknown Rust widget '{name}'; register it with .widget(\"{name}\", ...)"
+                    ),
+                ));
+            };
+            (Ref::Root(names.index), names.clone())
+        };
+        const COMMON: &[&str] = &[
+            "id",
+            "visible",
+            ":visible",
+            "disabled",
+            ":disabled",
+            "tooltip",
+            ":tooltip",
+            "@click",
+            "@double_click",
+            "@secondary_click",
+        ];
+        for attr in e.attrs.keys() {
+            let prop = attr.strip_prefix(':').unwrap_or(attr);
+            if !COMMON.contains(&attr.as_str())
+                && !names.props.iter().any(|(name, _, _)| name == prop)
+            {
+                let declared: Vec<&str> = names.props.iter().map(|(n, _, _)| n.as_str()).collect();
+                let hint = if declared.is_empty() {
+                    "it declares no props".to_owned()
+                } else {
+                    format!("its props are {}", declared.join(", "))
+                };
+                return Err(self.error(
+                    &e,
+                    attr,
+                    format!("unknown attribute '{attr}' on <{}>; {hint}", e.tag),
+                ));
+            }
+        }
+        let mut props = vec![];
+        for (name, kind, optional) in &names.props {
+            let (name, optional) = (name.as_str(), *optional);
+            if !e.attrs.contains_key(name) && !e.attrs.contains_key(&format!(":{name}")) {
+                if optional {
+                    props.push(None);
+                    continue;
+                }
+                return Err(self.error(
+                    &e,
+                    "",
+                    format!("<{}> needs prop '{name}' ({kind})", e.tag),
+                ));
+            }
+            let written = "a written prop";
+            props.push(Some(match kind {
+                ValueKind::String => {
+                    WidgetProp::Text(self.text_attr(&e, name, optional)?.expect(written))
+                }
+                ValueKind::Bool => WidgetProp::Bool(self.flag(&e, name)?),
+                ValueKind::I8 => WidgetProp::I8(
+                    self.numeric(&e, name, &|_| Ok(()), optional)?
+                        .expect(written),
+                ),
+                ValueKind::U8 => WidgetProp::U8(
+                    self.numeric(&e, name, &|_| Ok(()), optional)?
+                        .expect(written),
+                ),
+                ValueKind::I32 => WidgetProp::I32(
+                    self.numeric(&e, name, &|_| Ok(()), optional)?
+                        .expect(written),
+                ),
+                ValueKind::I64 => WidgetProp::I64(
+                    self.numeric(&e, name, &|_| Ok(()), optional)?
+                        .expect(written),
+                ),
+                ValueKind::F32 => WidgetProp::F32(
+                    self.numeric(&e, name, &|_| Ok(()), optional)?
+                        .expect(written),
+                ),
+                ValueKind::Icon => WidgetProp::Icon(self.icon(&e, name, optional)?.expect(written)),
+            }));
+        }
+        let tag = e.tag.clone();
+        let no_slot = |slot: &str| {
+            if names.slots.is_empty() {
+                format!("<{tag}> takes no content; the widget declares no slots")
+            } else {
+                format!(
+                    "<{tag}> has no slot '{slot}'; its slots are {}",
+                    names.slots.join(", ")
+                )
+            }
+        };
+        let mut filled = self.fill_slots(&mut e, &names.slots, &no_slot)?;
+        let mut slots = vec![];
+        for slot in &names.slots {
+            if let Some(children) = filled.remove(slot) {
+                let content = self.children(children, &format!("{path}/#{slot}"))?;
+                slots.push((slot.clone(), content));
+            }
+        }
+        Ok(Kind::Widget {
+            widget,
+            tag,
+            props,
+            slots,
+            disabled: self.flag(&e, "disabled")?,
+            tooltip: self.text_attr(&e, "tooltip", true)?,
+            click: self.event(&e, "@click")?,
+            double_click: self.event(&e, "@double_click")?,
+            secondary_click: self.event(&e, "@secondary_click")?,
         })
     }
     /// A color: a `$theme` path, or in a `:` attribute a `Color32` prop.
@@ -2779,7 +3121,7 @@ impl<'r> Compiler<'r> {
                 if !is_dynamic {
                     return needs_name("a writable binding, row binding or &mut prop");
                 }
-                PropValue::Ref(self.binding(e, &attr, &value, Some(kind), true)?)
+                PropValue::Ref(self.binding(e, &attr, &value, Some(kind), true, false)?)
             }
             PropTy::Value {
                 kind: ValueKind::Bool,
@@ -2808,9 +3150,14 @@ impl<'r> Compiler<'r> {
                 } else {
                     match single(&value)? {
                         Leaf::Word(w) => PropValue::Text(self.text(e, &attr, &unescape(w))?),
-                        Leaf::Name(n) => {
-                            from_scalar(self.scalar(e, &attr, n, Some(ValueKind::String), false)?)
-                        }
+                        Leaf::Name(n) => from_scalar(self.scalar(
+                            e,
+                            &attr,
+                            n,
+                            Some(ValueKind::String),
+                            false,
+                            false,
+                        )?),
                         Leaf::Theme(w) | Leaf::Number(w) => {
                             return fail(format!("'{w}' is not text; quote it: '{w}'"));
                         }
@@ -2824,7 +3171,14 @@ impl<'r> Compiler<'r> {
                 if !is_dynamic {
                     return needs_name("an icon binding");
                 }
-                PropValue::Ref(self.binding(e, &attr, &value, Some(ValueKind::Icon), false)?)
+                PropValue::Ref(self.binding(
+                    e,
+                    &attr,
+                    &value,
+                    Some(ValueKind::Icon),
+                    false,
+                    false,
+                )?)
             }
             PropTy::Value { kind, .. } => {
                 let raw = if is_dynamic {
@@ -2835,6 +3189,7 @@ impl<'r> Compiler<'r> {
                                 &attr,
                                 n,
                                 Some(kind),
+                                false,
                                 false,
                             )?)));
                         }
@@ -2905,6 +3260,18 @@ impl<'r> Compiler<'r> {
         e: &mut Element,
         unit: usize,
     ) -> Result<HashMap<String, Vec<Element>>, Error> {
+        let declared = self.units[unit].slots.clone().unwrap_or_default();
+        let tag = e.tag.clone();
+        self.fill_slots(e, &declared, &|name| self.no_slot(&tag, unit, name))
+    }
+    /// Splits a tag's children by the slot they fill: `<template #x>` fills `x`, and other
+    /// children fill `default`. `no_slot` explains a slot that is not in `declared`.
+    fn fill_slots(
+        &self,
+        e: &mut Element,
+        declared: &[String],
+        no_slot: &dyn Fn(&str) -> String,
+    ) -> Result<HashMap<String, Vec<Element>>, Error> {
         if !e.text.trim().is_empty() {
             return Err(self.error(
                 e,
@@ -2915,7 +3282,6 @@ impl<'r> Compiler<'r> {
                 ),
             ));
         }
-        let declared = self.units[unit].slots.clone().unwrap_or_default();
         let mut slots: HashMap<String, Vec<Element>> = HashMap::new();
         let mut loose = vec![];
         for child in std::mem::take(&mut e.children) {
@@ -2952,7 +3318,7 @@ impl<'r> Compiler<'r> {
             }
             let name = attr[1..].to_owned();
             if !declared.contains(&name) {
-                return Err(self.error(&child, attr, self.no_slot(&e.tag, unit, &name)));
+                return Err(self.error(&child, attr, no_slot(&name)));
             }
             if slots.contains_key(&name) {
                 return Err(self.error(&child, attr, format!("slot '{name}' is filled twice")));
@@ -2961,7 +3327,7 @@ impl<'r> Compiler<'r> {
         }
         if let Some(first) = loose.first() {
             if !declared.iter().any(|s| s == "default") {
-                return Err(self.error(first, "", self.no_slot(&e.tag, unit, "default")));
+                return Err(self.error(first, "", no_slot("default")));
             }
             if slots.contains_key("default") {
                 return Err(self.error(

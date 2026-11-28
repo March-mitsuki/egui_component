@@ -441,6 +441,17 @@ impl Parser<'_> {
         }
         Ok(self.source[start..self.pos].into())
     }
+    /// A tag name. Rust widget tags may name a row widget, as in `x-todo.avatar`.
+    fn tag(&mut self) -> Result<String, Error> {
+        let start = self.pos;
+        let name = self.name(false)?;
+        if name.starts_with("x-") {
+            while self.take(".") {
+                self.name(false)?;
+            }
+        }
+        Ok(self.source[start..self.pos].into())
+    }
     fn element(&mut self, depth: usize) -> Result<Element, Error> {
         if depth >= 64 {
             return Err(self.error("nesting exceeds 64 levels"));
@@ -449,7 +460,7 @@ impl Parser<'_> {
         if !self.take("<") {
             return Err(self.error("expected '<'"));
         }
-        let tag = self.name(false)?;
+        let tag = self.tag()?;
         let mut attrs = BTreeMap::new();
         loop {
             let before = self.pos;
@@ -523,7 +534,7 @@ impl Parser<'_> {
         let mut text = String::new();
         loop {
             if self.take("</") {
-                let closing = self.name(false)?;
+                let closing = self.tag()?;
                 self.space();
                 if closing != tag || !self.take(">") {
                     return Err(self.error(format!("expected </{tag}>")));

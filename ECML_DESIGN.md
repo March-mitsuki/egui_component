@@ -901,6 +901,190 @@ View::<State>::builder()
 - Rust enums are mapped in the binding's getter and setter; ECML has no enum
   values.
 
+## Optional values and none
+
+```rust
+View::<State>::builder()
+    .bind("selected_name", |s| s.selected.as_ref().map(|p| p.name.clone())) // Option<String>
+    .bind("limit", |s| s.limit)                                              // f32
+```
+
+```html
+<button :icon_left="loading ? none : save_icon" :tooltip="selected_name">Save</button>
+<button :width="compact ? 96.0 : none">Open</button>
+```
+
+- Optionality belongs to the target, not to a new kind of value. Attributes that
+  are `Option` in Rust (such as button's `icon_left`, `icon_right`, `width` and
+  `tooltip`, the controls' `aria_label`, and text_edit's `placeholder`) and Rust
+  widget props declared as `Option<T>` are optional targets. The exact list is
+  the schema's, and each attribute's description says so.
+- `none` is a reserved word valid only in the value position of an expression.
+  It means "no value", the same as leaving the attribute out. It is valid only on
+  optional targets; on a required one it is a load error. The constant
+  `tooltip="none"` is still the text "none": only a bare `none` inside a `:`
+  expression is reserved.
+- `.bind()` and the row `.bind()` may return `Option<T>`, where `T` is one of the
+  existing value types. `BindingValue` is implemented for `Option<T>`, and
+  `ValueKind` records whether a kind is optional.
+- Typing stays strict and widens in one direction only:
+  - A `T` binding or literal may be used on an optional target and is wrapped in
+    `Some`, just as a writable path may be passed to a `T` prop.
+  - An `Option<T>` binding may be used only on an optional target; it is never
+    unwrapped, and using it on a required target is an error.
+  - `{{ }}` interpolation, `e-if` and condition terms reject `Option`. What to
+    show for no value, or whether it counts as true, is decided in the Rust
+    getter; ECML defines no implicit rule such as "none is false".
+- Only read-only Option bindings are added now. Writable Option models
+  (`e-model` writing `None`, such as select's "nothing selected") are designed
+  together with select. `Option<T>` in an ECML component's `define Props` is also
+  left for later and will follow the same rules.
+
+## Rust widgets (x- tags)
+
+Rust widgets are ECML's escape hatch: any component ECML has no adapter for yet,
+or the application's own egui code, can be registered as a widget and drawn from
+a template with an `x-` prefixed tag.
+
+```rust
+View::<State>::builder()
+    // A leaf widget returns the Response it drew
+    .widget("chart", |w| w
+        .prop::<f32>("max")
+        .prop::<Option<String>>("title")
+        .show(|ui, cx| {
+            let max = cx.prop::<f32>("max");
+            let title = cx.prop::<Option<String>>("title");
+            my_chart(ui, &cx.state().points, max, title.as_deref())
+        }))
+    // A container declares slots; Rust decides where the ECML content goes
+    .widget("panel", |w| w
+        .slots(["default", "header"])
+        .show(|ui, cx| {
+            egui::Frame::group(ui.style())
+                .show(ui, |ui| {
+                    cx.slot("header", ui);
+                    ui.separator();
+                    cx.slot("default", ui);
+                })
+                .response
+        }))
+    // Changing state: copy, edit, then submit with cx.update
+    .widget("volume", |w| w.show(|ui, cx| {
+        let mut volume = cx.state().volume;
+        let response = ui.add(egui::Slider::new(&mut volume, 0.0..=1.0));
+        if response.changed() {
+            cx.update(move |s| s.volume = volume);
+        }
+        response
+    }))
+    // A row widget: cx.row() is the row's data and cx.key() its key, as in the row .on()
+    .list("todos", read, find, key, |rows| rows
+        .widget("avatar", |w| w.show(|ui, cx| avatar(ui, &cx.row().owner))))
+```
+
+```html
+<x-chart id="chart" :max="limit" title="Sales" tooltip="Click to expand"
+         @click="open_detail" @secondary_click="open_menu" />
+
+<x-panel :disabled="busy">
+    <template #header><text>Settings</text></template>
+    <switch e-model="dark" />
+</x-panel>
+
+<layout e-for="todo in todos" main_dir="left_to_right">
+    <x-todo.avatar />
+    <text>{{ todo.title }}</text>
+</layout>
+```
+
+### Naming
+
+- The tag is `x-<name>`, where the name is the registered name (snake_case, as in
+  `x-line_chart`); a row widget is `x-<alias>.<name>`, as in
+  `@click="todo.remove"`. `x-` is a prefix, not part of the name.
+- Built-in tags contain no `-`. Import names may contain `-` today, so a new rule
+  makes an import name starting with `x-` a load error; the `x-` prefix then
+  belongs to Rust widgets alone and cannot collide with a built-in or a
+  component. The parser must accept `.` in tag names (today only attribute names
+  allow it).
+- Names are unique within a scope (the root, or the rows of one list); a
+  duplicate registration fails in `build`.
+
+### Rust registration
+
+- `.widget(name, |w| w ... .show(f))`: `w` is a declaration builder.
+  `.prop::<T>(name)` and `.slots([...])` declare the interface and `.show(f)`
+  supplies the drawing function, returning the finished declaration. Without props
+  or slots, write `|w| w.show(f)`.
+- `f: Fn(&mut egui::Ui, &mut Cx<S>) -> egui::Response`. It is `Fn` rather than
+  `FnMut`, so one widget may nest inside its own slot; use `Cell`/`RefCell` or egui
+  memory for inner mutable state. `Cx` provides:
+  - `state() -> &S`: reads state. Inside loops the lists' iterators borrow the
+    state, so it is read-only everywhere.
+  - `update(impl FnOnce(&mut S) + 'static)`: changes state. Changes are queued
+    and run with the event handlers after the traversal, in tree order, only in
+    each frame's first pass, so a multi-pass frame never repeats them.
+  - `theme() -> &Theme`: the theme passed to `View::show`.
+  - `prop::<T>(name) -> T`: the value the template passed. `T` must match the
+    declaration exactly (compared by `TypeId`); an undeclared name or a wrong type
+    is a bug in the Rust code and panics, naming the declared type.
+  - `slot(name, ui) -> egui::Response`: draws the content the caller filled in,
+    inside `ui`; an unfilled slot draws nothing and returns an empty Response.
+- A row widget's drawing function receives a `RowCx<S, T, K>`, which works as a
+  `Cx<S>` and adds `row() -> &T` (the row's data) and `key() -> &K` (the same key
+  path the row `.on()` receives).
+- The borrow returned by `state()` cannot coexist with `slot()`, which the borrow
+  checker enforces.
+- A prop type `T` is one of the existing value types or its `Option` (see
+  "Optional values and none"). Theme colors, scales and variants cannot be props;
+  a widget that needs them reads `cx.theme()` itself.
+
+### Template attributes
+
+- Common: `id`, `visible`/`:visible`, and the `e-if`, `e-else-if`, `e-else` and
+  `e-for` directives.
+- `disabled`/`:disabled` wraps the whole widget in `ui.add_enabled_ui`, so slot
+  content is disabled with it.
+- `tooltip`/`:tooltip` calls `tooltip::render` with the returned Response, with
+  the same rules as on button.
+- Events: `@click`, `@double_click` and `@secondary_click` map to the returned
+  Response's `clicked()`, `double_clicked()` and `secondary_clicked()`, named
+  after egui. Handlers take no arguments, may be root or row handlers, and run
+  like every other event: after the traversal, in tree order, only in each
+  frame's first pass.
+- Props: `name="..."` is a constant and `:name="..."` an expression, with the
+  grammar and type checks of "Dynamic styling"; optional props accept `none`. A
+  missing required prop or an undeclared prop is a load error. Constants of
+  String props support `{{ }}` interpolation.
+- Slots follow the ECML component rules: direct children fill `default` and
+  `<template #x>` fills `x`; only declared slots may be filled. A widget that
+  declares no slots takes no children.
+- `$contains_pointer.<id>`, `$contains_focus.<id>` and `View::response("<id>")`
+  use the returned Response.
+
+### Runtime semantics
+
+- The drawing function receives the current `ui` at the element's position,
+  without an extra layout around it, and egui decides its size, so the parent
+  layout's direction and spacing apply to it as usual.
+- Identity: like every element, the widget is drawn in a Ui whose `scope_id` is
+  its ECML identity (explicit id or structural path, plus the row key in loops),
+  so when one widget appears in many rows, the state it keeps in egui memory stays
+  separate per row.
+- egui may run the drawing function several times in a multi-pass frame, but it
+  only reads state, and `cx.update` queues only in the first pass, so "at most
+  one commit per frame" still holds. Changes apply after the traversal: later
+  elements in the same frame still read the old value, and the next frame shows
+  the new one (a change requests a repaint).
+- Slot content is compiled in the caller's frame, with the caller's names,
+  aliases, ids and loop depth; its `e-model` writes and handlers follow the usual
+  ECML contract. Each slot is drawn at most once per frame to keep ids unique;
+  drawing a slot twice or drawing an undeclared slot is a bug in the Rust code and
+  panics.
+- Hot reload replaces only the template tree; registered widgets and their
+  closures are kept.
+
 ## Extending ECML
 
 For a new component/property, define its name, type, defaults, supported dynamic
@@ -916,11 +1100,13 @@ scenarios and are named `ecml_*`.
 
 Current adapters are layout, frame, template, slot, card, separator, text, button,
 icon_button, icon, progress, segmented_control, text_edit, switch and checkbox,
-plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives and imported
-components. Events
-are `@click`, the text_edit events and the text click events above. Other events,
+plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported
+components and Rust widgets as `x-` tags. Events are `@click`, the text_edit
+events, the text click events, and `@click`, `@double_click` and
+`@secondary_click` on Rust widgets. Optional attributes take `none` and
+read-only `Option` bindings. Other events,
 multiline input, Rust-computed style values, other `$theme` fields, nested state
-paths, custom Rust slots, scoped slots, recursive components, more types/components, derive helpers, lazy models and browser hot reload are
+paths, scoped slots, recursive components, more types/components, derive helpers, lazy models and browser hot reload are
 future work, not accepted syntax. A derive helper must remain optional and
 generate the same explicit registration model.
 

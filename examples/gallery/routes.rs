@@ -339,7 +339,9 @@ pub enum EcmlTopic {
     NestedLoops,
     Conditionals,
     Styling,
+    Optional,
     Components,
+    RustWidgets,
     Text,
     Button,
     IconButton,
@@ -368,7 +370,9 @@ impl EcmlTopic {
         Self::NestedLoops,
         Self::Conditionals,
         Self::Styling,
+        Self::Optional,
         Self::Components,
+        Self::RustWidgets,
         Self::Text,
         Self::Button,
         Self::IconButton,
@@ -409,7 +413,9 @@ impl EcmlTopic {
             Self::NestedLoops => "nested-loops",
             Self::Conditionals => "conditionals",
             Self::Styling => "dynamic-styling",
+            Self::Optional => "optional-values",
             Self::Components => "components",
+            Self::RustWidgets => "rust-widgets",
             Self::Template => "template",
             Self::Slot => "slot",
             Self::Sources => "hot-reload",
@@ -425,7 +431,9 @@ impl EcmlTopic {
             | Self::NestedLoops
             | Self::Conditionals
             | Self::Styling
-            | Self::Components => EcmlGroup::Basics,
+            | Self::Optional
+            | Self::Components
+            | Self::RustWidgets => EcmlGroup::Basics,
             Self::Text
             | Self::Button
             | Self::IconButton
@@ -477,7 +485,9 @@ impl EcmlTopic {
             Self::NestedLoops => "ecml.nestedLoops:title",
             Self::Conditionals => "ecml.conditionals:title",
             Self::Styling => "ecml.styling:title",
+            Self::Optional => "ecml.optional:title",
             Self::Components => "ecml.components:title",
+            Self::RustWidgets => "ecml.rustWidgets:title",
             Self::Sources => "ecml.sources:title",
             Self::Diagnostics => "ecml.diagnostics:title",
             _ => unreachable!("tag pages are titled by their tag"),
@@ -501,7 +511,9 @@ impl EcmlTopic {
             Self::NestedLoops => "ecml.nestedLoops:body",
             Self::Conditionals => "ecml.conditionals:body",
             Self::Styling => "ecml.styling:body",
+            Self::Optional => "ecml.optional:body",
             Self::Components => "ecml.components:body",
+            Self::RustWidgets => "ecml.rustWidgets:body",
             Self::Template => "ecml.template:body",
             Self::Slot => "ecml.slot:body",
             Self::Layout => "ecml.layout:body",

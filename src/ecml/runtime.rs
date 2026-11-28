@@ -7,8 +7,10 @@
 //! resulting state without resubmitting interactions. This is not rollback/transaction semantics.
 use super::Source;
 use super::template::{
-    BoolExpr, Expr, Float, Kind, Node, Num, Ref, Sides, TextExpr, TextPart, TextSize,
+    BoolExpr, Expr, Float, Kind, Node, Num, OptIcon, OptText, Ref, Sides, TextExpr, TextPart,
+    TextSize, WidgetProp,
 };
+use super::widget::{Backend, Cx, PropDecl, RowWidgetBuilder, Widget, WidgetBuilder};
 use super::{source, template};
 use crate::{
     components::{
@@ -94,6 +96,8 @@ pub enum Value {
     I64(i64),
     F32(f32),
     Icon(egui::ImageSource<'static>),
+    /// An `Option<T>` binding that holds no value; only optional attributes accept one.
+    None,
 }
 /// Icons compare by URI, as egui loads them; textures without one are never equal.
 impl PartialEq for Value {
@@ -107,6 +111,7 @@ impl PartialEq for Value {
             (Self::I64(a), Self::I64(b)) => a == b,
             (Self::F32(a), Self::F32(b)) => a == b,
             (Self::Icon(a), Self::Icon(b)) => a.uri().is_some() && a.uri() == b.uri(),
+            (Self::None, Self::None) => true,
             _ => false,
         }
     }
@@ -122,23 +127,45 @@ impl fmt::Display for Value {
             Self::I64(v) => v.fmt(f),
             Self::F32(v) => v.fmt(f),
             Self::Icon(v) => write!(f, "<icon {}>", v.uri().unwrap_or("texture")),
+            Self::None => f.write_str("none"),
         }
     }
 }
 mod sealed {
     pub trait Sealed {}
+    /// The value types themselves, which `Option` may wrap once.
+    pub trait Plain {}
 }
 /// The prototype accepts String, bool, i8, u8, i32, i64, f32 and
-/// `egui::ImageSource<'static>` (icons, such as `icon::lucide::HEART`). Each keeps its own
-/// type: there are no coercions, so a numeric attribute takes only its egui field's type.
+/// `egui::ImageSource<'static>` (icons, such as `icon::lucide::HEART`), and `Option` of
+/// any of them. Each keeps its own type: there are no coercions, so a numeric attribute
+/// takes only its egui field's type. An `Option` binding is accepted only where the
+/// attribute itself is optional, and `None` means the attribute is not written.
 pub trait BindingValue: sealed::Sealed + Sized + 'static {
     const KIND: ValueKind;
+    /// Whether this is an `Option`, which only optional attributes accept.
+    const OPTIONAL: bool = false;
     fn into_value(self) -> Value;
     fn from_value(value: Value) -> Self;
+}
+impl<T: BindingValue + sealed::Plain> sealed::Sealed for Option<T> {}
+impl<T: BindingValue + sealed::Plain> BindingValue for Option<T> {
+    const KIND: ValueKind = T::KIND;
+    const OPTIONAL: bool = true;
+    fn into_value(self) -> Value {
+        self.map_or(Value::None, T::into_value)
+    }
+    fn from_value(value: Value) -> Self {
+        match value {
+            Value::None => None,
+            value => Some(T::from_value(value)),
+        }
+    }
 }
 macro_rules! value_type {
     ($ty:ty, $kind:ident) => {
         impl sealed::Sealed for $ty {}
+        impl sealed::Plain for $ty {}
         impl BindingValue for $ty {
             const KIND: ValueKind = ValueKind::$kind;
             fn into_value(self) -> Value {
@@ -168,6 +195,7 @@ type Handler<S> = Box<dyn FnMut(&mut S)>;
 pub(super) struct Binding<S> {
     pub(super) name: String,
     pub(super) kind: ValueKind,
+    pub(super) optional: bool,
     get: Getter<S>,
     pub(super) set: Option<Setter<S>>,
 }
@@ -201,6 +229,7 @@ type RowHandler<S> = Box<dyn FnMut(&mut S, &dyn Any)>;
 pub(super) struct RowBinding<S> {
     pub(super) name: String,
     pub(super) kind: ValueKind,
+    pub(super) optional: bool,
     get: RowGetter<S>,
     pub(super) set: Option<RowSetter>,
 }
@@ -214,6 +243,8 @@ pub(super) struct List<S> {
     pub(super) actions: Vec<RowAction<S>>,
     /// Child lists of each row, reached as `e-for="item in alias.name"`.
     pub(super) lists: Vec<List<S>>,
+    /// Row widgets, drawn as `<x-alias.name>`.
+    pub(super) widgets: Vec<Widget<S>>,
     rows: Rows<S>,
     find: Find,
 }
@@ -232,6 +263,7 @@ impl<S: 'static> List<S> {
             bindings: row.bindings,
             actions: row.actions,
             lists: row.lists,
+            widgets: row.widgets,
             rows: Box::new(move |s, parent, parent_path, each| {
                 // Duplicates are checked among the rows of one parent only.
                 let mut seen = HashSet::new();
@@ -272,6 +304,7 @@ pub struct RowBuilder<S, T, K> {
     bindings: Vec<RowBinding<S>>,
     actions: Vec<RowAction<S>>,
     lists: Vec<List<S>>,
+    widgets: Vec<Widget<S>>,
     _row: PhantomData<fn(&T, &K)>,
 }
 impl<S, T, K> RowBuilder<S, T, K> {
@@ -280,6 +313,7 @@ impl<S, T, K> RowBuilder<S, T, K> {
             bindings: vec![],
             actions: vec![],
             lists: vec![],
+            widgets: vec![],
             _row: PhantomData,
         }
     }
@@ -296,6 +330,7 @@ impl<S: 'static, T: 'static, K: 'static> RowBuilder<S, T, K> {
         self.bindings.push(RowBinding {
             name: name.into(),
             kind: V::KIND,
+            optional: V::OPTIONAL,
             get: Box::new(move |_, row| get(downcast(row)).into_value()),
             set: Some(Box::new(move |row, v| {
                 set(row.downcast_mut().expect("row type"), V::from_value(v))
@@ -312,6 +347,7 @@ impl<S: 'static, T: 'static, K: 'static> RowBuilder<S, T, K> {
         self.bindings.push(RowBinding {
             name: name.into(),
             kind: V::KIND,
+            optional: V::OPTIONAL,
             get: Box::new(move |s, row| get(s, downcast(row)).into_value()),
             set: None,
         });
@@ -344,6 +380,17 @@ impl<S: 'static, T: 'static, K: 'static> RowBuilder<S, T, K> {
         ));
         self
     }
+    /// A row widget, drawn as `<x-alias.name>` inside the loop; its drawing function also
+    /// receives the row and its key path. See [`Builder::widget`].
+    pub fn widget(
+        mut self,
+        name: impl Into<String>,
+        declare: impl FnOnce(RowWidgetBuilder<S, T, K>) -> Widget<S>,
+    ) -> Self {
+        self.widgets
+            .push(declare(RowWidgetBuilder::new()).named(name.into()));
+        self
+    }
     /// A row handler; it receives the key path of the row whose control was clicked.
     pub fn on(
         mut self,
@@ -364,6 +411,7 @@ pub struct Builder<S> {
     bindings: Vec<Binding<S>>,
     actions: Vec<Action<S>>,
     lists: Vec<List<S>>,
+    widgets: Vec<Widget<S>>,
     error_window: bool,
 }
 impl<S: 'static> Builder<S> {
@@ -378,6 +426,7 @@ impl<S: 'static> Builder<S> {
         self.bindings.push(Binding {
             name: name.into(),
             kind: T::KIND,
+            optional: T::OPTIONAL,
             get: Box::new(move |s| get(s).into_value()),
             set: Some(Box::new(move |s, v| set(s, T::from_value(v)))),
         });
@@ -391,6 +440,7 @@ impl<S: 'static> Builder<S> {
         self.bindings.push(Binding {
             name: name.into(),
             kind: T::KIND,
+            optional: T::OPTIONAL,
             get: Box::new(move |s| get(s).into_value()),
             set: None,
         });
@@ -425,6 +475,18 @@ impl<S: 'static> Builder<S> {
         ));
         self
     }
+    /// A Rust widget, drawn as `<x-name>`: egui code for anything ECML has no tag for.
+    /// `declare` names its props and slots and gives the drawing function, which reads
+    /// state through [`Cx`] and returns the Response it drew.
+    pub fn widget(
+        mut self,
+        name: impl Into<String>,
+        declare: impl FnOnce(WidgetBuilder<S>) -> Widget<S>,
+    ) -> Self {
+        self.widgets
+            .push(declare(WidgetBuilder::new()).named(name.into()));
+        self
+    }
     /// Whether `show` draws the built-in floating window for replacement errors (default
     /// `true`). Disable it to present [`View::last_error`] in your own UI instead.
     pub fn error_window(mut self, show: bool) -> Self {
@@ -453,8 +515,9 @@ impl<S: 'static> Builder<S> {
         };
         let mut read = vec![(file.clone(), Ok(content.clone()))];
         let bundle = loader.bundle(&file, content, &mut read)?;
-        let registry = template::Registry::new(&self.bindings, &self.actions, &self.lists)
-            .map_err(|message| Error::at(&file, "", 0, message))?;
+        let registry =
+            template::Registry::new(&self.bindings, &self.actions, &self.lists, &self.widgets)
+                .map_err(|message| Error::at(&file, "", 0, message))?;
         let root = registry.compile(&bundle)?;
         #[cfg(not(target_arch = "wasm32"))]
         let watcher = path.map(|path| source::Watcher::start(path, read));
@@ -468,6 +531,7 @@ impl<S: 'static> Builder<S> {
             bindings: self.bindings,
             actions: self.actions,
             lists: self.lists,
+            widgets: self.widgets,
             error_window: self.error_window,
             file,
             loader,
@@ -497,6 +561,7 @@ pub struct View<S> {
     bindings: Vec<Binding<S>>,
     actions: Vec<Action<S>>,
     lists: Vec<List<S>>,
+    widgets: Vec<Widget<S>>,
     error_window: bool,
     instance: egui::Id,
     /// The root file's name; its imports resolve from it.
@@ -533,6 +598,7 @@ impl<S: 'static> View<S> {
             bindings: vec![],
             actions: vec![],
             lists: vec![],
+            widgets: vec![],
             error_window: true,
         }
     }
@@ -574,9 +640,14 @@ impl<S: 'static> View<S> {
             }
             if let Some(candidate) = self.pending.take() {
                 let result = candidate.parsed.and_then(|bundle| {
-                    template::Registry::new(&self.bindings, &self.actions, &self.lists)
-                        .map_err(|m| Error::at(&self.file, "", 0, m))?
-                        .compile(&bundle)
+                    template::Registry::new(
+                        &self.bindings,
+                        &self.actions,
+                        &self.lists,
+                        &self.widgets,
+                    )
+                    .map_err(|m| Error::at(&self.file, "", 0, m))?
+                    .compile(&bundle)
                 });
                 match result {
                     Ok(root) => {
@@ -593,6 +664,7 @@ impl<S: 'static> View<S> {
         let mut runtime = Runtime {
             bindings: &self.bindings,
             lists: &self.lists,
+            widgets: &self.widgets,
             first,
             events: vec![],
             writes: vec![],
@@ -647,19 +719,21 @@ impl<S: 'static> View<S> {
             self.text_focus = text_focus_now;
             self.lost_reported = lost_now;
         }
-        for event in &events {
+        let handled = !events.is_empty();
+        for event in events {
             match event {
-                Event::Root(action) => (self.actions[*action].handler)(state),
+                Event::Root(action) => (self.actions[action].handler)(state),
                 Event::Row { lists, action, key } => {
                     let mut list = &mut self.lists[lists[0]];
                     for i in &lists[1..] {
                         list = &mut list.lists[*i];
                     }
-                    (list.actions[*action].handler)(state, &**key)
+                    (list.actions[action].handler)(state, &*key)
                 }
+                Event::Update(update) => update(state),
             }
         }
-        if changed || !events.is_empty() {
+        if changed || handled {
             ui.ctx().request_repaint();
         }
         if self.error_window {
@@ -685,13 +759,15 @@ impl<S: 'static> View<S> {
         }
     }
 }
-enum Event {
+enum Event<S> {
     Root(usize),
     Row {
         lists: Rc<[usize]>,
         action: usize,
         key: Rc<dyn Any>,
     },
+    /// A Rust widget's `Cx::update`.
+    Update(Box<dyn FnOnce(&mut S)>),
 }
 /// A model write inside a loop, committed in tree order once the outermost loop finishes.
 enum Write {
@@ -739,8 +815,9 @@ impl<S> Access<'_, S> {
 struct Runtime<'a, S> {
     bindings: &'a [Binding<S>],
     lists: &'a [List<S>],
+    widgets: &'a [Widget<S>],
     first: bool,
-    events: Vec<Event>,
+    events: Vec<Event<S>>,
     writes: Vec<Write>,
     instance: egui::Id,
     /// The identity outside loops and of each enclosing row, outermost first.
@@ -903,9 +980,22 @@ impl<S: 'static> Runtime<'_, S> {
     }
     /// A numeric attribute: its literal, or its binding, whose type matches the field.
     fn number<T: BindingValue + Copy>(&self, access: &Access<'_, S>, expr: &Expr<Num<T>>) -> T {
+        self.optional_number(access, expr)
+            .expect("required attributes reject none")
+    }
+    /// A numeric attribute that may be `none`, or an `Option` binding holding no value.
+    fn optional_number<T: BindingValue + Copy>(
+        &self,
+        access: &Access<'_, S>,
+        expr: &Expr<Num<T>>,
+    ) -> Option<T> {
         match self.value(access, expr) {
-            Num::Lit(v) => v,
-            Num::Bind(r) => T::from_value(self.get(access, r)),
+            Num::Lit(v) => Some(v),
+            Num::Bind(r) => match self.get(access, r) {
+                Value::None => None,
+                value => Some(T::from_value(value)),
+            },
+            Num::None => None,
         }
     }
     fn sides<T: BindingValue + Copy>(&self, access: &Access<'_, S>, sides: &Sides<T>) -> [T; 4] {
@@ -913,7 +1003,12 @@ impl<S: 'static> Runtime<'_, S> {
     }
     /// An `f32` attribute; a binding outside the range egui allows is clamped and reported.
     fn float(&mut self, access: &Access<'_, S>, float: &Float) -> f32 {
-        let value = self.number(access, &float.expr);
+        self.optional_float(access, float)
+            .expect("required attributes reject none")
+    }
+    /// An `f32` attribute that is an `Option` in Rust, such as button's `width`.
+    fn optional_float(&mut self, access: &Access<'_, S>, float: &Float) -> Option<f32> {
+        let value = self.optional_number(access, &float.expr)?;
         let clamped = if value.is_nan() {
             float.min
         } else {
@@ -935,7 +1030,35 @@ impl<S: 'static> Runtime<'_, S> {
                 ),
             });
         }
-        clamped
+        Some(clamped)
+    }
+    /// The image an optional icon attribute picks this pass, if any.
+    fn optional_icon(
+        &self,
+        access: &Access<'_, S>,
+        expr: &OptIcon,
+    ) -> Option<egui::ImageSource<'static>> {
+        match self.get(access, self.value(access, expr)?) {
+            Value::Icon(source) => Some(source),
+            Value::None => None,
+            _ => unreachable!("validated icon binding"),
+        }
+    }
+    /// The text an optional attribute picks this pass: `None` for `none`, or for a lone
+    /// `Option` binding holding no value (only optional attributes accept one).
+    fn optional_text(&self, access: &Access<'_, S>, expr: Option<&OptText>) -> Option<String> {
+        let parts = self.pick(access, expr?).as_ref()?;
+        let mut text = String::new();
+        for part in parts {
+            match part {
+                TextPart::Literal(s) => text.push_str(s),
+                TextPart::Binding(r) => match self.get(access, *r) {
+                    Value::None => return None,
+                    value => text.push_str(&value.to_string()),
+                },
+            }
+        }
+        Some(text)
     }
     /// The image an icon attribute picks this pass.
     fn icon(&self, access: &Access<'_, S>, expr: &Expr<Ref>) -> egui::ImageSource<'static> {
@@ -1358,11 +1481,11 @@ fn render<S: 'static>(
                     tooltip,
                     click,
                 } => {
-                    let icon = |expr: &Option<Expr<Ref>>| match expr {
-                        Some(expr) => match rt.get(access, rt.value(access, expr)) {
-                            Value::Icon(source) => button::ButtonIcon::Some(source),
-                            _ => unreachable!("validated icon binding"),
-                        },
+                    let icon = |expr: &Option<OptIcon>| match expr
+                        .as_ref()
+                        .and_then(|expr| rt.optional_icon(access, expr))
+                    {
+                        Some(source) => button::ButtonIcon::Some(source),
                         None => button::ButtonIcon::None,
                     };
                     let style = button::Style::new(
@@ -1373,8 +1496,9 @@ fn render<S: 'static>(
                         icon(icon_left),
                         icon(icon_right),
                     );
-                    let style = style.width(width.as_ref().map(|w| rt.float(access, w)));
-                    let aria_label = aria_label.as_ref().map(|label| rt.text_expr(access, label));
+                    let style =
+                        style.width(width.as_ref().and_then(|w| rt.optional_float(access, w)));
+                    let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let options = button::Options {
                         // Disabled wins over loading: neither can be activated, but only a
                         // loading button keeps focus.
@@ -1441,7 +1565,7 @@ fn render<S: 'static>(
                     if let Some(color) = color {
                         style = style.color(rt.value(access, color).get(theme));
                     }
-                    let aria_label = aria_label.as_ref().map(|label| rt.text_expr(access, label));
+                    let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let mut options = icon::Options::default();
                     if let Some(label) = &aria_label {
                         options = options.aria_label(label);
@@ -1461,8 +1585,8 @@ fn render<S: 'static>(
                     if let Some(height) = height {
                         style = style.height(rt.float(access, height));
                     }
-                    let value = value.as_ref().map(|v| rt.float(access, v));
-                    let aria_label = aria_label.as_ref().map(|label| rt.text_expr(access, label));
+                    let value = value.as_ref().and_then(|v| rt.optional_float(access, v));
+                    let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let mut options = progress::Options::default();
                     if let Some(label) = &aria_label {
                         options = options.aria_label(label);
@@ -1539,14 +1663,14 @@ fn render<S: 'static>(
                         rt.value(access, size),
                         rt.value(access, variant),
                     );
-                    let style = style.width(width.as_ref().map(|w| rt.float(access, w)));
+                    let style =
+                        style.width(width.as_ref().and_then(|w| rt.optional_float(access, w)));
                     let read_only = rt.boolean(access, read_only);
-                    let placeholder = placeholder
-                        .as_ref()
-                        .map_or_else(String::new, |p| rt.text_expr(access, p));
-                    let toggle_label = password_toggle_aria_label
-                        .as_ref()
-                        .map(|label| rt.text_expr(access, label));
+                    let placeholder = rt
+                        .optional_text(access, placeholder.as_ref())
+                        .unwrap_or_default();
+                    let toggle_label =
+                        rt.optional_text(access, password_toggle_aria_label.as_ref());
                     let mut options = text_edit::Options::default()
                         .placeholder(&placeholder)
                         .input_type(rt.value(access, input_type))
@@ -1624,7 +1748,7 @@ fn render<S: 'static>(
                         "lg" => switch::Style::new_lg_color(theme, color),
                         _ => switch::Style::new_md_color(theme, color),
                     };
-                    let aria_label = aria_label.as_ref().map(|label| rt.text_expr(access, label));
+                    let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let options = switch::Options {
                         disabled: rt.boolean(access, disabled),
                         aria_label: aria_label.as_deref(),
@@ -1632,6 +1756,61 @@ fn render<S: 'static>(
                     let response = switch::render(ui, &mut value, style, options);
                     if response.changed() {
                         rt.write(access, *model, Value::Bool(value));
+                    }
+                    Some(response)
+                }
+                Kind::Widget {
+                    widget,
+                    tag,
+                    props,
+                    slots,
+                    disabled,
+                    tooltip,
+                    click,
+                    double_click,
+                    secondary_click,
+                } => {
+                    let (widgets, lists) = (rt.widgets, rt.lists);
+                    let (decl, row) = match *widget {
+                        Ref::Root(i) => (&widgets[i], None),
+                        Ref::Row { depth, index } => {
+                            let path = access.frame(depth).lists.clone();
+                            (&list_at(lists, &path).widgets[index], Some(depth))
+                        }
+                    };
+                    let disabled = rt.boolean(access, disabled);
+                    let response = ui
+                        .add_enabled_ui(!disabled, |ui| {
+                            let mut backend = WidgetBackend {
+                                rt: &mut *rt,
+                                access: &mut *access,
+                                theme,
+                                widget: decl,
+                                tag,
+                                props,
+                                slots,
+                                drawn: vec![],
+                                row,
+                            };
+                            (decl.show)(
+                                ui,
+                                &mut Cx {
+                                    inner: &mut backend,
+                                },
+                            )
+                        })
+                        .inner;
+                    show_tooltip(&response, tooltip.as_ref(), theme, rt, access);
+                    if rt.first {
+                        for (happened, handler) in [
+                            (response.clicked(), click),
+                            (response.double_clicked(), double_click),
+                            (response.secondary_clicked(), secondary_click),
+                        ] {
+                            if happened && let Some(handler) = handler {
+                                rt.handle(access, *handler);
+                            }
+                        }
                     }
                     Some(response)
                 }
@@ -1655,7 +1834,7 @@ fn render<S: 'static>(
                         "lg" => checkbox::Style::new_lg_color(theme, color),
                         _ => checkbox::Style::new_md_color(theme, color),
                     };
-                    let aria_label = aria_label.as_ref().map(|label| rt.text_expr(access, label));
+                    let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let options = checkbox::Options {
                         disabled: rt.boolean(access, disabled),
                         indeterminate: rt.boolean(access, indeterminate),
@@ -1708,18 +1887,100 @@ fn render<S: 'static>(
     rt.focus_inside |= focus_before;
 }
 
+/// What a Rust widget's drawing function reaches through [`Cx`] while it is drawn.
+struct WidgetBackend<'c, 'r, 's, S> {
+    rt: &'c mut Runtime<'r, S>,
+    access: &'c mut Access<'s, S>,
+    theme: &'c Theme,
+    widget: &'c Widget<S>,
+    tag: &'c str,
+    props: &'c [Option<WidgetProp>],
+    slots: &'c [(String, Vec<Node>)],
+    /// Slots drawn so far in this call; each is drawn at most once, so ids stay unique.
+    drawn: Vec<String>,
+    /// The loop depth of a row widget's row.
+    row: Option<usize>,
+}
+impl<S: 'static> Backend<S> for WidgetBackend<'_, '_, '_, S> {
+    fn state(&self) -> &S {
+        self.access.state()
+    }
+    fn theme(&self) -> &Theme {
+        self.theme
+    }
+    fn props(&self) -> &[PropDecl] {
+        &self.widget.props
+    }
+    fn tag(&self) -> &str {
+        self.tag
+    }
+    fn prop(&self, index: usize) -> Value {
+        let (rt, access) = (&*self.rt, &*self.access);
+        let Some(prop) = &self.props[index] else {
+            return Value::None;
+        };
+        let value = match prop {
+            WidgetProp::Text(text) => rt.optional_text(access, Some(text)).map(Value::String),
+            WidgetProp::Bool(b) => Some(Value::Bool(rt.boolean(access, b))),
+            WidgetProp::I8(n) => rt.optional_number(access, n).map(Value::I8),
+            WidgetProp::U8(n) => rt.optional_number(access, n).map(Value::U8),
+            WidgetProp::I32(n) => rt.optional_number(access, n).map(Value::I32),
+            WidgetProp::I64(n) => rt.optional_number(access, n).map(Value::I64),
+            WidgetProp::F32(n) => rt.optional_number(access, n).map(Value::F32),
+            WidgetProp::Icon(icon) => rt.optional_icon(access, icon).map(Value::Icon),
+        };
+        value.unwrap_or(Value::None)
+    }
+    fn slot(&mut self, name: &str, ui: &mut egui::Ui) -> egui::Response {
+        if !self.widget.slots.iter().any(|s| s == name) {
+            panic!(
+                "<{}> declares no slot '{name}'; it declares: {}",
+                self.tag,
+                self.widget.slots.join(", ")
+            );
+        }
+        if self.drawn.iter().any(|s| s == name) {
+            panic!(
+                "<{}> draws slot '{name}' twice; each slot is drawn at most once",
+                self.tag
+            );
+        }
+        self.drawn.push(name.to_owned());
+        let content = self
+            .slots
+            .iter()
+            .find(|(slot, _)| slot == name)
+            .map_or(&[][..], |(_, nodes)| nodes);
+        ui.scope(|ui| {
+            for node in content {
+                render(node, ui, self.theme, self.rt, self.access);
+            }
+        })
+        .response
+    }
+    fn update(&mut self, update: Box<dyn FnOnce(&mut S)>) {
+        if self.rt.first {
+            self.rt.events.push(Event::Update(update));
+        }
+    }
+    fn row(&self) -> (&dyn Any, &dyn Any) {
+        let frame = self
+            .access
+            .frame(self.row.expect("row widgets are drawn in loops"));
+        (frame.item, &*frame.key.path)
+    }
+}
 /// Shows a `tooltip` attribute's text while `target` is hovered or keyboard-focused.
 fn show_tooltip<S: 'static>(
     target: &egui::Response,
-    tooltip: Option<&TextExpr>,
+    tooltip: Option<&OptText>,
     theme: &Theme,
     rt: &Runtime<'_, S>,
     access: &Access<'_, S>,
 ) {
-    let Some(tooltip) = tooltip else {
+    let Some(content) = rt.optional_text(access, tooltip) else {
         return;
     };
-    let content = rt.text_expr(access, tooltip);
     tooltip::render(
         target,
         |ui| {

@@ -11,6 +11,8 @@ use egui_component::{
 };
 
 const STATE_SOURCE: &str = include_str!("state.rs");
+/// The widget registrations, as `state.rs` writes them.
+const WIDGETS_SOURCE: &str = "// A leaf widget: Rust draws an egui Slider and returns its Response.\n.widget(\"volume\", |w| {\n    w.show(|ui, cx| {\n        // State is read-only here; changes are queued with cx.update.\n        let mut volume = cx.state().volume;\n        let response = ui.add(egui::Slider::new(&mut volume, 0.0..=1.0).show_value(false));\n        if response.changed() {\n            cx.update(move |s| s.volume = volume);\n        }\n        response\n    })\n})\n// A container: Rust draws the frame and places the template's slot content.\n.widget(\"group\", |w| {\n    w.prop::<Option<String>>(\"title\")\n        .slots([\"default\"])\n        .show(|ui, cx| {\n            egui::Frame::group(ui.style())\n                .show(ui, |ui| {\n                    if let Some(title) = cx.prop::<Option<String>>(\"title\") {\n                        ui.strong(title);\n                    }\n                    cx.slot(\"default\", ui);\n                })\n                .response\n        })\n})";
 
 /// The code shown on a topic page, as `(language, source)`.
 pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
@@ -38,6 +40,11 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         ),
         // The imported file, beside the editable one that draws it.
         EcmlTopic::Components => ("ecml", include_str!("templates/todo_item.ecml")),
+        EcmlTopic::Optional => (
+            "rs",
+            "// An Option binding: None leaves the attribute unset, like none in a template.\n.bind(\"next_todo\", |s| s.todos.iter().find(|t| !t.done).map(|t| t.title.clone()))",
+        ),
+        EcmlTopic::RustWidgets => ("rs", WIDGETS_SOURCE),
         EcmlTopic::Slot => ("ecml", include_str!("templates/panel.ecml")),
         EcmlTopic::QuickStart
         | EcmlTopic::Text
@@ -143,19 +150,23 @@ pub enum Demo {
     Projects,
     Conditionals,
     Styling,
+    Optional,
     Components,
+    RustWidgets,
     Template,
     Slot,
     TextEvents,
 }
 impl Demo {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 24] = [
         Self::Counter,
         Self::Todos,
         Self::Projects,
         Self::Conditionals,
         Self::Styling,
+        Self::Optional,
         Self::Components,
+        Self::RustWidgets,
         Self::Text,
         Self::Button,
         Self::IconButton,
@@ -194,7 +205,9 @@ impl Demo {
             EcmlTopic::NestedLoops => Self::Projects,
             EcmlTopic::Conditionals => Self::Conditionals,
             EcmlTopic::Styling => Self::Styling,
+            EcmlTopic::Optional => Self::Optional,
             EcmlTopic::Components => Self::Components,
+            EcmlTopic::RustWidgets => Self::RustWidgets,
             EcmlTopic::Template => Self::Template,
             EcmlTopic::Slot => Self::Slot,
             EcmlTopic::QuickStart
@@ -225,7 +238,9 @@ impl Demo {
             Self::Projects => "projects.ecml",
             Self::Conditionals => "conditionals.ecml",
             Self::Styling => "styling.ecml",
+            Self::Optional => "optional.ecml",
             Self::Components => "components.ecml",
+            Self::RustWidgets => "widgets.ecml",
             Self::Template => "template.ecml",
             Self::Slot => "slot.ecml",
             Self::TextEvents => "text_events.ecml",
@@ -251,7 +266,9 @@ impl Demo {
             Self::Projects => include_str!("templates/projects.ecml"),
             Self::Conditionals => include_str!("templates/conditionals.ecml"),
             Self::Styling => include_str!("templates/styling.ecml"),
+            Self::Optional => include_str!("templates/optional.ecml"),
             Self::Components => include_str!("templates/components.ecml"),
+            Self::RustWidgets => include_str!("templates/widgets.ecml"),
             Self::Template => include_str!("templates/template.ecml"),
             Self::Slot => include_str!("templates/slot.ecml"),
             Self::TextEvents => include_str!("templates/text_events.ecml"),

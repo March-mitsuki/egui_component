@@ -15,6 +15,8 @@ pub struct State {
     pub show_focus: bool,
     /// The segmented_control demo's choice: "all", "active" or "completed".
     pub filter: String,
+    /// The Rust widget demo's slider, from 0.0 to 1.0.
+    pub volume: f32,
 }
 pub struct Project {
     pub name: String,
@@ -73,6 +75,11 @@ pub fn builder() -> ecml::Builder<State> {
             let done = s.todos.iter().filter(|t| t.done).count();
             done as f32 / s.todos.len().max(1) as f32
         })
+        // An Option binding: None leaves an optional attribute unset.
+        .bind("next_todo", |s| {
+            s.todos.iter().find(|t| !t.done).map(|t| t.title.clone())
+        })
+        .bind("volume_percent", |s| (s.volume * 100.0).round() as i32)
         // Handlers for @click.
         .on("increment", |s| s.count += 1)
         .on("reset", |s| s.count = 0)
@@ -93,6 +100,33 @@ pub fn builder() -> ecml::Builder<State> {
                 title,
                 done: false,
             });
+        })
+        // A Rust widget: egui code drawn as <x-volume>. It reads state and queues changes.
+        .widget("volume", |w| {
+            w.show(|ui, cx| {
+                let mut volume = cx.state().volume;
+                let response =
+                    ui.add(eframe::egui::Slider::new(&mut volume, 0.0..=1.0).show_value(false));
+                if response.changed() {
+                    cx.update(move |s| s.volume = volume);
+                }
+                response
+            })
+        })
+        // A container widget: Rust draws the frame and places the template's slot content.
+        .widget("group", |w| {
+            w.prop::<Option<String>>("title")
+                .slots(["default"])
+                .show(|ui, cx| {
+                    eframe::egui::Frame::group(ui.style())
+                        .show(ui, |ui| {
+                            if let Some(title) = cx.prop::<Option<String>>("title") {
+                                ui.strong(title);
+                            }
+                            cx.slot("default", ui);
+                        })
+                        .response
+                })
         })
         // A list for e-for: rows to show, lookup by key, the key, and row registrations.
         .list(
