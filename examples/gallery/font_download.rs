@@ -1,4 +1,6 @@
-//! Native and Web galleries start with default fonts and download CJK in the background.
+//! Galleries start with default fonts and add CJK in the background: a native build reads
+//! the font from this repository, and the Web build (or a native one without the file)
+//! downloads it.
 use crate::i18n::Locale;
 use eframe::egui;
 use egui_component::{components::progress, consts::FONT_MANAGER, font::manager::Blob, toast};
@@ -11,6 +13,12 @@ use std::{
 };
 
 /// Noto Sans CJK, a variable collection: every weight of every CJK region in one file.
+#[cfg(not(target_arch = "wasm32"))]
+const FONT_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/examples/assets/NotoSansCJK-VF.otf.ttc"
+);
+/// The same file on GitHub, for the Web build.
 const FONT_URL: &str = "https://raw.githubusercontent.com/March-mitsuki/egui_component/main/examples/assets/NotoSansCJK-VF.otf.ttc";
 const MAX_BYTES: usize = 50 * 1024 * 1024;
 const FAMILY: &str = "gallery-cjk";
@@ -63,6 +71,23 @@ pub fn use_locale(locale: Locale) {
     }
 }
 
+/// Makes `bytes` the CJK fallback, in the face of the UI's language.
+fn install(bytes: Vec<u8>) -> Result<(), String> {
+    let mut collection = COLLECTION.lock().unwrap();
+    collection.data = Some(Arc::new(bytes));
+    collection.registered = None;
+    match collection.register() {
+        Ok(()) => {
+            FONT_MANAGER.set_fallback_chain(&[FAMILY]);
+            Ok(())
+        }
+        Err(error) => {
+            collection.data = None;
+            Err(error)
+        }
+    }
+}
+
 #[derive(Default)]
 struct Download {
     bytes: Vec<u8>,
@@ -72,6 +97,33 @@ struct Download {
 }
 
 pub fn start(ctx: &egui::Context) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // Reading and parsing 30 MiB takes a moment; keep it off the first frame.
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let loaded = std::fs::read(FONT_PATH)
+                .map_err(|error| error.to_string())
+                .and_then(install);
+            match loaded {
+                Ok(()) => {
+                    tracing::info!("Loaded the CJK font from {FONT_PATH}");
+                    ctx.request_repaint();
+                }
+                Err(error) => {
+                    tracing::info!(
+                        "Cannot use the local CJK font {FONT_PATH} ({error}); downloading it"
+                    );
+                    download(&ctx);
+                }
+            }
+        });
+    }
+    #[cfg(target_arch = "wasm32")]
+    download(ctx);
+}
+
+fn download(ctx: &egui::Context) {
     let state = Arc::new(Mutex::new(Download::default()));
     let content_state = state.clone();
     let id = Arc::new(AtomicU64::new(u64::MAX));
@@ -144,19 +196,7 @@ pub fn start(ctx: &egui::Context) {
             }
             Ok(ehttp::streaming::Part::Chunk(chunk)) => {
                 if chunk.is_empty() {
-                    let mut collection = COLLECTION.lock().unwrap();
-                    collection.data = Some(Arc::new(std::mem::take(&mut state.bytes)));
-                    collection.registered = None;
-                    match collection.register() {
-                        Ok(()) => {
-                            FONT_MANAGER.set_fallback_chain(&[FAMILY]);
-                            Ok(true)
-                        }
-                        Err(error) => {
-                            collection.data = None;
-                            Err(error)
-                        }
-                    }
+                    install(std::mem::take(&mut state.bytes)).map(|()| true)
                 } else if state.bytes.len().saturating_add(chunk.len()) > MAX_BYTES {
                     Err("Font exceeds 50 MiB".into())
                 } else {
