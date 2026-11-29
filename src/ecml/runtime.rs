@@ -15,7 +15,7 @@ use super::{source, template};
 use crate::{
     components::{
         button, card, checkbox, icon, icon_button, progress, scroll_area, segmented_control,
-        select, separator, switch, text, text_edit, tooltip,
+        select, separator, slider, switch, text, text_edit, tooltip,
     },
     theme::Theme,
 };
@@ -1795,6 +1795,7 @@ fn render<S: 'static>(
                     placeholder,
                     disabled,
                     is_invalid,
+                    aria_label,
                     file,
                     line,
                     column,
@@ -1817,9 +1818,11 @@ fn render<S: 'static>(
                         style = style.popup_max_height(rt.float(access, height));
                     }
                     let placeholder = rt.optional_text(access, placeholder.as_ref());
+                    let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let mut options = select::Options::default()
                         .disabled(rt.boolean(access, disabled))
                         .is_invalid(rt.boolean(access, is_invalid));
+                    options.aria_label = aria_label.as_deref();
                     if let Some(placeholder) = &placeholder {
                         options = options.placeholder(placeholder);
                     }
@@ -1862,6 +1865,8 @@ fn render<S: 'static>(
                     read_only,
                     input_type,
                     password_toggle_aria_label,
+                    aria_label,
+                    multiline,
                     autofocus,
                     submit,
                     cancel,
@@ -1894,6 +1899,7 @@ fn render<S: 'static>(
                         .unwrap_or_default();
                     let toggle_label =
                         rt.optional_text(access, password_toggle_aria_label.as_ref());
+                    let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let mut options = text_edit::Options::default()
                         .placeholder(&placeholder)
                         .input_type(rt.value(access, input_type))
@@ -1903,7 +1909,26 @@ fn render<S: 'static>(
                     if let Some(label) = &toggle_label {
                         options = options.password_toggle_aria_label(label);
                     }
-                    let response = text_edit::render(ui, &mut value, style, options);
+                    options.aria_label = aria_label.as_deref();
+                    let response = match multiline {
+                        Some(lines) => {
+                            let rows = rt.number(access, &lines.rows);
+                            let style = match &lines.max_rows {
+                                Some(max) => style.max_rows(
+                                    rt.optional_number(access, max).map(usize::from),
+                                ),
+                                None => style,
+                            };
+                            text_edit::render_multiline(
+                                ui,
+                                &mut value,
+                                usize::from(rows),
+                                style,
+                                options,
+                            )
+                        }
+                        None => text_edit::render(ui, &mut value, style, options),
+                    };
                     if response.changed() {
                         rt.write(access, *model, Value::String(value));
                     }
@@ -1950,6 +1975,60 @@ fn render<S: 'static>(
                                 rt.handle(access, handler);
                             }
                         }
+                    }
+                    Some(response)
+                }
+                Kind::Slider {
+                    model,
+                    min,
+                    max,
+                    step,
+                    width,
+                    disabled,
+                    aria_label,
+                    file,
+                    line,
+                    column,
+                } => {
+                    let Value::F32(mut value) = rt.get(access, *model) else {
+                        unreachable!()
+                    };
+                    let (lo, hi) = (rt.float(access, min), rt.float(access, max));
+                    if hi <= lo && rt.runtime_error.is_none() {
+                        rt.runtime_error = Some(Error {
+                            file: file.to_string(),
+                            line: *line,
+                            column: *column,
+                            message: format!(
+                                "'max' is {hi:?}, but must be greater than 'min' ({lo:?}); the slider does not respond"
+                            ),
+                        });
+                    }
+                    let mut style = slider::Style::new(theme);
+                    if let Some(width) = width {
+                        style = style.width(rt.float(access, width));
+                    }
+                    let aria_label = rt.optional_text(access, aria_label.as_ref());
+                    let mut options =
+                        slider::Options::default().disabled(rt.boolean(access, disabled));
+                    if let Some(step) = step {
+                        let step = rt.float(access, step);
+                        if step == 0.0 && rt.runtime_error.is_none() {
+                            rt.runtime_error = Some(Error {
+                                file: file.to_string(),
+                                line: *line,
+                                column: *column,
+                                message: "'step' is 0.0, but must be greater than 0; one hundredth of the range is used".into(),
+                            });
+                        }
+                        if step > 0.0 {
+                            options = options.step(step);
+                        }
+                    }
+                    options.aria_label = aria_label.as_deref();
+                    let response = slider::render(ui, &mut value, lo..=hi, style, options);
+                    if response.changed() {
+                        rt.write(access, *model, Value::F32(value));
                     }
                     Some(response)
                 }

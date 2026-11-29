@@ -14,9 +14,9 @@ Breaking changes and migration instructions are recorded here.
   - `code`: `selectable`.
   - `button`: `state`, and the new `aria_label`.
   - `switch`: `disabled`, and the new `aria_label`.
-  - `text_edit` (`render` and `render_multiline`): `placeholder` and `input_type`, and the new `disabled`, `read_only` and `password_toggle_aria_label` (default `"Show password"`).
-  - `select`: `placeholder`, `disabled`, `is_invalid` and `popup_close_behavior`; `render(ui, id, selected_text, style, options, menu_render)`.
-  - `slider`: `disabled` and `step`.
+  - `text_edit` (`render` and `render_multiline`): `placeholder` and `input_type`, and the new `disabled`, `read_only`, `password_toggle_aria_label` (default `"Show password"`) and `aria_label`.
+  - `select`: `placeholder`, `disabled`, `is_invalid` and `popup_close_behavior`, and the new `aria_label`; `render(ui, id, selected_text, style, options, menu_render)`.
+  - `slider`: `disabled` and `step`, and the new `aria_label`.
   - `segmented_control`: `disabled`.
   - `accordion`: `default_open` and `disabled`, and the `description` parameter, which becomes `Options::description`: `render(ui, id, title, open, body, style, options)`.
   - `avatar` and `icon`: `sense`, into the existing `icon::Options`.
@@ -28,7 +28,7 @@ Breaking changes and migration instructions are recorded here.
   - `icon_menu_button`: `menu.close_behavior` as `close_behavior`, and the new `menu_handle_aria_label` (default `"More options"`).
   - `menu_button` and `tooltip`: `close_behavior`; `menu_button::render(ui, id, button_render, menu_render, style, options)` and `tooltip::render(target, content, &style, options)`.
 
-  An `aria_label` option names a control for screen readers, like `aria-label`, replacing its visible text: for example `.aria_label("Delete Buy milk")` on one of many Delete buttons, or on a switch, which has no text. `checkbox`, `drawer`, `calendar` and `date_picker` are new in this release and follow the same split.
+  An `aria_label` option names a control for screen readers, like `aria-label`, replacing its visible text: for example `.aria_label("Delete Buy milk")` on one of many Delete buttons, or on a switch, slider or input without a visible label. A `text_edit` placeholder is not a name, since it disappears once there is text. `checkbox`, `drawer`, `calendar` and `date_picker` are new in this release and follow the same split.
 - `color_picker::Style` replaces `size: f32` with `width: f32` and `height: f32`. To keep a square swatch, set both to the previous size. Full struct literals also need `border_stroke` and `corner_radius`. Use `Style::new(theme).width(...).height(...)` to keep the default border and radius, or override them with `.border_stroke(...)` and `.corner_radius(...)`. The default swatch is still 32 × 32, and its transparency checkerboard keeps square tiles inside the rounded outline.
 - `icon_button::Style` replaces the public `size: f32` field with `width: f32` and `height: f32`. Replace direct reads of `style.size` with the dimension you need. In struct literals, replace `size` with both fields. The `.size(value)` builder still sets both dimensions, while `.width(value)` and `.height(value)` set them independently.
 - `button::Style` adds the public `content_align: egui::Align` field. Add `content_align: egui::Align::Center` to struct literals that list every field to preserve centered alignment. Include the field or use `..` in exhaustive destructuring patterns. Constructors default to `Center`. Use `.content_align(...)` with `Min`, `Center`, or `Max` to align the entire content group to the left, center, or right.

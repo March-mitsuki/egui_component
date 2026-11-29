@@ -350,6 +350,7 @@ pub enum EcmlTopic {
     Checkbox,
     SegmentedControl,
     Select,
+    Slider,
     Progress,
     Icon,
     Layout,
@@ -383,6 +384,7 @@ impl EcmlTopic {
         Self::Checkbox,
         Self::SegmentedControl,
         Self::Select,
+        Self::Slider,
         Self::Progress,
         Self::Icon,
         Self::Layout,
@@ -405,6 +407,7 @@ impl EcmlTopic {
             Self::IconButton => "icon-button",
             Self::SegmentedControl => "segmented-control",
             Self::Select => "select",
+            Self::Slider => "slider",
             Self::Progress => "progress",
             Self::Icon => "icon",
             Self::TextEdit => "text-edit",
@@ -445,6 +448,7 @@ impl EcmlTopic {
             | Self::IconButton
             | Self::SegmentedControl
             | Self::Select
+            | Self::Slider
             | Self::Progress
             | Self::Icon
             | Self::TextEdit
@@ -468,6 +472,7 @@ impl EcmlTopic {
             Self::IconButton => "icon_button",
             Self::SegmentedControl => "segmented_control",
             Self::Select => "select",
+            Self::Slider => "slider",
             Self::Progress => "progress",
             Self::Icon => "icon",
             Self::TextEdit => "text_edit",
@@ -513,6 +518,7 @@ impl EcmlTopic {
             Self::IconButton => "ecml.iconButton:body",
             Self::SegmentedControl => "ecml.segmentedControl:body",
             Self::Select => "ecml.select:body",
+            Self::Slider => "ecml.slider:body",
             Self::Progress => "ecml.progress:body",
             Self::Icon => "ecml.icon:body",
             Self::TextEdit => "ecml.textEdit:body",

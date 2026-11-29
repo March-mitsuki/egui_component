@@ -4600,3 +4600,250 @@ fn choice_containers_are_checked() {
         "not a loop alias",
     );
 }
+
+#[derive(Default)]
+struct Inputs {
+    volume: f32,
+    lo: f32,
+    hi: f32,
+    note: String,
+    other: String,
+    rows: u8,
+    cancels: usize,
+    blurs: usize,
+}
+fn inputs(template: &str) -> Result<View<Inputs>, Error> {
+    View::<Inputs>::builder()
+        .model("volume", |s| s.volume, |s, v| s.volume = v)
+        .model("note", |s| s.note.clone(), |s, v| s.note = v)
+        .model("other", |s| s.other.clone(), |s, v| s.other = v)
+        .bind("lo", |s| s.lo)
+        .bind("hi", |s| s.hi)
+        .bind("rows", |s| s.rows)
+        .bind("none_rows", |_| None::<u8>)
+        .on("cancel", |s| s.cancels += 1)
+        .on("blur", |s| s.blurs += 1)
+        .load(Source::inline("inputs.ecml", template))
+}
+
+#[test]
+fn slider_writes_its_model_once_and_reports_an_empty_bound_range() {
+    let ctx = egui::Context::default();
+    let mut v = inputs(
+        r#"<layout>
+            <slider id="fixed" e-model="volume" min="0.0" max="10.0" step="1.0" width="120.0" />
+            <slider id="bound" e-model="volume" :min="lo" :max="hi" />
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Inputs {
+        hi: 1.0,
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(v.response("fixed").unwrap().rect.width(), 120.0);
+    v.response("fixed").unwrap().request_focus();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    // Each pass draws the slider again; the key moves it once.
+    frame(
+        &ctx,
+        &mut v,
+        &mut state,
+        vec![key(egui::Key::ArrowRight)],
+        true,
+    );
+    assert_eq!(state.volume, 1.0);
+    frame(&ctx, &mut v, &mut state, vec![key(egui::Key::End)], true);
+    // The bound slider's range is 0..=1, so drawing it clamps the shared model.
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(state.volume, 1.0);
+    assert!(v.last_error().is_none());
+
+    state.hi = 0.0;
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let error = v.last_error().expect("empty range");
+    assert!(
+        error
+            .message
+            .contains("'max' is 0.0, but must be greater than 'min' (0.0)"),
+        "{error}"
+    );
+    assert_eq!(error.line, 3);
+    state.hi = 2.0;
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(
+        v.last_error().is_none(),
+        "the error clears once the range is fixed"
+    );
+}
+
+#[test]
+fn multiline_text_edit_inserts_newlines_grows_to_max_rows_and_cancels_on_escape() {
+    let ctx = egui::Context::default();
+    let mut v = inputs(
+        r#"<layout>
+            <text_edit id="note" e-model="note" multiline rows="2" @cancel="cancel" @blur="blur" />
+            <text id="after_note">a</text>
+            <text_edit e-model="other" multiline rows="2" max_rows="3" />
+            <text id="after_three">b</text>
+            <text_edit e-model="other" multiline rows="2" :max_rows="none_rows" />
+            <text id="after_none">c</text>
+            <text_edit e-model="other" multiline :rows="rows" />
+            <text id="after_bound">d</text>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Inputs {
+        other: "1\n2\n3\n4\n5\n6\n7".into(),
+        rows: 1,
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let y = |v: &View<Inputs>, id: &str| v.response(id).unwrap().rect.top();
+    let height = |v: &View<Inputs>, above: &str, below: &str| y(v, below) - y(v, above);
+    let three = height(&v, "after_note", "after_three");
+    let unlimited = height(&v, "after_three", "after_none");
+    let default = height(&v, "after_none", "after_bound");
+    assert!(
+        three < default && default < unlimited,
+        "3 rows {three}, Style's 5 rows {default}, unlimited {unlimited}"
+    );
+
+    v.response("note").unwrap().request_focus();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let empty = y(&v, "after_note");
+    frame(
+        &ctx,
+        &mut v,
+        &mut state,
+        vec![
+            Event::Text("a".into()),
+            key(egui::Key::Enter),
+            Event::Text("b".into()),
+        ],
+        true,
+    );
+    assert_eq!(state.note, "a\nb", "Enter starts a new line, typed once");
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(v.response("note").unwrap().has_focus());
+    assert_eq!(y(&v, "after_note"), empty, "two lines fit the two rows");
+    frame(
+        &ctx,
+        &mut v,
+        &mut state,
+        vec![key(egui::Key::Enter), Event::Text("c".into())],
+        false,
+    );
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(y(&v, "after_note") > empty, "a third line grows it");
+    frame(&ctx, &mut v, &mut state, vec![key(egui::Key::Escape)], true);
+    assert_eq!((state.cancels, state.blurs), (1, 0));
+    assert!(!v.response("note").unwrap().has_focus());
+}
+
+#[test]
+fn aria_label_names_select_slider_and_text_edits() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = inputs(
+        r#"<layout>
+            <slider e-model="volume" min="0.0" max="1.0" aria_label="Volume" />
+            <text_edit e-model="note" placeholder="Type to search" aria_label="Search" />
+            <text_edit e-model="other" multiline :aria_label="'Notes'" />
+        </layout>"#,
+    )
+    .unwrap();
+    let mut picks = picks(
+        r#"<select e-model="choice" aria_label="Project"><choice value="1">One</choice></select>"#,
+    )
+    .unwrap();
+    let theme = theme();
+    let mut state = Inputs::default();
+    let mut pick_state = picks_state();
+    let mut output = ctx.run_ui(RawInput::default(), |ui| {
+        v.show(ui, &theme, &mut state);
+        picks.show(ui, &theme, &mut pick_state);
+    });
+    output.textures_delta.clear();
+    let nodes = output
+        .platform_output
+        .accesskit_update
+        .expect("accesskit enabled")
+        .nodes;
+    let name = |role: Role| {
+        nodes
+            .iter()
+            .find(|(_, n)| n.role() == role)
+            .and_then(|(_, n)| n.label().map(str::to_owned))
+    };
+    assert_eq!(name(Role::Slider).as_deref(), Some("Volume"));
+    assert_eq!(name(Role::ComboBox).as_deref(), Some("Project"));
+    assert_eq!(name(Role::TextInput).as_deref(), Some("Search"));
+    assert_eq!(name(Role::MultilineTextInput).as_deref(), Some("Notes"));
+}
+
+#[test]
+fn slider_and_multiline_attributes_are_checked() {
+    let fails = |template: &str, expected: &str| {
+        let error = inputs(template).err().expect(template);
+        assert!(error.message.contains(expected), "{template}: {error}");
+    };
+    fails(
+        r#"<slider e-model="volume" max="1.0" />"#,
+        "<slider> needs 'min'",
+    );
+    fails(
+        r#"<slider e-model="volume" min="0.0" />"#,
+        "<slider> needs 'max'",
+    );
+    fails(
+        r#"<slider e-model="volume" min="1.0" max="1.0" />"#,
+        "'max' is 1.0, but must be greater than 'min' (1.0)",
+    );
+    fails(
+        r#"<slider e-model="volume" min="0.0" max="1.0" step="0.0" />"#,
+        "'step' must be greater than 0",
+    );
+    fails(
+        r#"<slider e-model="volume" min="0.0" max="1.0" step="-1.0" />"#,
+        "'step' must be at least 0.0",
+    );
+    fails(r#"<slider e-model="note" min="0.0" max="1.0" />"#, "f32");
+    fails(
+        r#"<slider e-model="volume" min="0.0" max="1.0" :width="none" />"#,
+        "this one is required",
+    );
+    fails(
+        r#"<text_edit e-model="note" rows="3" />"#,
+        "'rows' needs a multiline <text_edit>; add 'multiline'",
+    );
+    fails(
+        r#"<text_edit e-model="note" :max_rows="rows" />"#,
+        "':max_rows' needs a multiline",
+    );
+    fails(
+        r#"<text_edit e-model="note" multiline rows="0" />"#,
+        "'rows' must be at least 1",
+    );
+    fails(
+        r#"<text_edit e-model="note" multiline rows="4" max_rows="3" />"#,
+        "'max_rows' is 3, but must be at least 'rows' (4)",
+    );
+    fails(
+        r#"<text_edit e-model="note" multiline input_type="password" />"#,
+        "passwords are single-line",
+    );
+    fails(
+        r#"<text_edit e-model="note" multiline @submit="blur" />"#,
+        "Enter starts a new line",
+    );
+    fails(
+        r#"<text_edit e-model="note" :multiline="rows" />"#,
+        "unknown attribute ':multiline'",
+    );
+    fails(
+        r#"<text_edit e-model="note" multiline="yes" />"#,
+        "'multiline' must be one of true, false",
+    );
+}

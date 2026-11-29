@@ -638,6 +638,22 @@ pub(super) enum Kind {
         placeholder: Option<OptText>,
         disabled: BoolExpr,
         is_invalid: BoolExpr,
+        aria_label: Option<OptText>,
+        file: Rc<str>,
+        line: usize,
+        column: usize,
+    },
+    /// A slider, like the Rust `slider` component, writing an f32 model within
+    /// `min..=max`.
+    Slider {
+        model: Ref,
+        min: Float,
+        max: Float,
+        step: Option<Float>,
+        width: Option<Float>,
+        disabled: BoolExpr,
+        aria_label: Option<OptText>,
+        /// Where the element is written, for a bound range that is empty.
         file: Rc<str>,
         line: usize,
         column: usize,
@@ -653,6 +669,9 @@ pub(super) enum Kind {
         read_only: BoolExpr,
         input_type: Expr<InputType>,
         password_toggle_aria_label: Option<OptText>,
+        aria_label: Option<OptText>,
+        /// `Some` draws `render_multiline` with these rows.
+        multiline: Option<Multiline>,
         autofocus: bool,
         /// Handlers for losing focus by Enter, by Escape, and otherwise.
         submit: Option<Ref>,
@@ -691,6 +710,12 @@ pub(super) enum Kind {
         indeterminate: BoolExpr,
         aria_label: Option<OptText>,
     },
+}
+/// The rows of a multiline text_edit.
+pub(super) struct Multiline {
+    pub rows: Expr<Num<u8>>,
+    /// `None` keeps the Style's default; `Num::None` lets it grow without a limit.
+    pub max_rows: Option<Expr<Num<u8>>>,
 }
 /// A Rust widget prop's value, by its declared type.
 pub(super) enum WidgetProp {
@@ -982,8 +1007,8 @@ fn bool_attrs(tag: &str) -> &'static [&'static str] {
         ],
         "text" => &["underline", "strikethrough", "truncate", "selectable"],
         "button" => &["disabled", "loading"],
-        "text_edit" => &["disabled", "read_only", "autofocus"],
-        "switch" | "segmented_control" => &["disabled"],
+        "text_edit" => &["disabled", "read_only", "autofocus", "multiline"],
+        "switch" | "segmented_control" | "slider" => &["disabled"],
         "select" => &["disabled", "is_invalid"],
         "checkbox" => &["disabled", "indeterminate"],
         "scroll_area" => &[
@@ -1012,6 +1037,7 @@ const BUILT_INS: &[&str] = &[
     "progress",
     "segmented_control",
     "select",
+    "slider",
     "text_edit",
     "switch",
     "checkbox",
@@ -2425,12 +2451,16 @@ impl<'r> Compiler<'r> {
             "select" => &[
                 "e-model", "size", ":size", "color", ":color", "width", ":width",
                 "popup_max_height", ":popup_max_height", "placeholder", ":placeholder",
-                "disabled", ":disabled", "is_invalid", ":is_invalid",
+                "disabled", ":disabled", "is_invalid", ":is_invalid", "aria_label", ":aria_label",
             ],
-            "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", ":width", "placeholder", ":placeholder", "disabled", ":disabled", "read_only", ":read_only", "input_type", ":input_type", "password_toggle_aria_label", ":password_toggle_aria_label", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
+            "slider" => &[
+                "e-model", "min", ":min", "max", ":max", "step", ":step", "width", ":width",
+                "disabled", ":disabled", "aria_label", ":aria_label",
+            ],
+            "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", ":width", "placeholder", ":placeholder", "disabled", ":disabled", "read_only", ":read_only", "input_type", ":input_type", "password_toggle_aria_label", ":password_toggle_aria_label", "aria_label", ":aria_label", "multiline", "rows", ":rows", "max_rows", ":max_rows", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
             "switch" => &["size", ":size", "color", ":color", "disabled", ":disabled", "aria_label", ":aria_label", "e-model"],
             "checkbox" => &["size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate", "aria_label", ":aria_label", "e-model"],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, select, text_edit, switch, checkbox (no aliases), and the names this file imports", e.tag))),
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, select, slider, text_edit, switch, checkbox (no aliases), and the names this file imports", e.tag))),
         };
         let widget = e.tag.starts_with("x-");
         // Every element may be hidden while keeping its space.
@@ -2622,6 +2652,7 @@ impl<'r> Compiler<'r> {
                     placeholder: self.text_attr(&e, "placeholder", true)?,
                     disabled: self.flag(&e, "disabled")?,
                     is_invalid: self.flag(&e, "is_invalid")?,
+                    aria_label: self.text_attr(&e, "aria_label", true)?,
                     file: self.file(),
                     line: at.line,
                     column: at.column,
@@ -2849,7 +2880,121 @@ impl<'r> Compiler<'r> {
                     column: at.column,
                 }
             }
+            "slider" => {
+                let model = self.binding(
+                    &e,
+                    "e-model",
+                    self.attr(&e, "e-model", ""),
+                    Some(ValueKind::F32),
+                    true,
+                    false,
+                )?;
+                let bound = |name: &str| -> Result<Float, Error> {
+                    self.float(&e, name, f32::MIN, f32::MAX, false)?
+                        .ok_or_else(|| {
+                            self.error(
+                                &e,
+                                "",
+                                format!("<slider> needs '{name}', like egui's Slider range"),
+                            )
+                        })
+                };
+                let (min, max) = (bound("min")?, bound("max")?);
+                if let (Expr::Const(Num::Lit(lo)), Expr::Const(Num::Lit(hi))) =
+                    (&min.expr, &max.expr)
+                    && hi <= lo
+                {
+                    return Err(self.error(
+                        &e,
+                        &max.attr,
+                        format!("'max' is {hi:?}, but must be greater than 'min' ({lo:?})"),
+                    ));
+                }
+                let step = self.float(&e, "step", 0.0, f32::MAX, false)?;
+                if let Some(Expr::Const(Num::Lit(v))) = step.as_ref().map(|s| &s.expr)
+                    && *v == 0.0
+                {
+                    return Err(self.error(&e, "step", "'step' must be greater than 0"));
+                }
+                let at = self.error(&e, "", "");
+                Kind::Slider {
+                    model,
+                    min,
+                    max,
+                    step,
+                    width: self.length(&e, "width")?,
+                    disabled: self.flag(&e, "disabled")?,
+                    aria_label: self.text_attr(&e, "aria_label", true)?,
+                    file: self.file(),
+                    line: at.line,
+                    column: at.column,
+                }
+            }
             "text_edit" => {
+                let multiline =
+                    self.choice(&e, "multiline", "false", &["true", "false"])? == "true";
+                let multiline = if multiline {
+                    for name in ["input_type", "password_toggle_aria_label", "@submit"] {
+                        if let Some(attr) = [name.to_owned(), format!(":{name}")]
+                            .into_iter()
+                            .find(|a| e.attrs.contains_key(a))
+                        {
+                            let why = if name == "@submit" {
+                                "Enter starts a new line"
+                            } else {
+                                "passwords are single-line"
+                            };
+                            return Err(self.error(
+                                &e,
+                                &attr,
+                                format!(
+                                    "'{attr}' is not allowed on a multiline <text_edit>: {why}"
+                                ),
+                            ));
+                        }
+                    }
+                    let at_least_one = |v: u8| {
+                        if v >= 1 {
+                            Ok(())
+                        } else {
+                            Err("'rows' must be at least 1".to_owned())
+                        }
+                    };
+                    let rows = self
+                        .numeric::<u8>(&e, "rows", &at_least_one, false)?
+                        .unwrap_or(Expr::Const(Num::Lit(4)));
+                    let max_rows = self.numeric::<u8>(&e, "max_rows", &|_| Ok(()), true)?;
+                    if let (Expr::Const(Num::Lit(rows)), Some(Expr::Const(Num::Lit(max)))) =
+                        (&rows, &max_rows)
+                        && max < rows
+                    {
+                        let attr = if e.attrs.contains_key("max_rows") {
+                            "max_rows"
+                        } else {
+                            ":max_rows"
+                        };
+                        return Err(self.error(
+                            &e,
+                            attr,
+                            format!("'max_rows' is {max}, but must be at least 'rows' ({rows})"),
+                        ));
+                    }
+                    Some(Multiline { rows, max_rows })
+                } else {
+                    for name in ["rows", "max_rows"] {
+                        if let Some(attr) = [name.to_owned(), format!(":{name}")]
+                            .into_iter()
+                            .find(|a| e.attrs.contains_key(a))
+                        {
+                            return Err(self.error(
+                                &e,
+                                &attr,
+                                format!("'{attr}' needs a multiline <text_edit>; add 'multiline'"),
+                            ));
+                        }
+                    }
+                    None
+                };
                 let size = self.value(
                     &e,
                     "size",
@@ -2907,6 +3052,8 @@ impl<'r> Compiler<'r> {
                         "password_toggle_aria_label",
                         true,
                     )?,
+                    aria_label: self.text_attr(&e, "aria_label", true)?,
+                    multiline,
                     autofocus: self.choice(&e, "autofocus", "false", &["true", "false"])? == "true",
                     submit: self.event(&e, "@submit")?,
                     cancel: self.event(&e, "@cancel")?,

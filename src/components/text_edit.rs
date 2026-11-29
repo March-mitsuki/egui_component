@@ -321,6 +321,10 @@ pub struct Options<'a> {
     /// Accessible name of the password visibility toggle. Defaults to
     /// "Show password"; the pressed state tells whether it is visible.
     pub password_toggle_aria_label: &'a str,
+    /// Screen-reader name of the input, like `aria-label`; never drawn. `None` (default)
+    /// leaves the name to a [`field`](super::field) label, if any. The placeholder is
+    /// not a name: it disappears once there is text.
+    pub aria_label: Option<&'a str>,
 }
 impl Default for Options<'_> {
     fn default() -> Self {
@@ -330,6 +334,7 @@ impl Default for Options<'_> {
             disabled: false,
             read_only: false,
             password_toggle_aria_label: "Show password",
+            aria_label: None,
         }
     }
 }
@@ -358,6 +363,22 @@ impl<'a> Options<'a> {
     pub fn password_toggle_aria_label(mut self, label: &'a str) -> Self {
         self.password_toggle_aria_label = label;
         self
+    }
+
+    /// Name the input for screen readers when no visible label names it, e.g.
+    /// "Search".
+    pub fn aria_label(mut self, label: &'a str) -> Self {
+        self.aria_label = Some(label);
+        self
+    }
+}
+
+/// Gives the editor `options.aria_label` as its accessible name.
+fn set_aria_label(ui: &Ui, response: &egui::Response, options: &Options<'_>) {
+    // An empty label would take precedence over a field's `labelled_by`.
+    if let Some(label) = options.aria_label.filter(|label| !label.is_empty()) {
+        ui.ctx()
+            .accesskit_node_builder(response.id, |node| node.set_label(label));
     }
 }
 
@@ -446,6 +467,7 @@ fn render_singleline(
             .min_size(editor_rect.size())
             .align(egui::Align2::LEFT_CENTER),
     );
+    set_aria_label(ui, &response, &options);
 
     // Render the toggle after the input so Tab order is input -> toggle.
     let mut toggle_hovered = false;
@@ -679,6 +701,7 @@ pub fn render_multiline(
             }
         });
         let response = framed.inner;
+        set_aria_label(ui, &response, &options);
         let rect = framed.response.rect;
         // Clicks on the frame's padding or scrollbar gutter focus the editor,
         // like an HTML textarea, without adding a Tab stop.

@@ -220,7 +220,7 @@ so reads cost one clone at most, as before, since a `Value` owns its data; `.bin
 Current values are String, bool, i8, u8, i32, i64, f32 and icons
 (`egui::ImageSource<'static>`, such as `icon::lucide::HEART`; see Icons). Each keeps
 its Rust type, with no coercion between them (see Numbers); editable controls accept String for
-text_edit and bool for switch and checkbox. Getters are evaluated on demand without dependency
+text_edit, f32 for slider and bool for switch and checkbox. Getters are evaluated on demand without dependency
 tracking or caching and must not have business side effects. Setters should only
 synchronously update state. External effects belong in explicit handlers, which
 must not block rendering with long work.
@@ -641,7 +641,8 @@ define Slots {
   - button `size`, `variant`, `color`, `disabled`, `loading` (disabled wins when
     both hold);
   - text_edit `size`, `variant`, `color`, `disabled`, `read_only`, `input_type`
-    (`text`, `password`);
+    (`text`, `password`), and on a multiline one `rows`, `max_rows`;
+  - select `size`, `color`, `disabled`, `is_invalid`; slider `disabled`;
   - icon_button `size`, `variant`, `color`;
   - switch `size`, `color`, `disabled`; checkbox `size`, `color`, `disabled`,
     `indeterminate`; segmented_control `disabled`;
@@ -651,7 +652,8 @@ define Slots {
   - the numeric attributes: layout sizes, `item_spacing.x`, `item_spacing.y` and
     `opacity`; frame margins, `corner_radius` and `stroke.width`; button and
     text_edit `width`; separator `ratio`; progress `value`, `width`, `height`;
-    icon `box_size`, `icon_size`;
+    icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider
+    `min`, `max`, `step`, `width`;
   - the text attributes `placeholder`, `aria_label`, `tooltip` and
     `password_toggle_aria_label`.
 
@@ -678,8 +680,8 @@ Rust code would:
 | Type | Attributes |
 | --- | --- |
 | `i8` (`egui::Margin`) | frame `inner_margin`, `outer_margin` and their sides |
-| `u8` (`egui::CornerRadius`) | frame `corner_radius` and its corners |
-| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; frame `stroke.width`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size` |
+| `u8` | frame `corner_radius` and its corners (`egui::CornerRadius`); multiline text_edit `rows`, `max_rows` |
+| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; frame `stroke.width`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider `min`, `max`, `step`, `width` |
 
 - Literals are Rust decimal literals: `4`, `-4`, `1_000`, `8.0`, `8.`, `1.5e2`.
   A suffix is optional and must match the field (`4_i8`, `4i8`, `8.0_f32`), so
@@ -738,10 +740,33 @@ Rust code would:
   request is repeated once on the next frame, before the field is drawn: a field
   first drawn unfocused can lose a late request on the web, where the text agent
   only takes keyboard input for a field that draws focused.
-- Multiline input is not supported in ECML yet. When it is added to `text_edit`
-  (mapped to `render_multiline`), Enter inserts a newline and `@submit` is
-  rejected on multiline fields; `@cancel` and `@blur` keep their meaning.
-  Single-line-only and multiline-only attributes are validated per mode.
+- On a multiline text_edit Enter inserts a newline, so `@submit` is rejected
+  there; Escape still ends editing (egui drops focus on Escape for multiline
+  editors too), so `@cancel` and `@blur` keep their meaning.
+
+## Multiline text_edit
+
+```html
+<text_edit e-model="note" multiline rows="3" max_rows="8" placeholder="Notes" @blur="save" />
+<text_edit e-model="log" multiline :max_rows="none" read_only />
+```
+
+- `multiline` makes a text_edit draw with `text_edit::render_multiline` instead of
+  `render`. It is a separate attribute rather than a separate tag because Rust
+  keeps both in one module with one `Style` and `Options`, as egui does with
+  `TextEdit::multiline`. It takes only a constant (the shorthand or `"true"`),
+  since it decides which other attributes are valid.
+- `rows` maps to the `rows` parameter, the rows shown at least; it defaults to 4,
+  egui's `desired_rows` default, and must be at least 1. `max_rows` maps to
+  `Style::max_rows`: left out it keeps the Style's default (5), and `none` lets
+  the field grow with its text without a limit. Past the limit the text scrolls
+  inside the frame. Both are `u8`, since ECML has no `usize`; when both are
+  constants, `max_rows` below `rows` is a load error (Rust silently uses the
+  larger one).
+- `input_type`, `password_toggle_aria_label` and `@submit` are rejected on a
+  multiline text_edit (passwords are single-line in Rust; Enter starts a new
+  line), and `rows` and `max_rows` on a single-line one. Every other attribute,
+  including `autofocus` and the other events, works in both modes.
 
 ## Pointer state and visibility
 
@@ -868,20 +893,22 @@ View::<State>::builder()
 <switch e-model="dark" aria_label="Dark mode" />
 ```
 
-- `aria_label` on button, checkbox, switch, icon and progress maps to the
-  components' `Options::aria_label`, and on icon_button to the `aria_label`
+- `aria_label` on button, checkbox, switch, icon, progress, select, slider and
+  text_edit maps to the components' `Options::aria_label`, and on icon_button to the `aria_label`
   parameter of `icon_button::render`, which is why it is required there: the name screen readers announce, replacing the visible
   text, like HTML `aria-label`. It is never drawn. Use it when the visible text
   alone is unclear (many rows' "Delete") or missing (a checkbox without content, a
-  switch).
+  switch, an input without a visible label). A text_edit's `placeholder` is not a
+  name: it is exposed as the placeholder and disappears once there is text. A
+  select's name is read with its selected text, which stays its value.
 - Like `placeholder` it interpolates, and `:aria_label` picks between texts with a
   condition (see Dynamic styling).
 - An icon without `aria_label` is decorative and skipped by screen readers; with
   one it is read as an image. A progress bar's name is read with its percentage.
-- Other elements reject it: text is read as itself, layouts and templates draw no
-  control, and text_edit has no name override in Rust yet. Labelling a text_edit
-  (Rust `field` already links a visible label) and other ARIA properties are future
-  work.
+- Other elements reject it: text is read as itself, and layouts and templates
+  draw no control. Linking a visible label to its control (Rust `field` already
+  does) and other ARIA properties are future work. segmented_control has no group
+  name yet; each choice is read with its own text.
 
 ## Tooltips
 
@@ -976,7 +1003,31 @@ segmented_control and select share these rules for their choices:
 - The popup id derives from the element's ECML identity, so several selects,
   including ones in loops, never interfere. Keyboard navigation is the Rust
   component's.
-- Rust's select has no `aria_label` option, so ECML offers none either.
+- `aria_label` maps to `Options::aria_label`; see Accessible names.
+
+## Slider
+
+```html
+<slider e-model="volume" min="0.0" max="100.0" step="1.0" width="200.0" aria_label="Volume" />
+<slider e-model="ratio" :min="lo" :max="hi" :disabled="locked" />
+```
+
+- It maps to `slider::render`. `e-model` takes an `f32` model only, as
+  `render` takes `&mut f32`; convert other number types in the model's getter
+  and setter.
+- `min` and `max` are required f32 attributes forming the `range` parameter, like
+  egui's `Slider::new`. Constants where `max` is not greater than `min` fail to
+  load; bound values that are not are reported through `last_error()`, and the
+  slider then does not respond, as in Rust. Drawing clamps the model into the
+  range and writes it back, as Rust does.
+- `step` maps to `Options::step`, the keyboard increment: an f32 greater than 0
+  (a bound 0 is reported and falls back to one hundredth of the range). As in
+  Rust, dragging is not snapped to it. `width` maps to `Style::width`, which is
+  not an `Option`, so it does not take `none`; left out it keeps the Style's
+  default.
+- `disabled` and `aria_label` map to the `Options` fields. The slider fires no
+  events: like switch and checkbox it only writes its model. Show the value with
+  `{{ }}` text.
 
 ## Scroll area
 
@@ -1219,14 +1270,14 @@ and invariants stay here. New ECML examples are only for complete application
 scenarios and are named `ecml_*`.
 
 Current adapters are layout, frame, template, slot, card, scroll_area, separator,
-text, button, icon_button, icon, progress, segmented_control, select, text_edit,
-switch and checkbox,
+text, button, icon_button, icon, progress, segmented_control, select, slider,
+text_edit (single-line and multiline), switch and checkbox,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported
 components and Rust widgets as `x-` tags. Events are `@click`, the text_edit
 events, the text click events, and `@click`, `@double_click` and
 `@secondary_click` on Rust widgets. Optional attributes take `none` and
 read-only `Option` bindings. Other events,
-multiline input, Rust-computed style values, other `$theme` fields, nested state
+Rust-computed style values, other `$theme` fields, nested state
 paths, scoped slots, recursive components, more types/components, derive helpers, lazy models and browser hot reload are
 future work, not accepted syntax. A derive helper must remain optional and
 generate the same explicit registration model.

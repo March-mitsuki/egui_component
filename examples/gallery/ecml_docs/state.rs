@@ -15,8 +15,10 @@ pub struct State {
     pub show_focus: bool,
     /// The segmented_control demo's choice: "all", "active" or "completed".
     pub filter: String,
-    /// The Rust widget demo's slider, from 0.0 to 1.0.
+    /// The slider and Rust widget demos' volume, from 0.0 to 1.0.
     pub volume: f32,
+    /// The multiline text_edit demo's text.
+    pub notes: String,
     /// The select demo's project, by name; `None` until one is chosen.
     pub project: Option<String>,
 }
@@ -48,6 +50,9 @@ pub fn builder() -> ecml::Builder<State> {
         )
         // A segmented_control writes the value of the chosen <choice>.
         .model("filter", |s| s.filter.clone(), |s, value| s.filter = value)
+        // A slider writes an f32 model.
+        .model("volume", |s| s.volume, |s, value| s.volume = value)
+        .model("notes", |s| s.notes.clone(), |s, value| s.notes = value)
         // A select also takes an Option<String> model: None shows the placeholder.
         .model(
             "picked_project",

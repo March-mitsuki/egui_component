@@ -145,6 +145,9 @@ pub struct Options<'a> {
     pub is_invalid: bool,
     /// When the popup closes. Defaults to `CloseOnClick`.
     pub popup_close_behavior: egui::PopupCloseBehavior,
+    /// Screen-reader name, like `aria-label`; never drawn. `None` (default) leaves the
+    /// name to a [`field`](super::field) label, if any.
+    pub aria_label: Option<&'a str>,
 }
 impl Default for Options<'_> {
     fn default() -> Self {
@@ -153,6 +156,7 @@ impl Default for Options<'_> {
             disabled: false,
             is_invalid: false,
             popup_close_behavior: egui::PopupCloseBehavior::CloseOnClick,
+            aria_label: None,
         }
     }
 }
@@ -174,6 +178,13 @@ impl<'a> Options<'a> {
 
     pub fn popup_close_behavior(mut self, behavior: egui::PopupCloseBehavior) -> Self {
         self.popup_close_behavior = behavior;
+        self
+    }
+
+    /// Name the select for screen readers when no visible label names it, e.g.
+    /// "Project". The selected text stays its value.
+    pub fn aria_label(mut self, label: &'a str) -> Self {
+        self.aria_label = Some(label);
         self
     }
 }
@@ -243,6 +254,7 @@ pub(crate) fn render_trigger(
         let mut info = egui::WidgetInfo::new(egui::Role::ComboBox);
         info.enabled = !options.disabled && ui.is_enabled();
         info.current_text_value = Some(selected_text.to_owned());
+        info.label = options.aria_label.map(str::to_owned);
         info
     });
     ui.ctx()

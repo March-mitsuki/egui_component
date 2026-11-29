@@ -111,7 +111,7 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 
 状态属于调用方。View 保存访问器和 handler，不持有字段的长期可变引用，也不维护整个应用状态的 JSON 副本。`.model()` 注册返回值的 getter 与接收拥有值的 setter；getter 可以 clone 一个字段，也可以返回计算值（如"全部完成"，其 setter 作用于每一行）。`Value` 拥有自己的数据，所以读取最多一次 clone，与改为返回值之前相同；`.bind()` 注册只读 getter；`.on()` 显式注册 handler。类型校验不得依赖执行 getter。
 
-当前值类型为 String、bool、i8、u8、i32、i64、f32 和图标（`egui::ImageSource<'static>`，例如 `icon::lucide::HEART`，见“图标”）。各类型保持自己的 Rust 类型，彼此之间不做转换（见“数值”）；可编辑控件分别要求 text_edit 的 String，以及 switch 和 checkbox 的 bool。getter 按需执行，没有依赖追踪和缓存，不应产生业务副作用。setter 只应同步更新状态；外部副作用放在显式 handler 中，handler 不应执行阻塞绘制的长任务。
+当前值类型为 String、bool、i8、u8、i32、i64、f32 和图标（`egui::ImageSource<'static>`，例如 `icon::lucide::HEART`，见“图标”）。各类型保持自己的 Rust 类型，彼此之间不做转换（见“数值”）；可编辑控件分别要求 text_edit 的 String、slider 的 f32，以及 switch 和 checkbox 的 bool。getter 按需执行，没有依赖追踪和缓存，不应产生业务副作用。setter 只应同步更新状态；外部副作用放在显式 handler 中，handler 不应执行阻塞绘制的长任务。
 
 `Theme` 是 `View::show` 的参数而不是状态：宿主每次调用都会传入它，`$theme` 路径读取收到的那个主题，所以切换明暗主题不需要重新编译。模板不能替换主题。要让界面切换主题，就注册一个 bool（开关用 `.model("dark", ...)`，按钮用一个翻转它的 handler），由宿主根据这个 bool 选择主题，并同步更新 egui 自身的 visuals。两个示例都是这样做的。不计划提供 runtime 辅助：这只是几行应用代码，而且主题和 egui context 本来就归宿主所有。
 
@@ -313,12 +313,13 @@ define Slots {
 - 目前支持以下属性，均可写常量或 `:` 表达式：
   - text 的 `size`（主题字号 `xxs`–`xl`，或大号加粗的预设 `heading`）、`font_weight`（`thin` … `black`，会覆盖预设的字重）、`color`、`underline`、`strikethrough`、`truncate`、`selectable`；
   - button 的 `size`、`variant`、`color`、`disabled`、`loading`（两者同时成立时以 disabled 为准）；
-  - text_edit 的 `size`、`variant`、`color`、`disabled`、`read_only`、`input_type`（`text`、`password`）；
+  - text_edit 的 `size`、`variant`、`color`、`disabled`、`read_only`、`input_type`（`text`、`password`），多行时还有 `rows`、`max_rows`；
+  - select 的 `size`、`color`、`disabled`、`is_invalid`；slider 的 `disabled`；
   - icon_button 的 `size`、`variant`、`color`；
   - switch 的 `size`、`color`、`disabled`；checkbox 的 `size`、`color`、`disabled`、`indeterminate`；segmented_control 的 `disabled`；
   - icon 的 `color`，与 text 一样是主题颜色；
   - layout 的 `main_wrap`、`main_justify`、`cross_justify`、`take_available_width`、`take_available_height` 和 `disabled`；
-  - 数值属性：layout 的尺寸、`item_spacing.x`、`item_spacing.y` 和 `opacity`；frame 的边距、`corner_radius` 和 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size`；
+  - 数值属性：layout 的尺寸、`item_spacing.x`、`item_spacing.y` 和 `opacity`；frame 的边距、`corner_radius` 和 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size`；select 的 `width`、`popup_max_height`；slider 的 `min`、`max`、`step`、`width`；
   - 文字属性 `placeholder`、`aria_label`、`tooltip` 和 `password_toggle_aria_label`。
 
   button、icon_button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。padding、圆角、palette 等底层 `Style` 字段不开放：它们由主题决定，若要在模板中单独覆盖，需要另行设计机制。
@@ -332,8 +333,8 @@ define Slots {
 | 类型 | 属性 |
 | --- | --- |
 | `i8`（`egui::Margin`） | frame 的 `inner_margin`、`outer_margin` 及其单边 |
-| `u8`（`egui::CornerRadius`） | frame 的 `corner_radius` 及其单角 |
-| `f32` | layout 的 `width`、`min_width`、`max_width`、`height`、`min_height`、`max_height`、`item_spacing.x`、`item_spacing.y`、`opacity`；frame 的 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size` |
+| `u8` | frame 的 `corner_radius` 及其单角（`egui::CornerRadius`）；多行 text_edit 的 `rows`、`max_rows` |
+| `f32` | layout 的 `width`、`min_width`、`max_width`、`height`、`min_height`、`max_height`、`item_spacing.x`、`item_spacing.y`、`opacity`；frame 的 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size`；select 的 `width`、`popup_max_height`；slider 的 `min`、`max`、`step`、`width` |
 
 - 字面量采用 Rust 的十进制写法：`4`、`-4`、`1_000`、`8.0`、`8.`、`1.5e2`。后缀可选，写了就必须与字段类型一致（`4_i8`、`4i8`、`8.0_f32`），所以在边距上写 `4_i32` 会报错。与 Rust 相同，`f32` 字段必须写浮点字面量（`8.0`，不能写 `8`），整数字段必须写整数。不支持十六进制、八进制和二进制。
 - binding 的类型必须与字段完全一致：边距注册为 `i8`，圆角注册为 `u8`，宽度注册为 `f32`。在边距上使用 `i32` 或 `i64` 的 binding 会在加载时报错，并写明需要的类型。类型转换和截断放在 Rust getter 里（`(h / 2.0).clamp(-128.0, 127.0) as i8`）。
@@ -357,7 +358,18 @@ define Slots {
 - handler 与 `@click` 一样无参数，可以是根 handler，也可以是行 handler（如 `todo.save`）。它们与点击一起在遍历结束后按树顺序执行，且只在每帧第一个 pass 收集；同一帧输入的内容（以及循环中缓冲的写回）会先提交。禁用或只读的输入框不触发事件。
 - 带 `@submit` 的 text_edit 按 Enter 后保持焦点（重新请求焦点），因此新建输入框可以连续添加多项。如果 handler 隐藏了该输入框，它在下一个 pass 不再存在，焦点随之结束。不带 `@submit` 时保持 egui 默认行为。
 - `autofocus="true"` 在控件出现时请求焦点：View 首次显示、`e-if` 切换到该分支或循环中新增该行时。View 记录上一帧绘制过的 autofocus 控件；保持身份不变的热更新不会重新聚焦。同一帧有多个控件出现时，最后绘制的获得焦点。禁用的输入框不会被聚焦。焦点请求会在下一帧绘制该输入框之前再执行一次：在 Web 上，首次绘制时未获得焦点的输入框可能丢失迟到的焦点请求，因为文本代理只为绘制时已获得焦点的输入框接收键盘输入。
-- ECML 暂不支持多行输入。以后为 `text_edit` 加入多行模式（映射到 `render_multiline`）时，Enter 用于换行，多行输入框上的 `@submit` 会报错，`@cancel` 和 `@blur` 含义不变。仅单行或仅多行的属性按模式分别校验。
+- 多行 text_edit 中 Enter 用于换行，所以不接受 `@submit`；Escape 仍会结束编辑（egui 的多行编辑框按 Escape 也会失去焦点），所以 `@cancel` 和 `@blur` 含义不变。
+
+## 多行 text_edit
+
+```html
+<text_edit e-model="note" multiline rows="3" max_rows="8" placeholder="Notes" @blur="save" />
+<text_edit e-model="log" multiline :max_rows="none" read_only />
+```
+
+- `multiline` 让 text_edit 改用 `text_edit::render_multiline` 绘制，而不是 `render`。它是一个属性而不是单独的标签，因为 Rust 侧两者在同一个模块里，共用同一套 `Style` 和 `Options`，egui 也是 `TextEdit::multiline`。它只接受常量（简写或 `"true"`），因为它决定了其他哪些属性合法。
+- `rows` 对应 `rows` 参数，即至少显示的行数；默认 4，与 egui 的 `desired_rows` 默认值一致，必须至少为 1。`max_rows` 对应 `Style::max_rows`：不写时保留 Style 的默认值（5），写 `none` 时跟随内容一直变高，没有上限。超过上限后在框内滚动。两者都是 `u8`，因为 ECML 没有 `usize`；两者都是常量且 `max_rows` 小于 `rows` 时在加载时报错（Rust 侧会静默取较大值）。
+- 多行 text_edit 不接受 `input_type`、`password_toggle_aria_label` 和 `@submit`（Rust 的密码模式只支持单行；Enter 用于换行），单行 text_edit 不接受 `rows` 和 `max_rows`。其他属性，包括 `autofocus` 和其余事件，两种模式都可以用。
 
 ## 指针状态与可见性
 
@@ -420,10 +432,10 @@ View::<State>::builder()
 <switch e-model="dark" aria_label="Dark mode" />
 ```
 
-- button、checkbox、switch、icon 和 progress 上的 `aria_label` 映射到组件的 `Options::aria_label`，icon_button 上的映射到 `icon_button::render` 的 `aria_label` 参数，所以在 icon_button 上必填。它是读屏器读出的名称，替代可见文字，与 HTML 的 `aria-label` 相同，不会被绘制。可见文字不够明确（很多行都是“Delete”）或没有可见文字（没有内容的 checkbox、switch）时使用。
+- button、checkbox、switch、icon、progress、select、slider 和 text_edit 上的 `aria_label` 映射到组件的 `Options::aria_label`，icon_button 上的映射到 `icon_button::render` 的 `aria_label` 参数，所以在 icon_button 上必填。它是读屏器读出的名称，替代可见文字，与 HTML 的 `aria-label` 相同，不会被绘制。可见文字不够明确（很多行都是“Delete”）或没有可见文字（没有内容的 checkbox、switch、没有可见标签的输入框）时使用。text_edit 的 `placeholder` 不是名称：它作为占位文字提供给读屏器，输入内容后就不再显示。select 的名称会和当前选中的文字一起读出，选中的文字仍是它的值。
 - 它与 `placeholder` 一样支持插值，`:aria_label` 可以按条件在几段文字之间选择（见“动态样式”）。
 - 没有 `aria_label` 的 icon 是装饰性的，读屏器会跳过；有名称时作为图像读出。进度条的名称会和百分比一起读出。
-- 其他元素不接受它：text 本身就会被读出，layout 和 template 不绘制控件，text_edit 在 Rust 中还没有覆盖名称的选项。为 text_edit 命名（Rust 的 `field` 已经能关联可见标签）以及其他 ARIA 属性留作未来工作。
+- 其他元素不接受它：text 本身就会被读出，layout 和 template 不绘制控件。把可见标签关联到控件（Rust 的 `field` 已经能做到）以及其他 ARIA 属性留作未来工作。segmented_control 整组暂时没有名称，每个选项按自己的文字读出。
 
 ## Tooltip
 
@@ -481,7 +493,19 @@ segmented_control 和 select 的选项使用同一套规则：
 - `size`（`xs`、`sm`、`md`、`lg`，映射 `SelectSize`）和 `color`（色阶）传给 `Style::new`。`width` 映射 `Style::width`，是可选属性，可以写 `none`；`popup_max_height` 是 f32，映射 `Style::popup_max_height`。
 - `placeholder`（文字，支持插值，默认是 Rust 的 "Select..."）、`disabled` 和 `is_invalid` 映射 `Options` 中的同名字段，可以写 `:` 表达式，bool 属性可以用简写。`popup_close_behavior` 暂不开放：选中后总是关闭弹出菜单。
 - 弹出菜单的 id 由元素的 ECML 身份派生，所以多个 select（包括循环中的）互不干扰。键盘导航沿用 Rust 组件的实现。
-- Rust 的 select 没有 `aria_label` 选项，ECML 也不单独提供。
+- `aria_label` 映射到 `Options::aria_label`，见“无障碍名称”。
+
+## Slider
+
+```html
+<slider e-model="volume" min="0.0" max="100.0" step="1.0" width="200.0" aria_label="Volume" />
+<slider e-model="ratio" :min="lo" :max="hi" :disabled="locked" />
+```
+
+- 它映射到 `slider::render`。`e-model` 只接受 `f32` model，因为 `render` 接受的是 `&mut f32`；其他数值类型请在 model 的 getter 和 setter 里转换。
+- `min` 和 `max` 是必填的 f32 属性，组成 `range` 参数，与 egui 的 `Slider::new` 一样。常量的 `max` 不大于 `min` 时无法加载；binding 的值出现这种情况时通过 `last_error()` 报告，滑块和 Rust 侧一样不再响应。绘制时会把 model 截断到范围内并写回，与 Rust 一致。
+- `step` 对应 `Options::step`，即键盘每次的增量：必须是大于 0 的 f32（binding 为 0 时报告错误，并退回到范围的百分之一）。与 Rust 一样，拖动不会对齐到 step。`width` 对应 `Style::width`，它不是 `Option`，所以不接受 `none`；不写时保留 Style 的默认值。
+- `disabled` 和 `aria_label` 映射到 `Options` 的同名字段。滑块不触发事件：与 switch 和 checkbox 一样只写入 model。要显示当前值，用 `{{ }}` 文字。
 
 ## Scroll area
 
@@ -624,7 +648,7 @@ View::<State>::builder()
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、frame、template、slot、card、scroll_area、separator、text、button、icon_button、icon、progress、segmented_control、select、text_edit、switch、checkbox，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`。可选属性接受 `none` 和只读的 `Option` binding。其他事件、多行输入、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、template、slot、card、scroll_area、separator、text、button、icon_button、icon、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 

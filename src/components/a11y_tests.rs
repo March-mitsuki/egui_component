@@ -683,3 +683,72 @@ fn aria_label_replaces_the_visible_name() {
     );
     assert_eq!(name_of(Role::Switch), ["Dark mode".into()].into());
 }
+
+#[test]
+fn aria_label_names_inputs_without_a_visible_label() {
+    use super::{slider, text_edit};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let theme = theme();
+    let (mut volume, mut query, mut note) = (0.5, String::new(), String::new());
+    let nodes = nodes(&ctx, |ui| {
+        let volume_label = slider::Options::default().aria_label("Volume");
+        slider::render(
+            ui,
+            &mut volume,
+            0.0..=1.0,
+            slider::Style::new(&theme),
+            volume_label,
+        );
+        let project = select::Options::default().aria_label("Project");
+        select::render(
+            ui,
+            egui::Id::unique("project"),
+            "Apple",
+            select::Style::new(&theme, None, select::SelectSize::Md),
+            project,
+            |_| {},
+        );
+        let search = text_edit::Options::default()
+            .placeholder("Type to search")
+            .aria_label("Search");
+        text_edit::render(
+            ui,
+            &mut query,
+            text_edit::Style::new_outline_md(&theme),
+            search,
+        );
+        let notes = text_edit::Options::default().aria_label("Notes");
+        text_edit::render_multiline(
+            ui,
+            &mut note,
+            3,
+            text_edit::Style::new_outline_md(&theme),
+            notes,
+        );
+    });
+    let named = |role: Role| -> std::collections::BTreeSet<_> {
+        nodes
+            .iter()
+            .filter(|n| n.role() == role)
+            .map(|n| n.label().unwrap_or_default().to_owned())
+            .collect()
+    };
+    assert_eq!(named(Role::Slider), ["Volume".into()].into());
+    assert_eq!(named(Role::ComboBox), ["Project".into()].into());
+    let combo = nodes.iter().find(|n| n.role() == Role::ComboBox).unwrap();
+    assert_eq!(
+        combo.value(),
+        Some("Apple"),
+        "the selection stays the value"
+    );
+    assert_eq!(
+        named(Role::TextInput)
+            .union(&named(Role::MultilineTextInput))
+            .cloned()
+            .collect::<Vec<_>>(),
+        vec!["Notes".to_owned(), "Search".to_owned()]
+    );
+    let search = nodes.iter().find(|n| n.label() == Some("Search")).unwrap();
+    assert_eq!(search.placeholder(), Some("Type to search"));
+}
