@@ -1,7 +1,7 @@
 use crate::i18n::Locale;
 use eframe::egui;
 use egui_component::{
-    components::{button, dialog, text},
+    components::{button, dialog, modal, text},
     theme::Theme,
 };
 pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
@@ -17,26 +17,31 @@ pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
     {
         open = true;
     }
-    if open {
-        dialog::render(
-            ui.ctx(),
-            |ui| {
-                dialog::render_header(
+    let response = dialog::render(
+        ui.ctx(),
+        id.with("dialog"),
+        open,
+        |slots| {
+            slots.header(|ui| {
+                modal::render_header(
                     ui,
                     theme,
                     locale.text("demo.dialog:heading"),
-                    || open = false,
-                    dialog::HeaderOptions {
+                    modal::HeaderOptions {
                         close_aria_label: locale.text("common:close"),
                     },
                 );
+            });
+            slots.body(|ui| {
                 text::render(
                     ui,
                     locale.text("demo.dialog:body"),
                     text::Style::new(theme),
                     Default::default(),
                 );
-                ui.add_space(16.0);
+            });
+            slots.footer(|ui| {
+                ui.add_space(8.0);
                 if button::render(
                     ui,
                     locale.text("demo.dialog:confirm"),
@@ -45,12 +50,16 @@ pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
                 )
                 .clicked()
                 {
-                    open = false;
+                    ui.close();
                 }
-            },
-            dialog::Style::new(theme).size((280.0, 0.0)),
-            dialog::Options::default().title("gallery-dialog"),
-        );
+            });
+        },
+        dialog::Style::new(theme).size((280.0, 0.0)),
+        Default::default(),
+    );
+    // Every close request (close button, Escape, backdrop, the button above) ends here.
+    if response.should_close() {
+        open = false;
     }
     ui.data_mut(|data| data.insert_temp(id, open));
 }

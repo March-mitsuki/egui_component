@@ -1,7 +1,7 @@
 use crate::i18n::Locale;
 use eframe::egui;
 use egui_component::{
-    components::{button, drawer},
+    components::{button, drawer, modal},
     theme::Theme,
 };
 
@@ -25,11 +25,11 @@ pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
         open,
         |drawer| {
             drawer.header(|ui| {
-                drawer::render_header(
+                modal::render_header(
                     ui,
                     theme,
                     locale.text("demo.drawer:heading"),
-                    drawer::HeaderOptions {
+                    modal::HeaderOptions {
                         close_aria_label: locale.text("common:close"),
                     },
                 );

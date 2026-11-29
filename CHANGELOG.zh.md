@@ -22,7 +22,6 @@
   - `avatar` 和 `icon`：`sense`（`icon` 的移入已有的 `icon::Options`）。
   - `navigation`：新增的 `current_kind`。
   - `scroll_area`（`render` 和 `render_global`）：`scroll_offset`。
-  - `dialog`：`title`，用于标识模态框。
   - `window`：`init_pos` 和 `collapsible`，移入新增的 `window::Options`。
   - `color_picker`：`alpha` 和 `disabled`，移入已有的 `color_picker::Options`。
   - `icon_menu_button`：`menu.close_behavior`（改为 `close_behavior`），以及新增的 `menu_handle_aria_label`（默认 `"More options"`）。
@@ -46,7 +45,9 @@
 - `icon_button::render` 新增无障碍名称参数：`render(ui, icon, aria_label, style)`。屏幕阅读器会读出 `aria_label`（相当于 `aria-label`），它不会被绘制。请传入简短、已本地化的操作名称，例如 `"关闭"`。在整个 crate 中，`label` 指显示在界面上的文字，`aria_label` 指只给屏幕阅读器读的名称。
 - `icon::render` 新增参数 `options: icon::Options`：`render(ui, icon, style, options)`。装饰性图标传 `Default::default()`。设置 `Options::aria_label` 可以为图标命名：可交互的图标（例如用 `icon::Options::default().sense(egui::Sense::drag())` 做拖拽把手）会作为按钮，只能悬停的图标会作为图片。可交互但没有设置名称的图标，在 debug 构建下会记录一次警告。
 - 删除 `calendar::render_with_options`、`date_picker::render_with_options` 和 `color_picker::render_with_options`，`render` 改为把原来的 `options` 作为最后一个参数。把 `render_with_options` 调用改名为 `render`，原有的 `render` 调用末尾补上 `Default::default()`。
-- `dialog::render_header` 和 `drawer::render_header` 末尾新增参数 `options: HeaderOptions`，`window::render` 新增 `options: window::Options`。传 `Default::default()` 即可；设置 `close_aria_label`（`window` 还有 `collapse_aria_label`）可以本地化关闭按钮和折叠按钮的屏幕阅读器名称，默认值为 `"Close"` 和 `"Collapse"`。
+- `window::render` 末尾新增参数 `options: window::Options`。传 `Default::default()` 即可；设置 `close_aria_label` 和 `collapse_aria_label` 可以本地化关闭按钮和折叠按钮的屏幕阅读器名称，默认值为 `"Close"` 和 `"Collapse"`。
+- `dialog::render` 改为和 `drawer::render` 相同的用法：`render(ctx, id, open, renderer, style, options) -> DialogResponse<R>`。请每帧传入你的 `open` 状态调用它，而不是只在打开时调用；`open` 为 false 时它什么也不画。`id`（`Hash + Debug`）用于标识模态框，必须稳定且唯一，取代被删除的 `Options::title`。关闭请求不会修改 `open`：读取 `response.close_reason()`（或 `should_close()`）后自己设置 `open = false`，保持打开即可否决这次关闭。新增的 `CloseReason` 区分关闭按钮、Escape、点击遮罩和内容调用 `ui.close()` 四种来源，新增的 `Options::close_on_escape` 和 `close_on_backdrop`（默认 `true`）可以关掉前两种。renderer 改为接收和 `drawer` 共用的 `modal::Slots`，在上面注册 `header`、`body` 和 `footer`，三者都可省略；renderer 可以返回值，从 `response.inner` 读取。只有 body 会滚动：dialog 随内容长高，最高到屏幕高度（设置了 `Style::size.1` 时取该值），header 和 footer 始终可见。把 `if open { dialog::render(ctx, |ui| { ... }, style, Options::default().title("x")); }` 改为 `let r = dialog::render(ctx, "x", open, |slots| slots.body(|ui| { ... }), style, Default::default()); if r.should_close() { open = false; }`，再把 `render_header` 移到 `slots.header` 里，操作按钮移到 `slots.footer` 里。
+- `dialog::render_header` 移到 `drawer` 共用的 `modal::render_header`，末尾新增参数 `options: modal::HeaderOptions`：`render_header(ui, theme, title, options) -> bool`。删除 `on_close` 闭包：关闭按钮通过 `close_reason()` 报告为 `CloseReason::CloseButton`，所以请在 `render` 之后一处处理所有关闭方式；返回值表示本帧是否点击了关闭按钮。options 传 `Default::default()` 即可，设置 `close_aria_label` 可以本地化关闭按钮的屏幕阅读器名称，默认值为 `"Close"`。`dialog::HeaderOptions` 移到 `modal::HeaderOptions`。
 - `toast::custom` 在 `content` 前新增参数 `announcement: Option<&str>`：`custom(ctx, kind, duration, announcement, content)`。内容自己绘制了文字时传 `None`，屏幕阅读器会读出这些文字；内容没有文字（例如只有进度条）时，传 `Some("...")` 作为 toast 的播报名称。
 - `progress::render` 在末尾新增参数 `options: progress::Options`：`render(ui, value, style, options)`。传 `Default::default()` 即可；如需让屏幕阅读器读出进度条的名称，设置 `Options::aria_label`，例如 `progress::Options::default().aria_label("上传")`，名称会和百分比一起读出。
 - `navigation::render` 的第三个参数由 `selected` 改名为 `current`，类型和含义不变。
@@ -96,7 +97,7 @@
 - 键盘焦点环现在统一画在控件内侧，不会被裁剪，也不额外占用空间。焦点环与控件填充之间有一条 1px 的黑色或白色细线（取与焦点环对比度更高的一个，见 `FocusRing::separator_color`），因此在实心填充上也清晰可见，例如以前看不到焦点环的 calendar 选中日期。以前大多数焦点环画在控件外侧，并且会压住控件边缘。
 - 按钮、图标按钮、开关、select 的触发按钮与选项、头像、窗口折叠按钮和菜单触发按钮，现在会通过 AccessKit 向屏幕阅读器提供角色、名称和状态（按下、选中、展开）。
 - `field::render` 将标签与控件关联（相当于 `<label for>`），屏幕阅读器会把标签读作控件名称。`Form::field` 和 `field_with_error` 在显示错误时把字段标记为无效，并把错误信息关联为字段的描述（相当于 `aria-invalid` 和 `aria-describedby`）。
-- `dialog::render` 和 `drawer::render` 以模态对话框提供给屏幕阅读器（`role="dialog"`、`aria-modal`）。`dialog::render_header` 和 `drawer::render_header` 用其标题为所在对话框命名（相当于 `aria-labelledby`）。
+- `dialog::render` 和 `drawer::render` 以模态对话框提供给屏幕阅读器（`role="dialog"`、`aria-modal`）。`modal::render_header` 用其标题为所在对话框命名（相当于 `aria-labelledby`）。
 - `tooltip::render` 把显示中的提示关联为目标控件的描述。`date_picker` 的触发按钮声明弹出对话框，弹出的日历是非模态对话框。日历中的日期会报告是否选中，今天以 `aria-current="date"` 的方式标记。
 - `slider` 会报告最小值、最大值和步长。在聚焦的 slider 上按方向键时，焦点不再同时跳到相邻控件。
 - 颜色选择器的饱和度/亮度平面和色相/透明度滑条现在会显示焦点环，并可用方向键调整（每次 1%，按住 Shift 为 10%）。它们以滑块的角色提供给屏幕阅读器，名称默认为英文，可通过 `color_picker::Options::aria_labels` 本地化。

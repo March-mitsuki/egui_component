@@ -98,12 +98,17 @@ fn dialog_key(ctx: &Context) -> Id {
     Id::unique("egui_component_current_dialog").with(ctx.viewport_id())
 }
 
+fn close_button_key(node: Id) -> Id {
+    node.with("egui_component_close_button")
+}
+
 /// Exposes `ui` as a modal dialog (`role="dialog"` with `aria-modal`) and
-/// makes it the target of [`label_dialog`] while `add_contents` runs.
+/// makes it the target of [`label_dialog`] and [`mark_close_button`] while
+/// `add_contents` runs. Also returns whether its close button was clicked.
 pub(super) fn dialog_scope<R>(
     ui: &mut egui::Ui,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
+) -> (R, bool) {
     let ctx = ui.ctx().clone();
     let node = ui.unique_id();
     ctx.accesskit_node_builder(node, |builder| {
@@ -114,13 +119,26 @@ pub(super) fn dialog_scope<R>(
     let previous = ctx.data(|data| data.get_temp::<Id>(key));
     ctx.data_mut(|data| data.insert_temp(key, node));
     let inner = add_contents(ui);
-    ctx.data_mut(|data| match previous {
-        Some(previous) => {
-            data.insert_temp(key, previous);
+    let close_button = ctx.data_mut(|data| {
+        match previous {
+            Some(previous) => {
+                data.insert_temp(key, previous);
+            }
+            None => data.remove::<Id>(key),
         }
-        None => data.remove::<Id>(key),
+        data.remove_temp::<bool>(close_button_key(node))
+            .unwrap_or(false)
     });
-    inner
+    (inner, close_button)
+}
+
+/// Records that the enclosing dialog's close button was clicked.
+/// Does nothing outside [`dialog_scope`].
+pub(super) fn mark_close_button(ctx: &Context) {
+    let key = dialog_key(ctx);
+    if let Some(node) = ctx.data(|data| data.get_temp::<Id>(key)) {
+        ctx.data_mut(|data| data.insert_temp(close_button_key(node), true));
+    }
 }
 
 /// Names the enclosing dialog after `title`, like `aria-labelledby`.

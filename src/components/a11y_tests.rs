@@ -417,9 +417,15 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
     let mut run = |ui: &mut egui::Ui| {
         super::dialog::render(
             ui.ctx(),
-            |ui| super::dialog::render_header(ui, &theme, "Delete file", || {}, Default::default()),
+            "delete",
+            true,
+            |slots| {
+                slots.header(|ui| {
+                    super::modal::render_header(ui, &theme, "Delete file", Default::default());
+                })
+            },
             super::dialog::Style::new(&theme),
-            super::dialog::Options::default().title("delete"),
+            Default::default(),
         );
     };
     tree(&ctx, vec![], &mut run);
@@ -441,7 +447,7 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
             true,
             |drawer| {
                 drawer.header(|ui| {
-                    super::drawer::render_header(ui, &theme, "Settings", Default::default());
+                    super::modal::render_header(ui, &theme, "Settings", Default::default());
                 })
             },
             super::drawer::Style::new(&theme),
