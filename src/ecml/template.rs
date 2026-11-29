@@ -9,7 +9,7 @@ use crate::theme::{
     self, ButtonSize, ButtonVariant, SetColor, TextEditSize, TextEditVariant, Theme,
 };
 use crate::{
-    components::{select::SelectSize, text_edit::InputType},
+    components::{field::FieldDirection, select::SelectSize, text_edit::InputType},
     font::weight::FontWeight,
 };
 use egui::Color32;
@@ -555,12 +555,7 @@ pub(super) enum Kind {
     },
     Text {
         text: Vec<TextPart>,
-        size: Expr<TextSize>,
-        font_weight: Option<Expr<FontWeight>>,
-        color: Option<Expr<ThemeColor>>,
-        underline: BoolExpr,
-        strikethrough: BoolExpr,
-        truncate: BoolExpr,
+        style: TextStyle,
         /// `None` keeps the default: selectable unless an event makes the text clickable.
         selectable: Option<BoolExpr>,
         /// Handlers for egui's `clicked()` and `double_clicked()`; either makes the text
@@ -678,6 +673,15 @@ pub(super) enum Kind {
         cancel: Option<Ref>,
         blur: Option<Ref>,
     },
+    /// A label and one control, like the Rust `field` component: the label names the
+    /// control for screen readers, and clicking it focuses or toggles the control.
+    Field {
+        label: OptText,
+        direction: Expr<FieldDirection>,
+        label_width: Option<Float>,
+        label_style: TextStyle,
+        control: Box<Node>,
+    },
     Switch {
         model: Ref,
         size: Expr<&'static str>,
@@ -704,12 +708,26 @@ pub(super) enum Kind {
     Checkbox {
         model: Ref,
         label: Vec<TextPart>,
+        /// `label_style.*`, over the size preset's label style.
+        label_style: TextStyle,
         size: Expr<&'static str>,
         color: Option<Expr<ThemeScale>>,
         disabled: BoolExpr,
         indeterminate: BoolExpr,
         aria_label: Option<OptText>,
     },
+}
+/// Text styling: `<text>`'s attributes, and the same attributes under a prefix such as
+/// `label_style.` for a component's nested `text::Style`. Each applies over a base style;
+/// unwritten ones keep it.
+pub(super) struct TextStyle {
+    /// `heading` also sets the heading preset's weight, which `font_weight` overrides.
+    pub size: Option<Expr<TextSize>>,
+    pub font_weight: Option<Expr<FontWeight>>,
+    pub color: Option<Expr<ThemeColor>>,
+    pub underline: BoolExpr,
+    pub strikethrough: BoolExpr,
+    pub truncate: BoolExpr,
 }
 /// The rows of a multiline text_edit.
 pub(super) struct Multiline {
@@ -1010,7 +1028,17 @@ fn bool_attrs(tag: &str) -> &'static [&'static str] {
         "text_edit" => &["disabled", "read_only", "autofocus", "multiline"],
         "switch" | "segmented_control" | "slider" => &["disabled"],
         "select" => &["disabled", "is_invalid"],
-        "checkbox" => &["disabled", "indeterminate"],
+        "checkbox" => &[
+            "disabled",
+            "indeterminate",
+            "label_style.underline",
+            "label_style.strikethrough",
+        ],
+        "field" => &[
+            "label_style.underline",
+            "label_style.strikethrough",
+            "label_style.truncate",
+        ],
         "scroll_area" => &[
             "with_frame",
             "auto_shrink",
@@ -1041,6 +1069,7 @@ const BUILT_INS: &[&str] = &[
     "text_edit",
     "switch",
     "checkbox",
+    "field",
 ];
 /// Deeper instantiation, or more instances in all, is reported as an error.
 const MAX_DEPTH: usize = 32;
@@ -2459,8 +2488,20 @@ impl<'r> Compiler<'r> {
             ],
             "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", ":width", "placeholder", ":placeholder", "disabled", ":disabled", "read_only", ":read_only", "input_type", ":input_type", "password_toggle_aria_label", ":password_toggle_aria_label", "aria_label", ":aria_label", "multiline", "rows", ":rows", "max_rows", ":max_rows", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
             "switch" => &["size", ":size", "color", ":color", "disabled", ":disabled", "aria_label", ":aria_label", "e-model"],
-            "checkbox" => &["size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate", "aria_label", ":aria_label", "e-model"],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, select, slider, text_edit, switch, checkbox (no aliases), and the names this file imports", e.tag))),
+            "checkbox" => &[
+                "size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate",
+                "aria_label", ":aria_label", "e-model",
+                "label_style.size", ":label_style.size", "label_style.font_weight", ":label_style.font_weight",
+                "label_style.color", ":label_style.color", "label_style.underline", ":label_style.underline",
+                "label_style.strikethrough", ":label_style.strikethrough",
+            ],
+            "field" => &[
+                "label", ":label", "direction", ":direction", "label_width", ":label_width",
+                "label_style.size", ":label_style.size", "label_style.font_weight", ":label_style.font_weight",
+                "label_style.color", ":label_style.color", "label_style.underline", ":label_style.underline",
+                "label_style.strikethrough", ":label_style.strikethrough", "label_style.truncate", ":label_style.truncate",
+            ],
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, select, slider, text_edit, switch, checkbox, field (no aliases), and the names this file imports", e.tag))),
         };
         let widget = e.tag.starts_with("x-");
         // Every element may be hidden while keeping its space.
@@ -2517,13 +2558,14 @@ impl<'r> Compiler<'r> {
                     | "scroll_area"
                     | "segmented_control"
                     | "select"
+                    | "field"
             )
             && !e.children.is_empty()
         {
             return Err(self.error(
                 &e,
                 "",
-                "only layout, frame, template, slot, card, scroll_area and components accept child elements, and segmented_control and select accept choice",
+                "only layout, frame, template, slot, card, scroll_area and components accept child elements, segmented_control and select accept choice, and field accepts one control",
             ));
         }
         if !matches!(e.tag.as_str(), "text" | "button" | "checkbox" | "choice")
@@ -2739,32 +2781,7 @@ impl<'r> Compiler<'r> {
                 };
                 Kind::Text {
                     text: self.text(&e, "", e.text.trim())?,
-                    size: self.value(
-                        &e,
-                        "size",
-                        TextSize::Md,
-                        &words(
-                            "size",
-                            &[
-                                ("xxs", TextSize::Xxs),
-                                ("xs", TextSize::Xs),
-                                ("sm", TextSize::Sm),
-                                ("md", TextSize::Md),
-                                ("lg", TextSize::Lg),
-                                ("xl", TextSize::Xl),
-                                ("heading", TextSize::Heading),
-                            ],
-                        ),
-                    )?,
-                    font_weight: self.optional(
-                        &e,
-                        "font_weight",
-                        &words("font_weight", FONT_WEIGHTS),
-                    )?,
-                    color: self.optional(&e, "color", &|l| self.color(l))?,
-                    underline: self.flag(&e, "underline")?,
-                    strikethrough: self.flag(&e, "strikethrough")?,
-                    truncate: self.flag(&e, "truncate")?,
+                    style: self.text_style(&e, "")?,
                     selectable,
                     click,
                     double_click,
@@ -3089,6 +3106,23 @@ impl<'r> Compiler<'r> {
                     false,
                 )?,
                 label: self.text(&e, "", e.text.trim())?,
+                label_style: {
+                    if e.text.trim().is_empty()
+                        && let Some(attr) = e
+                            .attrs
+                            .keys()
+                            .find(|a| a.trim_start_matches(':').starts_with("label_style."))
+                    {
+                        return Err(self.error(
+                            &e,
+                            attr,
+                            format!(
+                                "'{attr}' styles the checkbox's text, so it needs text content"
+                            ),
+                        ));
+                    }
+                    self.text_style(&e, "label_style.")?
+                },
                 size: self.value(
                     &e,
                     "size",
@@ -3100,9 +3134,124 @@ impl<'r> Compiler<'r> {
                 indeterminate: self.flag(&e, "indeterminate")?,
                 aria_label: self.text_attr(&e, "aria_label", true)?,
             },
+            "field" => self.field(e, &path)?,
             _ => unreachable!(),
         };
         Ok(kind)
+    }
+    /// `<text>`'s styling attributes under `prefix`: `""` for text itself, or a nested
+    /// style's field name such as `"label_style."`. Attributes the tag does not list are
+    /// rejected before this, so absent ones read as unset.
+    fn text_style(&self, e: &Element, prefix: &str) -> Result<TextStyle, Error> {
+        let name = |n: &str| format!("{prefix}{n}");
+        Ok(TextStyle {
+            size: self.optional(
+                e,
+                &name("size"),
+                &words(
+                    &name("size"),
+                    &[
+                        ("xxs", TextSize::Xxs),
+                        ("xs", TextSize::Xs),
+                        ("sm", TextSize::Sm),
+                        ("md", TextSize::Md),
+                        ("lg", TextSize::Lg),
+                        ("xl", TextSize::Xl),
+                        ("heading", TextSize::Heading),
+                    ],
+                ),
+            )?,
+            font_weight: self.optional(
+                e,
+                &name("font_weight"),
+                &words(&name("font_weight"), FONT_WEIGHTS),
+            )?,
+            color: self.optional(e, &name("color"), &|l| self.color(l))?,
+            underline: self.flag(e, &name("underline"))?,
+            strikethrough: self.flag(e, &name("strikethrough"))?,
+            truncate: self.flag(e, &name("truncate"))?,
+        })
+    }
+    /// `<field label="Name"><text_edit e-model="name" /></field>`: a label and exactly one
+    /// control, which is drawn every pass so the field always has its response.
+    fn field(&mut self, mut e: Element, path: &str) -> Result<Kind, Error> {
+        let Some(label) = self.text_attr(&e, "label", false)? else {
+            return Err(self.error(&e, "", "<field> needs 'label', the text naming its control"));
+        };
+        let direction = self.value(
+            &e,
+            "direction",
+            FieldDirection::Horizontal,
+            &words(
+                "direction",
+                &[
+                    ("horizontal", FieldDirection::Horizontal),
+                    ("vertical", FieldDirection::Vertical),
+                ],
+            ),
+        )?;
+        let label_width = self.length(&e, "label_width")?;
+        if label_width.is_some() && matches!(direction, Expr::Const(FieldDirection::Vertical)) {
+            let attr = if e.attrs.contains_key("label_width") {
+                "label_width"
+            } else {
+                ":label_width"
+            };
+            return Err(self.error(
+                &e,
+                attr,
+                "'label_width' only applies to a horizontal <field>; a vertical label sits above its control",
+            ));
+        }
+        let label_style = self.text_style(&e, "label_style.")?;
+        const CONTROLS: &[&str] = &[
+            "text_edit",
+            "select",
+            "slider",
+            "switch",
+            "checkbox",
+            "segmented_control",
+        ];
+        if e.children.len() != 1 {
+            return Err(self.error(
+                &e,
+                "",
+                format!(
+                    "<field> holds exactly one control, such as <text_edit>, but has {} elements",
+                    e.children.len()
+                ),
+            ));
+        }
+        let control = e.children.pop().expect("one child");
+        if !CONTROLS.contains(&control.tag.as_str()) && !control.tag.starts_with("x-") {
+            return Err(self.error(
+                &control,
+                "",
+                format!(
+                    "<field> labels a control: one of {} or a Rust widget (x- tag), not <{}>",
+                    CONTROLS.join(", "),
+                    control.tag
+                ),
+            ));
+        }
+        if let Some(attr) = ["e-if", "e-else-if", "e-else", "e-for"]
+            .into_iter()
+            .find(|a| control.attrs.contains_key(*a))
+        {
+            return Err(self.error(
+                &control,
+                attr,
+                format!("a field's control is always drawn, so it takes no {attr}; put it on the <field>"),
+            ));
+        }
+        let control = self.node(control, format!("{path}/0"), false)?;
+        Ok(Kind::Field {
+            label,
+            direction,
+            label_width,
+            label_style,
+            control: Box::new(control),
+        })
     }
     /// The choices of a segmented_control or select: `<choice>` elements, possibly
     /// repeated or conditional, and `<template>` elements grouping them.

@@ -53,6 +53,7 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         | EcmlTopic::SegmentedControl
         | EcmlTopic::Select
         | EcmlTopic::Slider
+        | EcmlTopic::Field
         | EcmlTopic::Progress
         | EcmlTopic::Icon
         | EcmlTopic::TextEdit
@@ -142,6 +143,7 @@ pub enum Demo {
     SegmentedControl,
     Select,
     Slider,
+    Field,
     Progress,
     Icon,
     TextEdit,
@@ -164,7 +166,7 @@ pub enum Demo {
     TextEvents,
 }
 impl Demo {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Counter,
         Self::Todos,
         Self::Projects,
@@ -183,6 +185,7 @@ impl Demo {
         Self::SegmentedControl,
         Self::Select,
         Self::Slider,
+        Self::Field,
         Self::Progress,
         Self::Icon,
         Self::Layout,
@@ -203,6 +206,7 @@ impl Demo {
             EcmlTopic::SegmentedControl => Self::SegmentedControl,
             EcmlTopic::Select => Self::Select,
             EcmlTopic::Slider => Self::Slider,
+            EcmlTopic::Field => Self::Field,
             EcmlTopic::Progress => Self::Progress,
             EcmlTopic::Icon => Self::Icon,
             EcmlTopic::TextEdit => Self::TextEdit,
@@ -239,6 +243,7 @@ impl Demo {
             Self::SegmentedControl => "segmented_control.ecml",
             Self::Select => "select.ecml",
             Self::Slider => "slider.ecml",
+            Self::Field => "field.ecml",
             Self::Progress => "progress.ecml",
             Self::Icon => "icon.ecml",
             Self::TextEdit => "text_edit.ecml",
@@ -270,6 +275,7 @@ impl Demo {
             Self::SegmentedControl => include_str!("templates/segmented_control.ecml"),
             Self::Select => include_str!("templates/select.ecml"),
             Self::Slider => include_str!("templates/slider.ecml"),
+            Self::Field => include_str!("templates/field.ecml"),
             Self::Progress => include_str!("templates/progress.ecml"),
             Self::Icon => include_str!("templates/icon.ecml"),
             Self::TextEdit => include_str!("templates/text_edit.ecml"),

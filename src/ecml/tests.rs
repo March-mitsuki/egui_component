@@ -4847,3 +4847,223 @@ fn slider_and_multiline_attributes_are_checked() {
         "'multiline' must be one of true, false",
     );
 }
+
+#[derive(Default)]
+struct Form {
+    name: String,
+    notify: bool,
+    notify_writes: usize,
+    filter: String,
+}
+fn form(template: &str) -> Result<View<Form>, Error> {
+    View::<Form>::builder()
+        .model("name", |s| s.name.clone(), |s, v| s.name = v)
+        .model(
+            "notify",
+            |s| s.notify,
+            |s, v| {
+                s.notify = v;
+                s.notify_writes += 1;
+            },
+        )
+        .model("filter", |s| s.filter.clone(), |s, v| s.filter = v)
+        .load(Source::inline("form.ecml", template))
+}
+/// Clicks a horizontal field's label, near the left edge of the field's row.
+fn click_label(ctx: &egui::Context, v: &mut View<Form>, state: &mut Form, field: &str) {
+    let rect = v.response(field).unwrap().rect;
+    click_at(
+        ctx,
+        v,
+        state,
+        egui::pos2(rect.left() + 4.0, rect.center().y),
+    );
+    // The label asks the control to act; it does so on the next pass.
+    frame(ctx, v, state, vec![], true);
+}
+
+#[test]
+fn field_label_focuses_its_control_and_toggles_a_switch_once() {
+    let ctx = egui::Context::default();
+    let mut v = form(
+        r#"<layout>
+            <field id="name_field" label="Name"><text_edit id="name" e-model="name" /></field>
+            <field id="notify_field" label="Notify"><switch e-model="notify" /></field>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Form::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    click_label(&ctx, &mut v, &mut state, "name_field");
+    let name = v.response("name").unwrap().id;
+    assert_eq!(ctx.memory(|m| m.focused()), Some(name));
+    click_label(&ctx, &mut v, &mut state, "notify_field");
+    assert!(state.notify);
+    assert_eq!(
+        state.notify_writes, 1,
+        "each pass draws the switch; one click writes once"
+    );
+    click_label(&ctx, &mut v, &mut state, "notify_field");
+    assert!(!state.notify);
+    assert_eq!(state.notify_writes, 2);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn field_label_names_its_control_and_a_segmented_control_group() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = form(
+        r#"<layout>
+            <field label="Name of {{ name }}"><text_edit e-model="name" /></field>
+            <field label="Show" direction="vertical">
+                <segmented_control e-model="filter">
+                    <choice value="all">All</choice>
+                    <choice value="done">Done</choice>
+                </segmented_control>
+            </field>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Form {
+        name: "Ada".into(),
+        ..Default::default()
+    };
+    let nodes = output(&ctx, &mut v, &mut state, vec![])
+        .platform_output
+        .accesskit_update
+        .expect("accesskit enabled")
+        .nodes;
+    let name_of = |role: Role| -> String {
+        let (_, node) = nodes
+            .iter()
+            .find(|(_, n)| n.role() == role)
+            .unwrap_or_else(|| panic!("a {role:?} node"));
+        node.labelled_by()
+            .iter()
+            .map(|id| {
+                let (_, label) = nodes.iter().find(|(n, _)| n == id).expect("label node");
+                label
+                    .label()
+                    .or(label.value())
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect()
+    };
+    assert_eq!(name_of(Role::TextInput), "Name of Ada");
+    assert_eq!(name_of(Role::RadioGroup), "Show");
+}
+
+#[test]
+fn field_direction_label_width_and_label_style() {
+    let ctx = egui::Context::default();
+    let mut v = form(
+        r#"<layout>
+            <field id="wide" label="Wide"><text_edit id="wide_input" e-model="name" /></field>
+            <field id="narrow" label="N" label_width="40.0"><text_edit id="narrow_input" e-model="name" /></field>
+            <field id="above" label="Above" direction="vertical" label_style.size="sm" label_style.font_weight="bold">
+                <text_edit id="above_input" e-model="name" />
+            </field>
+            <checkbox e-model="notify" label_style.size="lg">Remember</checkbox>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Form::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let left = |id: &str| v.response(id).unwrap().rect.left();
+    let spacing = ctx.global_style().spacing.item_spacing.x;
+    assert_eq!(left("wide_input") - left("wide"), 120.0 + spacing);
+    assert_eq!(left("narrow_input") - left("narrow"), 40.0 + spacing);
+    // A vertical label sits above its control, which starts at the field's left edge.
+    assert_eq!(left("above_input"), left("above"));
+    assert!(
+        v.response("above_input").unwrap().rect.top() > v.response("above").unwrap().rect.top()
+    );
+    let t = theme();
+    let shapes = text_shapes(&out);
+    let font = |text: &str| shapes[text].job.sections[0].format.font_id.clone();
+    assert_eq!(font("Wide").size, t.text_size.md);
+    assert_eq!(font("Above").size, t.text_size.sm);
+    assert_eq!(
+        font("Above").family,
+        crate::consts::FONT_MANAGER.get_egui_font_family(
+            &ctx,
+            crate::consts::DEFAULT_FONT_FAMILY_ALIAS,
+            FontWeight::Bold,
+            false,
+        )
+    );
+    assert_eq!(font("Remember").size, t.text_size.lg);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn field_attributes_and_children_are_checked() {
+    let switch = r#"<switch e-model="notify" />"#;
+    for (template, expected) in [
+        (r#"<field label="A" />"#.to_owned(), "but has 0 elements"),
+        (
+            format!(r#"<field label="A">{switch}{switch}</field>"#),
+            "but has 2 elements",
+        ),
+        (
+            r#"<field label="A"><text>x</text></field>"#.to_owned(),
+            "<field> labels a control",
+        ),
+        (
+            r#"<field label="A"><layout /></field>"#.to_owned(),
+            "<field> labels a control",
+        ),
+        (format!("<field>{switch}</field>"), "needs 'label'"),
+        (
+            r#"<field label="A"><switch e-if="notify" e-model="notify" /></field>"#.to_owned(),
+            "takes no e-if; put it on the <field>",
+        ),
+        (
+            format!(r#"<field label="A" direction="vertical" label_width="80.0">{switch}</field>"#),
+            "only applies to a horizontal <field>",
+        ),
+        (
+            format!(r#"<field label="A" direction="diagonal">{switch}</field>"#),
+            "'direction' must be one of horizontal, vertical",
+        ),
+        (
+            format!(r#"<field label="A" label_style.size="huge">{switch}</field>"#),
+            "'label_style.size' must be one of",
+        ),
+        (
+            format!(r#"<field label="A" label_style.selectable="true">{switch}</field>"#),
+            "unknown attribute 'label_style.selectable'",
+        ),
+        (
+            format!(r#"<field label="A">x{switch}</field>"#),
+            "text content is only allowed",
+        ),
+        (
+            r#"<checkbox e-model="notify" label_style.size="sm" />"#.to_owned(),
+            "'label_style.size' styles the checkbox's text, so it needs text content",
+        ),
+        (
+            r#"<checkbox e-model="notify" label_style.truncate="true">A</checkbox>"#.to_owned(),
+            "unknown attribute 'label_style.truncate'",
+        ),
+    ] {
+        let error = form(&template)
+            .err()
+            .unwrap_or_else(|| panic!("{template}"));
+        assert!(error.message.contains(expected), "{template}: {error}");
+    }
+    // The bool shorthand, a dynamic direction with a width, and a styled checkbox load.
+    for template in [
+        format!(r#"<field label="A" label_style.underline>{switch}</field>"#),
+        format!(
+            r#"<field label="A" :direction="notify ? 'vertical' : 'horizontal'" label_width="80.0">{switch}</field>"#
+        ),
+        r#"<checkbox e-model="notify" :label_style.strikethrough="notify">Done</checkbox>"#
+            .to_owned(),
+    ] {
+        form(&template).unwrap_or_else(|error| panic!("{template}: {error}"));
+    }
+}

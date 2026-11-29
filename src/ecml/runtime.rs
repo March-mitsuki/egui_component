@@ -8,13 +8,13 @@
 use super::Source;
 use super::template::{
     BoolExpr, Expr, Float, Kind, Node, Num, OptIcon, OptText, Ref, Sides, TextExpr, TextPart,
-    TextSize, WidgetProp,
+    TextSize, TextStyle, WidgetProp,
 };
 use super::widget::{Backend, Cx, PropDecl, RowWidgetBuilder, Widget, WidgetBuilder};
 use super::{source, template};
 use crate::{
     components::{
-        button, card, checkbox, icon, icon_button, progress, scroll_area, segmented_control,
+        button, card, checkbox, field, icon, icon_button, progress, scroll_area, segmented_control,
         select, separator, slider, switch, text, text_edit, tooltip,
     },
     theme::Theme,
@@ -1157,6 +1157,49 @@ impl<S: 'static> Runtime<'_, S> {
             }
         }
     }
+    /// Applies `<text>`'s styling attributes, or a nested `label_style.*`, over `base`.
+    fn text_style(
+        &self,
+        access: &Access<'_, S>,
+        theme: &Theme,
+        mut base: text::Style,
+        style: &TextStyle,
+    ) -> text::Style {
+        if let Some(size) = &style.size {
+            let sizes = &theme.text_size;
+            base = match self.value(access, size) {
+                // The heading preset's size and weight; font_weight below overrides it.
+                TextSize::Heading => {
+                    let heading = text::Style::new_heading(theme);
+                    base.size(heading.size).font_weight(heading.font_weight)
+                }
+                TextSize::Xxs => base.size(sizes.xxs),
+                TextSize::Xs => base.size(sizes.xs),
+                TextSize::Sm => base.size(sizes.sm),
+                TextSize::Md => base.size(sizes.md),
+                TextSize::Lg => base.size(sizes.lg),
+                TextSize::Xl => base.size(sizes.xl),
+            };
+        }
+        if let Some(weight) = &style.font_weight {
+            base = base.font_weight(self.value(access, weight));
+        }
+        if self.boolean(access, &style.truncate) {
+            base = base.truncate(true);
+        }
+        if let Some(color) = &style.color {
+            base = base.color(self.value(access, color).get(theme));
+        }
+        // Lines take the text's color, as egui's RichText decorations do.
+        let line = egui::Stroke::new(1.0, base.color);
+        if self.boolean(access, &style.underline) {
+            base = base.underline(line);
+        }
+        if self.boolean(access, &style.strikethrough) {
+            base = base.strikethrough(line);
+        }
+        base
+    }
     fn text_expr(&self, access: &Access<'_, S>, expr: &TextExpr) -> String {
         self.text(access, self.pick(access, expr))
     }
@@ -1204,13 +1247,15 @@ fn repeat<'s, S: 'static>(
     rt.instance = base;
     duplicate
 }
+/// Draws `node` and returns its control's response: what `View::response` records, which
+/// a field labels. Chains, fragments and loops have none.
 fn render<S: 'static>(
     node: &Node,
     ui: &mut egui::Ui,
     theme: &Theme,
     rt: &mut Runtime<'_, S>,
     access: &mut Access<'_, S>,
-) {
+) -> Option<egui::Response> {
     // Chains and fragments are transparent: they draw straight into the parent Ui.
     match &node.kind {
         Kind::If { branches } => {
@@ -1219,17 +1264,14 @@ fn render<S: 'static>(
                     .as_ref()
                     .is_none_or(|condition| rt.boolean(access, condition))
             });
-            if let Some((_, branch)) = chosen {
-                render(branch, ui, theme, rt, access);
-            }
-            return;
+            return chosen.and_then(|(_, branch)| render(branch, ui, theme, rt, access));
         }
         Kind::Fragment { children } => {
             let Some(visible) = &node.visible else {
                 for child in children {
                     render(child, ui, theme, rt, access);
                 }
-                return;
+                return None;
             };
             // Hiding needs a scope, so it does not leak to later siblings.
             let visible = rt.boolean(access, visible);
@@ -1241,7 +1283,7 @@ fn render<S: 'static>(
                     render(child, ui, theme, rt, access);
                 }
             });
-            return;
+            return None;
         }
         _ => {}
     }
@@ -1562,41 +1604,12 @@ fn render<S: 'static>(
                 }
                 Kind::Text {
                     text: parts,
-                    size,
-                    font_weight,
-                    color,
-                    underline,
-                    strikethrough,
-                    truncate,
+                    style,
                     selectable,
                     click,
                     double_click,
                 } => {
-                    let sizes = &theme.text_size;
-                    let mut style = match rt.value(access, size) {
-                        TextSize::Heading => text::Style::new_heading(theme),
-                        TextSize::Xxs => text::Style::new(theme).size(sizes.xxs),
-                        TextSize::Xs => text::Style::new(theme).size(sizes.xs),
-                        TextSize::Sm => text::Style::new(theme).size(sizes.sm),
-                        TextSize::Md => text::Style::new(theme),
-                        TextSize::Lg => text::Style::new(theme).size(sizes.lg),
-                        TextSize::Xl => text::Style::new(theme).size(sizes.xl),
-                    };
-                    if let Some(weight) = font_weight {
-                        style = style.font_weight(rt.value(access, weight));
-                    }
-                    style = style.truncate(rt.boolean(access, truncate));
-                    if let Some(color) = color {
-                        style = style.color(rt.value(access, color).get(theme));
-                    }
-                    // Lines take the text's color, as egui's RichText decorations do.
-                    let line = egui::Stroke::new(1.0, style.color);
-                    if rt.boolean(access, underline) {
-                        style = style.underline(line);
-                    }
-                    if rt.boolean(access, strikethrough) {
-                        style = style.strikethrough(line);
-                    }
+                    let style = rt.text_style(access, theme, text::Style::new(theme), style);
                     let mut options = text::Options::default();
                     if let Some(selectable) = selectable {
                         options = options.selectable(rt.boolean(access, selectable));
@@ -2116,9 +2129,35 @@ fn render<S: 'static>(
                     }
                     Some(response)
                 }
+                Kind::Field {
+                    label,
+                    direction,
+                    label_width,
+                    label_style,
+                    control,
+                } => {
+                    let label = rt.optional_text(access, Some(label)).unwrap_or_default();
+                    let mut style = field::Style::new(theme).direction(rt.value(access, direction));
+                    if let Some(width) = label_width {
+                        style = style.label_width(rt.float(access, width));
+                    }
+                    let base = std::mem::replace(&mut style.label_style, text::Style::new(theme));
+                    style.label_style = rt.text_style(access, theme, base, label_style);
+                    let inner = field::render(
+                        ui,
+                        &label,
+                        |ui| {
+                            render(control, ui, theme, rt, access)
+                                .expect("a field's control is always drawn and has a response")
+                        },
+                        style,
+                    );
+                    Some(inner.response)
+                }
                 Kind::Checkbox {
                     model,
                     label,
+                    label_style,
                     size,
                     color,
                     disabled,
@@ -2131,11 +2170,13 @@ fn render<S: 'static>(
                     let color = color
                         .as_ref()
                         .map_or(theme.colors.primary, |c| *(rt.value(access, c).0)(theme));
-                    let style = match rt.value(access, size) {
+                    let mut style = match rt.value(access, size) {
                         "sm" => checkbox::Style::new_sm_color(theme, color),
                         "lg" => checkbox::Style::new_lg_color(theme, color),
                         _ => checkbox::Style::new_md_color(theme, color),
                     };
+                    let base = std::mem::replace(&mut style.label_style, text::Style::new(theme));
+                    style.label_style = rt.text_style(access, theme, base, label_style);
                     let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let options = checkbox::Options {
                         disabled: rt.boolean(access, disabled),
@@ -2157,7 +2198,7 @@ fn render<S: 'static>(
             if response.as_ref().is_some_and(egui::Response::has_focus) {
                 rt.focus_inside = true;
             }
-            if let (Some(id), Some(response)) = (&node.explicit_id, response) {
+            if let (Some(id), Some(response)) = (&node.explicit_id, response.clone()) {
                 match access {
                     Access::Root(_) => {
                         rt.responses.insert(id.clone(), response);
@@ -2172,6 +2213,7 @@ fn render<S: 'static>(
                     Access::Rows { .. } => {}
                 }
             }
+            response
         },
     );
     if wrapping {
@@ -2187,6 +2229,7 @@ fn render<S: 'static>(
         }
     }
     rt.focus_inside |= focus_before;
+    scope.inner
 }
 
 /// What a Rust widget's drawing function reaches through [`Cx`] while it is drawn.

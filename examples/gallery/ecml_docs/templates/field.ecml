@@ -1,0 +1,18 @@
+<layout item_spacing.y="8.0">
+    <!-- The label names its one control for screen readers; clicking it focuses or toggles the control. -->
+    <field label="Name"><text_edit id="field_name" e-model="name" placeholder="Your name" width="220.0" /></field>
+    <field label="Enabled"><switch e-model="enabled" /></field>
+    <!-- A field names a segmented_control's group too. -->
+    <field label="Show">
+        <segmented_control e-model="filter">
+            <choice value="all">All</choice>
+            <choice value="active">Active</choice>
+            <choice value="completed">Completed</choice>
+        </segmented_control>
+    </field>
+    <!-- vertical puts the label above; label_style.* takes text's styling attributes. -->
+    <field label="Volume: {{ volume_percent }}%" direction="vertical"
+           label_style.size="sm" label_style.color="$theme.colors.fg.subtle">
+        <slider e-model="volume" min="0.0" max="1.0" width="220.0" />
+    </field>
+</layout>

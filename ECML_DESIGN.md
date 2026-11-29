@@ -67,6 +67,11 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
   in [CONTRIBUTE.md](CONTRIBUTE.md#component-api-conventions).
 - Preserve egui field names and snake_case. Structured properties use dotted
   paths such as `item_spacing.x`, not `gap_x` or `item_spacing_x`.
+- A `Style` nested in another is written the same way: the Rust field name, a dot,
+  then the attribute the nested component's own tag takes, with the same values and
+  types. `label_style.size` and `:label_style.color` on field and checkbox are
+  `<text>`'s `size` and `color` applied to their `label_style: text::Style`. Written
+  ones apply over the style the parent's preset built; the others keep it.
 - The parser retains the complete attribute name. The schema explicitly defines
   each supported path, value type, default, and mapping. Dotted UI properties do
   not imply nested application-state binding or automatic Rust reflection.
@@ -645,7 +650,10 @@ define Slots {
   - select `size`, `color`, `disabled`, `is_invalid`; slider `disabled`;
   - icon_button `size`, `variant`, `color`;
   - switch `size`, `color`, `disabled`; checkbox `size`, `color`, `disabled`,
-    `indeterminate`; segmented_control `disabled`;
+    `indeterminate`, and `label_style.` with text's `size`, `font_weight`, `color`,
+    `underline`, `strikethrough`; segmented_control `disabled`;
+  - field `direction`, `label_width`, and `label_style.` with the same attributes as
+    checkbox's plus `truncate`;
   - icon `color`, a theme color like text's;
   - layout `main_wrap`, `main_justify`, `cross_justify`,
     `take_available_width`, `take_available_height` and `disabled`;
@@ -654,11 +662,12 @@ define Slots {
     text_edit `width`; separator `ratio`; progress `value`, `width`, `height`;
     icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider
     `min`, `max`, `step`, `width`;
-  - the text attributes `placeholder`, `aria_label`, `tooltip` and
-    `password_toggle_aria_label`.
+  - the text attributes `placeholder`, `aria_label`, `tooltip`,
+    `password_toggle_aria_label` and field's `label`.
 
   `color` on button, icon_button, text_edit, switch and checkbox is a color scale, passed to
-  the component's `_color` constructors. Text lines are 1 point wide in the text
+  the component's `_color` constructors. A `label_style.size` of `heading` sets the
+  heading preset's size and weight, as on text. Text lines are 1 point wide in the text
   color, mapping to `text::Style::underline`/`strikethrough`. `main_dir`,
   `main_align` and `cross_align` stay constant. In a text attribute a static value is text as
   written, with `{{ }}` interpolation, so it may start with `$` or a digit; in
@@ -667,7 +676,13 @@ define Slots {
   a backslash inside quotes; `&apos;` cannot, since the parser decodes entities
   before the expression is read. Raw `Style`
   fields such as padding, corner radius or palettes are not exposed: the theme
-  decides them, and per-template overrides would need a separate mechanism.
+  decides them.
+- ECML has no `class` or style sheet, and none is planned. To reuse styling, wrap
+  the styled elements in a component and import it: props pass values, `&mut`
+  props models, `fn()` props handlers and slots content, so a component covers what a
+  class would, and an element's style comes only from its own attributes or the
+  component it is written in. App-wide defaults belong to the Rust `Theme` passed to
+  `View::show`, not to templates.
 - Expressions are evaluated each pass when the element is drawn, with the same
   read rules as `:disabled`: inside loops, buffered writes show on the next pass.
   Styling never changes identity.
@@ -681,7 +696,7 @@ Rust code would:
 | --- | --- |
 | `i8` (`egui::Margin`) | frame `inner_margin`, `outer_margin` and their sides |
 | `u8` | frame `corner_radius` and its corners (`egui::CornerRadius`); multiline text_edit `rows`, `max_rows` |
-| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; frame `stroke.width`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider `min`, `max`, `step`, `width` |
+| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; frame `stroke.width`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider `min`, `max`, `step`, `width`; field `label_width` |
 
 - Literals are Rust decimal literals: `4`, `-4`, `1_000`, `8.0`, `8.`, `1.5e2`.
   A suffix is optional and must match the field (`4_i8`, `4i8`, `8.0_f32`), so
@@ -906,9 +921,10 @@ View::<State>::builder()
 - An icon without `aria_label` is decorative and skipped by screen readers; with
   one it is read as an image. A progress bar's name is read with its percentage.
 - Other elements reject it: text is read as itself, and layouts and templates
-  draw no control. Linking a visible label to its control (Rust `field` already
-  does) and other ARIA properties are future work. segmented_control has no group
-  name yet; each choice is read with its own text.
+  draw no control. A visible label names its control through `<field>` (see Field),
+  which also names a segmented_control's group; outside a field the group has no
+  name and each choice is read with its own text. Other ARIA properties are future
+  work.
 
 ## Tooltips
 
@@ -1028,6 +1044,36 @@ segmented_control and select share these rules for their choices:
 - `disabled` and `aria_label` map to the `Options` fields. The slider fires no
   events: like switch and checkbox it only writes its model. Show the value with
   `{{ }}` text.
+
+## Field
+
+```html
+<field label="Name"><text_edit e-model="name" /></field>
+<field label="Volume" direction="vertical" label_style.size="sm">
+    <slider e-model="volume" min="0.0" max="1.0" />
+</field>
+<field label="Notify {{ user }}" label_width="160.0"><switch e-model="notify" /></field>
+```
+
+- It maps to `field::render`: a label, then one control. The label names the
+  control for screen readers (`labelled_by`, like `<label for>`), and clicking it
+  focuses the control; a switch or checkbox also toggles, on the next frame's first
+  pass, so the write lands where ECML applies interactions.
+- `label` is required text, interpolated like `aria_label`, or `:label` choosing
+  between texts. `direction` is `horizontal` (default, label on the left) or
+  `vertical` (label above), Rust's `FieldDirection`. `label_width` is an f32 mapping
+  to `Style::label_width`, default 120.0; with a constant vertical direction it is
+  a load error, since only a horizontal label has a width. `label_style.*` styles
+  the label (see Language and naming conventions); `selectable` is not among them,
+  as the label is never selectable, so its clicks reach the control.
+- The child is exactly one control: text_edit, select, slider, switch, checkbox,
+  segmented_control or a Rust widget (`x-` tag), whose returned response is the
+  one labelled. Field draws it every pass, so it takes no `e-if`, `e-else-if`,
+  `e-else` or `e-for`; put those on the `<field>`. `visible` is allowed, since a
+  hidden control still has its response. Other tags, imported components, slots and
+  text content are load errors.
+- As in HTML, a control's own name wins: an `aria_label` on it, or a checkbox's text,
+  replaces the field label as the announced name.
 
 ## Scroll area
 
@@ -1271,7 +1317,7 @@ scenarios and are named `ecml_*`.
 
 Current adapters are layout, frame, template, slot, card, scroll_area, separator,
 text, button, icon_button, icon, progress, segmented_control, select, slider,
-text_edit (single-line and multiline), switch and checkbox,
+text_edit (single-line and multiline), switch, checkbox and field,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported
 components and Rust widgets as `x-` tags. Events are `@click`, the text_edit
 events, the text click events, and `@click`, `@double_click` and
