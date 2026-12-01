@@ -9,7 +9,7 @@ use crate::theme::{
     self, ButtonSize, ButtonVariant, SetColor, TextEditSize, TextEditVariant, Theme,
 };
 use crate::{
-    components::{field::FieldDirection, select::SelectSize, text_edit::InputType},
+    components::{drawer::Side, field::FieldDirection, select::SelectSize, text_edit::InputType},
     font::weight::FontWeight,
 };
 use egui::Color32;
@@ -44,7 +44,13 @@ const FONT_WEIGHTS: &[(&str, FontWeight)] = &[
 #[derive(Clone, Copy)]
 pub(super) enum Ref {
     Root(usize),
-    Row { depth: usize, index: usize },
+    Row {
+        depth: usize,
+        index: usize,
+    },
+    /// The built-in `$close` handler, which closes the enclosing dialog or drawer. It is
+    /// only ever a handler, never a value.
+    Close,
 }
 #[derive(Clone)]
 pub(super) enum BoolExpr {
@@ -682,6 +688,8 @@ pub(super) enum Kind {
         label_style: TextStyle,
         control: Box<Node>,
     },
+    /// A dialog or drawer: drawn over the screen, taking no space in its parent.
+    Modal(Box<ModalNode>),
     Switch {
         model: Ref,
         size: Expr<&'static str>,
@@ -720,6 +728,45 @@ pub(super) enum Kind {
 /// Text styling: `<text>`'s attributes, and the same attributes under a prefix such as
 /// `label_style.` for a component's nested `text::Style`. Each applies over a base style;
 /// unwritten ones keep it.
+pub(super) struct ModalNode {
+    /// The bool that opens it; any close request writes false.
+    pub model: Ref,
+    pub kind: ModalKind,
+    /// Draws `modal::render_header`, which also names the modal.
+    pub title: Option<OptText>,
+    pub close_aria_label: Option<OptText>,
+    pub aria_label: Option<OptText>,
+    pub close_on_escape: BoolExpr,
+    pub close_on_backdrop: BoolExpr,
+    pub backdrop_color: Option<Expr<ThemeColor>>,
+    pub frame: FrameStyle,
+    /// The `#header` slot, drawn when there is no title.
+    pub header: Vec<Node>,
+    pub body: Vec<Node>,
+    pub footer: Vec<Node>,
+}
+pub(super) enum ModalKind {
+    /// `None` keeps the style's size; a `none` value is 0.0, sized by content.
+    Dialog {
+        width: Option<Float>,
+        height: Option<Float>,
+    },
+    Drawer {
+        side: Expr<Side>,
+        width: Option<Float>,
+        animation_duration: Option<Float>,
+    },
+}
+/// `frame.*` attributes over a component's `egui::Frame`: written fields replace the
+/// style's, the rest keep it. Sides are in `egui::Margin` and `CornerRadius` field order.
+pub(super) struct FrameStyle {
+    pub inner_margin: [Option<Expr<Num<i8>>>; 4],
+    pub outer_margin: [Option<Expr<Num<i8>>>; 4],
+    pub fill: Option<Expr<ThemeColor>>,
+    pub stroke_width: Option<Float>,
+    pub stroke_color: Option<Expr<ThemeColor>>,
+    pub corner_radius: [Option<Expr<Num<u8>>>; 4],
+}
 pub(super) struct TextStyle {
     /// `heading` also sets the heading preset's weight, which `font_weight` overrides.
     pub size: Option<Expr<TextSize>>,
@@ -1039,6 +1086,7 @@ fn bool_attrs(tag: &str) -> &'static [&'static str] {
             "label_style.strikethrough",
             "label_style.truncate",
         ],
+        "dialog" | "drawer" => &["close_on_escape", "close_on_backdrop"],
         "scroll_area" => &[
             "with_frame",
             "auto_shrink",
@@ -1070,6 +1118,8 @@ const BUILT_INS: &[&str] = &[
     "switch",
     "checkbox",
     "field",
+    "dialog",
+    "drawer",
 ];
 /// Deeper instantiation, or more instances in all, is reported as an error.
 const MAX_DEPTH: usize = 32;
@@ -1139,6 +1189,8 @@ impl Registry {
             instances: 0,
             used: HashSet::new(),
             choices: None,
+            modals: 0,
+            checking_unused: false,
         };
         let root = bundle.units[0].doc.root.clone();
         compiler.push_frame(
@@ -1446,6 +1498,10 @@ struct Compiler<'r> {
     /// The tag whose choices are being compiled (segmented_control or select), where only
     /// `<choice>` and `<template>` may appear.
     choices: Option<&'static str>,
+    /// How many dialogs and drawers enclose the element being compiled, for `$close`.
+    modals: usize,
+    /// Compiling a component no file draws, with placeholder props.
+    checking_unused: bool,
 }
 impl<'r> Compiler<'r> {
     #[allow(clippy::too_many_arguments)]
@@ -1877,12 +1933,25 @@ impl<'r> Compiler<'r> {
     }
     /// The handler named by an optional event attribute such as `@click`.
     fn event(&self, e: &Element, attr: &str) -> Result<Option<Ref>, Error> {
-        e.attrs
-            .get(attr)
-            .map(|a| self.action(e, attr, a.value.trim()))
-            .transpose()
+        let Some(a) = e.attrs.get(attr) else {
+            return Ok(None);
+        };
+        let name = a.value.trim();
+        // A component no file draws is checked without its callers, which may put it
+        // inside a dialog.
+        if name == "$close" && self.modals == 0 && !self.checking_unused {
+            return Err(self.error(
+                e,
+                attr,
+                "$close closes the dialog or drawer it is drawn in, so it belongs inside <dialog> or <drawer>",
+            ));
+        }
+        self.action(e, attr, name).map(Some)
     }
     fn action(&self, e: &Element, attr: &str, name: &str) -> Result<Ref, Error> {
+        if name == "$close" {
+            return Ok(Ref::Close);
+        }
         if let Some((ty, value)) = self.current().props.get(name) {
             return match value {
                 PropValue::Handler(r) => Ok(*r),
@@ -2501,8 +2570,50 @@ impl<'r> Compiler<'r> {
                 "label_style.color", ":label_style.color", "label_style.underline", ":label_style.underline",
                 "label_style.strikethrough", ":label_style.strikethrough", "label_style.truncate", ":label_style.truncate",
             ],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, select, slider, text_edit, switch, checkbox, field (no aliases), and the names this file imports", e.tag))),
+            "dialog" => &[
+                "e-model", "title", ":title", "aria_label", ":aria_label", "close_aria_label", ":close_aria_label",
+                "close_on_escape", ":close_on_escape", "close_on_backdrop", ":close_on_backdrop",
+                "backdrop_color", ":backdrop_color", "width", ":width", "height", ":height",
+                "frame.inner_margin", ":frame.inner_margin", "frame.inner_margin.left", ":frame.inner_margin.left",
+                "frame.inner_margin.right", ":frame.inner_margin.right", "frame.inner_margin.top", ":frame.inner_margin.top",
+                "frame.inner_margin.bottom", ":frame.inner_margin.bottom",
+                "frame.outer_margin", ":frame.outer_margin", "frame.outer_margin.left", ":frame.outer_margin.left",
+                "frame.outer_margin.right", ":frame.outer_margin.right", "frame.outer_margin.top", ":frame.outer_margin.top",
+                "frame.outer_margin.bottom", ":frame.outer_margin.bottom",
+                "frame.fill", ":frame.fill", "frame.stroke.width", ":frame.stroke.width", "frame.stroke.color", ":frame.stroke.color",
+                "frame.corner_radius", ":frame.corner_radius", "frame.corner_radius.nw", ":frame.corner_radius.nw",
+                "frame.corner_radius.ne", ":frame.corner_radius.ne", "frame.corner_radius.sw", ":frame.corner_radius.sw",
+                "frame.corner_radius.se", ":frame.corner_radius.se",
+            ],
+            "drawer" => &[
+                "e-model", "title", ":title", "aria_label", ":aria_label", "close_aria_label", ":close_aria_label",
+                "close_on_escape", ":close_on_escape", "close_on_backdrop", ":close_on_backdrop",
+                "backdrop_color", ":backdrop_color", "side", ":side", "width", ":width",
+                "animation_duration", ":animation_duration",
+                "frame.inner_margin", ":frame.inner_margin", "frame.inner_margin.left", ":frame.inner_margin.left",
+                "frame.inner_margin.right", ":frame.inner_margin.right", "frame.inner_margin.top", ":frame.inner_margin.top",
+                "frame.inner_margin.bottom", ":frame.inner_margin.bottom",
+                "frame.outer_margin", ":frame.outer_margin", "frame.outer_margin.left", ":frame.outer_margin.left",
+                "frame.outer_margin.right", ":frame.outer_margin.right", "frame.outer_margin.top", ":frame.outer_margin.top",
+                "frame.outer_margin.bottom", ":frame.outer_margin.bottom",
+                "frame.fill", ":frame.fill", "frame.stroke.width", ":frame.stroke.width", "frame.stroke.color", ":frame.stroke.color",
+                "frame.corner_radius", ":frame.corner_radius", "frame.corner_radius.nw", ":frame.corner_radius.nw",
+                "frame.corner_radius.ne", ":frame.corner_radius.ne", "frame.corner_radius.sw", ":frame.corner_radius.sw",
+                "frame.corner_radius.se", ":frame.corner_radius.se",
+            ],
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, select, slider, text_edit, switch, checkbox, field, dialog, drawer (no aliases), and the names this file imports", e.tag))),
         };
+        if matches!(e.tag.as_str(), "dialog" | "drawer")
+            && let Some(attr) = ["visible", ":visible"]
+                .into_iter()
+                .find(|a| e.attrs.contains_key(*a))
+        {
+            return Err(self.error(
+                &e,
+                attr,
+                format!("<{}> takes no space to hide, so it takes no {attr}; e-model opens and closes it, and e-if removes it", e.tag),
+            ));
+        }
         let widget = e.tag.starts_with("x-");
         // Every element may be hidden while keeping its space.
         for name in e.attrs.keys() {
@@ -2559,13 +2670,15 @@ impl<'r> Compiler<'r> {
                     | "segmented_control"
                     | "select"
                     | "field"
+                    | "dialog"
+                    | "drawer"
             )
             && !e.children.is_empty()
         {
             return Err(self.error(
                 &e,
                 "",
-                "only layout, frame, template, slot, card, scroll_area and components accept child elements, segmented_control and select accept choice, and field accepts one control",
+                "only layout, frame, template, slot, card, scroll_area, dialog, drawer and components accept child elements, segmented_control and select accept choice, and field accepts one control",
             ));
         }
         if !matches!(e.tag.as_str(), "text" | "button" | "checkbox" | "choice")
@@ -3135,6 +3248,7 @@ impl<'r> Compiler<'r> {
                 aria_label: self.text_attr(&e, "aria_label", true)?,
             },
             "field" => self.field(e, &path)?,
+            "dialog" | "drawer" => self.modal(e, &path)?,
             _ => unreachable!(),
         };
         Ok(kind)
@@ -3171,6 +3285,155 @@ impl<'r> Compiler<'r> {
             strikethrough: self.flag(e, &name("strikethrough"))?,
             truncate: self.flag(e, &name("truncate"))?,
         })
+    }
+    /// A bool attribute that defaults to `default` when unwritten.
+    fn flag_or(&self, e: &Element, name: &str, default: bool) -> Result<BoolExpr, Error> {
+        if e.attrs.contains_key(name) || e.attrs.contains_key(&format!(":{name}")) {
+            self.flag(e, name)
+        } else {
+            Ok(BoolExpr::Literal(default))
+        }
+    }
+    /// `{prefix}inner_margin` and the other `<frame>` attributes, each optional.
+    fn frame_style(&self, e: &Element, prefix: &str) -> Result<FrameStyle, Error> {
+        let name = |n: &str| format!("{prefix}{n}");
+        fn sides<T: Numeric>(
+            c: &Compiler<'_>,
+            e: &Element,
+            name: &str,
+            parts: [&str; 4],
+        ) -> Result<[Option<Expr<Num<T>>>; 4], Error> {
+            let all = c.numeric::<T>(e, name, &|_| Ok(()), false)?;
+            let part = |p: &str| -> Result<Option<Expr<Num<T>>>, Error> {
+                Ok(
+                    c.numeric::<T>(e, &format!("{name}.{p}"), &|_| Ok(()), false)?
+                        .or_else(|| all.clone()),
+                )
+            };
+            Ok([
+                part(parts[0])?,
+                part(parts[1])?,
+                part(parts[2])?,
+                part(parts[3])?,
+            ])
+        }
+        Ok(FrameStyle {
+            inner_margin: sides(self, e, &name("inner_margin"), MARGIN_SIDES)?,
+            outer_margin: sides(self, e, &name("outer_margin"), MARGIN_SIDES)?,
+            fill: self.optional(e, &name("fill"), &|l| self.color(l))?,
+            stroke_width: self.length(e, &name("stroke.width"))?,
+            stroke_color: self.optional(e, &name("stroke.color"), &|l| self.color(l))?,
+            corner_radius: sides(self, e, &name("corner_radius"), CORNERS)?,
+        })
+    }
+    /// `<dialog>` and `<drawer>`: an `e-model` bool that opens them, the `#header`,
+    /// default (body) and `#footer` slots, and a title or aria_label naming them.
+    fn modal(&mut self, mut e: Element, path: &str) -> Result<Kind, Error> {
+        let tag = e.tag.clone();
+        if !e.attrs.contains_key("e-model") {
+            return Err(self.error(
+                &e,
+                "",
+                format!(
+                    "<{tag}> needs e-model, the bool that opens it and that closing sets to false"
+                ),
+            ));
+        }
+        let model = self.binding(
+            &e,
+            "e-model",
+            self.attr(&e, "e-model", ""),
+            Some(ValueKind::Bool),
+            true,
+            false,
+        )?;
+        let title = self.text_attr(&e, "title", true)?;
+        let aria_label = self.text_attr(&e, "aria_label", true)?;
+        let close_aria_label = self.text_attr(&e, "close_aria_label", true)?;
+        let written = |name: &str| {
+            [name.to_owned(), format!(":{name}")]
+                .into_iter()
+                .find(|a| e.attrs.contains_key(a))
+        };
+        if title.is_none() && close_aria_label.is_some() {
+            let attr = written("close_aria_label").expect("written");
+            return Err(self.error(
+                &e,
+                &attr,
+                "'close_aria_label' names the close button that 'title' draws, so it needs 'title'; a #header draws its own buttons",
+            ));
+        }
+        let kind = if tag == "dialog" {
+            ModalKind::Dialog {
+                width: self.optional_length(&e, "width")?,
+                height: self.optional_length(&e, "height")?,
+            }
+        } else {
+            ModalKind::Drawer {
+                side: self.value(
+                    &e,
+                    "side",
+                    Side::Right,
+                    &words("side", &[("left", Side::Left), ("right", Side::Right)]),
+                )?,
+                width: self.length(&e, "width")?,
+                animation_duration: self.length(&e, "animation_duration")?,
+            }
+        };
+        let close_on_escape = self.flag_or(&e, "close_on_escape", true)?;
+        let close_on_backdrop = self.flag_or(&e, "close_on_backdrop", true)?;
+        let backdrop_color = self.optional(&e, "backdrop_color", &|l| self.color(l))?;
+        let frame = self.frame_style(&e, "frame.")?;
+        let at = self.error(&e, "", "");
+        let title_attr = written("title");
+        let mut slots = self.fill_slots(
+            &mut e,
+            &["default".into(), "header".into(), "footer".into()],
+            &|name| format!("<{tag}> has no slot '{name}'; its slots are header, default (its body) and footer"),
+        )?;
+        let header = slots.remove("header");
+        if let (Some(_), Some(attr)) = (&header, title_attr) {
+            return Err(self.error(
+                &e,
+                &attr,
+                format!("<{tag}> takes either 'title', which draws the standard header, or a #header, not both"),
+            ));
+        }
+        if title.is_none() && aria_label.is_none() {
+            return Err(Error {
+                message: format!(
+                    "<{tag}> needs a name for screen readers: 'title', or with a #header, 'aria_label'"
+                ),
+                ..at
+            });
+        }
+        self.modals += 1;
+        let mut section = |name: &str| -> Result<Vec<Node>, Error> {
+            let elements = if name == "header" {
+                header.clone().unwrap_or_default()
+            } else {
+                slots.remove(name).unwrap_or_default()
+            };
+            self.children(elements, &format!("{path}#{name}"))
+        };
+        let result =
+            (|| Ok::<_, Error>((section("header")?, section("default")?, section("footer")?)))();
+        self.modals -= 1;
+        let (header, body, footer) = result?;
+        Ok(Kind::Modal(Box::new(ModalNode {
+            model,
+            kind,
+            title,
+            close_aria_label,
+            aria_label,
+            close_on_escape,
+            close_on_backdrop,
+            backdrop_color,
+            frame,
+            header,
+            body,
+            footer,
+        })))
     }
     /// `<field label="Name"><text_edit e-model="name" /></field>`: a label and exactly one
     /// control, which is drawn every pass so the field always has its response.
@@ -4004,6 +4267,7 @@ impl<'r> Compiler<'r> {
             })
             .collect();
         self.used.insert(unit);
+        self.checking_unused = true;
         let root = self.bundle.units[unit].doc.root.clone();
         self.push_frame(
             unit,
@@ -4015,6 +4279,7 @@ impl<'r> Compiler<'r> {
             None,
         );
         let result = self.component_root(root, "?".into());
+        self.checking_unused = false;
         self.frames.pop();
         result.map(|_| ())
     }

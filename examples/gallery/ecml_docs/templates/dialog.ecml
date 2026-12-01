@@ -1,0 +1,15 @@
+<layout item_spacing.y="8.0">
+    <text>Count: {{ count }}</text>
+    <button variant="outline" @click="open_dialog">Reset the count…</button>
+    <!-- e-model opens it; Escape, a backdrop click, the close button and $close write false. -->
+    <dialog e-model="dialog_open" title="Reset the count?" width="320.0">
+        <text>The count goes back to 0.</text>
+        <template #footer>
+            <layout main_dir="right_to_left" item_spacing.x="8.0">
+                <button color="$theme.colors.red" @click="reset_and_close">Reset</button>
+                <!-- $close closes the dialog this button is drawn in. -->
+                <button variant="ghost" @click="$close">Cancel</button>
+            </layout>
+        </template>
+    </dialog>
+</layout>

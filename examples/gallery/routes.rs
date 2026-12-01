@@ -352,6 +352,8 @@ pub enum EcmlTopic {
     Select,
     Slider,
     Field,
+    Dialog,
+    Drawer,
     Progress,
     Icon,
     Layout,
@@ -387,6 +389,8 @@ impl EcmlTopic {
         Self::Select,
         Self::Slider,
         Self::Field,
+        Self::Dialog,
+        Self::Drawer,
         Self::Progress,
         Self::Icon,
         Self::Layout,
@@ -411,6 +415,8 @@ impl EcmlTopic {
             Self::Select => "select",
             Self::Slider => "slider",
             Self::Field => "field",
+            Self::Dialog => "dialog",
+            Self::Drawer => "drawer",
             Self::Progress => "progress",
             Self::Icon => "icon",
             Self::TextEdit => "text-edit",
@@ -453,6 +459,8 @@ impl EcmlTopic {
             | Self::Select
             | Self::Slider
             | Self::Field
+            | Self::Dialog
+            | Self::Drawer
             | Self::Progress
             | Self::Icon
             | Self::TextEdit
@@ -478,6 +486,8 @@ impl EcmlTopic {
             Self::Select => "select",
             Self::Slider => "slider",
             Self::Field => "field",
+            Self::Dialog => "dialog",
+            Self::Drawer => "drawer",
             Self::Progress => "progress",
             Self::Icon => "icon",
             Self::TextEdit => "text_edit",
@@ -525,6 +535,8 @@ impl EcmlTopic {
             Self::Select => "ecml.select:body",
             Self::Slider => "ecml.slider:body",
             Self::Field => "ecml.field:body",
+            Self::Dialog => "ecml.dialog:body",
+            Self::Drawer => "ecml.drawer:body",
             Self::Progress => "ecml.progress:body",
             Self::Icon => "ecml.icon:body",
             Self::TextEdit => "ecml.textEdit:body",

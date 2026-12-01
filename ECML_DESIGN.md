@@ -654,6 +654,9 @@ define Slots {
     `underline`, `strikethrough`; segmented_control `disabled`;
   - field `direction`, `label_width`, and `label_style.` with the same attributes as
     checkbox's plus `truncate`;
+  - dialog and drawer `close_on_escape`, `close_on_backdrop`, `backdrop_color` and
+    `frame.` with frame's attributes; dialog `width`, `height`; drawer `side`,
+    `width`, `animation_duration`;
   - icon `color`, a theme color like text's;
   - layout `main_wrap`, `main_justify`, `cross_justify`,
     `take_available_width`, `take_available_height` and `disabled`;
@@ -676,7 +679,8 @@ define Slots {
   a backslash inside quotes; `&apos;` cannot, since the parser decodes entities
   before the expression is read. Raw `Style`
   fields such as padding, corner radius or palettes are not exposed: the theme
-  decides them.
+  decides them. dialog and drawer's `frame.*` is the exception, since a modal's
+  frame is all of its look.
 - ECML has no `class` or style sheet, and none is planned. To reuse styling, wrap
   the styled elements in a component and import it: props pass values, `&mut`
   props models, `fn()` props handlers and slots content, so a component covers what a
@@ -694,9 +698,9 @@ Rust code would:
 
 | Type | Attributes |
 | --- | --- |
-| `i8` (`egui::Margin`) | frame `inner_margin`, `outer_margin` and their sides |
-| `u8` | frame `corner_radius` and its corners (`egui::CornerRadius`); multiline text_edit `rows`, `max_rows` |
-| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; frame `stroke.width`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider `min`, `max`, `step`, `width`; field `label_width` |
+| `i8` (`egui::Margin`) | frame `inner_margin`, `outer_margin` and their sides; dialog and drawer `frame.inner_margin`, `frame.outer_margin` and their sides |
+| `u8` | frame `corner_radius` and its corners (`egui::CornerRadius`), and dialog and drawer `frame.corner_radius`; multiline text_edit `rows`, `max_rows` |
+| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; frame `stroke.width`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider `min`, `max`, `step`, `width`; field `label_width`; dialog `width`, `height`; drawer `width`, `animation_duration`; dialog and drawer `frame.stroke.width` |
 
 - Literals are Rust decimal literals: `4`, `-4`, `1_000`, `8.0`, `8.`, `1.5e2`.
   A suffix is optional and must match the field (`4_i8`, `4i8`, `8.0_f32`), so
@@ -1075,6 +1079,61 @@ segmented_control and select share these rules for their choices:
 - As in HTML, a control's own name wins: an `aria_label` on it, or a checkbox's text,
   replaces the field label as the announced name.
 
+## Dialog and drawer
+
+```html
+<dialog e-model="confirm_open" title="Delete {{ todo.title }}?" width="360.0">
+    <text>This cannot be undone.</text>
+    <template #footer>
+        <layout main_dir="right_to_left" item_spacing.x="8.0">
+            <button color="$theme.colors.red" @click="delete">Delete</button>
+            <button variant="ghost" @click="$close">Cancel</button>
+        </layout>
+    </template>
+</dialog>
+
+<drawer e-model="filters_open" side="left" aria_label="Filters">
+    <template #header><text size="heading">Filters</text></template>
+    <field label="Done"><switch e-model="hide_done" /></field>
+</drawer>
+```
+
+- `<dialog>` maps to `dialog::render` and `<drawer>` to `drawer::render`; both fill
+  `modal::Slots`. The runtime calls them on every pass with the model's value, so a
+  drawer's exit animation needs nothing from the template.
+- `e-model` is required and takes a writable bool. Every close request (Escape, a
+  backdrop click, the header's close button, `$close`) writes `false` once, on the
+  frame's first pass, like any model write. A setter that ignores `false` keeps the
+  modal open, which is how a template vetoes closing, for example while there are
+  unsaved changes; the setter only sees `false`, not the reason. Opening is any
+  write of `true`, usually from a handler.
+- Slots, written like a component's: loose children are the body, which scrolls;
+  `<template #footer>` the footer; `<template #header>` the header. `title`
+  (interpolated, or `:title`) draws `modal::render_header` instead, which also
+  names the modal for screen readers; `title` together with `#header` is a load
+  error. Without `title` the modal needs `aria_label`, mapping to
+  `Options::aria_label`, so it is never unnamed: a modal with neither is a load
+  error. `close_aria_label` maps to `HeaderOptions` and needs `title`; a `#header`
+  draws its own buttons. Other slot names are load errors.
+- `close_on_escape` and `close_on_backdrop` map to `Options`, default `true`, and
+  take the bool shorthand and `:`. `backdrop_color` is one `$theme` color.
+  `frame.*` takes `<frame>`'s attributes as a nested `Style` (see Language and
+  naming conventions): written fields apply over the theme's frame. A dialog's
+  `width` and `height` set `Style::size` and take `none`, which is 0.0, sized by
+  its content. A drawer's `side` is `left` or `right` (default), `width` the panel's
+  width and `animation_duration` its slide in seconds.
+- `$close` is a built-in handler, valid wherever a handler is (`@click` and the
+  other `@` attributes, a `fn()` prop): it closes the innermost dialog or drawer it
+  is drawn in, through the same `false` write. Written directly as an `@`
+  attribute, it must be inside a `<dialog>` or `<drawer>` in the template
+  (component expansion and slot content count); passed to a `fn()` prop it is not
+  checked, since the component may draw it inside its own modal. Outside any modal
+  it does nothing.
+- Neither takes space where it is written, so `visible` is rejected; `e-if`,
+  `e-for` and `id` work as on any element. With an `id`, `View::response(id)` and
+  `$contains_*` see the modal's area while it is shown. Content keeps its own
+  identity, so ids inside are written as anywhere else.
+
 ## Scroll area
 
 ```html
@@ -1317,11 +1376,12 @@ scenarios and are named `ecml_*`.
 
 Current adapters are layout, frame, template, slot, card, scroll_area, separator,
 text, button, icon_button, icon, progress, segmented_control, select, slider,
-text_edit (single-line and multiline), switch, checkbox and field,
+text_edit (single-line and multiline), switch, checkbox, field, dialog and drawer,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported
 components and Rust widgets as `x-` tags. Events are `@click`, the text_edit
 events, the text click events, and `@click`, `@double_click` and
-`@secondary_click` on Rust widgets. Optional attributes take `none` and
+`@secondary_click` on Rust widgets; the built-in handler `$close` closes a dialog
+or drawer. Optional attributes take `none` and
 read-only `Option` bindings. Other events,
 Rust-computed style values, other `$theme` fields, nested state
 paths, scoped slots, recursive components, more types/components, derive helpers, lazy models and browser hot reload are

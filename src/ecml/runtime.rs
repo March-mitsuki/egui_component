@@ -7,15 +7,16 @@
 //! resulting state without resubmitting interactions. This is not rollback/transaction semantics.
 use super::Source;
 use super::template::{
-    BoolExpr, Expr, Float, Kind, Node, Num, OptIcon, OptText, Ref, Sides, TextExpr, TextPart,
-    TextSize, TextStyle, WidgetProp,
+    BoolExpr, Expr, Float, FrameStyle, Kind, ModalKind, ModalNode, Node, Num, OptIcon, OptText,
+    Ref, Sides, TextExpr, TextPart, TextSize, TextStyle, WidgetProp,
 };
 use super::widget::{Backend, Cx, PropDecl, RowWidgetBuilder, Widget, WidgetBuilder};
 use super::{source, template};
 use crate::{
     components::{
-        button, card, checkbox, field, icon, icon_button, progress, scroll_area, segmented_control,
-        select, separator, slider, switch, text, text_edit, tooltip,
+        button, card, checkbox, dialog, drawer, field, icon, icon_button, modal, progress,
+        scroll_area, segmented_control, select, separator, slider, switch, text, text_edit,
+        tooltip,
     },
     theme::Theme,
 };
@@ -690,6 +691,7 @@ impl<S: 'static> View<S> {
             text_focus_now: HashSet::new(),
             lost_reported: &self.lost_reported,
             lost_now: HashSet::new(),
+            close_requested: false,
         };
         render(
             &self.root,
@@ -848,6 +850,8 @@ struct Runtime<'a, S> {
     /// Text edits whose focus loss was reported on the previous frame, and on this one.
     lost_reported: &'a HashSet<egui::Id>,
     lost_now: HashSet<egui::Id>,
+    /// `$close` ran while drawing the innermost dialog or drawer's content.
+    close_requested: bool,
 }
 impl<S: 'static> Runtime<'_, S> {
     fn get(&self, access: &Access<'_, S>, r: Ref) -> Value {
@@ -857,6 +861,7 @@ impl<S: 'static> Runtime<'_, S> {
                 let frame = access.frame(depth);
                 (list_at(self.lists, &frame.lists).bindings[index].get)(access.state(), frame.item)
             }
+            Ref::Close => unreachable!("$close is only a handler"),
         }
     }
     fn write(&mut self, access: &mut Access<'_, S>, r: Ref, value: Value) {
@@ -887,6 +892,7 @@ impl<S: 'static> Runtime<'_, S> {
             (Ref::Row { .. }, Access::Root(_)) => {
                 unreachable!("row names resolve only inside loops")
             }
+            (Ref::Close, _) => unreachable!("$close is only a handler"),
         }
     }
     fn commit(&mut self, state: &mut S) {
@@ -926,6 +932,10 @@ impl<S: 'static> Runtime<'_, S> {
     /// Queues a handler to run after the traversal, in tree order.
     fn handle(&mut self, access: &Access<'_, S>, r: Ref) {
         self.events.push(match r {
+            Ref::Close => {
+                self.close_requested = true;
+                return;
+            }
             Ref::Root(i) => Event::Root(i),
             Ref::Row { depth, index } => {
                 let frame = access.frame(depth);
@@ -936,6 +946,62 @@ impl<S: 'static> Runtime<'_, S> {
                 }
             }
         });
+    }
+    /// Makes an explicitly identified element's response available to `View::response`.
+    fn record_response(&mut self, access: &Access<'_, S>, id: &str, response: egui::Response) {
+        match access {
+            Access::Root(_) => {
+                self.responses.insert(id.to_owned(), response);
+            }
+            // Keyed by the innermost row's own key; tests keep keys distinct.
+            #[cfg(test)]
+            Access::Rows { frames, .. } => {
+                let key = frames.last().expect("rows have a frame").key.id;
+                self.row_responses.insert((id.to_owned(), key), response);
+            }
+            #[cfg(not(test))]
+            Access::Rows { .. } => {}
+        }
+    }
+    /// `frame.*` attributes over a component's frame: written fields replace its own.
+    fn frame_style(
+        &mut self,
+        access: &Access<'_, S>,
+        theme: &Theme,
+        mut frame: egui::Frame,
+        style: &FrameStyle,
+    ) -> egui::Frame {
+        let margin = |rt: &Self, sides: &[Option<Expr<Num<i8>>>; 4], old: egui::Margin| {
+            let [left, right, top, bottom] = [old.left, old.right, old.top, old.bottom];
+            let [left, right, top, bottom] = [(0, left), (1, right), (2, top), (3, bottom)]
+                .map(|(i, old)| sides[i].as_ref().map_or(old, |e| rt.number(access, e)));
+            egui::Margin {
+                left,
+                right,
+                top,
+                bottom,
+            }
+        };
+        frame.inner_margin = margin(self, &style.inner_margin, frame.inner_margin);
+        frame.outer_margin = margin(self, &style.outer_margin, frame.outer_margin);
+        let old = frame.corner_radius;
+        let [nw, ne, sw, se] =
+            [(0, old.nw), (1, old.ne), (2, old.sw), (3, old.se)].map(|(i, old)| {
+                style.corner_radius[i]
+                    .as_ref()
+                    .map_or(old, |e| self.number(access, e))
+            });
+        frame.corner_radius = egui::CornerRadius { nw, ne, sw, se };
+        if let Some(fill) = &style.fill {
+            frame.fill = self.value(access, fill).get(theme);
+        }
+        if let Some(color) = &style.stroke_color {
+            frame.stroke.color = self.value(access, color).get(theme);
+        }
+        if let Some(width) = &style.stroke_width {
+            frame.stroke.width = self.float(access, width);
+        }
+        frame
     }
     fn boolean(&self, access: &Access<'_, S>, expr: &BoolExpr) -> bool {
         match expr {
@@ -1130,6 +1196,7 @@ impl<S: 'static> Runtime<'_, S> {
                             path.push(index);
                             (path.into(), Some(depth))
                         }
+                        Ref::Close => unreachable!("lists are never $close"),
                     };
                     let target = list_at(self.lists, &path);
                     let body = std::slice::from_ref(&**body);
@@ -1249,6 +1316,159 @@ fn repeat<'s, S: 'static>(
 }
 /// Draws `node` and returns its control's response: what `View::response` records, which
 /// a field labels. Chains, fragments and loops have none.
+/// A dialog or drawer, drawn over the screen and taking no space in `ui`. Every close
+/// request, including `$close` in its content, writes false to its model, whose setter
+/// may keep it open instead.
+fn render_modal<S: 'static>(
+    node: &Node,
+    modal: &ModalNode,
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    rt: &mut Runtime<'_, S>,
+    access: &mut Access<'_, S>,
+) {
+    let Value::Bool(open) = rt.get(access, modal.model) else {
+        unreachable!("validated bool model")
+    };
+    let id = rt.instance.with(&node.key);
+    let title = modal
+        .title
+        .as_ref()
+        .and_then(|t| rt.optional_text(access, Some(t)));
+    let close_aria_label = rt.optional_text(access, modal.close_aria_label.as_ref());
+    let aria_label = rt.optional_text(access, modal.aria_label.as_ref());
+    let close_on_escape = rt.boolean(access, &modal.close_on_escape);
+    let close_on_backdrop = rt.boolean(access, &modal.close_on_backdrop);
+    let backdrop = modal
+        .backdrop_color
+        .as_ref()
+        .map(|c| rt.value(access, c).get(theme));
+    enum Style {
+        Dialog(dialog::Style),
+        Drawer(drawer::Style),
+    }
+    let style = match &modal.kind {
+        ModalKind::Dialog { width, height } => {
+            let mut style = dialog::Style::new(theme);
+            if let Some(width) = width {
+                style.size.0 = rt.optional_float(access, width).unwrap_or(0.0);
+            }
+            if let Some(height) = height {
+                style.size.1 = rt.optional_float(access, height).unwrap_or(0.0);
+            }
+            style.frame = rt.frame_style(access, theme, style.frame, &modal.frame);
+            if let Some(color) = backdrop {
+                style.backdrop_color = color;
+            }
+            Style::Dialog(style)
+        }
+        ModalKind::Drawer {
+            side,
+            width,
+            animation_duration,
+        } => {
+            let mut style = drawer::Style::new(theme).side(rt.value(access, side));
+            if let Some(width) = width {
+                style.width = rt.float(access, width);
+            }
+            if let Some(duration) = animation_duration {
+                style.animation_duration = rt.float(access, duration);
+            }
+            style.frame = rt.frame_style(access, theme, style.frame, &modal.frame);
+            if let Some(color) = backdrop {
+                style.backdrop_color = color;
+            }
+            Style::Drawer(style)
+        }
+    };
+    let outer_close = std::mem::replace(&mut rt.close_requested, false);
+    let focus_before = std::mem::take(&mut rt.focus_inside);
+    // The slots are drawn one after another, each needing the runtime.
+    let cell = std::cell::RefCell::new((&mut *rt, &mut *access));
+    let draw = |nodes: &[Node], ui: &mut egui::Ui| {
+        let mut guard = cell.borrow_mut();
+        let (rt, access) = &mut *guard;
+        for node in nodes {
+            render(node, ui, theme, rt, access);
+        }
+    };
+    let header = title.as_deref().map(|title| {
+        let options = modal::HeaderOptions {
+            close_aria_label: close_aria_label.as_deref().unwrap_or("Close"),
+        };
+        (title, options)
+    });
+    let sections = [&modal.header[..], &modal.body[..], &modal.footer[..]];
+    let (should_close, response) = match style {
+        Style::Dialog(style) => {
+            let options = dialog::Options {
+                aria_label: aria_label.as_deref(),
+                close_on_escape,
+                close_on_backdrop,
+            };
+            let r = dialog::render(
+                ui.ctx(),
+                id,
+                open,
+                |slots| fill_slots(slots, theme, header, sections, &draw),
+                style,
+                options,
+            );
+            (r.should_close(), r.response)
+        }
+        Style::Drawer(style) => {
+            let options = drawer::Options {
+                aria_label: aria_label.as_deref(),
+                close_on_escape,
+                close_on_backdrop,
+            };
+            let r = drawer::render(
+                ui.ctx(),
+                id,
+                open,
+                |slots| fill_slots(slots, theme, header, sections, &draw),
+                style,
+                options,
+            );
+            (r.should_close(), r.response)
+        }
+    };
+    let requested = std::mem::replace(&mut rt.close_requested, outer_close);
+    if open && (should_close || requested) {
+        rt.write(access, modal.model, Value::Bool(false));
+    }
+    if let (Some(name), Some(response)) = (&node.explicit_id, response) {
+        rt.rects_now.insert(id, (response.rect, response.layer_id));
+        if rt.focus_inside {
+            rt.focus_within_now.insert(id);
+        }
+        rt.record_response(access, name, response);
+    }
+    rt.focus_inside |= focus_before;
+}
+/// The standard header from a title, or the `#header` slot's nodes; then the body
+/// and footer, each registered only when it has content.
+fn fill_slots<'a>(
+    slots: &mut modal::Slots<'a>,
+    theme: &'a Theme,
+    title: Option<(&'a str, modal::HeaderOptions<'a>)>,
+    [header, body, footer]: [&'a [Node]; 3],
+    draw: &'a dyn Fn(&[Node], &mut egui::Ui),
+) {
+    if let Some((title, options)) = title {
+        slots.header(move |ui| {
+            modal::render_header(ui, theme, title, options);
+        });
+    } else if !header.is_empty() {
+        slots.header(move |ui| draw(header, ui));
+    }
+    if !body.is_empty() {
+        slots.body(move |ui| draw(body, ui));
+    }
+    if !footer.is_empty() {
+        slots.footer(move |ui| draw(footer, ui));
+    }
+}
 fn render<S: 'static>(
     node: &Node,
     ui: &mut egui::Ui,
@@ -1285,6 +1505,10 @@ fn render<S: 'static>(
             });
             return None;
         }
+        Kind::Modal(modal) => {
+            render_modal(node, modal, ui, theme, rt, access);
+            return None;
+        }
         _ => {}
     }
     let focus_before = std::mem::take(&mut rt.focus_inside);
@@ -1303,7 +1527,9 @@ fn render<S: 'static>(
                 ui.set_invisible();
             }
             let response = match &node.kind {
-                Kind::If { .. } | Kind::Fragment { .. } => unreachable!("drawn above"),
+                Kind::If { .. } | Kind::Fragment { .. } | Kind::Modal(_) => {
+                    unreachable!("drawn above")
+                }
                 Kind::For {
                     list,
                     body,
@@ -1319,6 +1545,7 @@ fn render<S: 'static>(
                             path.push(index);
                             (path.into(), Some(depth))
                         }
+                        Ref::Close => unreachable!("lists are never $close"),
                     };
                     let target = list_at(lists, &path);
                     let duplicate = match access {
@@ -2092,6 +2319,7 @@ fn render<S: 'static>(
                             let path = access.frame(depth).lists.clone();
                             (&list_at(lists, &path).widgets[index], Some(depth))
                         }
+                        Ref::Close => unreachable!("widgets are never $close"),
                     };
                     let disabled = rt.boolean(access, disabled);
                     let response = ui
@@ -2199,19 +2427,7 @@ fn render<S: 'static>(
                 rt.focus_inside = true;
             }
             if let (Some(id), Some(response)) = (&node.explicit_id, response.clone()) {
-                match access {
-                    Access::Root(_) => {
-                        rt.responses.insert(id.clone(), response);
-                    }
-                    // Keyed by the innermost row's own key; tests keep keys distinct.
-                    #[cfg(test)]
-                    Access::Rows { frames, .. } => {
-                        let key = frames.last().expect("rows have a frame").key.id;
-                        rt.row_responses.insert((id.clone(), key), response);
-                    }
-                    #[cfg(not(test))]
-                    Access::Rows { .. } => {}
-                }
+                rt.record_response(access, id, response);
             }
             response
         },

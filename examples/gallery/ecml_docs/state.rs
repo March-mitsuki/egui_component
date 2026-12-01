@@ -21,6 +21,9 @@ pub struct State {
     pub notes: String,
     /// The select demo's project, by name; `None` until one is chosen.
     pub project: Option<String>,
+    /// The dialog and drawer demos' open state.
+    pub dialog_open: bool,
+    pub drawer_open: bool,
 }
 pub struct Project {
     pub name: String,
@@ -60,6 +63,23 @@ pub fn builder() -> ecml::Builder<State> {
             |s, value| s.project = value,
         )
         .bind("has_picked_project", |s| s.project.is_some())
+        // A dialog or drawer opens with a bool model; every way of closing writes false.
+        .model(
+            "dialog_open",
+            |s| s.dialog_open,
+            |s, value| s.dialog_open = value,
+        )
+        .model(
+            "drawer_open",
+            |s| s.drawer_open,
+            |s, value| s.drawer_open = value,
+        )
+        .on("open_dialog", |s| s.dialog_open = true)
+        .on("open_drawer", |s| s.drawer_open = true)
+        .on("reset_and_close", |s| {
+            s.count = 0;
+            s.dialog_open = false;
+        })
         // Read-only values and calculations.
         .bind("count", |s| s.count)
         // Icons are values too; templates choose among them by name.

@@ -2516,7 +2516,7 @@ fn layout_card_and_separator_errors_have_source_locations() {
         ("<separator ratio=\"2.0\" />", "must be from 0.0 to 1.0"),
         (
             "<separator><text /></separator>",
-            "only layout, frame, template, slot, card, scroll_area and components",
+            "only layout, frame, template, slot, card, scroll_area, dialog, drawer and components",
         ),
         (
             "<layout direction=\"left_to_right\" />",
@@ -5066,4 +5066,251 @@ fn field_attributes_and_children_are_checked() {
     ] {
         form(&template).unwrap_or_else(|error| panic!("{template}: {error}"));
     }
+}
+
+// ---- dialog and drawer ----
+
+#[derive(Default)]
+struct Modal {
+    open: bool,
+    /// While true, the setter keeps the modal open: unsaved changes veto closing.
+    dirty: bool,
+    /// Every write to `open`, including vetoed ones.
+    writes: usize,
+    saved: usize,
+}
+fn modal(template: &str) -> Result<View<Modal>, Error> {
+    modal_files(&[("modal.ecml", template)])
+}
+fn modal_files(sources: &[(&str, &str)]) -> Result<View<Modal>, Error> {
+    let builder = View::<Modal>::builder()
+        .model(
+            "open",
+            |s| s.open,
+            |s, open| {
+                s.writes += 1;
+                if open || !s.dirty {
+                    s.open = open;
+                }
+            },
+        )
+        .on("save", |s| s.saved += 1);
+    files(builder, sources)
+}
+fn press(ctx: &egui::Context, v: &mut View<Modal>, state: &mut Modal, key: egui::Key) {
+    frame(ctx, v, state, vec![self::key(key)], true);
+}
+
+#[test]
+fn dialog_close_requests_write_false_once_and_take_no_space() {
+    let ctx = egui::Context::default();
+    let template = r#"<layout>
+        <text id="before">Before</text>
+        <dialog id="dialog" e-model="open" title="Delete?">
+            <text>Gone for good.</text>
+            <template #footer>
+                <button id="cancel" @click="$close">Cancel</button>
+            </template>
+        </dialog>
+        <text id="after">After</text>
+    </layout>"#;
+    let mut v = modal(template).unwrap();
+    let mut state = Modal::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let closed_gap =
+        v.response("after").unwrap().rect.top() - v.response("before").unwrap().rect.bottom();
+    assert!(
+        v.response("dialog").is_none(),
+        "nothing is drawn while closed"
+    );
+
+    state.open = true;
+    for _ in 0..2 {
+        frame(&ctx, &mut v, &mut state, vec![], false);
+    }
+    let open_gap =
+        v.response("after").unwrap().rect.top() - v.response("before").unwrap().rect.bottom();
+    assert_eq!(
+        open_gap, closed_gap,
+        "the dialog takes no space in its parent"
+    );
+    assert!(v.response("dialog").is_some());
+
+    press(&ctx, &mut v, &mut state, egui::Key::Escape);
+    assert!(!state.open, "Escape closes");
+    assert_eq!(
+        state.writes, 1,
+        "one close request writes once across passes"
+    );
+
+    state.open = true;
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    click_at(&ctx, &mut v, &mut state, egui::pos2(4.0, 4.0));
+    assert!(!state.open, "a backdrop click closes");
+
+    state.open = true;
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let cancel = v.response("cancel").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, cancel);
+    assert!(!state.open, "$close closes");
+    assert_eq!(state.writes, 3);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn a_setter_can_veto_closing() {
+    let ctx = egui::Context::default();
+    let mut v = modal(
+        r#"<dialog e-model="open" title="Edit" close_on_backdrop="false">
+            <button id="cancel" @click="$close">Cancel</button>
+        </dialog>"#,
+    )
+    .unwrap();
+    let mut state = Modal {
+        open: true,
+        dirty: true,
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    press(&ctx, &mut v, &mut state, egui::Key::Escape);
+    assert!(state.open, "the setter kept it open");
+    assert_eq!(state.writes, 1, "the setter still saw the request");
+    click_at(&ctx, &mut v, &mut state, egui::pos2(4.0, 4.0));
+    assert_eq!(state.writes, 1, "close_on_backdrop=false asks nothing");
+    state.dirty = false;
+    let cancel = v.response("cancel").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, cancel);
+    assert!(!state.open);
+}
+
+#[test]
+fn drawer_slots_header_names_and_close_through_a_component_prop() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let actions = r#"define Props {
+    on_cancel: fn(),
+}
+<layout main_dir="right_to_left">
+    <button id="save" @click="save">Save</button>
+    <button id="cancel" @click="on_cancel">Cancel</button>
+</layout>"#;
+    let root = r#"import Actions from "./actions.ecml"
+<drawer id="drawer" e-model="open" side="left" width="240.0" aria_label="Filters"
+        frame.inner_margin="8" close_on_escape="false" animation_duration="0.0">
+    <template #header><text id="heading">Custom</text></template>
+    <text id="body">Body</text>
+    <template #footer><Actions id="actions" :on_cancel="$close" /></template>
+</drawer>"#;
+    let mut v = modal_files(&[("modal.ecml", root), ("actions.ecml", actions)]).unwrap();
+    let mut state = Modal {
+        open: true,
+        ..Default::default()
+    };
+    for _ in 0..3 {
+        frame(&ctx, &mut v, &mut state, vec![], false);
+    }
+    let drawer = v.response("drawer").unwrap().rect;
+    assert!(
+        drawer.left().abs() < 1.0 && (drawer.width() - 240.0).abs() < 1.0,
+        "{drawer:?}"
+    );
+    let heading = v.response("heading").unwrap().rect;
+    assert!(
+        (heading.left() - drawer.left() - 8.0).abs() < 1.0,
+        "frame.inner_margin applies"
+    );
+    let body = v.response("body").unwrap().rect;
+    let save = v.response("actions.save").unwrap().rect;
+    assert!(heading.bottom() <= body.top() && body.bottom() <= save.top());
+    assert!(save.bottom() > 400.0, "the footer sits at the bottom");
+
+    press(&ctx, &mut v, &mut state, egui::Key::Escape);
+    assert!(state.open, "close_on_escape=false");
+    click_at(&ctx, &mut v, &mut state, save.center());
+    assert_eq!(state.saved, 1);
+    assert!(state.open);
+    let cancel = v.response("actions.cancel").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, cancel);
+    assert!(
+        !state.open,
+        "$close passed to a fn() prop closes the drawer it is drawn in"
+    );
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn dialog_size_and_frame_attributes_apply_over_the_style() {
+    let ctx = egui::Context::default();
+    let mut v = modal(
+        r#"<dialog id="dialog" e-model="open" title="Sized" width="300.0"
+                   frame.inner_margin="10" frame.stroke.width="0.0">
+            <text>Body</text>
+        </dialog>"#,
+    )
+    .unwrap();
+    let mut state = Modal {
+        open: true,
+        ..Default::default()
+    };
+    for _ in 0..3 {
+        frame(&ctx, &mut v, &mut state, vec![], false);
+    }
+    let width = v.response("dialog").unwrap().rect.width();
+    assert!((width - 320.0).abs() < 1.0, "{width}");
+}
+
+#[test]
+fn dialog_and_drawer_attributes_and_slots_are_checked() {
+    for (template, expected) in [
+        (r#"<dialog title="A" />"#, "needs e-model"),
+        (
+            r#"<dialog e-model="open" />"#,
+            "needs a name for screen readers",
+        ),
+        (
+            r#"<dialog e-model="open" title="A"><template #header><text>B</text></template></dialog>"#,
+            "either 'title'",
+        ),
+        (
+            r#"<drawer e-model="open" aria_label="A" close_aria_label="Close" />"#,
+            "needs 'title'",
+        ),
+        (
+            r#"<dialog e-model="open" title="A"><template #aside><text>B</text></template></dialog>"#,
+            "has no slot 'aside'",
+        ),
+        (
+            r#"<dialog e-model="open" title="A" visible="false" />"#,
+            "takes no visible",
+        ),
+        (
+            r#"<dialog e-model="open" title="A" side="left" />"#,
+            "unknown attribute 'side'",
+        ),
+        (
+            r#"<drawer e-model="open" title="A" height="10.0" />"#,
+            "unknown attribute 'height'",
+        ),
+        (
+            r#"<drawer e-model="open" title="A" side="top" />"#,
+            "'side' must be one of left, right",
+        ),
+        (
+            r#"<button @click="$close">Close</button>"#,
+            "belongs inside <dialog> or <drawer>",
+        ),
+        (r#"<dialog e-model="saved" title="A" />"#, "unknown"),
+    ] {
+        let error = modal(template).err().expect(template);
+        assert!(error.message.contains(expected), "{template}: {error}");
+    }
+    // A component no file draws may use $close: its callers may put it in a dialog.
+    modal_files(&[
+        ("modal.ecml", r#"<text>Root</text>"#),
+        ("unused.ecml", r#"<button @click="$close">Close</button>"#),
+    ])
+    .unwrap();
 }
