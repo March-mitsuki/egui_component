@@ -466,6 +466,49 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
 }
 
 #[test]
+fn dialog_and_drawer_without_a_standard_header_are_named_by_aria_label() {
+    let theme = theme();
+    let custom_header = |slots: &mut super::modal::Slots<'_>| {
+        slots.header(|ui| {
+            ui.label("Custom header");
+        })
+    };
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut run = |ui: &mut egui::Ui| {
+        super::dialog::render(
+            ui.ctx(),
+            "custom",
+            true,
+            custom_header,
+            super::dialog::Style::new(&theme),
+            super::dialog::Options::default().aria_label("Rename file"),
+        );
+    };
+    tree(&ctx, vec![], &mut run);
+    let nodes = tree(&ctx, vec![], &mut run);
+    let dialog = &find(&nodes, |n| n.role() == Role::Dialog).1;
+    assert_eq!(dialog.label(), Some("Rename file"));
+
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut run = |ui: &mut egui::Ui| {
+        super::drawer::render(
+            ui.ctx(),
+            "custom",
+            true,
+            custom_header,
+            super::drawer::Style::new(&theme),
+            super::drawer::Options::default().aria_label("Filters"),
+        );
+    };
+    tree(&ctx, vec![], &mut run);
+    let nodes = tree(&ctx, vec![], &mut run);
+    let drawer = &find(&nodes, |n| n.role() == Role::Dialog).1;
+    assert_eq!(drawer.label(), Some("Filters"));
+}
+
+#[test]
 fn tooltip_describes_its_target() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();

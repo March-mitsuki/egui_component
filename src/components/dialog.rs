@@ -33,21 +33,31 @@ impl Style {
 
 /// Behavior of [`render`], separate from visual styling.
 #[derive(Clone, Copy, Debug)]
-pub struct Options {
+pub struct Options<'a> {
+    /// Screen-reader name of the dialog, like `aria-label`. Needed when the header is
+    /// not [`render_header`](super::modal::render_header), whose title already
+    /// names it (like `aria-labelledby`, which screen readers prefer).
+    pub aria_label: Option<&'a str>,
     /// Request closing on Escape. Defaults to `true`.
     pub close_on_escape: bool,
     /// Request closing on a backdrop click. Defaults to `true`.
     pub close_on_backdrop: bool,
 }
-impl Default for Options {
+impl Default for Options<'_> {
     fn default() -> Self {
         Self {
+            aria_label: None,
             close_on_escape: true,
             close_on_backdrop: true,
         }
     }
 }
-impl Options {
+impl<'a> Options<'a> {
+    pub fn aria_label(mut self, label: &'a str) -> Self {
+        self.aria_label = Some(label);
+        self
+    }
+
     pub fn close_on_escape(mut self, value: bool) -> Self {
         self.close_on_escape = value;
         self
@@ -90,7 +100,7 @@ pub fn render<'a, R>(
     open: bool,
     renderer: impl FnOnce(&mut Slots<'a>) -> R,
     style: Style,
-    options: Options,
+    options: Options<'_>,
 ) -> DialogResponse<R> {
     if !open {
         return DialogResponse {
@@ -123,7 +133,7 @@ pub fn render<'a, R>(
             if fixed_height {
                 ui.set_height(style.size.1);
             }
-            super::modal_focus::dialog_scope(ui, |ui| {
+            super::modal_focus::dialog_scope(ui, options.aria_label, |ui| {
                 ui.vertical(|ui| {
                     render_slots(
                         ui,

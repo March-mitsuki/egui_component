@@ -102,11 +102,12 @@ fn close_button_key(node: Id) -> Id {
     node.with("egui_component_close_button")
 }
 
-/// Exposes `ui` as a modal dialog (`role="dialog"` with `aria-modal`) and
-/// makes it the target of [`label_dialog`] and [`mark_close_button`] while
-/// `add_contents` runs. Also returns whether its close button was clicked.
+/// Exposes `ui` as a modal dialog (`role="dialog"` with `aria-modal`), named
+/// `aria_label` when given, and makes it the target of [`label_dialog`] and
+/// [`mark_close_button`] while `add_contents` runs. Also returns whether its close button was clicked.
 pub(super) fn dialog_scope<R>(
     ui: &mut egui::Ui,
+    aria_label: Option<&str>,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> (R, bool) {
     let ctx = ui.ctx().clone();
@@ -114,6 +115,9 @@ pub(super) fn dialog_scope<R>(
     ctx.accesskit_node_builder(node, |builder| {
         builder.set_role(egui::accesskit::Role::Dialog);
         builder.set_modal();
+        if let Some(label) = aria_label {
+            builder.set_label(label);
+        }
     });
     let key = dialog_key(&ctx);
     let previous = ctx.data(|data| data.get_temp::<Id>(key));

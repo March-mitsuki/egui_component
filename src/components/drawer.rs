@@ -69,21 +69,31 @@ impl<R> DrawerResponse<R> {
 
 /// Behavior of [`render`], separate from visual styling.
 #[derive(Clone, Copy, Debug)]
-pub struct Options {
+pub struct Options<'a> {
+    /// Screen-reader name of the drawer, like `aria-label`. Needed when the header is
+    /// not [`render_header`](super::modal::render_header), whose title already
+    /// names it (like `aria-labelledby`, which screen readers prefer).
+    pub aria_label: Option<&'a str>,
     /// Request closing on Escape. Defaults to `true`.
     pub close_on_escape: bool,
     /// Request closing on a backdrop click. Defaults to `true`.
     pub close_on_backdrop: bool,
 }
-impl Default for Options {
+impl Default for Options<'_> {
     fn default() -> Self {
         Self {
+            aria_label: None,
             close_on_escape: true,
             close_on_backdrop: true,
         }
     }
 }
-impl Options {
+impl<'a> Options<'a> {
+    pub fn aria_label(mut self, label: &'a str) -> Self {
+        self.aria_label = Some(label);
+        self
+    }
+
     pub fn close_on_escape(mut self, value: bool) -> Self {
         self.close_on_escape = value;
         self
@@ -103,7 +113,7 @@ pub fn render<'a, R>(
     open: bool,
     renderer: impl FnOnce(&mut Slots<'a>) -> R,
     style: Style,
-    options: Options,
+    options: Options<'_>,
 ) -> DrawerResponse<R> {
     let id = Id::unique(id);
     let animation_id = id.with("animation");
@@ -150,7 +160,7 @@ pub fn render<'a, R>(
         .frame(egui::Frame::NONE)
         .backdrop_color(style.backdrop_color.gamma_multiply(eased))
         .show(ctx, |ui| {
-            super::modal_focus::dialog_scope(ui, |ui| {
+            super::modal_focus::dialog_scope(ui, options.aria_label, |ui| {
                 ui.set_clip_rect(screen);
                 ui.set_width(width);
                 ui.set_height(screen.height());
