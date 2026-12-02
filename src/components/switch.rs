@@ -12,8 +12,8 @@ pub struct Style {
     pub focus_ring: crate::theme::FocusRing,
     pub height: f32,
     pub width: f32,
-    pub on_bg_color: Color32,
-    pub off_bg_color: Color32,
+    pub on_bg: Color32,
+    pub off_bg: Color32,
     pub knob_color: Color32,
 }
 
@@ -22,8 +22,8 @@ impl Style {
         Self {
             height: 20.0,
             width: 36.0,
-            on_bg_color: theme.colors.primary.l6,
-            off_bg_color: theme.colors.gray.l3,
+            on_bg: theme.colors.primary.l6,
+            off_bg: theme.colors.gray.l3,
             knob_color: theme.colors.primary.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -33,8 +33,8 @@ impl Style {
         Self {
             height: 16.0,
             width: 28.0,
-            on_bg_color: theme.colors.primary.l6,
-            off_bg_color: theme.colors.gray.l3,
+            on_bg: theme.colors.primary.l6,
+            off_bg: theme.colors.gray.l3,
             knob_color: theme.colors.primary.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -48,8 +48,8 @@ impl Style {
         Self {
             height: 24.0,
             width: 44.0,
-            on_bg_color: theme.colors.primary.l6,
-            off_bg_color: theme.colors.gray.l3,
+            on_bg: theme.colors.primary.l6,
+            off_bg: theme.colors.gray.l3,
             knob_color: theme.colors.primary.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -59,8 +59,8 @@ impl Style {
         Self {
             height: 16.0,
             width: 28.0,
-            on_bg_color: color.l6,
-            off_bg_color: theme.colors.gray.l3,
+            on_bg: color.l6,
+            off_bg: theme.colors.gray.l3,
             knob_color: color.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -70,8 +70,8 @@ impl Style {
         Self {
             height: 20.0,
             width: 36.0,
-            on_bg_color: color.l6,
-            off_bg_color: theme.colors.gray.l3,
+            on_bg: color.l6,
+            off_bg: theme.colors.gray.l3,
             knob_color: color.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -81,20 +81,20 @@ impl Style {
         Self {
             height: 24.0,
             width: 44.0,
-            on_bg_color: color.l6,
-            off_bg_color: theme.colors.gray.l3,
+            on_bg: color.l6,
+            off_bg: theme.colors.gray.l3,
             knob_color: color.foreground,
             focus_ring: theme.focus_ring,
         }
     }
 
-    pub fn on_bg_color(mut self, color: Color32) -> Self {
-        self.on_bg_color = color;
+    pub fn on_bg(mut self, color: Color32) -> Self {
+        self.on_bg = color;
         self
     }
 
-    pub fn off_bg_color(mut self, color: Color32) -> Self {
-        self.off_bg_color = color;
+    pub fn off_bg(mut self, color: Color32) -> Self {
+        self.off_bg = color;
         self
     }
 
@@ -151,8 +151,8 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style, options: Options<'_>) ->
     // Smooth transition animations
     let animation_factor = ui.ctx().animate_bool_with_time(response.id, *on, 0.15);
 
-    let active_bg = style.on_bg_color;
-    let inactive_bg = style.off_bg_color;
+    let active_bg = style.on_bg;
+    let inactive_bg = style.off_bg;
 
     // Background color (disabled has opacity adjustment)
     let fill_color = if options.disabled {

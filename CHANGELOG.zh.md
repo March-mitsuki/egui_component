@@ -57,6 +57,7 @@
 - `FontFace` 新增公开字段 `weights: Option<(FontWeight, FontWeight)>`。带 `wght` 轴的可变字体现在会绘制轴上的每个字重：可变字体中的 Bold 文字会变粗，不再一律显示字体的默认字重。这类字形仍占用它自己声明的字重槽位（Noto Sans CJK VF 声明为 Thin），`remove_face` 按这个槽位删除。逐项列出字段的结构体字面量请补上 `weights: None`。
 - `text::Style` 新增公开字段 `underline: egui::Stroke` 和 `strikethrough: egui::Stroke`，名称与 egui `TextFormat` 的字段一致。逐项列出字段的结构体字面量需补上 `underline: egui::Stroke::NONE` 和 `strikethrough: egui::Stroke::NONE` 以保持无装饰线。穷尽解构时需列出这两个字段或使用 `..`。构造函数默认两者均为 `Stroke::NONE`；用 `.underline(Stroke::new(1.0, color))` 或 `.strikethrough(...)` 绘制线条，宽度和颜色各自独立。
 - `theme::TextEditPalette` 改名为 `theme::InputPalette`，并同时承载 `select` 触发器的颜色，两个输入类控件共用一套配色。新增 `hover_stroke`（悬停时的边框）和 `invalid_stroke`（`select::Options::is_invalid` 为 true 时的边框，text_edit 暂未使用）。`select::Style` 的颜色字段改为 `palette: InputPalette`：`normal_bg`、`hover_bg`、`text_color`、`placeholder_color` 和 `border_stroke` 在 palette 内保持原名；`active_bg` 和 `active_border_stroke` 改为 `focus_bg` 和 `focus_stroke`（弹层打开视为聚焦）；`hover_border_stroke` 改为 `hover_stroke`；`invalid_border_stroke` 改为 `invalid_stroke`。删除 `disabled_bg`、`disabled_text_color`、`disabled_border_stroke`、`invalid_hover_border_stroke` 和 `invalid_active_border_stroke`：禁用的 select 现在像禁用的 `text_edit` 一样按 egui 的禁用透明度变淡；无效状态的 select 悬停时边框颜色不变，打开时使用 `focus_stroke` 的线宽。`arrow_icon_color` 仍在 `select::Style` 上。例如 `style.active_border_stroke = stroke` 改为 `style.palette.focus_stroke = stroke`。
+- `switch::Style` 的 `on_bg_color` 和 `off_bg_color` 改名为 `on_bg` 和 `off_bg`，与 `ButtonPalette`、`InputPalette` 中以 `_bg` 结尾的背景字段一致；同名的 builder 方法也一并改名。
 
 ### 颜色选择器行为变更
 

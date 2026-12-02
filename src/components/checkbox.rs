@@ -16,9 +16,9 @@ use crate::theme::{Color, Theme};
 pub struct Style {
     /// Side length of the box.
     pub size: f32,
-    pub corner_radius: f32,
+    pub corner_radius: CornerRadius,
     /// Fill of a checked or indeterminate box.
-    pub checked_bg_color: Color32,
+    pub checked_bg: Color32,
     /// Border of an unchecked box.
     pub border_color: Color32,
     /// Check mark and indeterminate dash.
@@ -30,11 +30,11 @@ pub struct Style {
 }
 
 impl Style {
-    fn sized(theme: &Theme, color: Color, size: f32, radius: f32, text_size: f32) -> Self {
+    fn sized(theme: &Theme, color: Color, size: f32, radius: u8, text_size: f32) -> Self {
         Self {
             size,
-            corner_radius: radius,
-            checked_bg_color: color.l6,
+            corner_radius: CornerRadius::same(radius),
+            checked_bg: color.l6,
             border_color: theme.colors.fg.base.gamma_multiply(0.35),
             check_color: color.foreground,
             label_style: text::Style::new(theme).size(text_size),
@@ -60,19 +60,19 @@ impl Style {
     }
 
     pub fn new_sm_color(theme: &Theme, color: Color) -> Self {
-        Self::sized(theme, color, 14.0, 3.0, theme.text_size.sm)
+        Self::sized(theme, color, 14.0, 3, theme.text_size.sm)
     }
 
     pub fn new_md_color(theme: &Theme, color: Color) -> Self {
-        Self::sized(theme, color, 16.0, 4.0, theme.text_size.md)
+        Self::sized(theme, color, 16.0, 4, theme.text_size.md)
     }
 
     pub fn new_lg_color(theme: &Theme, color: Color) -> Self {
-        Self::sized(theme, color, 20.0, 5.0, theme.text_size.lg)
+        Self::sized(theme, color, 20.0, 5, theme.text_size.lg)
     }
 
-    pub fn checked_bg_color(mut self, color: Color32) -> Self {
-        self.checked_bg_color = color;
+    pub fn checked_bg(mut self, color: Color32) -> Self {
+        self.checked_bg = color;
         self
     }
 
@@ -222,7 +222,7 @@ fn show(
         ui,
         &response,
         if label.is_some() { rect } else { box_rect },
-        CornerRadius::same(style.corner_radius.round() as u8),
+        style.corner_radius,
         style.focus_ring,
     );
     if disabled {
@@ -244,15 +244,15 @@ fn paint_box(
     let on = checked || indeterminate;
     let t = ui.ctx().animate_bool_with_time(response.id, on, 0.12);
     let alpha = if disabled { 0.4 } else { 1.0 };
-    let radius = CornerRadius::same(style.corner_radius.round() as u8);
+    let radius = style.corner_radius;
     let painter = ui.painter();
 
-    let fill = style.checked_bg_color.gamma_multiply(t * alpha);
+    let fill = style.checked_bg.gamma_multiply(t * alpha);
     let mut border = style.border_color;
     if response.hovered() && !disabled {
-        border = style.checked_bg_color;
+        border = style.checked_bg;
     }
-    let border = lerp_color(border, style.checked_bg_color, t).gamma_multiply(alpha);
+    let border = lerp_color(border, style.checked_bg, t).gamma_multiply(alpha);
     painter.rect(
         rect,
         radius,
