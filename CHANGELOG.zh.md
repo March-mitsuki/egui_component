@@ -56,6 +56,7 @@
 - `FontManager::load_from_file(family, path)` 由 `FontManager::read_file(path) -> Blob` 取代：先读一次文件，再用 `load_from_bytes(family, data.clone(), index)` 登记其中的字形。旧函数只能加载第 0 个字形。
 - `FontFace` 新增公开字段 `weights: Option<(FontWeight, FontWeight)>`。带 `wght` 轴的可变字体现在会绘制轴上的每个字重：可变字体中的 Bold 文字会变粗，不再一律显示字体的默认字重。这类字形仍占用它自己声明的字重槽位（Noto Sans CJK VF 声明为 Thin），`remove_face` 按这个槽位删除。逐项列出字段的结构体字面量请补上 `weights: None`。
 - `text::Style` 新增公开字段 `underline: egui::Stroke` 和 `strikethrough: egui::Stroke`，名称与 egui `TextFormat` 的字段一致。逐项列出字段的结构体字面量需补上 `underline: egui::Stroke::NONE` 和 `strikethrough: egui::Stroke::NONE` 以保持无装饰线。穷尽解构时需列出这两个字段或使用 `..`。构造函数默认两者均为 `Stroke::NONE`；用 `.underline(Stroke::new(1.0, color))` 或 `.strikethrough(...)` 绘制线条，宽度和颜色各自独立。
+- `theme::TextEditPalette` 改名为 `theme::InputPalette`，并同时承载 `select` 触发器的颜色，两个输入类控件共用一套配色。新增 `hover_stroke`（悬停时的边框）和 `invalid_stroke`（`select::Options::is_invalid` 为 true 时的边框，text_edit 暂未使用）。`select::Style` 的颜色字段改为 `palette: InputPalette`：`normal_bg`、`hover_bg`、`text_color`、`placeholder_color` 和 `border_stroke` 在 palette 内保持原名；`active_bg` 和 `active_border_stroke` 改为 `focus_bg` 和 `focus_stroke`（弹层打开视为聚焦）；`hover_border_stroke` 改为 `hover_stroke`；`invalid_border_stroke` 改为 `invalid_stroke`。删除 `disabled_bg`、`disabled_text_color`、`disabled_border_stroke`、`invalid_hover_border_stroke` 和 `invalid_active_border_stroke`：禁用的 select 现在像禁用的 `text_edit` 一样按 egui 的禁用透明度变淡；无效状态的 select 悬停时边框颜色不变，打开时使用 `focus_stroke` 的线宽。`arrow_icon_color` 仍在 `select::Style` 上。例如 `style.active_border_stroke = stroke` 改为 `style.palette.focus_stroke = stroke`。
 
 ### 颜色选择器行为变更
 
@@ -69,6 +70,7 @@
 
 ### 文本输入框行为变更
 
+- outline 和 flushed 变体的边框现在在悬停时加深，从 `InputPalette::border_stroke` 过渡到新增的 `hover_stroke`，与 `select` 触发器一致；多行输入框同样如此。subtle 变体没有边框，不受影响。
 - `render_multiline` 现在最多增长到 `Style::max_rows` 行（默认 `5`），超出后在框内滚动，边框和焦点环保持不动；以前会随内容无限增高。`rows` 仍表示最少显示的行数。设置 `.max_rows(None)` 可恢复无限增高；把 `.max_rows(Some(n))` 的 `n` 设为与 `rows` 相同，可得到类似 HTML textarea 的固定高度。逐项列出字段的 `text_edit::Style` 结构体字面量需补上 `max_rows` 字段。
 - 密码输入框的 Tab 顺序改为先到输入框，再到显示/隐藏按钮，然后到下一个控件；之前是先到按钮。用鼠标点击该按钮时，焦点仍留在输入框中；用键盘切换时，焦点留在按钮上。
 

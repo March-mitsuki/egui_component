@@ -4,7 +4,7 @@ use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
 use crate::{
     components::icon_button,
     consts::FONT_MANAGER,
-    theme::{Color, TextEditPalette, TextEditSize, TextEditVariant, Theme},
+    theme::{Color, InputPalette, TextEditSize, TextEditVariant, Theme},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -20,7 +20,7 @@ pub struct Style {
     pub height: f32,
     pub corner_radius: CornerRadius,
     pub text_size: f32,
-    pub palette: TextEditPalette,
+    pub palette: InputPalette,
     /// 是否强制固定宽度（None = 占满可用宽度）
     pub width: Option<f32>,
 
@@ -289,7 +289,7 @@ impl Style {
         self
     }
 
-    pub fn palette(mut self, palette: TextEditPalette) -> Self {
+    pub fn palette(mut self, palette: InputPalette) -> Self {
         self.palette = palette;
         self
     }
@@ -538,23 +538,25 @@ fn render_singleline(
         ui.painter().rect_stroke(
             rect,
             style.corner_radius,
-            style.palette.border_stroke,
+            style.palette.border(hover),
             StrokeKind::Inside,
         );
     }
-    paint_focus(ui, &response, rect, &style);
+    paint_focus(ui, &response, rect, &style, hover);
 
     response.rect = rect;
     response
 }
 
-fn paint_focus(ui: &Ui, response: &egui::Response, rect: egui::Rect, style: &Style) {
+/// Draws the border that depends on hover or focus: the flushed underline,
+/// or the focus ring of the other variants.
+fn paint_focus(ui: &Ui, response: &egui::Response, rect: egui::Rect, style: &Style, hover: f32) {
     let focused = focus::focused(response);
     if style.variant == TextEditVariant::Flushed {
         let stroke = if focused {
             style.palette.focus_stroke
         } else {
-            style.palette.border_stroke
+            style.palette.border(hover)
         };
         let y = rect.bottom() - stroke.width / 2.0;
         ui.painter().hline(rect.x_range(), y, stroke);
@@ -575,49 +577,56 @@ pub fn match_text_edit_palette(
     theme: &Theme,
     color: Option<Color>,
     variant: &TextEditVariant,
-) -> TextEditPalette {
+) -> InputPalette {
     // The focused border is the focus indicator: theme width, and the
     // control's own color when one is given.
     let focus_stroke = Stroke::new(
         theme.focus_ring.width,
         color.map_or(theme.focus_ring.color, |c| c.normal()),
     );
+    let invalid_stroke = Stroke::new(1.0_f32, theme.colors.red.normal());
 
     match variant {
         TextEditVariant::Subtle => {
             // 有底色填充，无边框，focus 时出现 focus ring
-            TextEditPalette {
+            InputPalette {
                 normal_bg: theme.colors.fg.base.gamma_multiply(0.06),
                 hover_bg: theme.colors.fg.base.gamma_multiply(0.1),
                 focus_bg: theme.colors.fg.base.gamma_multiply(0.06),
                 text_color: theme.colors.fg.base,
                 placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
                 border_stroke: Stroke::new(1.0_f32, Color32::TRANSPARENT),
+                hover_stroke: Stroke::new(1.0_f32, Color32::TRANSPARENT),
                 focus_stroke,
+                invalid_stroke,
             }
         }
         TextEditVariant::Outline => {
             // 透明背景，有边框，focus 时边框变为 focus color
-            TextEditPalette {
+            InputPalette {
                 normal_bg: Color32::TRANSPARENT,
                 hover_bg: Color32::TRANSPARENT,
                 focus_bg: Color32::TRANSPARENT,
                 text_color: theme.colors.fg.base,
                 placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
                 border_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.25)),
+                hover_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.4)),
                 focus_stroke,
+                invalid_stroke,
             }
         }
         TextEditVariant::Flushed => {
             // 透明背景，只有底部边线，focus 时底线变为 focus color
-            TextEditPalette {
+            InputPalette {
                 normal_bg: Color32::TRANSPARENT,
                 hover_bg: Color32::TRANSPARENT,
                 focus_bg: Color32::TRANSPARENT,
                 text_color: theme.colors.fg.base,
                 placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
                 border_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.25)),
+                hover_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.4)),
                 focus_stroke,
+                invalid_stroke,
             }
         }
     }
@@ -655,10 +664,12 @@ pub fn render_multiline(
             .fill(style.palette.normal_bg)
             .corner_radius(style.corner_radius)
             .inner_margin(egui::Margin::symmetric(4, 2))
+            // Reserves the border's width; the border itself is painted below,
+            // once hover is known.
             .stroke(if flushed {
                 Stroke::NONE
             } else {
-                style.palette.border_stroke
+                Stroke::new(style.palette.border_stroke.width, Color32::TRANSPARENT)
             });
         let mut read_only_text;
         let buffer: &mut dyn egui::TextBuffer = if options.read_only {
@@ -713,7 +724,20 @@ pub fn render_multiline(
         {
             response.request_focus();
         }
-        paint_focus(ui, &response, rect, &style);
+        let hover = ui.ctx().animate_bool_with_time(
+            response.id.with("hover"),
+            ui.is_enabled() && ui.rect_contains_pointer(rect),
+            0.15,
+        );
+        if !flushed {
+            ui.painter().rect_stroke(
+                rect,
+                style.corner_radius,
+                style.palette.border(hover),
+                StrokeKind::Inside,
+            );
+        }
+        paint_focus(ui, &response, rect, &style, hover);
         response
     })
     .inner
