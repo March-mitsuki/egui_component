@@ -3,6 +3,7 @@ use super::{
     parser::{Element, PropType},
     runtime::{Action, Binding, List},
     source::Bundle,
+    style::{self, StyleNames, Ty},
     widget::Widget,
 };
 use crate::theme::{
@@ -269,9 +270,6 @@ pub(super) struct Float {
     pub line: usize,
     pub column: usize,
 }
-/// The four sides of an `egui::Margin` or the four corners of an `egui::CornerRadius`,
-/// in field order.
-pub(super) type Sides<T> = [Expr<Num<T>>; 4];
 /// Text with `{{ }}` interpolation, or `cond ? 'text' : 'text'` from a `:` attribute.
 pub(super) type TextExpr = Expr<Vec<TextPart>>;
 /// The text of an optional attribute: `None` is `none`, and a lone binding of an `Option`
@@ -438,8 +436,6 @@ fn color_scale(leaf: Leaf) -> Result<ThemeScale, String> {
         Leaf::Name(n) => Err(not_a_name(n)),
     }
 }
-const MARGIN_SIDES: [&str; 4] = ["left", "right", "top", "bottom"];
-const CORNERS: [&str; 4] = ["nw", "ne", "sw", "se"];
 /// Splits the leading value off `s`: `'word'` (where `\'` and `\\` escape a quote and a
 /// backslash), a `$theme` path, a number, or a name (`a` or `alias.a`).
 fn leaf(s: &str) -> Option<(Leaf<'_>, &str)> {
@@ -504,8 +500,21 @@ pub(super) struct Node {
     /// `visible`/`:visible`: when false the element keeps its space but is not drawn and
     /// does not respond, like egui's `Ui::set_invisible`.
     pub visible: Option<BoolExpr>,
+    /// The `Style` field attributes of a built-in tag (see [`style`]), applied over its
+    /// preset; empty for everything else.
+    pub style: StyleSets,
     pub kind: Kind,
 }
+/// A `Style` field attribute's value, by the field's [`Ty`].
+pub(super) enum StyleExpr {
+    Length(Float),
+    U8(Expr<Num<u8>>),
+    I8(Expr<Num<i8>>),
+    Color(Expr<ThemeColor>),
+    Align(Expr<egui::Align>),
+}
+/// Written `Style` fields: the field's index in its tag's schema, in application order.
+pub(super) type StyleSets = Vec<(usize, StyleExpr)>;
 pub(super) enum Kind {
     /// A conditional chain: draws the first branch whose condition holds (`None` is e-else).
     If {
@@ -526,15 +535,9 @@ pub(super) enum Kind {
         column: usize,
     },
     Layout(Box<LayoutNode>),
-    /// An `egui::Frame` around children, which keep the parent's layout. Every field
-    /// defaults to `Frame::new()`'s: no margin, fill, stroke or rounding.
+    /// An `egui::Frame` around children, which keep the parent's layout. Its fields are
+    /// the node's style, over `Frame::new()`: no margin, fill, stroke or rounding.
     Frame {
-        inner_margin: Box<Sides<i8>>,
-        outer_margin: Box<Sides<i8>>,
-        fill: Option<Expr<ThemeColor>>,
-        stroke_width: Option<Float>,
-        stroke_color: Option<Expr<ThemeColor>>,
-        corner_radius: Box<Sides<u8>>,
         children: Vec<Node>,
     },
     /// A themed frame around children stacked top-down, like the Rust `card` component.
@@ -551,8 +554,6 @@ pub(super) enum Kind {
         max_height: Option<Float>,
         min_height: Option<Float>,
         auto_shrink: [BoolExpr; 2],
-        /// `padding` sides in `egui::Margin` field order; unwritten ones keep the style's.
-        padding: [Option<Expr<Num<i8>>>; 4],
         children: Vec<Node>,
     },
     /// A line across the parent's main axis, like the Rust `separator` component.
@@ -739,7 +740,6 @@ pub(super) struct ModalNode {
     pub close_on_escape: BoolExpr,
     pub close_on_backdrop: BoolExpr,
     pub backdrop_color: Option<Expr<ThemeColor>>,
-    pub frame: FrameStyle,
     /// The `#header` slot, drawn when there is no title.
     pub header: Vec<Node>,
     pub body: Vec<Node>,
@@ -757,16 +757,6 @@ pub(super) enum ModalKind {
         animation_duration: Option<Float>,
     },
 }
-/// `frame.*` attributes over a component's `egui::Frame`: written fields replace the
-/// style's, the rest keep it. Sides are in `egui::Margin` and `CornerRadius` field order.
-pub(super) struct FrameStyle {
-    pub inner_margin: [Option<Expr<Num<i8>>>; 4],
-    pub outer_margin: [Option<Expr<Num<i8>>>; 4],
-    pub fill: Option<Expr<ThemeColor>>,
-    pub stroke_width: Option<Float>,
-    pub stroke_color: Option<Expr<ThemeColor>>,
-    pub corner_radius: [Option<Expr<Num<u8>>>; 4],
-}
 pub(super) struct TextStyle {
     /// `heading` also sets the heading preset's weight, which `font_weight` overrides.
     pub size: Option<Expr<TextSize>>,
@@ -775,6 +765,8 @@ pub(super) struct TextStyle {
     pub underline: BoolExpr,
     pub strikethrough: BoolExpr,
     pub truncate: BoolExpr,
+    /// A family registered with `FontManager`; an unknown one draws in the default family.
+    pub font_family: Option<OptText>,
 }
 /// The rows of a multiline text_edit.
 pub(super) struct Multiline {
@@ -1386,6 +1378,7 @@ fn chain((condition, node): (Option<BoolExpr>, Node)) -> Node {
         key: node.key.clone(),
         explicit_id: None,
         visible: None,
+        style: vec![],
         kind: Kind::If {
             branches: vec![(condition, node)],
         },
@@ -1724,30 +1717,6 @@ impl<'r> Compiler<'r> {
     fn optional_length(&self, e: &Element, name: &str) -> Result<Option<Float>, Error> {
         self.float(e, name, 0.0, f32::MAX, true)
     }
-    /// `name` sets all four parts and `name.<part>` overrides one, as for `egui::Margin`
-    /// (left, right, top, bottom) and `egui::CornerRadius` (nw, ne, sw, se).
-    fn sides<T: Numeric>(
-        &self,
-        e: &Element,
-        name: &str,
-        parts: [&str; 4],
-        zero: T,
-    ) -> Result<Sides<T>, Error> {
-        let all = self
-            .numeric::<T>(e, name, &|_| Ok(()), false)?
-            .unwrap_or(Expr::Const(Num::Lit(zero)));
-        let part = |p: &str| -> Result<Expr<Num<T>>, Error> {
-            Ok(self
-                .numeric::<T>(e, &format!("{name}.{p}"), &|_| Ok(()), false)?
-                .unwrap_or_else(|| all.clone()))
-        };
-        Ok([
-            part(parts[0])?,
-            part(parts[1])?,
-            part(parts[2])?,
-            part(parts[3])?,
-        ])
-    }
     fn binding(
         &self,
         e: &Element,
@@ -2078,6 +2047,7 @@ impl<'r> Compiler<'r> {
             key: body.key.clone(),
             explicit_id: None,
             visible: None,
+            style: vec![],
             kind: Kind::For {
                 list,
                 body: Box::new(body),
@@ -2522,24 +2492,15 @@ impl<'r> Compiler<'r> {
             // Only id and directives, which are handled before reaching here.
             "template" => &[],
             "layout" => &["main_dir", "main_wrap", ":main_wrap", "main_align", "main_justify", ":main_justify", "cross_align", "cross_justify", ":cross_justify", "width", ":width", "min_width", ":min_width", "max_width", ":max_width", "height", ":height", "min_height", ":min_height", "max_height", ":max_height", "take_available_width", ":take_available_width", "take_available_height", ":take_available_height", "item_spacing.x", ":item_spacing.x", "item_spacing.y", ":item_spacing.y", "disabled", ":disabled", "opacity", ":opacity"],
-            "frame" => &[
-                "inner_margin", ":inner_margin", "inner_margin.left", ":inner_margin.left", "inner_margin.right", ":inner_margin.right",
-                "inner_margin.top", ":inner_margin.top", "inner_margin.bottom", ":inner_margin.bottom",
-                "outer_margin", ":outer_margin", "outer_margin.left", ":outer_margin.left", "outer_margin.right", ":outer_margin.right",
-                "outer_margin.top", ":outer_margin.top", "outer_margin.bottom", ":outer_margin.bottom",
-                "fill", ":fill", "stroke.width", ":stroke.width", "stroke.color", ":stroke.color",
-                "corner_radius", ":corner_radius", "corner_radius.nw", ":corner_radius.nw", "corner_radius.ne", ":corner_radius.ne",
-                "corner_radius.sw", ":corner_radius.sw", "corner_radius.se", ":corner_radius.se",
-            ],
+            // All attributes are Style fields.
+            "frame" => &[],
             "card" => &["size", ":size"],
             "scroll_area" => &[
                 "with_frame", "scroll_axes", "max_height", ":max_height", "min_height", ":min_height",
                 "auto_shrink", ":auto_shrink", "auto_shrink.x", ":auto_shrink.x", "auto_shrink.y", ":auto_shrink.y",
-                "padding", ":padding", "padding.left", ":padding.left", "padding.right", ":padding.right",
-                "padding.top", ":padding.top", "padding.bottom", ":padding.bottom",
             ],
             "separator" => &["ratio", ":ratio"],
-            "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "selectable", ":selectable", "@click", "@double_click"],
+            "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "font_family", ":font_family", "selectable", ":selectable", "@click", "@double_click"],
             "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
             "icon_button" => &["icon", ":icon", "size", ":size", "variant", ":variant", "color", ":color", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
             "icon" => &["icon", ":icon", "box_size", ":box_size", "icon_size", ":icon_size", "color", ":color", "aria_label", ":aria_label"],
@@ -2563,43 +2524,25 @@ impl<'r> Compiler<'r> {
                 "label_style.size", ":label_style.size", "label_style.font_weight", ":label_style.font_weight",
                 "label_style.color", ":label_style.color", "label_style.underline", ":label_style.underline",
                 "label_style.strikethrough", ":label_style.strikethrough",
+                "label_style.font_family", ":label_style.font_family",
             ],
             "field" => &[
                 "label", ":label", "direction", ":direction", "label_width", ":label_width",
                 "label_style.size", ":label_style.size", "label_style.font_weight", ":label_style.font_weight",
                 "label_style.color", ":label_style.color", "label_style.underline", ":label_style.underline",
                 "label_style.strikethrough", ":label_style.strikethrough", "label_style.truncate", ":label_style.truncate",
+                "label_style.font_family", ":label_style.font_family",
             ],
             "dialog" => &[
                 "e-model", "title", ":title", "aria_label", ":aria_label", "close_aria_label", ":close_aria_label",
                 "close_on_escape", ":close_on_escape", "close_on_backdrop", ":close_on_backdrop",
                 "backdrop_color", ":backdrop_color", "width", ":width", "height", ":height",
-                "frame.inner_margin", ":frame.inner_margin", "frame.inner_margin.left", ":frame.inner_margin.left",
-                "frame.inner_margin.right", ":frame.inner_margin.right", "frame.inner_margin.top", ":frame.inner_margin.top",
-                "frame.inner_margin.bottom", ":frame.inner_margin.bottom",
-                "frame.outer_margin", ":frame.outer_margin", "frame.outer_margin.left", ":frame.outer_margin.left",
-                "frame.outer_margin.right", ":frame.outer_margin.right", "frame.outer_margin.top", ":frame.outer_margin.top",
-                "frame.outer_margin.bottom", ":frame.outer_margin.bottom",
-                "frame.fill", ":frame.fill", "frame.stroke.width", ":frame.stroke.width", "frame.stroke.color", ":frame.stroke.color",
-                "frame.corner_radius", ":frame.corner_radius", "frame.corner_radius.nw", ":frame.corner_radius.nw",
-                "frame.corner_radius.ne", ":frame.corner_radius.ne", "frame.corner_radius.sw", ":frame.corner_radius.sw",
-                "frame.corner_radius.se", ":frame.corner_radius.se",
             ],
             "drawer" => &[
                 "e-model", "title", ":title", "aria_label", ":aria_label", "close_aria_label", ":close_aria_label",
                 "close_on_escape", ":close_on_escape", "close_on_backdrop", ":close_on_backdrop",
                 "backdrop_color", ":backdrop_color", "side", ":side", "width", ":width",
                 "animation_duration", ":animation_duration",
-                "frame.inner_margin", ":frame.inner_margin", "frame.inner_margin.left", ":frame.inner_margin.left",
-                "frame.inner_margin.right", ":frame.inner_margin.right", "frame.inner_margin.top", ":frame.inner_margin.top",
-                "frame.inner_margin.bottom", ":frame.inner_margin.bottom",
-                "frame.outer_margin", ":frame.outer_margin", "frame.outer_margin.left", ":frame.outer_margin.left",
-                "frame.outer_margin.right", ":frame.outer_margin.right", "frame.outer_margin.top", ":frame.outer_margin.top",
-                "frame.outer_margin.bottom", ":frame.outer_margin.bottom",
-                "frame.fill", ":frame.fill", "frame.stroke.width", ":frame.stroke.width", "frame.stroke.color", ":frame.stroke.color",
-                "frame.corner_radius", ":frame.corner_radius", "frame.corner_radius.nw", ":frame.corner_radius.nw",
-                "frame.corner_radius.ne", ":frame.corner_radius.ne", "frame.corner_radius.sw", ":frame.corner_radius.sw",
-                "frame.corner_radius.se", ":frame.corner_radius.se",
             ],
             _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, select, slider, text_edit, switch, checkbox, field, dialog, drawer (no aliases), and the names this file imports", e.tag))),
         };
@@ -2615,11 +2558,13 @@ impl<'r> Compiler<'r> {
             ));
         }
         let widget = e.tag.starts_with("x-");
+        let schema = if widget { None } else { style::for_tag(&e.tag) };
         // Every element may be hidden while keeping its space.
         for name in e.attrs.keys() {
             if !widget
                 && !["id", "visible", ":visible"].contains(&name.as_str())
                 && !allowed.contains(&name.as_str())
+                && !schema.is_some_and(|s| s.find(name.trim_start_matches(':')).is_some())
             {
                 return Err(self.error(
                     &e,
@@ -2690,6 +2635,10 @@ impl<'r> Compiler<'r> {
                 "text content is only allowed inside text, button, checkbox and choice",
             ));
         }
+        let style = match schema {
+            Some(schema) => self.style_sets(&e, schema)?,
+            None => vec![],
+        };
         let kind = if widget {
             self.widget(e, &path)?
         } else {
@@ -2699,6 +2648,7 @@ impl<'r> Compiler<'r> {
             key,
             explicit_id,
             visible,
+            style,
             kind,
         })
     }
@@ -2750,12 +2700,6 @@ impl<'r> Compiler<'r> {
                 }))
             }
             "frame" => Kind::Frame {
-                inner_margin: Box::new(self.sides(&e, "inner_margin", MARGIN_SIDES, 0)?),
-                outer_margin: Box::new(self.sides(&e, "outer_margin", MARGIN_SIDES, 0)?),
-                fill: self.optional(&e, "fill", &|l| self.color(l))?,
-                stroke_width: self.length(&e, "stroke.width")?,
-                stroke_color: self.optional(&e, "stroke.color", &|l| self.color(l))?,
-                corner_radius: Box::new(self.sides(&e, "corner_radius", CORNERS, 0)?),
                 children: self.children(e.children, &path)?,
             },
             "template" => Kind::Fragment {
@@ -2822,12 +2766,6 @@ impl<'r> Compiler<'r> {
                     }
                 };
                 let shrink = flag_or("auto_shrink", BoolExpr::Literal(true))?;
-                let all = self.numeric::<i8>(&e, "padding", &|_| Ok(()), false)?;
-                let side = |part: &str| -> Result<Option<Expr<Num<i8>>>, Error> {
-                    Ok(self
-                        .numeric::<i8>(&e, &format!("padding.{part}"), &|_| Ok(()), false)?
-                        .or_else(|| all.clone()))
-                };
                 Kind::ScrollArea {
                     with_frame: self.choice(&e, "with_frame", "false", &["true", "false"])?
                         == "true",
@@ -2847,7 +2785,6 @@ impl<'r> Compiler<'r> {
                         flag_or("auto_shrink.x", shrink.clone())?,
                         flag_or("auto_shrink.y", shrink)?,
                     ],
-                    padding: [side("left")?, side("right")?, side("top")?, side("bottom")?],
                     children: self.children(e.children, &path)?,
                 }
             }
@@ -3253,6 +3190,51 @@ impl<'r> Compiler<'r> {
         };
         Ok(kind)
     }
+    /// The `Style` field attributes `e` writes, in the order `schema` applies them.
+    fn style_sets(&self, e: &Element, schema: &dyn StyleNames) -> Result<StyleSets, Error> {
+        let mut written: Vec<(usize, Ty, &str)> = vec![];
+        for attr in e.attrs.keys() {
+            let name = attr.trim_start_matches(':');
+            if let Some((index, ty)) = schema.find(name)
+                && !written.iter().any(|(i, ..)| *i == index)
+            {
+                written.push((index, ty, name));
+            }
+        }
+        written.sort_by_key(|(index, ..)| *index);
+        written
+            .into_iter()
+            .map(|(index, ty, name)| {
+                let expr = match ty {
+                    Ty::Length => self.length(e, name)?.map(StyleExpr::Length),
+                    Ty::U8 => self
+                        .numeric::<u8>(e, name, &|_| Ok(()), false)?
+                        .map(StyleExpr::U8),
+                    Ty::I8 => self
+                        .numeric::<i8>(e, name, &|_| Ok(()), false)?
+                        .map(StyleExpr::I8),
+                    Ty::Color => self
+                        .optional(e, name, &|l| self.color(l))?
+                        .map(StyleExpr::Color),
+                    Ty::Align => self
+                        .optional(
+                            e,
+                            name,
+                            &words(
+                                name,
+                                &[
+                                    ("min", egui::Align::Min),
+                                    ("center", egui::Align::Center),
+                                    ("max", egui::Align::Max),
+                                ],
+                            ),
+                        )?
+                        .map(StyleExpr::Align),
+                };
+                Ok((index, expr.expect("the attribute is written")))
+            })
+            .collect()
+    }
     /// `<text>`'s styling attributes under `prefix`: `""` for text itself, or a nested
     /// style's field name such as `"label_style."`. Attributes the tag does not list are
     /// rejected before this, so absent ones read as unset.
@@ -3284,6 +3266,7 @@ impl<'r> Compiler<'r> {
             underline: self.flag(e, &name("underline"))?,
             strikethrough: self.flag(e, &name("strikethrough"))?,
             truncate: self.flag(e, &name("truncate"))?,
+            font_family: self.text_attr(e, &name("font_family"), false)?,
         })
     }
     /// A bool attribute that defaults to `default` when unwritten.
@@ -3293,38 +3276,6 @@ impl<'r> Compiler<'r> {
         } else {
             Ok(BoolExpr::Literal(default))
         }
-    }
-    /// `{prefix}inner_margin` and the other `<frame>` attributes, each optional.
-    fn frame_style(&self, e: &Element, prefix: &str) -> Result<FrameStyle, Error> {
-        let name = |n: &str| format!("{prefix}{n}");
-        fn sides<T: Numeric>(
-            c: &Compiler<'_>,
-            e: &Element,
-            name: &str,
-            parts: [&str; 4],
-        ) -> Result<[Option<Expr<Num<T>>>; 4], Error> {
-            let all = c.numeric::<T>(e, name, &|_| Ok(()), false)?;
-            let part = |p: &str| -> Result<Option<Expr<Num<T>>>, Error> {
-                Ok(
-                    c.numeric::<T>(e, &format!("{name}.{p}"), &|_| Ok(()), false)?
-                        .or_else(|| all.clone()),
-                )
-            };
-            Ok([
-                part(parts[0])?,
-                part(parts[1])?,
-                part(parts[2])?,
-                part(parts[3])?,
-            ])
-        }
-        Ok(FrameStyle {
-            inner_margin: sides(self, e, &name("inner_margin"), MARGIN_SIDES)?,
-            outer_margin: sides(self, e, &name("outer_margin"), MARGIN_SIDES)?,
-            fill: self.optional(e, &name("fill"), &|l| self.color(l))?,
-            stroke_width: self.length(e, &name("stroke.width"))?,
-            stroke_color: self.optional(e, &name("stroke.color"), &|l| self.color(l))?,
-            corner_radius: sides(self, e, &name("corner_radius"), CORNERS)?,
-        })
     }
     /// `<dialog>` and `<drawer>`: an `e-model` bool that opens them, the `#header`,
     /// default (body) and `#footer` slots, and a title or aria_label naming them.
@@ -3383,7 +3334,6 @@ impl<'r> Compiler<'r> {
         let close_on_escape = self.flag_or(&e, "close_on_escape", true)?;
         let close_on_backdrop = self.flag_or(&e, "close_on_backdrop", true)?;
         let backdrop_color = self.optional(&e, "backdrop_color", &|l| self.color(l))?;
-        let frame = self.frame_style(&e, "frame.")?;
         let at = self.error(&e, "", "");
         let title_attr = written("title");
         let mut slots = self.fill_slots(
@@ -3429,7 +3379,6 @@ impl<'r> Compiler<'r> {
             close_on_escape,
             close_on_backdrop,
             backdrop_color,
-            frame,
             header,
             body,
             footer,
@@ -4241,6 +4190,7 @@ impl<'r> Compiler<'r> {
             key: format!("path:{path}:slot"),
             explicit_id: None,
             visible,
+            style: vec![],
             kind: Kind::Fragment { children },
         })
     }

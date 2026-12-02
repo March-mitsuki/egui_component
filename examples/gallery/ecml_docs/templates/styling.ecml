@@ -28,6 +28,18 @@
             <text>inner_margin.left = {{ indent }}</text>
         </frame>
     </layout>
+    <!-- Style fields: any field of the component's Rust Style, by its field path, over the
+         preset. A part such as corner_radius.ne wins over the whole corner_radius. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <button height="40.0" padding_x="20.0" corner_radius="20" corner_radius.ne="4"
+                palette.normal_bg="$theme.colors.orange.l5"
+                :palette.hover_bg="enabled ? $theme.colors.orange.l6 : $theme.colors.gray.l6"
+                palette.text_color="$theme.colors.orange.foreground">Pill button</button>
+        <switch e-model="enabled" width="48.0" height="24.0" on_bg="$theme.colors.green.l6" />
+        <card frame.inner_margin="6" frame.fill="$theme.colors.blue.l1">
+            <text size="sm">card frame.*</text>
+        </card>
+    </layout>
     <!-- Text attributes take quoted text in an expression; it may interpolate with {{ }}. -->
     <text_edit e-model="name" width="260.0" :disabled="!enabled"
                :placeholder="enabled ? 'Type your name' : 'Turn the switch on to type'" />

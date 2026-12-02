@@ -9,9 +9,10 @@
         </layout>
         <text e-for="n in todos" color="$theme.colors.fg.subtle">{{ n.title }} (again)</text>
     </scroll_area>
-    <!-- scroll_axes="horizontal" scrolls a long row; padding is an i8 margin, and
-         auto_shrink.x="false" fills the width instead of fitting the content. -->
-    <scroll_area scroll_axes="horizontal" padding="4" auto_shrink.x="false">
+    <!-- scroll_axes="horizontal" scrolls a long row; inner_frame.inner_margin is the i8
+         margin around the content, and auto_shrink.x="false" fills the width instead of
+         fitting the content. -->
+    <scroll_area scroll_axes="horizontal" inner_frame.inner_margin="4" auto_shrink.x="false">
         <layout main_dir="left_to_right" item_spacing.x="8.0">
             <button e-for="todo in todos" size="sm" variant="outline">{{ todo.title }}</button>
             <button size="sm" variant="outline">One more wide button</button>

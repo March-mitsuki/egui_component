@@ -6,9 +6,10 @@
 //! show submits edits immediately and then handlers in tree order. Later passes render the
 //! resulting state without resubmitting interactions. This is not rollback/transaction semantics.
 use super::Source;
+use super::style::{self, Schema};
 use super::template::{
-    BoolExpr, Expr, Float, FrameStyle, Kind, ModalKind, ModalNode, Node, Num, OptIcon, OptText,
-    Ref, Sides, TextExpr, TextPart, TextSize, TextStyle, WidgetProp,
+    BoolExpr, Expr, Float, Kind, ModalKind, ModalNode, Node, Num, OptIcon, OptText, Ref, StyleExpr,
+    StyleSets, TextExpr, TextPart, TextSize, TextStyle, WidgetProp,
 };
 use super::widget::{Backend, Cx, PropDecl, RowWidgetBuilder, Widget, WidgetBuilder};
 use super::{source, template};
@@ -963,45 +964,28 @@ impl<S: 'static> Runtime<'_, S> {
             Access::Rows { .. } => {}
         }
     }
-    /// `frame.*` attributes over a component's frame: written fields replace its own.
-    fn frame_style(
+    /// The written `Style` fields of a node over `base`, its component's preset.
+    fn style<T>(
         &mut self,
         access: &Access<'_, S>,
         theme: &Theme,
-        mut frame: egui::Frame,
-        style: &FrameStyle,
-    ) -> egui::Frame {
-        let margin = |rt: &Self, sides: &[Option<Expr<Num<i8>>>; 4], old: egui::Margin| {
-            let [left, right, top, bottom] = [old.left, old.right, old.top, old.bottom];
-            let [left, right, top, bottom] = [(0, left), (1, right), (2, top), (3, bottom)]
-                .map(|(i, old)| sides[i].as_ref().map_or(old, |e| rt.number(access, e)));
-            egui::Margin {
-                left,
-                right,
-                top,
-                bottom,
-            }
-        };
-        frame.inner_margin = margin(self, &style.inner_margin, frame.inner_margin);
-        frame.outer_margin = margin(self, &style.outer_margin, frame.outer_margin);
-        let old = frame.corner_radius;
-        let [nw, ne, sw, se] =
-            [(0, old.nw), (1, old.ne), (2, old.sw), (3, old.se)].map(|(i, old)| {
-                style.corner_radius[i]
-                    .as_ref()
-                    .map_or(old, |e| self.number(access, e))
-            });
-        frame.corner_radius = egui::CornerRadius { nw, ne, sw, se };
-        if let Some(fill) = &style.fill {
-            frame.fill = self.value(access, fill).get(theme);
+        mut base: T,
+        schema: &Schema<T>,
+        sets: &StyleSets,
+    ) -> T {
+        for (index, expr) in sets {
+            let value = match expr {
+                StyleExpr::Length(length) => style::Value::F32(self.float(access, length)),
+                StyleExpr::U8(expr) => style::Value::U8(self.number(access, expr)),
+                StyleExpr::I8(expr) => style::Value::I8(self.number(access, expr)),
+                StyleExpr::Color(color) => {
+                    style::Value::Color(self.value(access, color).get(theme))
+                }
+                StyleExpr::Align(align) => style::Value::Align(self.value(access, align)),
+            };
+            schema.fields[*index].set(&mut base, value);
         }
-        if let Some(color) = &style.stroke_color {
-            frame.stroke.color = self.value(access, color).get(theme);
-        }
-        if let Some(width) = &style.stroke_width {
-            frame.stroke.width = self.float(access, width);
-        }
-        frame
+        base
     }
     fn boolean(&self, access: &Access<'_, S>, expr: &BoolExpr) -> bool {
         match expr {
@@ -1063,9 +1047,6 @@ impl<S: 'static> Runtime<'_, S> {
             },
             Num::None => None,
         }
-    }
-    fn sides<T: BindingValue + Copy>(&self, access: &Access<'_, S>, sides: &Sides<T>) -> [T; 4] {
-        sides.each_ref().map(|side| self.number(access, side))
     }
     /// An `f32` attribute; a binding outside the range egui allows is clamped and reported.
     fn float(&mut self, access: &Access<'_, S>, float: &Float) -> f32 {
@@ -1257,6 +1238,9 @@ impl<S: 'static> Runtime<'_, S> {
         if let Some(color) = &style.color {
             base = base.color(self.value(access, color).get(theme));
         }
+        if let Some(family) = self.optional_text(access, style.font_family.as_ref()) {
+            base = base.font_family(family);
+        }
         // Lines take the text's color, as egui's RichText decorations do.
         let line = egui::Stroke::new(1.0, base.color);
         if self.boolean(access, &style.underline) {
@@ -1356,11 +1340,10 @@ fn render_modal<S: 'static>(
             if let Some(height) = height {
                 style.size.1 = rt.optional_float(access, height).unwrap_or(0.0);
             }
-            style.frame = rt.frame_style(access, theme, style.frame, &modal.frame);
             if let Some(color) = backdrop {
                 style.backdrop_color = color;
             }
-            Style::Dialog(style)
+            Style::Dialog(rt.style(access, theme, style, &style::DIALOG, &node.style))
         }
         ModalKind::Drawer {
             side,
@@ -1374,11 +1357,10 @@ fn render_modal<S: 'static>(
             if let Some(duration) = animation_duration {
                 style.animation_duration = rt.float(access, duration);
             }
-            style.frame = rt.frame_style(access, theme, style.frame, &modal.frame);
             if let Some(color) = backdrop {
                 style.backdrop_color = color;
             }
-            Style::Drawer(style)
+            Style::Drawer(rt.style(access, theme, style, &style::DRAWER, &node.style))
         }
     };
     let outer_close = std::mem::replace(&mut rt.close_requested, false);
@@ -1703,35 +1685,9 @@ fn render<S: 'static>(
                     };
                     Some(inner.response)
                 }
-                Kind::Frame {
-                    inner_margin,
-                    outer_margin,
-                    fill,
-                    stroke_width,
-                    stroke_color,
-                    corner_radius,
-                    children,
-                } => {
-                    let color = |c: &Option<Expr<template::ThemeColor>>| {
-                        c.as_ref().map_or(egui::Color32::TRANSPARENT, |c| {
-                            rt.value(access, c).get(theme)
-                        })
-                    };
-                    let margin = |[left, right, top, bottom]: [i8; 4]| egui::Margin {
-                        left,
-                        right,
-                        top,
-                        bottom,
-                    };
-                    let [nw, ne, sw, se] = rt.sides(access, corner_radius);
-                    let frame = egui::Frame::new()
-                        .inner_margin(margin(rt.sides(access, inner_margin)))
-                        .outer_margin(margin(rt.sides(access, outer_margin)))
-                        .fill(color(fill))
-                        .corner_radius(egui::CornerRadius { nw, ne, sw, se });
-                    let stroke_color = color(stroke_color);
-                    let stroke_width = stroke_width.as_ref().map_or(0.0, |w| rt.float(access, w));
-                    let frame = frame.stroke(egui::Stroke::new(stroke_width, stroke_color));
+                Kind::Frame { children } => {
+                    let frame =
+                        rt.style(access, theme, egui::Frame::new(), &style::FRAME, &node.style);
                     // Frame's content Ui keeps the parent's layout, as in egui.
                     let inner = frame.show(ui, |ui| {
                         for child in children {
@@ -1745,6 +1701,7 @@ fn render<S: 'static>(
                     // in a row it fits its content.
                     let fill = ui.layout().main_dir().is_vertical();
                     let style = card::Style::new(theme, rt.value(access, size));
+                    let style = rt.style(access, theme, style, &style::CARD, &node.style);
                     let inner = card::render(
                         ui,
                         |ui| {
@@ -1767,7 +1724,6 @@ fn render<S: 'static>(
                     max_height,
                     min_height,
                     auto_shrink,
-                    padding,
                     children,
                 } => {
                     let mut style = if *with_frame {
@@ -1789,18 +1745,7 @@ fn render<S: 'static>(
                     }
                     style =
                         style.auto_shrink(auto_shrink.each_ref().map(|b| rt.boolean(access, b)));
-                    if padding.iter().any(Option::is_some) {
-                        let base = style.inner_frame.inner_margin;
-                        let [left, right, top, bottom] = padding
-                            .each_ref()
-                            .map(|side| side.as_ref().map(|side| rt.number(access, side)));
-                        style = style.padding(egui::Margin {
-                            left: left.unwrap_or(base.left),
-                            right: right.unwrap_or(base.right),
-                            top: top.unwrap_or(base.top),
-                            bottom: bottom.unwrap_or(base.bottom),
-                        });
-                    }
+                    let style = rt.style(access, theme, style, &style::SCROLL_AREA, &node.style);
                     let axes = match *scroll_axes {
                         "horizontal" => scroll_area::ScrollAxes::Horizontal,
                         "both" => scroll_area::ScrollAxes::Both,
@@ -1891,6 +1836,7 @@ fn render<S: 'static>(
                     );
                     let style =
                         style.width(width.as_ref().and_then(|w| rt.optional_float(access, w)));
+                    let style = rt.style(access, theme, style, &style::BUTTON, &node.style);
                     let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let options = button::Options {
                         // Disabled wins over loading: neither can be activated, but only a
@@ -1929,6 +1875,7 @@ fn render<S: 'static>(
                         rt.value(access, size),
                         rt.value(access, variant),
                     );
+                    let style = rt.style(access, theme, style, &style::ICON_BUTTON, &node.style);
                     let source = rt.icon(access, icon);
                     let aria_label = rt.text_expr(access, aria_label);
                     let response = icon_button::render(ui, source, &aria_label, style);
@@ -1978,6 +1925,7 @@ fn render<S: 'static>(
                     if let Some(height) = height {
                         style = style.height(rt.float(access, height));
                     }
+                    let style = rt.style(access, theme, style, &style::PROGRESS, &node.style);
                     let value = value.as_ref().and_then(|v| rt.optional_float(access, v));
                     let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let mut options = progress::Options::default();
@@ -2010,13 +1958,15 @@ fn render<S: 'static>(
                         .collect();
                     let options = segmented_control::Options::default()
                         .disabled(rt.boolean(access, disabled));
-                    let response = segmented_control::render(
-                        ui,
-                        &mut selected,
-                        &items,
+                    let style = rt.style(
+                        access,
+                        theme,
                         segmented_control::Style::new(theme),
-                        options,
+                        &style::SEGMENTED_CONTROL,
+                        &node.style,
                     );
+                    let response =
+                        segmented_control::render(ui, &mut selected, &items, style, options);
                     if response.changed()
                         && let Some((value, _)) = choices.get(selected)
                     {
@@ -2057,6 +2007,7 @@ fn render<S: 'static>(
                     if let Some(height) = popup_max_height {
                         style = style.popup_max_height(rt.float(access, height));
                     }
+                    let style = rt.style(access, theme, style, &style::SELECT, &node.style);
                     let placeholder = rt.optional_text(access, placeholder.as_ref());
                     let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let mut options = select::Options::default()
@@ -2133,6 +2084,7 @@ fn render<S: 'static>(
                     );
                     let style =
                         style.width(width.as_ref().and_then(|w| rt.optional_float(access, w)));
+                    let style = rt.style(access, theme, style, &style::TEXT_EDIT, &node.style);
                     let read_only = rt.boolean(access, read_only);
                     let placeholder = rt
                         .optional_text(access, placeholder.as_ref())
@@ -2248,6 +2200,7 @@ fn render<S: 'static>(
                     if let Some(width) = width {
                         style = style.width(rt.float(access, width));
                     }
+                    let style = rt.style(access, theme, style, &style::SLIDER, &node.style);
                     let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let mut options =
                         slider::Options::default().disabled(rt.boolean(access, disabled));
@@ -2290,6 +2243,7 @@ fn render<S: 'static>(
                         "lg" => switch::Style::new_lg_color(theme, color),
                         _ => switch::Style::new_md_color(theme, color),
                     };
+                    let style = rt.style(access, theme, style, &style::SWITCH, &node.style);
                     let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let options = switch::Options {
                         disabled: rt.boolean(access, disabled),
@@ -2371,6 +2325,7 @@ fn render<S: 'static>(
                     }
                     let base = std::mem::replace(&mut style.label_style, text::Style::new(theme));
                     style.label_style = rt.text_style(access, theme, base, label_style);
+                    let style = rt.style(access, theme, style, &style::FIELD, &node.style);
                     let inner = field::render(
                         ui,
                         &label,
@@ -2405,6 +2360,7 @@ fn render<S: 'static>(
                     };
                     let base = std::mem::replace(&mut style.label_style, text::Style::new(theme));
                     style.label_style = rt.text_style(access, theme, base, label_style);
+                    let style = rt.style(access, theme, style, &style::CHECKBOX, &node.style);
                     let aria_label = rt.optional_text(access, aria_label.as_ref());
                     let options = checkbox::Options {
                         disabled: rt.boolean(access, disabled),

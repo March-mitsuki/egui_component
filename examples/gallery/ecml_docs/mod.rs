@@ -5,7 +5,7 @@ mod state;
 use crate::{i18n::Locale, routes::EcmlTopic};
 use eframe::egui;
 use egui_component::{
-    components::{button, card, text, text_edit},
+    components::{button, card, scroll_area, text, text_edit},
     ecml,
     theme::Theme,
 };
@@ -449,7 +449,15 @@ impl EcmlDocs {
                                    state: &mut state::State| {
                         label(ui, locale.text("ecml:preview"), theme);
                         ui.add_space(8.0);
-                        playground.view.show(ui, theme, state);
+                        // A wide row scrolls inside its column instead of widening the page.
+                        scroll_area::render(
+                            ui,
+                            "preview",
+                            scroll_area::ScrollAxes::Horizontal,
+                            |ui| playground.view.show(ui, theme, state),
+                            scroll_area::Style::new(theme).auto_shrink([false, true]),
+                            Default::default(),
+                        );
                         if let Some(error) = playground.view.last_error() {
                             ui.add_space(12.0);
                             text::render(

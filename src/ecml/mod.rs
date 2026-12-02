@@ -1,6 +1,7 @@
 mod parser;
 mod runtime;
 mod source;
+mod style;
 mod template;
 #[cfg(test)]
 mod tests;
@@ -9,4 +10,5 @@ mod widget;
 pub use egui_component_style_macros::ecml_source as source;
 pub use runtime::{BindingValue, Builder, Error, RowBuilder, Value, ValueKind, View};
 pub use source::Source;
+pub use style::style_attributes;
 pub use widget::{Cx, RowCx, RowWidgetBuilder, Widget, WidgetBuilder};

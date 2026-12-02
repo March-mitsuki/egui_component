@@ -4327,7 +4327,7 @@ fn scroll_areas_clip_their_content_and_keep_the_position_with_the_element() {
         format!(
             r#"<layout>{above}
                 <scroll_area id="list" max_height="100.0">{items}</scroll_area>
-                <scroll_area id="framed" with_frame :max_height="none" padding.left="12">
+                <scroll_area id="framed" with_frame :max_height="none" inner_frame.inner_margin.left="12">
                     <text>Framed</text>
                 </scroll_area>
             </layout>"#
@@ -4353,7 +4353,7 @@ fn scroll_areas_clip_their_content_and_keep_the_position_with_the_element() {
     };
     assert!(
         left(&out) - framed.left() >= 16.0,
-        "frame margin and padding.left inset the content"
+        "frame margin and inner_frame.inner_margin.left inset the content"
     );
 
     // Where "Item 0" is, relative to the list, computed from any visible item: scrolled
@@ -4430,8 +4430,14 @@ fn scroll_area_attributes_are_checked() {
         "unknown attribute ':with_frame'",
     );
     fails(r#"<scroll_area max_height="10" />"#, "is an integer");
-    fails(r#"<scroll_area padding="4.0" />"#, "is a float");
-    fails(r#"<scroll_area :padding="none" />"#, "this one is required");
+    fails(
+        r#"<scroll_area inner_frame.inner_margin="4.0" />"#,
+        "is a float",
+    );
+    fails(
+        r#"<scroll_area :inner_frame.inner_margin="none" />"#,
+        "this one is required",
+    );
 }
 
 #[derive(Default)]
@@ -5313,4 +5319,162 @@ fn dialog_and_drawer_attributes_and_slots_are_checked() {
         ("unused.ecml", r#"<button @click="$close">Close</button>"#),
     ])
     .unwrap();
+}
+
+/// Every rectangle drawn, including those grouped with a shadow.
+fn rect_shapes(output: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
+    fn collect(shape: &egui::Shape, out: &mut Vec<egui::epaint::RectShape>) {
+        match shape {
+            egui::Shape::Rect(rect) => out.push(rect.clone()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = vec![];
+    for clipped in &output.shapes {
+        collect(&clipped.shape, &mut out);
+    }
+    out
+}
+
+#[test]
+fn style_fields_apply_over_the_preset_in_schema_order() {
+    let ctx = egui::Context::default();
+    let mut v = view(
+        r#"<layout>
+            <button id="button" height="40.0"
+                    :palette.normal_bg="enabled ? $theme.colors.red.l6 : $theme.colors.green.l6">Save</button>
+            <switch id="switch" e-model="enabled" width="60.0" height="30.0" />
+            <checkbox id="checkbox" e-model="enabled" box_size="30.0" />
+            <text_edit id="edit" e-model="name" height="50.0" palette.normal_bg="$theme.colors.blue.l2" />
+            <select id="select" e-model="name" height="44.0" palette.focus_stroke.width="3.0">
+                <choice value="a">A</choice>
+            </select>
+            <frame id="frame" corner_radius.nw="2" corner_radius="8" fill="$theme.colors.yellow.l3">
+                <text>Framed</text>
+            </frame>
+            <card frame.fill="$theme.colors.orange.l2"><text>Card</text></card>
+            <progress value="0.5" track_color="$theme.colors.gray.l1" fill_color="$theme.colors.blue.l6" />
+            <segmented_control e-model="name" selected.palette.normal_bg="$theme.colors.red.l3">
+                <choice value="">Any</choice>
+                <choice value="b">B</choice>
+            </segmented_control>
+            <scroll_area inner_frame.inner_margin="6" outer_frame.fill="$theme.colors.green.l1">
+                <text>Scrolled</text>
+            </scroll_area>
+            <text font_family="NotRegistered">Fallback</text>
+        </layout>"#,
+    );
+    let t = theme();
+    let mut state = State {
+        enabled: true,
+        ..Default::default()
+    };
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(v.last_error().is_none(), "{:?}", v.last_error());
+    let height = |id: &str| v.response(id).unwrap().rect.height();
+    assert!(
+        (height("button") - 40.0).abs() < 0.5,
+        "{}",
+        height("button")
+    );
+    let switch = v.response("switch").unwrap().rect;
+    assert!((switch.width() - 60.0).abs() < 0.5 && (switch.height() - 30.0).abs() < 0.5);
+    assert!((height("checkbox") - 30.0).abs() < 0.5);
+    assert!((height("edit") - 50.0).abs() < 0.5);
+    assert!((height("select") - 44.0).abs() < 0.5);
+    let rects = rect_shapes(&out);
+    let filled = |color| rects.iter().any(|r| r.fill == color);
+    assert!(filled(t.colors.red.l6), "a : value picks by its condition");
+    assert!(filled(t.colors.blue.l2));
+    assert!(filled(t.colors.orange.l2), "card frame.fill");
+    assert!(
+        filled(t.colors.gray.l1) && filled(t.colors.blue.l6),
+        "progress colors"
+    );
+    assert!(filled(t.colors.red.l3), "the selected segment");
+    assert!(filled(t.colors.green.l1), "scroll_area outer_frame.fill");
+    // A whole corner_radius applies before a part, wherever each is written.
+    let framed = rects.iter().find(|r| r.fill == t.colors.yellow.l3).unwrap();
+    assert_eq!(
+        framed.corner_radius,
+        egui::CornerRadius {
+            nw: 2,
+            ne: 8,
+            sw: 8,
+            se: 8
+        }
+    );
+    assert!(text_shapes(&out).contains_key("Fallback"));
+
+    state.enabled = false;
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(
+        rect_shapes(&out)
+            .iter()
+            .any(|r| r.fill == t.colors.green.l6)
+    );
+}
+
+#[test]
+fn style_field_attributes_are_checked() {
+    for (template, expected) in [
+        (r#"<button height="40">A</button>"#, "is an integer"),
+        (
+            r#"<button palette.normal_bg="red">A</button>"#,
+            "is not a color",
+        ),
+        (
+            r#"<button content_align="left">A</button>"#,
+            "'content_align' must be one of min, center, max",
+        ),
+        (
+            r#"<button palette.nope="$theme.colors.red.l6">A</button>"#,
+            "unknown attribute 'palette.nope'",
+        ),
+        (
+            r#"<button focus_ring.width="2.0">A</button>"#,
+            "unknown attribute 'focus_ring.width'",
+        ),
+        (
+            r#"<button height="1.0" :height="count">A</button>"#,
+            "cannot combine height and :height",
+        ),
+        (r#"<card frame.corner_radius="2.0" />"#, "is a float"),
+        (
+            r#"<scroll_area padding="4" />"#,
+            "unknown attribute 'padding'",
+        ),
+        (
+            r#"<icon_button padding_x="2.0" />"#,
+            "unknown attribute 'padding_x'",
+        ),
+    ] {
+        let error = builder()
+            .load(Source::inline("x.ecml", template))
+            .err()
+            .expect(template);
+        assert!(error.message.contains(expected), "{template}: {error}");
+    }
+}
+
+#[test]
+fn style_attributes_list_each_tags_fields() {
+    let button = style_attributes("button");
+    for name in [
+        "height",
+        "corner_radius",
+        "corner_radius.nw",
+        "palette.stroke.width",
+    ] {
+        assert!(button.contains(&name), "{name}");
+    }
+    assert!(!button.iter().any(|n| n.starts_with("focus_ring")));
+    // A whole value comes before its parts, which is the order they apply.
+    let at = |name| button.iter().position(|n| *n == name).unwrap();
+    assert!(at("corner_radius") < at("corner_radius.nw"));
+    assert!(style_attributes("text_edit").contains(&"password_toggle_style.palette.hover_bg"));
+    assert!(style_attributes("segmented_control").contains(&"unselected.text_size"));
+    assert!(style_attributes("frame").contains(&"inner_margin.left"));
+    assert!(style_attributes("text").is_empty());
 }

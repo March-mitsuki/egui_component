@@ -67,11 +67,11 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
   in [CONTRIBUTING.md](CONTRIBUTING.md#component-api-conventions).
 - Preserve egui field names and snake_case. Structured properties use dotted
   paths such as `item_spacing.x`, not `gap_x` or `item_spacing_x`.
-- A `Style` nested in another is written the same way: the Rust field name, a dot,
-  then the attribute the nested component's own tag takes, with the same values and
-  types. `label_style.size` and `:label_style.color` on field and checkbox are
-  `<text>`'s `size` and `color` applied to their `label_style: text::Style`. Written
-  ones apply over the style the parent's preset built; the others keep it.
+- A component's `Style` fields are attributes named by their Rust field path, such
+  as `palette.hover_bg` or `popup_frame.stroke.width` (see Style fields). A nested
+  `text::Style` is the exception: `label_style.size` and `:label_style.color` on
+  field and checkbox take `<text>`'s attributes, with the same values. Written
+  fields apply over the style the tag's preset built; the others keep it.
 - The parser retains the complete attribute name. The schema explicitly defines
   each supported path, value type, default, and mapping. Dotted UI properties do
   not imply nested application-state binding or automatic Rust reflection.
@@ -207,7 +207,7 @@ whole frame, outer margin included, as `Frame::show` reports it.
 
 - `<card size="sm|md|lg">` (default `md`, also `:size`) wraps its children in the
   Rust `card` component's themed frame (padding, corner radius, background and
-  border) and stacks them top-down; nest a `layout` for another direction or for
+  border; `frame.*` overrides them, see Style fields) and stacks them top-down; nest a `layout` for another direction or for
   spacing. Like a block element, a card in a vertical parent spans the available
   width, and in a row it fits its content.
 - `<separator ratio="0.5" />` draws a line across the parent's main axis using
@@ -666,7 +666,9 @@ define Slots {
     icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider
     `min`, `max`, `step`, `width`;
   - the text attributes `placeholder`, `aria_label`, `tooltip`,
-    `password_toggle_aria_label` and field's `label`.
+    `password_toggle_aria_label`, field's `label`, and text's `font_family`
+    (also `label_style.font_family`);
+  - every `Style` field attribute (see Style fields).
 
   `color` on button, icon_button, text_edit, switch and checkbox is a color scale, passed to
   the component's `_color` constructors. A `label_style.size` of `heading` sets the
@@ -677,10 +679,9 @@ define Slots {
   `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` each quoted value is such
   text, and a bare name shows one binding as text. `\'` and `\\` write a quote and
   a backslash inside quotes; `&apos;` cannot, since the parser decodes entities
-  before the expression is read. Raw `Style`
-  fields such as padding, corner radius or palettes are not exposed: the theme
-  decides them. dialog and drawer's `frame.*` is the exception, since a modal's
-  frame is all of its look.
+  before the expression is read. `font_family` names a family registered with
+  `FontManager`; an unknown family draws in the default one, as in Rust, since fonts
+  may be registered after the template loads.
 - ECML has no `class` or style sheet, and none is planned. To reuse styling, wrap
   the styled elements in a component and import it: props pass values, `&mut`
   props models, `fn()` props handlers and slots content, so a component covers what a
@@ -691,6 +692,56 @@ define Slots {
   read rules as `:disabled`: inside loops, buffered writes show on the next pass.
   Styling never changes identity.
 
+## Style fields
+
+```html
+<button height="40.0" corner_radius="20" palette.normal_bg="$theme.colors.red.l6"
+        :palette.text_color="busy ? $theme.colors.gray.l6 : $theme.colors.red.foreground">Delete</button>
+<select e-model="project" popup_frame.fill="$theme.colors.bg.accent" palette.focus_stroke.width="2.0">...</select>
+<card frame.inner_margin="24" frame.inner_margin.top="8">...</card>
+```
+
+- Each built-in tag whose component has a `Style` takes that `Style`'s fields as
+  attributes named by their Rust field path, joined with dots. The component's
+  preset (`size`, `variant`, `color`, `with_frame`) builds the style first, then
+  the tag's other attributes, then the written fields replace theirs; unwritten
+  fields keep the preset's. Every field also takes `:` with an expression.
+- egui value types expand the same way everywhere: a `Stroke` is `.width` and
+  `.color`; a `CornerRadius` or `Margin` is the whole value (every corner or
+  side) and `.nw`/`.ne`/`.sw`/`.se` or `.left`/`.right`/`.top`/`.bottom` for one,
+  where a part overrides the whole wherever each is written; a `Frame` is
+  `inner_margin`, `outer_margin`, `fill`, `stroke` and `corner_radius`, as on
+  `<frame>`. Colors are `$theme` colors or `Color32` props, lengths `f32`, radii
+  `u8`, margins `i8` (see Numbers), and `egui::Align` is `min`, `center` or `max`.
+- The fields are listed explicitly per component in `src/ecml/style.rs`, and
+  `ecml::style_attributes(tag)` returns them; a new Rust field is not exposed
+  until it is added there. Left out on purpose: `focus_ring`, which the theme sets
+  for accessibility; select's `popup_align`; `Frame::shadow`; text's `underline`
+  and `strikethrough`, which stay bools; and fields a tag already takes under the
+  same name with other rules, such as button's `width`, `icon_left` or `variant`.
+- What each tag takes:
+  - frame: all of `Frame`, over `Frame::new()`; card, field, dialog and drawer:
+    `frame.*`; scroll_area: `outer_frame.*` and `inner_frame.*` (the content
+    margin is `inner_frame.inner_margin`);
+  - button: `padding_x`, `height`, `corner_radius`, `text_size`, `icon_size`,
+    `gap`, `content_align` and `palette.*` (`normal_bg`, `hover_bg`, `active_bg`,
+    `text_color`, `stroke`); icon_button: `width`, `height`, `icon_size`,
+    `corner_radius`, `palette.*`; segmented_control: `selected.*` and
+    `unselected.*`, each a button's;
+  - text_edit: `padding_x`, `height`, `corner_radius`, `text_size`, `palette.*`
+    (`InputPalette`: `normal_bg`, `hover_bg`, `focus_bg`, `text_color`,
+    `placeholder_color`, `border_stroke`, `hover_stroke`, `focus_stroke`,
+    `invalid_stroke`) and `password_toggle_style.*`, an icon_button's; select:
+    `height`, `padding_x`, `corner_radius`, `text_size`, `icon_size`, `gap`,
+    `palette.*` (an `InputPalette`, where focus is the open popup),
+    `arrow_icon_size`, `arrow_icon_color`, `popup_gap` and `popup_frame.*`;
+  - progress: `track_color`, `fill_color`; slider: `height`, `track_height`,
+    `thumb_radius`, `track_color`, `fill_color`, `thumb_color`; switch: `height`,
+    `width`, `on_bg`, `off_bg`, `knob_color`; checkbox: `box_size`,
+    `corner_radius`, `checked_bg`, `border_color`, `check_color`, `gap`.
+- Style fields are not a style sheet: they style one element. Reuse them through
+  a component (see Dynamic styling), and set app-wide defaults in the `Theme`.
+
 ## Numbers
 
 Numeric attributes set egui fields and take exactly those fields' Rust types, as
@@ -698,9 +749,9 @@ Rust code would:
 
 | Type | Attributes |
 | --- | --- |
-| `i8` (`egui::Margin`) | frame `inner_margin`, `outer_margin` and their sides; dialog and drawer `frame.inner_margin`, `frame.outer_margin` and their sides |
-| `u8` | frame `corner_radius` and its corners (`egui::CornerRadius`), and dialog and drawer `frame.corner_radius`; multiline text_edit `rows`, `max_rows` |
-| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; frame `stroke.width`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider `min`, `max`, `step`, `width`; field `label_width`; dialog `width`, `height`; drawer `width`, `animation_duration`; dialog and drawer `frame.stroke.width` |
+| `i8` (`egui::Margin`) | every margin among the Style fields and its sides, such as frame `inner_margin` or card `frame.outer_margin.top` |
+| `u8` | every `corner_radius` among the Style fields and its corners (`egui::CornerRadius`); multiline text_edit `rows`, `max_rows` |
+| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider `min`, `max`, `step`, `width`; field `label_width`; dialog `width`, `height`; drawer `width`, `animation_duration`; every length among the Style fields, such as `height`, `gap` or a `stroke.width` |
 
 - Literals are Rust decimal literals: `4`, `-4`, `1_000`, `8.0`, `8.`, `1.5e2`.
   A suffix is optional and must match the field (`4_i8`, `4i8`, `8.0_f32`), so
@@ -711,8 +762,8 @@ Rust code would:
   radius as `u8` and a width as `f32`. An `i32` or `i64` binding on a margin is a
   load error naming the expected type. Convert and clamp in the Rust getter
   (`(h / 2.0).clamp(-128.0, 127.0) as i8`).
-- Fields egui restricts further are checked as well: sizes, spacing and
-  `stroke.width` must be finite and nonnegative, and `ratio`, `opacity` and
+- Fields egui restricts further are checked as well: sizes, spacing and the
+  Style field lengths, `stroke.width` among them, must be finite and nonnegative, and `ratio`, `opacity` and
   progress `value` from 0.0 to 1.0. Literals outside the range fail to load. A binding outside it is
   clamped when drawn (NaN to the minimum) and reported through `last_error()` at
   the attribute, until a later pass reads a valid value.
@@ -1117,8 +1168,8 @@ segmented_control and select share these rules for their choices:
   draws its own buttons. Other slot names are load errors.
 - `close_on_escape` and `close_on_backdrop` map to `Options`, default `true`, and
   take the bool shorthand and `:`. `backdrop_color` is one `$theme` color.
-  `frame.*` takes `<frame>`'s attributes as a nested `Style` (see Language and
-  naming conventions): written fields apply over the theme's frame. A dialog's
+  `frame.*` takes `<frame>`'s attributes (see Style fields): written fields apply
+  over the theme's frame. A dialog's
   `width` and `height` set `Style::size` and take `none`, which is 0.0, sized by
   its content. A drawer's `side` is `left` or `right` (default), `width` the panel's
   width and `animation_duration` its slide in seconds.
@@ -1137,7 +1188,7 @@ segmented_control and select share these rules for their choices:
 ## Scroll area
 
 ```html
-<scroll_area id="todo_list" max_height="240.0" padding="8">
+<scroll_area id="todo_list" max_height="240.0" inner_frame.inner_margin="8">
     <layout e-for="todo in todos" id="row" main_dir="left_to_right" item_spacing.x="8.0">
         <checkbox e-model="todo.done" aria_label="{{ todo.title }}" />
         <text>{{ todo.title }}</text>
@@ -1159,11 +1210,11 @@ segmented_control and select share these rules for their choices:
 - `auto_shrink` sets both axes and `auto_shrink.x` and `auto_shrink.y` override
   one, mapping to `Style::auto_shrink: [bool; 2]`, which defaults to true; all
   take `:` conditions.
-- `padding` sets all four sides and `padding.left`, `padding.right`,
-  `padding.top` and `padding.bottom` override one. They are i8
-  (`egui::Margin`), map to `Style::padding`, and follow frame's `inner_margin`
-  rules. Sides not written keep the constructor's default (0 without a frame, 4
-  with `with_frame`).
+- `outer_frame.*` and `inner_frame.*` are its two frames (see Style fields): the
+  outer one draws the border and background, and `inner_frame.inner_margin` is
+  the margin around the content, which `Style::padding` sets in Rust. Fields not
+  written keep the constructor's (no margin without a frame, 4 with
+  `with_frame`).
 - Children are drawn in the scrolled content, top-down as egui lays them out by
   default; write a `<layout>` inside for another direction.
 - Identity: egui memory keeps the scroll position, and the `id_salt` is the
@@ -1365,7 +1416,8 @@ View::<State>::builder()
 
 For a new component/property, define its name, type, defaults, supported dynamic
 bindings/events, scope, and identity implications. Add schema validation and a
-renderer mapping to an existing component or native layout operation. Include a
+renderer mapping to an existing component or native layout operation. A component's `Style` fields go in its schema in `src/ecml/style.rs`, which the
+compiler, the runtime and `style_attributes` share. Include a
 positive test and a meaningful failure/behavior regression. Document new syntax
 on the gallery's ECML page with an editable demo (a template in
 `examples/gallery/ecml_docs/templates/` plus en/zh/ja copy), and update both

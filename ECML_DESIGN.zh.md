@@ -34,7 +34,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 - `layout`、`template` 和 `slot` 是内置保留结构：`layout` 直接映射 egui，`template` 只分组、不创建布局，`slot` 标出组件绘制调用方内容的位置。不得仅为标记语言添加公开 Row/Column 组件，也不接受 `row`/`column` 别名。
 - 适配器把样式属性（`size`、`variant`、`color` 等）映射到组件的 `Style`，其余属性（`disabled`、`placeholder`、`aria_label`、事件）映射到 `Options`，遵循 [CONTRIBUTING.zh.md](CONTRIBUTING.zh.md#组件-api-约定) 中的组件 API 约定。
 - 保留 egui 字段名和 snake_case。结构化属性使用 `item_spacing.x` 这样的点号路径，不使用 `gap_x`、`item_spacing_x`。
-- 嵌套在另一个 `Style` 里的 Style 也这样写：Rust 字段名、一个点，再加上该嵌套组件自己的标签所接受的属性，取值和类型都相同。field 和 checkbox 上的 `label_style.size`、`:label_style.color` 就是把 `<text>` 的 `size`、`color` 应用到它们的 `label_style: text::Style` 上。写了的属性覆盖父组件预设构造出的样式，没写的保持不变。
+- 组件 `Style` 的字段以 Rust 字段路径作为属性名，例如 `palette.hover_bg`、`popup_frame.stroke.width`（见“Style 字段”）。嵌套的 `text::Style` 是例外：field 和 checkbox 上的 `label_style.size`、`:label_style.color` 接受 `<text>` 的属性，取值相同。写了的字段覆盖标签预设构造出的样式，没写的保持不变。
 - 解析器保留完整属性名；schema 显式定义每个支持路径的类型、默认值及映射。UI 点号属性不等于嵌套状态绑定或任意 Rust 反射。
 - 指令使用 `e-`，动态属性使用 `:`，事件使用 `@`。当前表达式仅包含已注册名称、文本插值、条件（`true`、`false`、`!`、`&&`、`||`、`$contains_pointer.<id>`、`$contains_focus.<id>`），以及样式属性中的 `cond ? value : value`（见“动态样式”）；计算放在 Rust getter 中。
 - 未知标签/属性、重复项、非法值、未注册名称和类型/读写能力不匹配必须报错，不得静默忽略未支持语法或进行有损转换。
@@ -105,7 +105,7 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 
 `card` 和 `separator` 是带布局效果的组件：
 
-- `<card size="sm|md|lg">`（默认 `md`，也支持 `:size`）用 Rust `card` 组件的主题边框（内边距、圆角、背景和描边）包住子元素，并从上到下排列；需要其他方向或间距时，在里面嵌套 `layout`。与块级元素类似，卡片在纵向父布局中占满可用宽度，在横向行里则贴合内容。
+- `<card size="sm|md|lg">`（默认 `md`，也支持 `:size`）用 Rust `card` 组件的主题边框（内边距、圆角、背景和描边；可用 `frame.*` 覆盖，见“Style 字段”）包住子元素，并从上到下排列；需要其他方向或间距时，在里面嵌套 `layout`。与块级元素类似，卡片在纵向父布局中占满可用宽度，在横向行里则贴合内容。
 - `<separator ratio="0.5" />` 使用 Rust `separator` 组件，沿父布局的主轴画一条线，长度为可用长度的 `ratio`（0.0 到 1.0，默认 1.0）。它不接受子元素。
 
 ## 状态、交互与身份
@@ -323,12 +323,32 @@ define Slots {
   - icon 的 `color`，与 text 一样是主题颜色；
   - layout 的 `main_wrap`、`main_justify`、`cross_justify`、`take_available_width`、`take_available_height` 和 `disabled`；
   - 数值属性：layout 的尺寸、`item_spacing.x`、`item_spacing.y` 和 `opacity`；frame 的边距、`corner_radius` 和 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size`；select 的 `width`、`popup_max_height`；slider 的 `min`、`max`、`step`、`width`；field 的 `label_width`；
-  - 文字属性 `placeholder`、`aria_label`、`tooltip`、`password_toggle_aria_label` 和 field 的 `label`。
+  - 文字属性 `placeholder`、`aria_label`、`tooltip`、`password_toggle_aria_label`、field 的 `label`，以及 text 的 `font_family`（也可写 `label_style.font_family`）；
+  - 所有 `Style` 字段属性（见“Style 字段”）。
 
-  button、icon_button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。`label_style.size` 为 `heading` 时与 text 一样，取 heading 预设的字号和字重。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。padding、圆角、palette 等底层 `Style` 字段不开放：它们由主题决定。dialog 和 drawer 的 `frame.*` 是例外，因为模态框的外观就是它的 frame。
+  button、icon_button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。`label_style.size` 为 `heading` 时与 text 一样，取 heading 预设的字号和字重。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。`font_family` 是在 `FontManager` 中注册的字体族名；与 Rust 一样，未注册的字体族用默认字体绘制，因为字体可能在模板加载之后才注册。
 - ECML 没有 `class` 或样式表，也不打算加。要复用样式，就把带样式的元素封装成组件再导入：prop 传值，`&mut` prop 传 model，`fn()` prop 传处理函数，slot 传内容，所以组件能覆盖 class 的用途，而且一个元素的样式只来自它自己的属性或它所在的组件。全应用的默认样式属于传给 `View::show` 的 Rust `Theme`，不属于模板。
 - 表达式在每次绘制元素时求值，读取规则与 `:disabled` 相同：在循环内，缓冲的写入在下一个 pass 才可见。样式不会改变身份。
 
+
+## Style 字段
+
+```html
+<button height="40.0" corner_radius="20" palette.normal_bg="$theme.colors.red.l6"
+        :palette.text_color="busy ? $theme.colors.gray.l6 : $theme.colors.red.foreground">Delete</button>
+<select e-model="project" popup_frame.fill="$theme.colors.bg.accent" palette.focus_stroke.width="2.0">...</select>
+<card frame.inner_margin="24" frame.inner_margin.top="8">...</card>
+```
+
+- 组件有 `Style` 的内置标签，都以该 `Style` 的字段作为属性，属性名是用点连接的 Rust 字段路径。先由组件预设（`size`、`variant`、`color`、`with_frame`）构造样式，再应用标签的其他属性，最后用写了的字段覆盖；没写的字段保留预设值。每个字段都可以加 `:` 写表达式。
+- egui 的值类型在各处的展开方式相同：`Stroke` 展开为 `.width` 和 `.color`；`CornerRadius` 和 `Margin` 可以写整体（所有角或边），也可以用 `.nw`/`.ne`/`.sw`/`.se` 或 `.left`/`.right`/`.top`/`.bottom` 写单个，单个总是覆盖整体，与书写顺序无关；`Frame` 展开为 `inner_margin`、`outer_margin`、`fill`、`stroke` 和 `corner_radius`，与 `<frame>` 相同。颜色是 `$theme` 颜色或 `Color32` prop，长度为 `f32`，圆角为 `u8`，边距为 `i8`（见“数值”），`egui::Align` 取 `min`、`center` 或 `max`。
+- 每个组件开放哪些字段在 `src/ecml/style.rs` 中显式列出，`ecml::style_attributes(tag)` 返回该列表；Rust 新增的字段要加到这里才会开放。有意不开放的：`focus_ring`，由主题统一设置以保证无障碍；select 的 `popup_align`；`Frame::shadow`；text 的 `underline` 和 `strikethrough`，保持 bool；以及标签已用同名属性按其他规则接受的字段，如 button 的 `width`、`icon_left`、`variant`。
+- 各标签接受的字段：
+  - frame：`Frame` 的全部字段，基于 `Frame::new()`；card、field、dialog 和 drawer：`frame.*`；scroll_area：`outer_frame.*` 和 `inner_frame.*`（内容的边距是 `inner_frame.inner_margin`）；
+  - button：`padding_x`、`height`、`corner_radius`、`text_size`、`icon_size`、`gap`、`content_align` 和 `palette.*`（`normal_bg`、`hover_bg`、`active_bg`、`text_color`、`stroke`）；icon_button：`width`、`height`、`icon_size`、`corner_radius`、`palette.*`；segmented_control：`selected.*` 和 `unselected.*`，各是一套 button 的字段；
+  - text_edit：`padding_x`、`height`、`corner_radius`、`text_size`、`palette.*`（`InputPalette`：`normal_bg`、`hover_bg`、`focus_bg`、`text_color`、`placeholder_color`、`border_stroke`、`hover_stroke`、`focus_stroke`、`invalid_stroke`）和 `password_toggle_style.*`（一套 icon_button 的字段）；select：`height`、`padding_x`、`corner_radius`、`text_size`、`icon_size`、`gap`、`palette.*`（`InputPalette`，弹层打开视为聚焦）、`arrow_icon_size`、`arrow_icon_color`、`popup_gap` 和 `popup_frame.*`；
+  - progress：`track_color`、`fill_color`；slider：`height`、`track_height`、`thumb_radius`、`track_color`、`fill_color`、`thumb_color`；switch：`height`、`width`、`on_bg`、`off_bg`、`knob_color`；checkbox：`box_size`、`corner_radius`、`checked_bg`、`border_color`、`check_color`、`gap`。
+- Style 字段不是样式表，只作用于所写的元素。复用请封装成组件（见“动态样式”），应用级的默认值放在 `Theme` 里。
 
 ## 数值
 
@@ -336,13 +356,13 @@ define Slots {
 
 | 类型 | 属性 |
 | --- | --- |
-| `i8`（`egui::Margin`） | frame 的 `inner_margin`、`outer_margin` 及其单边；dialog 和 drawer 的 `frame.inner_margin`、`frame.outer_margin` 及其单边 |
-| `u8` | frame 的 `corner_radius` 及其单角（`egui::CornerRadius`），以及 dialog 和 drawer 的 `frame.corner_radius`；多行 text_edit 的 `rows`、`max_rows` |
-| `f32` | layout 的 `width`、`min_width`、`max_width`、`height`、`min_height`、`max_height`、`item_spacing.x`、`item_spacing.y`、`opacity`；frame 的 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size`；select 的 `width`、`popup_max_height`；slider 的 `min`、`max`、`step`、`width`；field 的 `label_width`；dialog 的 `width`、`height`；drawer 的 `width`、`animation_duration`；dialog 和 drawer 的 `frame.stroke.width` |
+| `i8`（`egui::Margin`） | Style 字段中的所有边距及其单边，例如 frame 的 `inner_margin`、card 的 `frame.outer_margin.top` |
+| `u8` | Style 字段中的所有 `corner_radius` 及其单角（`egui::CornerRadius`）；多行 text_edit 的 `rows`、`max_rows` |
+| `f32` | layout 的 `width`、`min_width`、`max_width`、`height`、`min_height`、`max_height`、`item_spacing.x`、`item_spacing.y`、`opacity`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size`；select 的 `width`、`popup_max_height`；slider 的 `min`、`max`、`step`、`width`；field 的 `label_width`；dialog 的 `width`、`height`；drawer 的 `width`、`animation_duration`；Style 字段中的所有长度，如 `height`、`gap` 或某个 `stroke.width` |
 
 - 字面量采用 Rust 的十进制写法：`4`、`-4`、`1_000`、`8.0`、`8.`、`1.5e2`。后缀可选，写了就必须与字段类型一致（`4_i8`、`4i8`、`8.0_f32`），所以在边距上写 `4_i32` 会报错。与 Rust 相同，`f32` 字段必须写浮点字面量（`8.0`，不能写 `8`），整数字段必须写整数。不支持十六进制、八进制和二进制。
 - binding 的类型必须与字段完全一致：边距注册为 `i8`，圆角注册为 `u8`，宽度注册为 `f32`。在边距上使用 `i32` 或 `i64` 的 binding 会在加载时报错，并写明需要的类型。类型转换和截断放在 Rust getter 里（`(h / 2.0).clamp(-128.0, 127.0) as i8`）。
-- egui 有进一步限制的字段也会检查：尺寸、间距和 `stroke.width` 必须是有限非负数，`ratio`、`opacity` 和 progress 的 `value` 必须在 0.0 到 1.0 之间。超出范围的字面量无法加载。binding 的值超出范围时，绘制时会截断到合法值（NaN 取最小值），并通过 `last_error()` 在该属性的位置报告，直到之后某个 pass 读到合法值为止。
+- egui 有进一步限制的字段也会检查：尺寸、间距和 Style 字段中的长度（包括 `stroke.width`）必须是有限非负数，`ratio`、`opacity` 和 progress 的 `value` 必须在 0.0 到 1.0 之间。超出范围的字面量无法加载。binding 的值超出范围时，绘制时会截断到合法值（NaN 取最小值），并通过 `last_error()` 在该属性的位置报告，直到之后某个 pass 读到合法值为止。
 - 不支持算术。在 Rust 里计算好再 bind 结果；模板只能用条件在字面量和 binding 之间选择。
 ## 文本输入事件与焦点
 
@@ -548,14 +568,14 @@ segmented_control 和 select 的选项使用同一套规则：
 - `<dialog>` 映射到 `dialog::render`，`<drawer>` 映射到 `drawer::render`，两者都填充 `modal::Slots`。运行时每个 pass 都用 model 的值调用它们，所以 drawer 的退出动画不需要模板做任何事。
 - `e-model` 必填，接受可写的 bool。每种关闭请求（Escape、点击遮罩、标题栏的关闭按钮、`$close`）都会写入一次 `false`，与其他 model 写入一样只在帧的第一个 pass 写入。setter 忽略 `false` 就能让模态框保持打开，模板就是这样否决关闭的，例如还有未保存的修改时；setter 只收到 `false`，不知道关闭原因。打开就是写入 `true`，通常来自处理函数。
 - slot 的写法与组件相同：散放的子元素是 body，会滚动；`<template #footer>` 是 footer；`<template #header>` 是 header。写 `title`（支持插值，或 `:title`）则改为绘制 `modal::render_header`，它同时为模态框给读屏器命名；`title` 与 `#header` 同时写会加载报错。没有 `title` 时必须写 `aria_label`（映射到 `Options::aria_label`），模态框因此不会没有名字：两者都没有会加载报错。`close_aria_label` 映射到 `HeaderOptions`，需要 `title`；`#header` 自己绘制按钮。其他 slot 名会加载报错。
-- `close_on_escape` 和 `close_on_backdrop` 映射到 `Options`，默认 `true`，支持 bool 简写和 `:`。`backdrop_color` 是一个 `$theme` 颜色。`frame.*` 以嵌套 `Style` 的方式接受 `<frame>` 的属性（见“语言与命名约定”）：写了的字段覆盖主题的 frame。dialog 的 `width` 和 `height` 设置 `Style::size`，接受 `none`，即 0.0，随内容大小。drawer 的 `side` 为 `left` 或 `right`（默认），`width` 是面板宽度，`animation_duration` 是滑动时长（秒）。
+- `close_on_escape` 和 `close_on_backdrop` 映射到 `Options`，默认 `true`，支持 bool 简写和 `:`。`backdrop_color` 是一个 `$theme` 颜色。`frame.*` 接受 `<frame>` 的属性（见“Style 字段”）：写了的字段覆盖主题的 frame。dialog 的 `width` 和 `height` 设置 `Style::size`，接受 `none`，即 0.0，随内容大小。drawer 的 `side` 为 `left` 或 `right`（默认），`width` 是面板宽度，`animation_duration` 是滑动时长（秒）。
 - `$close` 是内置处理函数，凡是能写处理函数的地方都能用（`@click` 等 `@` 属性、`fn()` prop）：它关闭绘制它的最内层 dialog 或 drawer，走的是同一个写入 `false` 的路径。直接写在 `@` 属性上时，它在模板里必须位于 `<dialog>` 或 `<drawer>` 之内（组件展开和 slot 内容都算）；传给 `fn()` prop 时不检查，因为组件可能把它画在自己的模态框里。不在任何模态框里时它什么也不做。
 - 两者在所写位置都不占空间，所以不接受 `visible`；`e-if`、`e-for` 和 `id` 与其他元素相同。有 `id` 时，打开期间 `View::response(id)` 和 `$contains_*` 看到的是模态框的区域。内容保持自己的身份，所以内部的 id 与其他地方写法相同。
 
 ## Scroll area
 
 ```html
-<scroll_area id="todo_list" max_height="240.0" padding="8">
+<scroll_area id="todo_list" max_height="240.0" inner_frame.inner_margin="8">
     <layout e-for="todo in todos" id="row" main_dir="left_to_right" item_spacing.x="8.0">
         <checkbox e-model="todo.done" aria_label="{{ todo.title }}" />
         <text>{{ todo.title }}</text>
@@ -568,7 +588,7 @@ segmented_control 和 select 的选项使用同一套规则：
 - `scroll_axes` 映射 `ScrollAxes`：`vertical`（默认）、`horizontal`、`both`。与 `main_dir` 相同，只接受常量。
 - `max_height` 和 `min_height` 是 f32，映射 `Style` 中同名的 `Option<f32>` 字段，所以是可选属性，可以写 `none` 或 `Option<f32>` binding。不写 `max_height` 时，滚动区域最多占满父级剩余的高度。
 - `auto_shrink` 同时设置两个方向，`auto_shrink.x` 和 `auto_shrink.y` 覆盖单个方向，映射 `Style::auto_shrink: [bool; 2]`，默认都为 true；都可以写 `:` 条件。
-- `padding` 设置四边，`padding.left`、`padding.right`、`padding.top`、`padding.bottom` 覆盖单边，类型为 i8（`egui::Margin`），映射 `Style::padding`，规则与 frame 的 `inner_margin` 相同。没写的边保留构造函数的默认值（无框为 0，`with_frame` 为 4）。
+- `outer_frame.*` 和 `inner_frame.*` 是它的两层 frame（见“Style 字段”）：外层绘制边框和背景，`inner_frame.inner_margin` 是内容四周的边距，也就是 Rust 中 `Style::padding` 设置的值。没写的字段保留构造函数的值（无框时没有边距，`with_frame` 为 4）。
 - 子元素绘制在滚动内容中，按 egui 默认从上往下排列；需要其他方向时在里面写 `<layout>`。
 - 身份：滚动位置保存在 egui memory 中，`id_salt` 是元素的 ECML 身份（显式 id 或结构路径，循环中再加行 key），所以滚动位置跟随元素。修改模板结构时，显式 id 能保留滚动位置。
 - 返回整个滚动区域（含外框）的 Response，供 `View::response`、`$contains_pointer` 和 `visible` 使用。没有事件。
@@ -691,7 +711,7 @@ View::<State>::builder()
 
 ## 扩展 ECML
 
-新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
+新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。组件的 `Style` 字段加到 `src/ecml/style.rs` 中该组件的 schema 里，编译器、运行时和 `style_attributes` 共用这份 schema。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
 当前适配项为 layout、frame、template、slot、card、scroll_area、separator、text、button、icon_button、icon、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 

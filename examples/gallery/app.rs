@@ -438,6 +438,16 @@ impl GalleryApp {
                 self.ecml_docs.show(ui, theme, locale, demo, surface(theme));
             }
         }
+        // Listed from the schema the compiler checks, so the list cannot drift.
+        let fields = topic
+            .tag()
+            .map_or_else(Vec::new, egui_component::ecml::style_attributes);
+        if !fields.is_empty() {
+            self.heading(ui, "style-fields", locale.text("ecml:styleFields"), theme);
+            paragraph(ui, locale.text("ecml:styleFieldsBody"), theme);
+            ui.add_space(16.0);
+            code_block(ui, &fields.join("\n"), "text", theme, "style-fields", 240.0);
+        }
         ui.add_space(32.0);
         let index = EcmlTopic::ALL.iter().position(|t| *t == topic).unwrap();
         ui.horizontal_wrapped(|ui| {
@@ -496,6 +506,12 @@ impl GalleryApp {
                         .iter()
                         .map(|s| (s.id, locale.text(s.title))),
                 );
+                if topic
+                    .tag()
+                    .is_some_and(|tag| !egui_component::ecml::style_attributes(tag).is_empty())
+                {
+                    result.push(("style-fields", locale.text("ecml:styleFields")));
+                }
             }
             _ => {}
         }
