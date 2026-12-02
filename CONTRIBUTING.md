@@ -1,6 +1,6 @@
 # Contributing
 
-[English](CONTRIBUTE.md) | [中文](CONTRIBUTE.zh.md)
+[English](CONTRIBUTING.md) | [中文](CONTRIBUTING.zh.md)
 
 Contributions to egui_component are welcome: bug fixes, components, documentation,
 translations, and reproducible bug reports. Discuss substantial API changes or new

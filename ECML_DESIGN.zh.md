@@ -2,7 +2,7 @@
 
 [English](ECML_DESIGN.md) | [中文](ECML_DESIGN.zh.md)
 
-本文定义可选 `ecml` feature 的设计目标、架构边界与行为约定。修改语言、绑定 API、渲染或热更新流程之前，请先阅读本文。应用集成见 [ECML 用户指南](examples/ecml_hello_world/README.md)，已支持语法见 Gallery 的 ECML 页面（`examples/gallery/ecml_docs/`），仓库通用协作流程见[贡献指南](CONTRIBUTE.zh.md)。
+本文定义可选 `ecml` feature 的设计目标、架构边界与行为约定。修改语言、绑定 API、渲染或热更新流程之前，请先阅读本文。应用集成见 [ECML 用户指南](examples/ecml_hello_world/README.md)，已支持语法见 Gallery 的 ECML 页面（`examples/gallery/ecml_docs/`），仓库通用协作流程见[贡献指南](CONTRIBUTING.zh.md)。
 
 ## 目标与边界
 
@@ -32,7 +32,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 
 - 组件标签必须与公开组件模块名一致，例如 `text_edit`，不添加 `input` 等别名。模块存在不代表自动支持 ECML，必须有显式适配。
 - `layout`、`template` 和 `slot` 是内置保留结构：`layout` 直接映射 egui，`template` 只分组、不创建布局，`slot` 标出组件绘制调用方内容的位置。不得仅为标记语言添加公开 Row/Column 组件，也不接受 `row`/`column` 别名。
-- 适配器把样式属性（`size`、`variant`、`color` 等）映射到组件的 `Style`，其余属性（`disabled`、`placeholder`、`aria_label`、事件）映射到 `Options`，遵循 [CONTRIBUTE.zh.md](CONTRIBUTE.zh.md#组件-api-约定) 中的组件 API 约定。
+- 适配器把样式属性（`size`、`variant`、`color` 等）映射到组件的 `Style`，其余属性（`disabled`、`placeholder`、`aria_label`、事件）映射到 `Options`，遵循 [CONTRIBUTING.zh.md](CONTRIBUTING.zh.md#组件-api-约定) 中的组件 API 约定。
 - 保留 egui 字段名和 snake_case。结构化属性使用 `item_spacing.x` 这样的点号路径，不使用 `gap_x`、`item_spacing_x`。
 - 嵌套在另一个 `Style` 里的 Style 也这样写：Rust 字段名、一个点，再加上该嵌套组件自己的标签所接受的属性，取值和类型都相同。field 和 checkbox 上的 `label_style.size`、`:label_style.color` 就是把 `<text>` 的 `size`、`color` 应用到它们的 `label_style: text::Style` 上。写了的属性覆盖父组件预设构造出的样式，没写的保持不变。
 - 解析器保留完整属性名；schema 显式定义每个支持路径的类型、默认值及映射。UI 点号属性不等于嵌套状态绑定或任意 Rust 反射。

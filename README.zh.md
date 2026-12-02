@@ -153,7 +153,7 @@ fn my_page(ui: &mut egui::Ui) {
 cargo run --example gallery
 ```
 
-浏览器版的本地运行与构建方法见[贡献指南](CONTRIBUTE.zh.md#开发环境)。
+浏览器版的本地运行与构建方法见[贡献指南](CONTRIBUTING.zh.md#开发环境)。
 
 ### 在 bevy 中使用
 
@@ -210,7 +210,7 @@ cargo run --features ecml --example ecml_hello_world
 
 ## 参与贡献
 
-欢迎参与贡献，详见[贡献指南](CONTRIBUTE.zh.md)。
+欢迎参与贡献，详见[贡献指南](CONTRIBUTING.zh.md)。
 
 ## 📄 LICENSE
 

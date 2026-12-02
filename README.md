@@ -158,7 +158,7 @@ See `examples/` for more examples. Explore components in the [online gallery](ht
 cargo run --example gallery
 ```
 
-For local browser setup and builds, see the [contribution guide](CONTRIBUTE.md#development-setup).
+For local browser setup and builds, see the [contribution guide](CONTRIBUTING.md#development-setup).
 
 ### Using with Bevy
 
@@ -215,7 +215,7 @@ If you're using egui_component too, feel free to open an issue to get your proje
 
 ## Contributing
 
-Contributions are welcome; see [the contribution guide](CONTRIBUTE.md).
+Contributions are welcome; see [the contribution guide](CONTRIBUTING.md).
 
 ## 📄 LICENSE
 

@@ -1,6 +1,6 @@
 # 贡献指南
 
-[English](CONTRIBUTE.md) | [中文](CONTRIBUTE.zh.md)
+[English](CONTRIBUTING.md) | [中文](CONTRIBUTING.zh.md)
 
 欢迎为 egui_component 提交错误修复、组件、文档、翻译和可复现的问题报告。
 较大的 API 调整或新功能，请先通过 issue 讨论并确认范围。

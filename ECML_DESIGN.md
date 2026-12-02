@@ -7,7 +7,7 @@ for contributors to the optional `ecml` feature. Read it before changing the
 language, binding API, renderer, or reload pipeline. For application integration
 see the [ECML user guide](examples/ecml_hello_world/README.md); for supported
 syntax, see the gallery's ECML page (`examples/gallery/ecml_docs/`). General
-repository workflow is documented in [Contributing](CONTRIBUTE.md).
+repository workflow is documented in [Contributing](CONTRIBUTING.md).
 
 ## Goals and boundaries
 
@@ -64,7 +64,7 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
 - An adapter maps styling attributes (`size`, `variant`, `color`, ...) to the
   component's `Style` and every other attribute (`disabled`, `placeholder`,
   `aria_label`, events) to its `Options`, following the component API conventions
-  in [CONTRIBUTE.md](CONTRIBUTE.md#component-api-conventions).
+  in [CONTRIBUTING.md](CONTRIBUTING.md#component-api-conventions).
 - Preserve egui field names and snake_case. Structured properties use dotted
   paths such as `item_spacing.x`, not `gap_x` or `item_spacing_x`.
 - A `Style` nested in another is written the same way: the Rust field name, a dot,
