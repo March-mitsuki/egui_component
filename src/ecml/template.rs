@@ -669,11 +669,13 @@ pub(super) enum Kind {
         placeholder: Option<OptText>,
         disabled: BoolExpr,
         read_only: BoolExpr,
+        is_invalid: BoolExpr,
         input_type: Expr<InputType>,
         password_toggle_aria_label: Option<OptText>,
         aria_label: Option<OptText>,
-        /// `Some` draws `render_multiline` with these rows.
-        multiline: Option<Multiline>,
+        /// `Some` draws `render_multiline` with these rows. Boxed: most inputs are
+        /// single-line, and it would make this the largest `Kind` by far.
+        multiline: Option<Box<Multiline>>,
         autofocus: bool,
         /// Handlers for losing focus by Enter, by Escape, and otherwise.
         submit: Option<Ref>,
@@ -1064,7 +1066,13 @@ fn bool_attrs(tag: &str) -> &'static [&'static str] {
         ],
         "text" => &["underline", "strikethrough", "truncate", "selectable"],
         "button" => &["disabled", "loading"],
-        "text_edit" => &["disabled", "read_only", "autofocus", "multiline"],
+        "text_edit" => &[
+            "disabled",
+            "read_only",
+            "is_invalid",
+            "autofocus",
+            "multiline",
+        ],
         "switch" | "segmented_control" | "slider" => &["disabled"],
         "select" => &["disabled", "is_invalid"],
         "checkbox" => &[
@@ -2516,7 +2524,7 @@ impl<'r> Compiler<'r> {
                 "e-model", "min", ":min", "max", ":max", "step", ":step", "width", ":width",
                 "disabled", ":disabled", "aria_label", ":aria_label",
             ],
-            "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", ":width", "placeholder", ":placeholder", "disabled", ":disabled", "read_only", ":read_only", "input_type", ":input_type", "password_toggle_aria_label", ":password_toggle_aria_label", "aria_label", ":aria_label", "multiline", "rows", ":rows", "max_rows", ":max_rows", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
+            "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", ":width", "placeholder", ":placeholder", "disabled", ":disabled", "read_only", ":read_only", "is_invalid", ":is_invalid", "input_type", ":input_type", "password_toggle_aria_label", ":password_toggle_aria_label", "aria_label", ":aria_label", "multiline", "rows", ":rows", "max_rows", ":max_rows", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
             "switch" => &["size", ":size", "color", ":color", "disabled", ":disabled", "aria_label", ":aria_label", "e-model"],
             "checkbox" => &[
                 "size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate",
@@ -3046,7 +3054,7 @@ impl<'r> Compiler<'r> {
                             format!("'max_rows' is {max}, but must be at least 'rows' ({rows})"),
                         ));
                     }
-                    Some(Multiline { rows, max_rows })
+                    Some(Box::new(Multiline { rows, max_rows }))
                 } else {
                     for name in ["rows", "max_rows"] {
                         if let Some(attr) = [name.to_owned(), format!(":{name}")]
@@ -3105,6 +3113,7 @@ impl<'r> Compiler<'r> {
                     width: self.optional_length(&e, "width")?,
                     disabled: self.flag(&e, "disabled")?,
                     read_only: self.flag(&e, "read_only")?,
+                    is_invalid: self.flag(&e, "is_invalid")?,
                     input_type: self.value(
                         &e,
                         "input_type",

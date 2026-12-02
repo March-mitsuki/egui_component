@@ -5,6 +5,7 @@
     <text_edit e-model="name" :read_only="!enabled" color="$theme.colors.green" width="260.0"
                placeholder="Read-only while the switch is off" />
     <text_edit e-model="name" input_type="password" width="260.0" placeholder="Password" />
+    <text_edit e-model="name" is_invalid width="260.0" placeholder="Invalid" />
     <!-- multiline shows at least rows lines and grows to max_rows, then scrolls. -->
     <text_edit id="notes" e-model="notes" multiline rows="2" max_rows="4" width="260.0"
                placeholder="Notes" aria_label="Notes" />

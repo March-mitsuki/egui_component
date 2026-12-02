@@ -864,13 +864,12 @@ fn caption(
         }));
     }
 
-    if (year, m) != (month.year(), month.month()) {
-        if let Some(first) = YearMonth::new(year, m)
+    if (year, m) != (month.year(), month.month())
+        && let Some(first) = YearMonth::new(year, m)
             .ok()
             .and_then(|m| m.checked_add_months(-(index as i32)))
-        {
-            state.visible_month = first;
-        }
+    {
+        state.visible_month = first;
     }
 }
 fn keyboard_target(ui: &mut Ui, d: Date, first_weekday: Weekday) -> Option<Date> {
@@ -1358,7 +1357,7 @@ mod tests {
             let target = YearMonth::from_date(date(2028, 1, 1));
             assert_eq!(
                 state.visible_month,
-                target.checked_add_months(-(panel as i32)).unwrap()
+                target.checked_add_months(-panel).unwrap()
             );
         }
     }

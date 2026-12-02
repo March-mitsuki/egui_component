@@ -5478,3 +5478,18 @@ fn style_attributes_list_each_tags_fields() {
     assert!(style_attributes("frame").contains(&"inner_margin.left"));
     assert!(style_attributes("text").is_empty());
 }
+
+#[test]
+fn text_edit_is_invalid_draws_the_invalid_border() {
+    let ctx = egui::Context::default();
+    let mut v = view(r#"<text_edit e-model="name" :is_invalid="enabled" />"#);
+    let red = theme().colors.red.normal();
+    let mut state = State::default();
+    for enabled in [true, false] {
+        state.enabled = enabled;
+        let out = output(&ctx, &mut v, &mut state, vec![]);
+        assert!(v.last_error().is_none(), "{:?}", v.last_error());
+        let painted = rect_shapes(&out).iter().any(|r| r.stroke.color == red);
+        assert_eq!(painted, enabled);
+    }
+}

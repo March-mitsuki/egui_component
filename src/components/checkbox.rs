@@ -5,7 +5,7 @@
 //! a `bool`, and clicking an indeterminate checkbox checks it.
 use egui::{
     Color32, CornerRadius, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, TextWrapMode, Ui,
-    WidgetInfo, WidgetText, pos2, vec2,
+    WidgetInfo, pos2, vec2,
 };
 
 use super::focus;
@@ -156,7 +156,7 @@ fn show(
     // A disabled parent Ui also disables (and dims) the checkbox.
     let disabled = options.disabled || !ui.is_enabled();
     let galley = label.map(|label| {
-        WidgetText::from(text::rich_text(ui, label, &style.label_style)).into_galley(
+        text::rich_text(ui, label, &style.label_style).into_galley(
             ui,
             Some(TextWrapMode::Extend),
             f32::INFINITY,

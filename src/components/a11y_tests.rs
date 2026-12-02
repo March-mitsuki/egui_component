@@ -801,3 +801,42 @@ fn aria_label_names_inputs_without_a_visible_label() {
     let search = nodes.iter().find(|n| n.label() == Some("Search")).unwrap();
     assert_eq!(search.placeholder(), Some("Type to search"));
 }
+
+#[test]
+fn is_invalid_marks_inputs_invalid() {
+    use super::text_edit;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let theme = theme();
+    let (mut single, mut multi) = (String::new(), String::new());
+    let nodes = nodes(&ctx, |ui| {
+        let invalid = text_edit::Options::default().is_invalid(true);
+        let style = text_edit::Style::new_outline_md(&theme);
+        text_edit::render(ui, &mut single, style.clone(), invalid);
+        text_edit::render_multiline(ui, &mut multi, 3, style, invalid);
+        select::render(
+            ui,
+            egui::Id::unique("project"),
+            "",
+            select::Style::new(&theme, None, select::SelectSize::Md),
+            select::Options::default().is_invalid(true),
+            |_| {},
+        );
+        // A valid input is not marked.
+        text_edit::render(
+            ui,
+            &mut String::new(),
+            text_edit::Style::new_outline_md(&theme),
+            text_edit::Options::default().aria_label("Valid"),
+        );
+    });
+    let invalid = |n: &Node| n.invalid() == Some(egui::accesskit::Invalid::True);
+    for role in [Role::TextInput, Role::MultilineTextInput, Role::ComboBox] {
+        assert!(
+            nodes.iter().any(|n| n.role() == role && invalid(n)),
+            "{role:?} is invalid"
+        );
+    }
+    let valid = nodes.iter().find(|n| n.label() == Some("Valid")).unwrap();
+    assert_eq!(valid.invalid(), None);
+}

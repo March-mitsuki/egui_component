@@ -231,8 +231,13 @@ pub(crate) fn render_trigger(
         info.label = options.aria_label.map(str::to_owned);
         info
     });
-    ui.ctx()
-        .accesskit_node_builder(response.id, |node| node.set_expanded(is_open));
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_expanded(is_open);
+        // Like `aria-invalid`.
+        if options.is_invalid {
+            node.set_invalid(egui::accesskit::Invalid::True);
+        }
+    });
 
     // 2. Query popup open state
 
@@ -263,11 +268,10 @@ pub(crate) fn render_trigger(
     };
 
     // 6. Draw border
-    let stroke = match (options.is_invalid, is_open) {
-        (true, true) => Stroke::new(palette.focus_stroke.width, palette.invalid_stroke.color),
-        (true, false) => palette.invalid_stroke,
-        (false, true) => palette.focus_stroke,
-        (false, false) => palette.border(hover_factor),
+    let stroke = if is_open {
+        palette.focus(options.is_invalid)
+    } else {
+        palette.border(hover_factor, options.is_invalid)
     };
 
     painter.rect(

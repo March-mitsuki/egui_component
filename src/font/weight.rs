@@ -1,12 +1,15 @@
 use serde::{Deserialize, Serialize};
 
 /// CSS font-weight mapping
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
 pub enum FontWeight {
     Thin,       // 100
     ExtraLight, // 200
     Light,      // 300
-    Regular,    // 400
+    #[default]
+    Regular, // 400
     Medium,     // 500
     SemiBold,   // 600
     Bold,       // 700
@@ -54,11 +57,5 @@ impl FontWeight {
             751..=850 => Self::ExtraBold,
             _ => Self::Black,
         }
-    }
-}
-
-impl Default for FontWeight {
-    fn default() -> Self {
-        Self::Regular
     }
 }

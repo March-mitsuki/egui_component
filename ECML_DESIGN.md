@@ -645,8 +645,8 @@ define Slots {
     `color`, `underline`, `strikethrough`, `truncate`, `selectable`;
   - button `size`, `variant`, `color`, `disabled`, `loading` (disabled wins when
     both hold);
-  - text_edit `size`, `variant`, `color`, `disabled`, `read_only`, `input_type`
-    (`text`, `password`), and on a multiline one `rows`, `max_rows`;
+  - text_edit `size`, `variant`, `color`, `disabled`, `read_only`, `is_invalid`,
+    `input_type` (`text`, `password`), and on a multiline one `rows`, `max_rows`;
   - select `size`, `color`, `disabled`, `is_invalid`; slider `disabled`;
   - icon_button `size`, `variant`, `color`;
   - switch `size`, `color`, `disabled`; checkbox `size`, `color`, `disabled`,

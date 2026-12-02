@@ -158,7 +158,7 @@ pub fn render(
 ) {
     // 1. Load or initialize window state
     let mut state = WindowState::load(ctx, id).unwrap_or_else(|| {
-        let is_open_init = open.as_ref().map_or(true, |o| **o);
+        let is_open_init = open.as_ref().is_none_or(|o| **o);
         WindowState {
             pos: options.init_pos,
             is_collapsed: false,

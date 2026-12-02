@@ -1331,158 +1331,6 @@ impl eframe::App for GalleryApp {
     }
 }
 
-#[cfg(test)]
-mod layout_tests {
-    use super::*;
-    fn red_rects(shapes: &[egui::epaint::ClippedShape]) -> Vec<egui::Rect> {
-        fn collect(shape: &egui::Shape, rects: &mut Vec<egui::Rect>) {
-            match shape {
-                egui::Shape::Rect(r) if r.stroke.color == egui::Color32::RED => rects.push(r.rect),
-                egui::Shape::Vec(shapes) => {
-                    for shape in shapes {
-                        collect(shape, rects);
-                    }
-                }
-                _ => {}
-            }
-        }
-        let mut rects = Vec::new();
-        for shape in shapes {
-            collect(&shape.shape, &mut rects);
-        }
-        rects
-    }
-    #[test]
-    fn header_clicks_have_no_debug_error_borders() {
-        let ctx = egui::Context::default();
-        let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
-        let mut app = GalleryApp::new(theme, &ctx).unwrap();
-        let mut events = Vec::new();
-        let frame = |events: Vec<egui::Event>, app: &mut GalleryApp| {
-            let mut output = ctx.run_ui(
-                egui::RawInput {
-                    events,
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(1280.0, 800.0),
-                    )),
-                    ..Default::default()
-                },
-                |ui| app.render(ui),
-            );
-            output.textures_delta.clear();
-            output
-        };
-        for _ in 0..2 {
-            frame(events.clone(), &mut app);
-        }
-        for (pos, expected) in [
-            (egui::pos2(349.0, 34.0), Page::Docs(Doc::GettingStarted)),
-            (egui::pos2(440.0, 34.0), Page::Component(Component::Button)),
-            (egui::pos2(278.0, 34.0), Page::Home),
-        ] {
-            for pressed in [true, false] {
-                events = vec![
-                    egui::Event::PointerMoved(pos),
-                    egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: Default::default(),
-                    },
-                ];
-                let output = frame(events.clone(), &mut app);
-                assert!(
-                    red_rects(&output.shapes).is_empty(),
-                    "debug borders clicking {pos:?} on {:?}: {:?}",
-                    app.router.current(),
-                    red_rects(&output.shapes)
-                );
-            }
-            let output = frame(Vec::new(), &mut app);
-            assert_eq!(app.router.current().page, expected);
-            assert!(red_rects(&output.shapes).is_empty());
-        }
-    }
-    #[test]
-    fn theme_generator_responsive_layout() {
-        for width in [375.0, 768.0, 1280.0, 1600.0] {
-            let ctx = egui::Context::default();
-            let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
-            let mut app = GalleryApp::new(theme, &ctx).unwrap();
-            app.go(Page::ThemeGenerator);
-            for _ in 0..2 {
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(
-                            egui::Pos2::ZERO,
-                            egui::vec2(width, 900.0),
-                        )),
-                        ..Default::default()
-                    },
-                    |ui| app.render(ui),
-                );
-                output.textures_delta.clear();
-                assert!(
-                    red_rects(&output.shapes).is_empty(),
-                    "layout errors at {width}"
-                );
-            }
-        }
-    }
-    #[test]
-    fn navigation_has_no_debug_error_borders() {
-        let ctx = egui::Context::default();
-        let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
-        let mut app = GalleryApp::new(theme, &ctx).unwrap();
-        for page in [
-            Page::Home,
-            Page::Docs(Doc::GettingStarted),
-            Page::Component(Component::Button),
-            Page::Docs(Doc::Styling),
-            Page::Component(Component::Accordion),
-            Page::Component(Component::Slider),
-            Page::Component(Component::ColorPicker),
-            Page::Component(Component::SegmentedControl),
-            Page::Component(Component::TextEdit),
-            Page::Ecml(EcmlTopic::QuickStart),
-            Page::Docs(Doc::Ecml),
-            Page::Ecml(EcmlTopic::Bindings),
-            Page::Ecml(EcmlTopic::TextEdit),
-            Page::Ecml(EcmlTopic::Layout),
-            Page::Ecml(EcmlTopic::Frame),
-            Page::Ecml(EcmlTopic::Card),
-            Page::Ecml(EcmlTopic::Separator),
-            Page::Ecml(EcmlTopic::IconButton),
-            Page::Ecml(EcmlTopic::SegmentedControl),
-            Page::Ecml(EcmlTopic::Progress),
-            Page::Ecml(EcmlTopic::Icon),
-            Page::ThemeGenerator,
-            Page::Home,
-        ] {
-            app.go(page.clone());
-            for _ in 0..2 {
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(
-                            egui::Pos2::ZERO,
-                            egui::vec2(1280.0, 800.0),
-                        )),
-                        ..Default::default()
-                    },
-                    |ui| app.render(ui),
-                );
-                output.textures_delta.clear();
-                assert!(
-                    red_rects(&output.shapes).is_empty(),
-                    "debug borders on {page:?}: {:?}",
-                    red_rects(&output.shapes)
-                );
-            }
-        }
-    }
-}
-
 /// One stable viewport for all main pages. Page changes reset its offset, rather
 /// than replacing the scrollbar's ID at the same screen location.
 fn main_scroll(
@@ -1649,4 +1497,156 @@ fn arrow_right() -> button::ButtonIcon {
 /// Ghost button style for links that leave the gallery.
 fn external_link(theme: &Theme) -> button::Style {
     button::Style::new_ghost_sm(theme).icon_right(button::ButtonIcon::Some(lucide::EXTERNAL_LINK))
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+    fn red_rects(shapes: &[egui::epaint::ClippedShape]) -> Vec<egui::Rect> {
+        fn collect(shape: &egui::Shape, rects: &mut Vec<egui::Rect>) {
+            match shape {
+                egui::Shape::Rect(r) if r.stroke.color == egui::Color32::RED => rects.push(r.rect),
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        collect(shape, rects);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut rects = Vec::new();
+        for shape in shapes {
+            collect(&shape.shape, &mut rects);
+        }
+        rects
+    }
+    #[test]
+    fn header_clicks_have_no_debug_error_borders() {
+        let ctx = egui::Context::default();
+        let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
+        let mut app = GalleryApp::new(theme, &ctx).unwrap();
+        let mut events = Vec::new();
+        let frame = |events: Vec<egui::Event>, app: &mut GalleryApp| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1280.0, 800.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| app.render(ui),
+            );
+            output.textures_delta.clear();
+            output
+        };
+        for _ in 0..2 {
+            frame(events.clone(), &mut app);
+        }
+        for (pos, expected) in [
+            (egui::pos2(349.0, 34.0), Page::Docs(Doc::GettingStarted)),
+            (egui::pos2(440.0, 34.0), Page::Component(Component::Button)),
+            (egui::pos2(278.0, 34.0), Page::Home),
+        ] {
+            for pressed in [true, false] {
+                events = vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ];
+                let output = frame(events.clone(), &mut app);
+                assert!(
+                    red_rects(&output.shapes).is_empty(),
+                    "debug borders clicking {pos:?} on {:?}: {:?}",
+                    app.router.current(),
+                    red_rects(&output.shapes)
+                );
+            }
+            let output = frame(Vec::new(), &mut app);
+            assert_eq!(app.router.current().page, expected);
+            assert!(red_rects(&output.shapes).is_empty());
+        }
+    }
+    #[test]
+    fn theme_generator_responsive_layout() {
+        for width in [375.0, 768.0, 1280.0, 1600.0] {
+            let ctx = egui::Context::default();
+            let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
+            let mut app = GalleryApp::new(theme, &ctx).unwrap();
+            app.go(Page::ThemeGenerator);
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 900.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| app.render(ui),
+                );
+                output.textures_delta.clear();
+                assert!(
+                    red_rects(&output.shapes).is_empty(),
+                    "layout errors at {width}"
+                );
+            }
+        }
+    }
+    #[test]
+    fn navigation_has_no_debug_error_borders() {
+        let ctx = egui::Context::default();
+        let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
+        let mut app = GalleryApp::new(theme, &ctx).unwrap();
+        for page in [
+            Page::Home,
+            Page::Docs(Doc::GettingStarted),
+            Page::Component(Component::Button),
+            Page::Docs(Doc::Styling),
+            Page::Component(Component::Accordion),
+            Page::Component(Component::Slider),
+            Page::Component(Component::ColorPicker),
+            Page::Component(Component::SegmentedControl),
+            Page::Component(Component::TextEdit),
+            Page::Ecml(EcmlTopic::QuickStart),
+            Page::Docs(Doc::Ecml),
+            Page::Ecml(EcmlTopic::Bindings),
+            Page::Ecml(EcmlTopic::TextEdit),
+            Page::Ecml(EcmlTopic::Layout),
+            Page::Ecml(EcmlTopic::Frame),
+            Page::Ecml(EcmlTopic::Card),
+            Page::Ecml(EcmlTopic::Separator),
+            Page::Ecml(EcmlTopic::IconButton),
+            Page::Ecml(EcmlTopic::SegmentedControl),
+            Page::Ecml(EcmlTopic::Progress),
+            Page::Ecml(EcmlTopic::Icon),
+            Page::ThemeGenerator,
+            Page::Home,
+        ] {
+            app.go(page.clone());
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1280.0, 800.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| app.render(ui),
+                );
+                output.textures_delta.clear();
+                assert!(
+                    red_rects(&output.shapes).is_empty(),
+                    "debug borders on {page:?}: {:?}",
+                    red_rects(&output.shapes)
+                );
+            }
+        }
+    }
 }

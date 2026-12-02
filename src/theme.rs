@@ -62,8 +62,13 @@ pub struct InputPalette {
     pub invalid_stroke: Stroke,
 }
 impl InputPalette {
-    /// The resting border blended toward `hover_stroke` by `hover` (0..=1).
-    pub fn border(&self, hover: f32) -> Stroke {
+    /// The border while not focused: `invalid_stroke` while invalid, which hover
+    /// leaves unchanged, otherwise `border_stroke` blended toward `hover_stroke`
+    /// by `hover` (0..=1).
+    pub fn border(&self, hover: f32, invalid: bool) -> Stroke {
+        if invalid {
+            return self.invalid_stroke;
+        }
         let (a, b) = (self.border_stroke, self.hover_stroke);
         Stroke::new(
             egui::lerp(a.width..=b.width, hover),
@@ -71,6 +76,16 @@ impl InputPalette {
                 egui::Rgba::from(a.color) * (1.0 - hover) + egui::Rgba::from(b.color) * hover,
             ),
         )
+    }
+
+    /// The border while focused: `focus_stroke`, in `invalid_stroke`'s color
+    /// while invalid.
+    pub fn focus(&self, invalid: bool) -> Stroke {
+        if invalid {
+            Stroke::new(self.focus_stroke.width, self.invalid_stroke.color)
+        } else {
+            self.focus_stroke
+        }
     }
 }
 

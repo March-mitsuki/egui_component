@@ -588,32 +588,28 @@ impl Route for Page {
         if path == "/ecml" {
             return Self::Ecml(EcmlTopic::QuickStart);
         }
-        if let Some(params) = PathPattern::new("/ecml/:topic").unwrap().match_path(path) {
-            if let Some(topic) = EcmlTopic::ALL
+        if let Some(params) = PathPattern::new("/ecml/:topic").unwrap().match_path(path)
+            && let Some(topic) = EcmlTopic::ALL
                 .iter()
                 .find(|topic| Some(topic.slug()) == params.get("topic"))
-            {
-                return Self::Ecml(*topic);
-            }
+        {
+            return Self::Ecml(*topic);
         }
-        if let Some(params) = PathPattern::new("/docs/:page").unwrap().match_path(path) {
-            if let Some(doc) = Doc::ALL
+        if let Some(params) = PathPattern::new("/docs/:page").unwrap().match_path(path)
+            && let Some(doc) = Doc::ALL
                 .iter()
                 .find(|doc| Some(doc.slug()) == params.get("page"))
-            {
-                return Self::Docs(*doc);
-            }
+        {
+            return Self::Docs(*doc);
         }
         if let Some(params) = PathPattern::new("/components/:name")
             .unwrap()
             .match_path(path)
-        {
-            if let Some(component) = Component::ALL
+            && let Some(component) = Component::ALL
                 .iter()
                 .find(|component| Some(component.slug()) == params.get("name"))
-            {
-                return Self::Component(*component);
-            }
+        {
+            return Self::Component(*component);
         }
         Self::NotFound(path.into())
     }

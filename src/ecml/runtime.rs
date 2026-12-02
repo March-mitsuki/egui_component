@@ -2054,6 +2054,7 @@ fn render<S: 'static>(
                     placeholder,
                     disabled,
                     read_only,
+                    is_invalid,
                     input_type,
                     password_toggle_aria_label,
                     aria_label,
@@ -2096,6 +2097,7 @@ fn render<S: 'static>(
                         .placeholder(&placeholder)
                         .input_type(rt.value(access, input_type))
                         .disabled(disabled)
+                        .is_invalid(rt.boolean(access, is_invalid))
                         // Later passes of a frame must not apply the same typing again.
                         .read_only(read_only || !rt.first);
                     if let Some(label) = &toggle_label {

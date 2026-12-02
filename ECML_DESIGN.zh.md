@@ -314,7 +314,7 @@ define Slots {
 - 目前支持以下属性，均可写常量或 `:` 表达式：
   - text 的 `size`（主题字号 `xxs`–`xl`，或大号加粗的预设 `heading`）、`font_weight`（`thin` … `black`，会覆盖预设的字重）、`color`、`underline`、`strikethrough`、`truncate`、`selectable`；
   - button 的 `size`、`variant`、`color`、`disabled`、`loading`（两者同时成立时以 disabled 为准）；
-  - text_edit 的 `size`、`variant`、`color`、`disabled`、`read_only`、`input_type`（`text`、`password`），多行时还有 `rows`、`max_rows`；
+  - text_edit 的 `size`、`variant`、`color`、`disabled`、`read_only`、`is_invalid`、`input_type`（`text`、`password`），多行时还有 `rows`、`max_rows`；
   - select 的 `size`、`color`、`disabled`、`is_invalid`；slider 的 `disabled`；
   - icon_button 的 `size`、`variant`、`color`；
   - switch 的 `size`、`color`、`disabled`；checkbox 的 `size`、`color`、`disabled`、`indeterminate`，以及 `label_style.` 加 text 的 `size`、`font_weight`、`color`、`underline`、`strikethrough`；segmented_control 的 `disabled`；

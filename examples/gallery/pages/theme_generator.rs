@@ -1174,10 +1174,10 @@ fn numeric_input(
         .parse::<f32>()
         .ok()
         .filter(|n| n.is_finite() && (*n >= min && *n <= max));
-    if response.changed() {
-        if let Some(n) = parsed {
-            *value = n;
-        }
+    if response.changed()
+        && let Some(n) = parsed
+    {
+        *value = n;
     }
     if response.lost_focus() && parsed.is_none() {
         draft = value.to_string();

@@ -44,12 +44,11 @@ fn manifest_value(section: &str, key: &str) -> &'static str {
     for line in MANIFEST.lines().map(str::trim) {
         if line.starts_with('[') {
             active = line == format!("[{section}]");
-        } else if active {
-            if let Some((name, value)) = line.split_once('=') {
-                if name.trim() == key {
-                    return value.trim().trim_matches('"');
-                }
-            }
+        } else if active
+            && let Some((name, value)) = line.split_once('=')
+            && name.trim() == key
+        {
+            return value.trim().trim_matches('"');
         }
     }
     panic!("missing [{section}] {key} in the library manifest");

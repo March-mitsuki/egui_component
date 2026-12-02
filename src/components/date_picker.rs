@@ -164,10 +164,11 @@ pub fn render(
     if enabled && response.clicked() {
         state.open = !state.open;
     }
-    if state.open && !was_open {
-        if let Some(date) = anchor(selection) {
-            state.calendar = calendar::State::new(YearMonth::from_date(date));
-        }
+    if state.open
+        && !was_open
+        && let Some(date) = anchor(selection)
+    {
+        state.calendar = calendar::State::new(YearMonth::from_date(date));
     }
     let mut finished = false;
     // A Calendar select opens a separate foreground popup. Its clicks are not
