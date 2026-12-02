@@ -15,7 +15,7 @@ use crate::theme::{Color, Theme};
 #[derive(Clone)]
 pub struct Style {
     /// Side length of the box.
-    pub size: f32,
+    pub box_size: f32,
     pub corner_radius: CornerRadius,
     /// Fill of a checked or indeterminate box.
     pub checked_bg: Color32,
@@ -30,9 +30,9 @@ pub struct Style {
 }
 
 impl Style {
-    fn sized(theme: &Theme, color: Color, size: f32, radius: u8, text_size: f32) -> Self {
+    fn sized(theme: &Theme, color: Color, box_size: f32, radius: u8, text_size: f32) -> Self {
         Self {
-            size,
+            box_size,
             corner_radius: CornerRadius::same(radius),
             checked_bg: color.l6,
             border_color: theme.colors.fg.base.gamma_multiply(0.35),
@@ -164,8 +164,8 @@ fn show(
         )
     });
     let text_size = galley.as_ref().map_or(egui::Vec2::ZERO, |g| g.size());
-    let width = style.size + galley.as_ref().map_or(0.0, |_| style.gap + text_size.x);
-    let height = style.size.max(text_size.y);
+    let width = style.box_size + galley.as_ref().map_or(0.0, |_| style.gap + text_size.x);
+    let height = style.box_size.max(text_size.y);
     let sense = if disabled {
         Sense::hover()
     } else {
@@ -192,8 +192,8 @@ fn show(
     });
 
     let box_rect = Rect::from_min_size(
-        pos2(rect.left(), rect.center().y - style.size / 2.0),
-        vec2(style.size, style.size),
+        pos2(rect.left(), rect.center().y - style.box_size / 2.0),
+        vec2(style.box_size, style.box_size),
     );
     paint_box(
         ui,
@@ -265,7 +265,7 @@ fn paint_box(
         return;
     }
     let mark = Stroke::new(
-        (style.size / 8.0).max(1.5),
+        (style.box_size / 8.0).max(1.5),
         style.check_color.gamma_multiply(t * alpha),
     );
     let at = |x: f32, y: f32| -> Pos2 { rect.min + vec2(x, y) * rect.width() };
