@@ -184,7 +184,7 @@ Form::new(("edit_user", user_id)).remove::<UserDraft>(ui);"#,
 }
 
 fn fields(
-    form: &mut FormUi<'_>,
+    form: &mut FormUi,
     ui: &mut egui::Ui,
     draft: &mut UserDraft,
     theme: &Theme,

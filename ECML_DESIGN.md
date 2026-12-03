@@ -38,7 +38,15 @@ arbitrary fields or callable Rust functions through strings.
 | File | Responsibility |
 | --- | --- |
 | `src/ecml/mod.rs` | Module declarations and re-exports only; no implementation |
-| `src/ecml/runtime.rs` | Public value/binding types, builder, View lifecycle, rendering, model writes and event dispatch |
+| `src/ecml/runtime/mod.rs` | `Error`, `Builder::load` and the View lifecycle (show per pass, running handlers, the error window) |
+| `src/ecml/runtime/value.rs` | Public value types: `Value`, `ValueKind`, `BindingValue` |
+| `src/ecml/runtime/builder.rs` | Registrations (bindings, handlers, validators, lists) and `Builder`, `RowBuilder` |
+| `src/ecml/runtime/eval.rs` | One pass's interpreter state: reading bindings and attribute expressions, buffering model writes in loops, queuing handlers |
+| `src/ecml/runtime/render.rs` | The tree walk: branches, fragments, loops and layout containers |
+| `src/ecml/runtime/controls.rs` | Built-in controls, one function per tag |
+| `src/ecml/runtime/form.rs` | `<form>`, fields with `validate`, and `$submit`/`$reset` |
+| `src/ecml/runtime/modal.rs` | Dialogs and drawers |
+| `src/ecml/runtime/rust_widget.rs` | `x-` tags and the backend behind `Cx` |
 | `src/ecml/parser.rs` | Markup and prologue (import, define) parsing, source offsets, grammar and input limits; no application-state access |
 | `src/ecml/template.rs` | Registration/schema validation, component expansion (props, slots, scopes) and compilation into typed renderable nodes |
 | `src/ecml/source.rs` | Sources, import resolution into a bundle of files, and native background polling of every file |
@@ -1130,6 +1138,48 @@ segmented_control and select share these rules for their choices:
 - As in HTML, a control's own name wins: an `aria_label` on it, or a checkbox's text,
   replaces the field label as the announced name.
 
+## Form
+
+```html
+<form id="signup" @submit="sign_up" @reset="clear">
+    <field label="Email" validate="email_valid"><text_edit e-model="email" /></field>
+    <button @click="$submit">Sign up</button>
+</form>
+<button @click="$submit.signup">Sign up</button>
+```
+
+- It maps to `crate::form` as `Form::show_with_data` would: the state is the draft.
+  Controls write it through `e-model` as usual, and the View keeps no copy of it.
+  Restoring the draft on reset is Rust's job, so `@reset` hands it to the
+  application. `FormState` lives in egui memory, keyed by the form's ECML identity
+  (plus the row key inside loops) and `"ecml_form"`. `FormUi` owns its
+  `FormState`, so the runtime keeps the forms being drawn on a stack during the
+  traversal.
+- Validators are registered with `.validator(name, |s| -> Result<(), String>)`, and
+  a row's with `RowBuilder::validator(name, |s, row| ...)`. They have their own
+  namespace, are used only by `validate`, and cannot be passed as props. Like
+  getters, they run every pass and must not have side effects.
+- `<field validate="...">` must be inside a `<form>` (component expansions and slot
+  contents count), or loading fails. The field goes through
+  `FormUi::field_with_error`: the control is drawn, then the state is validated on
+  the same pass. The key is the field's ECML identity, so each row of a loop
+  validates on its own. While the field shows its error, the message is drawn below
+  it, and its text_edit or select is drawn invalid, OR-ed with the template's
+  `is_invalid`. Fields hidden by `e-if` take no part.
+- `$submit` and `$reset` are built-in handlers used like `$close`. Written directly
+  on an `@` attribute, the bare form must be inside a `<form>` and acts on it. The
+  forms `$submit.<id>` and `$reset.<id>` may be written anywhere, but the id must
+  name a `<form>` in the same frame (file), under the same rule as
+  `$contains_pointer.<id>`: inside loops, only one in the same row. The handler
+  runs during the traversal. If the target form is being drawn (the button is
+  inside it), the request applies on this pass; otherwise it is written to the
+  form's `FormState` in memory and applies the next time the form is shown.
+- Only the frame's first pass writes `FormState` back to memory, and `@submit` and
+  `@reset` are only queued on that pass. A request made at the end of the first
+  pass is therefore handled on the next frame's first pass, instead of being taken
+  by a later pass that runs no handlers. `submit_on_enter` maps to
+  `Form::submit_on_enter` and defaults to `true`. Forms do not nest.
+
 ## Dialog and drawer
 
 ```html
@@ -1428,12 +1478,13 @@ scenarios and are named `ecml_*`.
 
 Current adapters are layout, frame, template, slot, card, scroll_area, separator,
 text, button, icon_button, icon, progress, segmented_control, select, slider,
-text_edit (single-line and multiline), switch, checkbox, field, dialog and drawer,
+text_edit (single-line and multiline), switch, checkbox, field, form, dialog and
+drawer,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported
 components and Rust widgets as `x-` tags. Events are `@click`, the text_edit
 events, the text click events, and `@click`, `@double_click` and
 `@secondary_click` on Rust widgets; the built-in handler `$close` closes a dialog
-or drawer. Optional attributes take `none` and
+or drawer, and `$submit` and `$reset` submit or reset a form. Optional attributes take `none` and
 read-only `Option` bindings. Other events,
 Rust-computed style values, other `$theme` fields, nested state
 paths, scoped slots, recursive components, more types/components, derive helpers, lazy models and browser hot reload are

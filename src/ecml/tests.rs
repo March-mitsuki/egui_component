@@ -2516,7 +2516,7 @@ fn layout_card_and_separator_errors_have_source_locations() {
         ("<separator ratio=\"2.0\" />", "must be from 0.0 to 1.0"),
         (
             "<separator><text /></separator>",
-            "only layout, frame, template, slot, card, scroll_area, dialog, drawer and components",
+            "only layout, frame, template, slot, card, scroll_area, form, dialog, drawer and components",
         ),
         (
             "<layout direction=\"left_to_right\" />",
@@ -5491,5 +5491,245 @@ fn text_edit_is_invalid_draws_the_invalid_border() {
         assert!(v.last_error().is_none(), "{:?}", v.last_error());
         let painted = rect_shapes(&out).iter().any(|r| r.stroke.color == red);
         assert_eq!(painted, enabled);
+    }
+}
+
+// ---- form ----
+
+#[derive(Default)]
+struct Signup {
+    name: String,
+    confirm: String,
+    open: bool,
+    saved: usize,
+    resets: usize,
+    rows: Vec<Todo>,
+}
+fn signup(template: &str) -> Result<View<Signup>, Error> {
+    View::<Signup>::builder()
+        .model("name", |s| s.name.clone(), |s, v| s.name = v)
+        .model("confirm", |s| s.confirm.clone(), |s, v| s.confirm = v)
+        .model("open", |s| s.open, |s, v| s.open = v)
+        .validator("required", |s| {
+            if s.name.is_empty() {
+                Err("Name is required".into())
+            } else {
+                Ok(())
+            }
+        })
+        .validator("same", |s| {
+            if s.confirm == s.name {
+                Ok(())
+            } else {
+                Err("Names differ".into())
+            }
+        })
+        .on("save", |s| s.saved += 1)
+        .on("restore", |s| {
+            s.resets += 1;
+            s.name.clear();
+        })
+        .list(
+            "rows",
+            |s| Box::new(s.rows.iter()),
+            |s, id| s.rows.iter_mut().find(|t| t.id == *id),
+            |t| t.id,
+            |rows| {
+                rows.model("title", |t| t.title.clone(), |t, v| t.title = v)
+                    .validator("titled", |_, t| {
+                        if t.title.is_empty() {
+                            Err("Title is required".into())
+                        } else {
+                            Ok(())
+                        }
+                    })
+            },
+        )
+        .load(Source::inline("form.ecml", template))
+}
+/// Whether the last frame drew an invalid border and an error message.
+fn shows_error(ctx: &egui::Context, v: &mut View<Signup>, state: &mut Signup) -> bool {
+    let red = theme().colors.red.normal();
+    let out = output(ctx, v, state, vec![]);
+    rect_shapes(&out).iter().any(|r| r.stroke.color == red)
+}
+fn texts(output: &egui::FullOutput) -> Vec<String> {
+    fn collect(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = vec![];
+    for clipped in &output.shapes {
+        collect(&clipped.shape, &mut out);
+    }
+    out
+}
+const SIGNUP: &str = r#"<form id="f" @submit="save" @reset="restore">
+    <field label="Name" validate="required"><text_edit id="name" e-model="name" /></field>
+    <layout main_dir="left_to_right">
+        <button id="submit" @click="$submit">Save</button>
+        <button id="reset" @click="$reset">Reset</button>
+    </layout>
+</form>"#;
+
+#[test]
+fn form_submits_once_every_field_passes_and_shows_errors_after_an_attempt() {
+    let ctx = egui::Context::default();
+    let mut v = signup(SIGNUP).unwrap();
+    let mut state = Signup::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert!(
+        !shows_error(&ctx, &mut v, &mut state),
+        "untouched fields show nothing"
+    );
+    let submit = v.response("submit").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, submit);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(state.saved, 0, "an empty name fails");
+    assert!(shows_error(&ctx, &mut v, &mut state));
+
+    state.name = "Alice".into();
+    click_at(&ctx, &mut v, &mut state, submit);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(state.saved, 1, "one submit across passes");
+    assert!(!shows_error(&ctx, &mut v, &mut state));
+
+    let reset = v.response("reset").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, reset);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!((state.resets, state.name.as_str()), (1, ""));
+    assert!(
+        !shows_error(&ctx, &mut v, &mut state),
+        "a reset forgets the attempt"
+    );
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn enter_in_a_form_field_submits_unless_disabled() {
+    for (enabled, saved) in [("true", 1), ("false", 0)] {
+        let ctx = egui::Context::default();
+        let template = SIGNUP.replace("@reset=", &format!("submit_on_enter=\"{enabled}\" @reset="));
+        let mut v = signup(&template).unwrap();
+        let mut state = Signup {
+            name: "Alice".into(),
+            ..Default::default()
+        };
+        frame(&ctx, &mut v, &mut state, vec![], false);
+        v.response("name").unwrap().request_focus();
+        frame(&ctx, &mut v, &mut state, vec![], false);
+        frame(&ctx, &mut v, &mut state, vec![key(egui::Key::Enter)], true);
+        frame(&ctx, &mut v, &mut state, vec![], false);
+        assert_eq!(state.saved, saved, "submit_on_enter={enabled}");
+    }
+}
+
+#[test]
+fn submit_by_id_from_a_dialog_footer_validates_the_form() {
+    let ctx = egui::Context::default();
+    let mut v = signup(
+        r#"<dialog e-model="open" title="Sign up">
+            <form id="f" @submit="save">
+                <field label="Name" validate="required"><text_edit e-model="name" /></field>
+                <field label="Again" validate="same"><text_edit e-model="confirm" /></field>
+            </form>
+            <template #footer><button id="ok" @click="$submit.f">OK</button></template>
+        </dialog>"#,
+    )
+    .unwrap();
+    let mut state = Signup {
+        open: true,
+        ..Default::default()
+    };
+    for _ in 0..2 {
+        frame(&ctx, &mut v, &mut state, vec![], false);
+    }
+    let ok = v.response("ok").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, ok);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(state.saved, 0);
+    // The dialog fades in, so look for the message rather than the border's color.
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(texts(&out).iter().any(|t| t == "Name is required"));
+
+    // A cross-field validator sees the whole state.
+    state.name = "Alice".into();
+    let ok = v.response("ok").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, ok);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(state.saved, 0, "the names differ");
+    state.confirm = "Alice".into();
+    // The error messages moved the footer.
+    let ok = v.response("ok").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, ok);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(state.saved, 1);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn row_validators_check_each_row_of_a_loop() {
+    let ctx = egui::Context::default();
+    let mut v = signup(
+        r#"<form id="f" @submit="save">
+            <layout e-for="row in rows">
+                <field label="Title" validate="row.titled"><text_edit e-model="row.title" /></field>
+            </layout>
+            <button id="submit" @click="$submit">Save</button>
+        </form>"#,
+    )
+    .unwrap();
+    let mut state = Signup {
+        rows: vec![todo(1, "One"), todo(2, "")],
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let submit = v.response("submit").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, submit);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(state.saved, 0, "the second row has no title");
+    state.rows[1].title = "Two".into();
+    click_at(&ctx, &mut v, &mut state, submit);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(state.saved, 1);
+}
+
+#[test]
+fn form_mistakes_are_load_errors() {
+    for (source, message) in [
+        (
+            r#"<field label="Name" validate="required"><text_edit e-model="name" /></field>"#,
+            "belongs inside <form>",
+        ),
+        (
+            r#"<form><field label="Name" validate="missing"><text_edit e-model="name" /></field></form>"#,
+            "unknown validator 'missing'",
+        ),
+        (
+            r#"<form><form /></form>"#,
+            "cannot be inside another <form>",
+        ),
+        (
+            r#"<button @click="$submit">Save</button>"#,
+            "name the form: $submit.<id>",
+        ),
+        (
+            r#"<layout><text id="t">x</text><button @click="$reset.t">Reset</button></layout>"#,
+            "'t' is not a <form>",
+        ),
+        (
+            r#"<button @click="$submit.nowhere">Save</button>"#,
+            "no element has id 'nowhere'",
+        ),
+        (
+            r#"<layout><form id="f" e-for="row in rows" /><button @click="$submit.f">Save</button></layout>"#,
+            "not one form here",
+        ),
+    ] {
+        let error = signup(source).err().expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
     }
 }

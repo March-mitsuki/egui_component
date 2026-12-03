@@ -54,6 +54,7 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         | EcmlTopic::Select
         | EcmlTopic::Slider
         | EcmlTopic::Field
+        | EcmlTopic::Form
         | EcmlTopic::Dialog
         | EcmlTopic::Drawer
         | EcmlTopic::Progress
@@ -146,6 +147,7 @@ pub enum Demo {
     Select,
     Slider,
     Field,
+    Form,
     Dialog,
     Drawer,
     Progress,
@@ -170,7 +172,7 @@ pub enum Demo {
     TextEvents,
 }
 impl Demo {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Counter,
         Self::Todos,
         Self::Projects,
@@ -190,6 +192,7 @@ impl Demo {
         Self::Select,
         Self::Slider,
         Self::Field,
+        Self::Form,
         Self::Dialog,
         Self::Drawer,
         Self::Progress,
@@ -213,6 +216,7 @@ impl Demo {
             EcmlTopic::Select => Self::Select,
             EcmlTopic::Slider => Self::Slider,
             EcmlTopic::Field => Self::Field,
+            EcmlTopic::Form => Self::Form,
             EcmlTopic::Dialog => Self::Dialog,
             EcmlTopic::Drawer => Self::Drawer,
             EcmlTopic::Progress => Self::Progress,
@@ -252,6 +256,7 @@ impl Demo {
             Self::Select => "select.ecml",
             Self::Slider => "slider.ecml",
             Self::Field => "field.ecml",
+            Self::Form => "form.ecml",
             Self::Dialog => "dialog.ecml",
             Self::Drawer => "drawer.ecml",
             Self::Progress => "progress.ecml",
@@ -286,6 +291,7 @@ impl Demo {
             Self::Select => include_str!("templates/select.ecml"),
             Self::Slider => include_str!("templates/slider.ecml"),
             Self::Field => include_str!("templates/field.ecml"),
+            Self::Form => include_str!("templates/form.ecml"),
             Self::Dialog => include_str!("templates/dialog.ecml"),
             Self::Drawer => include_str!("templates/drawer.ecml"),
             Self::Progress => include_str!("templates/progress.ecml"),

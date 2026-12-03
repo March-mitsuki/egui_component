@@ -352,6 +352,7 @@ pub enum EcmlTopic {
     Select,
     Slider,
     Field,
+    Form,
     Dialog,
     Drawer,
     Progress,
@@ -389,6 +390,7 @@ impl EcmlTopic {
         Self::Select,
         Self::Slider,
         Self::Field,
+        Self::Form,
         Self::Dialog,
         Self::Drawer,
         Self::Progress,
@@ -415,6 +417,7 @@ impl EcmlTopic {
             Self::Select => "select",
             Self::Slider => "slider",
             Self::Field => "field",
+            Self::Form => "form",
             Self::Dialog => "dialog",
             Self::Drawer => "drawer",
             Self::Progress => "progress",
@@ -459,6 +462,7 @@ impl EcmlTopic {
             | Self::Select
             | Self::Slider
             | Self::Field
+            | Self::Form
             | Self::Dialog
             | Self::Drawer
             | Self::Progress
@@ -486,6 +490,7 @@ impl EcmlTopic {
             Self::Select => "select",
             Self::Slider => "slider",
             Self::Field => "field",
+            Self::Form => "form",
             Self::Dialog => "dialog",
             Self::Drawer => "drawer",
             Self::Progress => "progress",
@@ -535,6 +540,7 @@ impl EcmlTopic {
             Self::Select => "ecml.select:body",
             Self::Slider => "ecml.slider:body",
             Self::Field => "ecml.field:body",
+            Self::Form => "ecml.form:body",
             Self::Dialog => "ecml.dialog:body",
             Self::Drawer => "ecml.drawer:body",
             Self::Progress => "ecml.progress:body",

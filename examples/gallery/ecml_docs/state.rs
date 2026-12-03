@@ -24,6 +24,12 @@ pub struct State {
     /// The dialog and drawer demos' open state.
     pub dialog_open: bool,
     pub drawer_open: bool,
+    /// The form demo's drafts and outcome.
+    pub email: String,
+    pub password: String,
+    pub password_again: String,
+    pub form_result: String,
+    pub rename_open: bool,
 }
 pub struct Project {
     pub name: String,
@@ -74,6 +80,67 @@ pub fn builder() -> ecml::Builder<State> {
             |s| s.drawer_open,
             |s, value| s.drawer_open = value,
         )
+        // The form demo: models are the draft, validators return the field's error.
+        .model("email", |s| s.email.clone(), |s, value| s.email = value)
+        .model(
+            "password",
+            |s| s.password.clone(),
+            |s, value| s.password = value,
+        )
+        .model(
+            "password_again",
+            |s| s.password_again.clone(),
+            |s, value| s.password_again = value,
+        )
+        .model(
+            "rename_open",
+            |s| s.rename_open,
+            |s, value| s.rename_open = value,
+        )
+        .bind("form_result", |s| s.form_result.clone())
+        .validator("email_valid", |s| {
+            if s.email.contains('@') {
+                Ok(())
+            } else {
+                Err("Enter an email address".into())
+            }
+        })
+        .validator("password_long", |s| {
+            if s.password.chars().count() >= 8 {
+                Ok(())
+            } else {
+                Err("Use at least 8 characters".into())
+            }
+        })
+        .validator("passwords_match", |s| {
+            if s.password_again == s.password {
+                Ok(())
+            } else {
+                Err("The passwords differ".into())
+            }
+        })
+        .validator("name_required", |s| {
+            if s.name.trim().is_empty() {
+                Err("Name is required".into())
+            } else {
+                Ok(())
+            }
+        })
+        .on("sign_up", |s| {
+            s.form_result = format!("Signed up as {}", s.email)
+        })
+        // The state is the draft, so a reset restores it in Rust.
+        .on("clear_signup", |s| {
+            s.email.clear();
+            s.password.clear();
+            s.password_again.clear();
+            s.form_result.clear();
+        })
+        .on("open_rename", |s| s.rename_open = true)
+        .on("rename", |s| {
+            s.form_result = format!("Renamed to {}", s.name);
+            s.rename_open = false;
+        })
         .on("open_dialog", |s| s.dialog_open = true)
         .on("open_drawer", |s| s.drawer_open = true)
         .on("reset_and_close", |s| {

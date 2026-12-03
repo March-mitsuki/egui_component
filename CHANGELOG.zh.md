@@ -60,6 +60,7 @@
 - `switch::Style` 的 `on_bg_color` 和 `off_bg_color` 改名为 `on_bg` 和 `off_bg`，与 `ButtonPalette`、`InputPalette` 中以 `_bg` 结尾的背景字段一致；同名的 builder 方法也一并改名。
 - `text_edit::Style::icon_button_style` 改名为 `password_toggle_style`，表明它是密码显示/隐藏按钮的样式，与 `Options::password_toggle_aria_label` 的命名一致。
 - `FormUi::field` 和 `field_with_error` 的 `render` 闭包新增第三个参数 `invalid: bool`，字段正在显示校验错误时为 true。把它传给控件即可画出无效状态，例如 `|ui, value, invalid| text_edit::render(ui, value, style, text_edit::Options::default().is_invalid(invalid))`；不需要时写 `|ui, value, _|`。由于控件在新值校验之前绘制，这个值来自上一遍的校验结果；结果变化时表单会请求重绘，边框会在一帧内跟上错误信息。
+- `FormUi` 不再带生命周期参数：表单绘制期间它持有表单的 `FormState`。函数签名中的 `&mut FormUi<'_>` 改为 `&mut FormUi`；传给 `Form::show` 的闭包无需修改。
 
 ### 颜色选择器行为变更
 
@@ -70,6 +71,7 @@
 ### 表单行为变更
 
 - 在通过 `form.field` 或 `form.field_with_error` 注册的单行输入框中按回车，现在会请求提交；表单校验通过时，`submitted` 为 `true`。提交后焦点仍留在该输入框中。多行输入框按回车仍然换行，用输入法确认候选词时按下的回车也不会触发提交。如需保持原有行为，请使用 `Form::new(id).submit_on_enter(false)`。
+- 新增 `Form::request_submit_id(ctx, id)` 和 `Form::request_reset_id(ctx, id)`，可以在表单内容之外请求提交或重置，例如对话框 footer 里的按钮；用 `show_with_state` 显示的表单改用 `FormState::request_submit` 和 `request_reset`。表单下一次显示时，会像 `FormUi::request_submit` 或 `request_reset` 一样处理这个请求；提交时字段的错误会在同一遍中显示。
 
 ### 文本输入框行为变更
 

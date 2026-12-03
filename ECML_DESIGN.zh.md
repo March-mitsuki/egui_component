@@ -19,7 +19,15 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 | 文件 | 职责 |
 | --- | --- |
 | `src/ecml/mod.rs` | 只声明模块和重新导出，不放实现 |
-| `src/ecml/runtime.rs` | 公开值与绑定类型、builder、View 生命周期、渲染、model 写回和事件分发 |
+| `src/ecml/runtime/mod.rs` | `Error`、`Builder::load` 和 View 生命周期（每个 pass 的 show、执行 handler、错误窗口） |
+| `src/ecml/runtime/value.rs` | 公开的值类型：`Value`、`ValueKind`、`BindingValue` |
+| `src/ecml/runtime/builder.rs` | 注册项（binding、handler、validator、列表）及 `Builder`、`RowBuilder` |
+| `src/ecml/runtime/eval.rs` | 一个 pass 的解释器状态：读取 binding 和属性表达式、循环内缓冲 model 写回、handler 排队 |
+| `src/ecml/runtime/render.rs` | 遍历节点树：分支、片段、循环和布局容器 |
+| `src/ecml/runtime/controls.rs` | 内置控件，每个标签一个函数 |
+| `src/ecml/runtime/form.rs` | `<form>`、带 `validate` 的 field，以及 `$submit`/`$reset` |
+| `src/ecml/runtime/modal.rs` | dialog 和 drawer |
+| `src/ecml/runtime/rust_widget.rs` | `x-` 标签和 `Cx` 的后端 |
 | `src/ecml/parser.rs` | 标记与序言（import、define）解析、源码偏移、语法与输入限制，不访问应用状态 |
 | `src/ecml/template.rs` | 注册项及 schema 校验、组件展开（props、slot、作用域），编译为类型明确的可渲染节点 |
 | `src/ecml/source.rs` | 来源、把 import 解析成文件集合，以及原生后台轮询每一个文件 |
@@ -546,6 +554,22 @@ segmented_control 和 select 的选项使用同一套规则：
 - 子元素必须正好是一个控件：text_edit、select、slider、switch、checkbox、segmented_control，或 Rust 控件（`x-` 标签），被关联的是它返回的 response。field 每个 pass 都绘制这个控件，所以它不接受 `e-if`、`e-else-if`、`e-else` 和 `e-for`，请写在 `<field>` 上。可以写 `visible`，因为隐藏的控件仍有 response。其他标签、引入的组件、slot 和文字内容都会加载报错。
 - 与 HTML 一样，控件自己的名称优先：控件上的 `aria_label` 或 checkbox 的文字会代替 field 标签作为读出的名称。
 
+## Form
+
+```html
+<form id="signup" @submit="sign_up" @reset="clear">
+    <field label="Email" validate="email_valid"><text_edit e-model="email" /></field>
+    <button @click="$submit">Sign up</button>
+</form>
+<button @click="$submit.signup">Sign up</button>
+```
+
+- 映射到 `crate::form`，相当于 `Form::show_with_data`：状态本身就是草稿，控件照常通过 `e-model` 写入，View 不另存一份草稿。重置后恢复草稿是 Rust 的事，所以 `@reset` 交给应用处理。`FormState` 存在 egui memory 里，key 是表单的 ECML 身份（循环里再加上行 key）加上 `"ecml_form"`。`FormUi` 持有自己的 `FormState`，所以运行时在遍历期间把正在绘制的表单放在一个栈上。
+- 校验函数用 `.validator(name, |s| -> Result<(), String>)` 注册，行的校验函数用 `RowBuilder::validator(name, |s, row| ...)` 注册。它们有自己的命名空间，只有 `validate` 会用到，不能作为 prop 传递。和 getter 一样，校验函数每个 pass 都会执行，不应有副作用。
+- `<field validate="...">` 必须写在 `<form>` 里（组件展开和 slot 内容都算），否则加载报错。字段按 `FormUi::field_with_error` 处理：先画出控件，再在同一个 pass 校验状态。key 是 field 的 ECML 身份，所以循环里的每一行各自校验。field 显示错误时，错误文字画在 field 下方；字段里的 text_edit 或 select 会和模板里写的 `is_invalid` 取「或」后标红。被 `e-if` 隐藏的字段不参与校验。
+- `$submit` 和 `$reset` 是内置处理函数，用法与 `$close` 相同。直接写在 `@` 属性上时，不带 id 的写法必须在 `<form>` 里，作用于所在的表单；带 id 的写法 `$submit.<id>` 和 `$reset.<id>` 可以写在任何地方，但 id 必须指向同一帧（同一文件）里的 `<form>`，规则与 `$contains_pointer.<id>` 相同，循环里只能指向同一行。处理函数在遍历时执行：如果目标表单正在绘制（按钮在表单里），这一 pass 就生效；否则写入 memory 中的 `FormState`，等表单下一次显示时生效。
+- 只有帧的第一个 pass 会把 `FormState` 写回 memory，`@submit` 和 `@reset` 也只在第一个 pass 排队。这样，第一个 pass 末尾才发出的请求会留到下一帧的第一个 pass 处理，不会被不执行 handler 的后续 pass 消耗掉。`submit_on_enter` 映射到 `Form::submit_on_enter`，默认 `true`。表单不能嵌套。
+
 ## Dialog and drawer
 
 ```html
@@ -713,7 +737,7 @@ View::<State>::builder()
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。组件的 `Style` 字段加到 `src/ecml/style.rs` 中该组件的 schema 里，编译器、运行时和 `style_attributes` 共用这份 schema。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、frame、template、slot、card、scroll_area、separator、text、button、icon_button、icon、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、template、slot、card、scroll_area、separator、text、button、icon_button、icon、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 

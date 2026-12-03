@@ -1,7 +1,7 @@
 use super::{
     Error, Value, ValueKind,
     parser::{Element, PropType},
-    runtime::{Action, Binding, List},
+    runtime::{Action, Binding, List, Validator},
     source::Bundle,
     style::{self, StyleNames, Ty},
     widget::Widget,
@@ -52,6 +52,14 @@ pub(super) enum Ref {
     /// The built-in `$close` handler, which closes the enclosing dialog or drawer. It is
     /// only ever a handler, never a value.
     Close,
+    /// The built-in `$submit` or `$reset` handler, for the enclosing form or
+    /// `$submit.<id>`'s. `depth` is the loop row the form is drawn in (`None` outside
+    /// loops), `key` its node key's hash; like `$close`, only ever a handler.
+    Form {
+        reset: bool,
+        depth: Option<usize>,
+        key: egui::Id,
+    },
 }
 #[derive(Clone)]
 pub(super) enum BoolExpr {
@@ -682,9 +690,21 @@ pub(super) enum Kind {
         cancel: Option<Ref>,
         blur: Option<Ref>,
     },
+    /// A form, like the Rust `Form` with borrowed data: the state is the draft, and its
+    /// fields validate with registered validators. `key` is the node key's hash, which
+    /// `$submit.<id>` also computes.
+    Form {
+        key: egui::Id,
+        submit_on_enter: BoolExpr,
+        submit: Option<Ref>,
+        reset: Option<Ref>,
+        children: Vec<Node>,
+    },
     /// A label and one control, like the Rust `field` component: the label names the
     /// control for screen readers, and clicking it focuses or toggles the control.
+    /// Inside a form, `validate` names its validator.
     Field {
+        validate: Option<Ref>,
         label: OptText,
         direction: Expr<FieldDirection>,
         label_width: Option<Float>,
@@ -860,6 +880,7 @@ struct ListNames {
     path: String,
     bindings: Names,
     actions: HashMap<String, usize>,
+    validators: HashMap<String, usize>,
     lists: HashMap<String, ListNames>,
     widgets: HashMap<String, WidgetNames>,
 }
@@ -870,9 +891,20 @@ impl ListNames {
             path,
             bindings: HashMap::new(),
             actions: HashMap::new(),
+            validators: HashMap::new(),
             lists: HashMap::new(),
             widgets: widget_names(&list.widgets, &format!(" in list '{}'", list.name))?,
         };
+        for (i, v) in list.validators.iter().enumerate() {
+            if !identifier(&v.name) || names.validators.insert(v.name.clone(), i).is_some() {
+                return Err(format!(
+                    "invalid or duplicate row validator '{}' in list '{}'{}",
+                    v.name,
+                    list.name,
+                    reserved_hint(&v.name)
+                ));
+            }
+        }
         for (i, b) in list.bindings.iter().enumerate() {
             if !identifier(&b.name)
                 || names
@@ -949,6 +981,8 @@ struct Scope<'a> {
 /// An element with an explicit id, as `$contains_pointer.<id>` sees it.
 struct Target {
     key: String,
+    /// A `<form>`, which `$submit.<id>` and `$reset.<id>` may name.
+    form: bool,
     /// A template, slot or component without an area of its own.
     fragment: bool,
     /// Offsets of the loops the element is drawn in within its frame, outermost first.
@@ -1087,6 +1121,7 @@ fn bool_attrs(tag: &str) -> &'static [&'static str] {
             "label_style.truncate",
         ],
         "dialog" | "drawer" => &["close_on_escape", "close_on_backdrop"],
+        "form" => &["submit_on_enter"],
         "scroll_area" => &[
             "with_frame",
             "auto_shrink",
@@ -1118,6 +1153,7 @@ const BUILT_INS: &[&str] = &[
     "switch",
     "checkbox",
     "field",
+    "form",
     "dialog",
     "drawer",
 ];
@@ -1127,6 +1163,7 @@ const MAX_INSTANCES: usize = 4096;
 pub(super) struct Registry {
     bindings: Names,
     actions: HashMap<String, usize>,
+    validators: HashMap<String, usize>,
     lists: HashMap<String, ListNames>,
     widgets: HashMap<String, WidgetNames>,
 }
@@ -1134,12 +1171,14 @@ impl Registry {
     pub fn new<S>(
         bindings: &[Binding<S>],
         actions: &[Action<S>],
+        validators: &[Validator<S>],
         lists: &[List<S>],
         widgets: &[Widget<S>],
     ) -> Result<Self, String> {
         let mut result = Self {
             bindings: HashMap::new(),
             actions: HashMap::new(),
+            validators: HashMap::new(),
             lists: HashMap::new(),
             widgets: widget_names(widgets, "")?,
         };
@@ -1171,6 +1210,19 @@ impl Registry {
                 return Err(format!("duplicate handler '{}'", a.name));
             }
         }
+        // Validators have their own namespace: only `validate` names them.
+        for (i, v) in validators.iter().enumerate() {
+            if !identifier(&v.name) {
+                return Err(format!(
+                    "invalid validator name '{}'{}",
+                    v.name,
+                    reserved_hint(&v.name)
+                ));
+            }
+            if result.validators.insert(v.name.clone(), i).is_some() {
+                return Err(format!("duplicate validator '{}'", v.name));
+            }
+        }
         result.lists = self::lists(lists, &result.bindings, &result.actions, "")?;
         Ok(result)
     }
@@ -1190,6 +1242,7 @@ impl Registry {
             used: HashSet::new(),
             choices: None,
             modals: 0,
+            form: None,
             checking_unused: false,
         };
         let root = bundle.units[0].doc.root.clone();
@@ -1501,6 +1554,9 @@ struct Compiler<'r> {
     choices: Option<&'static str>,
     /// How many dialogs and drawers enclose the element being compiled, for `$close`.
     modals: usize,
+    /// The form enclosing the element being compiled, for `$submit`, `$reset` and
+    /// `validate`: its loop depth and key hash.
+    form: Option<(Option<usize>, egui::Id)>,
     /// Compiling a component no file draws, with placeholder props.
     checking_unused: bool,
 }
@@ -1560,6 +1616,7 @@ impl<'r> Compiler<'r> {
             };
             found.entry(id.value.clone()).or_insert_with(|| Target {
                 key: format!("id:{prefix}{}:{}", id.value, e.tag),
+                form: e.tag == "form",
                 fragment,
                 loops: loops.clone(),
             });
@@ -1929,6 +1986,13 @@ impl<'r> Compiler<'r> {
         if name == "$close" {
             return Ok(Ref::Close);
         }
+        if let Some(rest) = name
+            .strip_prefix("$submit")
+            .map(|rest| (false, rest))
+            .or_else(|| name.strip_prefix("$reset").map(|rest| (true, rest)))
+        {
+            return self.form_handler(e, attr, name, rest);
+        }
         if let Some((ty, value)) = self.current().props.get(name) {
             return match value {
                 PropValue::Handler(r) => Ok(*r),
@@ -1948,6 +2012,61 @@ impl<'r> Compiler<'r> {
             self.registry.actions.get(name).map(|i| Ref::Root(*i))
         };
         found.ok_or_else(|| self.error(e, attr, format!("unknown handler '{name}'")))
+    }
+    /// `$submit` or `$reset` for the enclosing form, or `$submit.<id>` or `$reset.<id>`
+    /// for the form with that id, which must be the same one wherever this is drawn.
+    fn form_handler(
+        &self,
+        e: &Element,
+        attr: &str,
+        name: &str,
+        (reset, rest): (bool, &str),
+    ) -> Result<Ref, Error> {
+        let built_in = if reset { "$reset" } else { "$submit" };
+        if rest.is_empty() {
+            return match self.form {
+                Some((depth, key)) => Ok(Ref::Form { reset, depth, key }),
+                // A component no file draws is checked without its callers.
+                None if self.checking_unused => Ok(Ref::Form {
+                    reset,
+                    depth: None,
+                    key: egui::Id::NULL,
+                }),
+                None => Err(self.error(
+                    e,
+                    attr,
+                    format!("{built_in} acts on the <form> it is drawn in; outside one, name the form: {built_in}.<id>"),
+                )),
+            };
+        }
+        let Some(id) = rest.strip_prefix('.') else {
+            return Err(self.error(e, attr, format!("unknown handler '{name}'")));
+        };
+        let frame = self.current();
+        let Some(target) = frame.targets.get(id) else {
+            return Err(self.error(e, attr, format!("no element has id '{id}'")));
+        };
+        if !target.form {
+            return Err(self.error(e, attr, format!("'{id}' is not a <form>")));
+        }
+        let enclosing: Vec<_> = self
+            .scopes
+            .iter()
+            .filter(|scope| scope.frame == self.frame)
+            .map(|scope| scope.offset)
+            .collect();
+        if !enclosing.starts_with(&target.loops) {
+            return Err(self.error(
+                e,
+                attr,
+                format!("'{id}' is drawn once per row of a loop that does not enclose this element, so it is not one form here"),
+            ));
+        }
+        Ok(Ref::Form {
+            reset,
+            depth: (frame.base + target.loops.len()).checked_sub(1),
+            key: egui::Id::unique(&target.key),
+        })
     }
     /// A list named in `e-for` or passed to a `List` prop: a root list, a `List` prop, or
     /// `outer.list` for a child list of an enclosing row.
@@ -2534,8 +2653,9 @@ impl<'r> Compiler<'r> {
                 "label_style.strikethrough", ":label_style.strikethrough",
                 "label_style.font_family", ":label_style.font_family",
             ],
+            "form" => &["submit_on_enter", ":submit_on_enter", "@submit", "@reset"],
             "field" => &[
-                "label", ":label", "direction", ":direction", "label_width", ":label_width",
+                "validate", "label", ":label", "direction", ":direction", "label_width", ":label_width",
                 "label_style.size", ":label_style.size", "label_style.font_weight", ":label_style.font_weight",
                 "label_style.color", ":label_style.color", "label_style.underline", ":label_style.underline",
                 "label_style.strikethrough", ":label_style.strikethrough", "label_style.truncate", ":label_style.truncate",
@@ -2552,7 +2672,7 @@ impl<'r> Compiler<'r> {
                 "backdrop_color", ":backdrop_color", "side", ":side", "width", ":width",
                 "animation_duration", ":animation_duration",
             ],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, select, slider, text_edit, switch, checkbox, field, dialog, drawer (no aliases), and the names this file imports", e.tag))),
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, select, slider, text_edit, switch, checkbox, field, form, dialog, drawer (no aliases), and the names this file imports", e.tag))),
         };
         if matches!(e.tag.as_str(), "dialog" | "drawer")
             && let Some(attr) = ["visible", ":visible"]
@@ -2623,6 +2743,7 @@ impl<'r> Compiler<'r> {
                     | "segmented_control"
                     | "select"
                     | "field"
+                    | "form"
                     | "dialog"
                     | "drawer"
             )
@@ -2631,7 +2752,7 @@ impl<'r> Compiler<'r> {
             return Err(self.error(
                 &e,
                 "",
-                "only layout, frame, template, slot, card, scroll_area, dialog, drawer and components accept child elements, segmented_control and select accept choice, and field accepts one control",
+                "only layout, frame, template, slot, card, scroll_area, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, and field accepts one control",
             ));
         }
         if !matches!(e.tag.as_str(), "text" | "button" | "checkbox" | "choice")
@@ -2650,7 +2771,7 @@ impl<'r> Compiler<'r> {
         let kind = if widget {
             self.widget(e, &path)?
         } else {
-            self.built_in(e, path)?
+            self.built_in(e, path, &key)?
         };
         Ok(Node {
             key,
@@ -2661,7 +2782,7 @@ impl<'r> Compiler<'r> {
         })
     }
     /// The kind of a built-in element, whose attributes `node` has checked.
-    fn built_in(&mut self, e: Element, path: String) -> Result<Kind, Error> {
+    fn built_in(&mut self, e: Element, path: String, key: &str) -> Result<Kind, Error> {
         let kind = match e.tag.as_str() {
             "layout" => {
                 let main_dir = match self.choice(
@@ -3194,6 +3315,7 @@ impl<'r> Compiler<'r> {
                 aria_label: self.text_attr(&e, "aria_label", true)?,
             },
             "field" => self.field(e, &path)?,
+            "form" => self.form(e, &path, key)?,
             "dialog" | "drawer" => self.modal(e, &path)?,
             _ => unreachable!(),
         };
@@ -3393,6 +3515,58 @@ impl<'r> Compiler<'r> {
             footer,
         })))
     }
+    /// `<form @submit="save">`: its fields validate with registered validators, and
+    /// `$submit` and `$reset` inside it, or `$submit.<id>` anywhere, request a submit
+    /// or reset. `@submit` runs once every field passes; `@reset` lets Rust restore
+    /// the draft, since the state is the draft.
+    fn form(&mut self, e: Element, path: &str, key: &str) -> Result<Kind, Error> {
+        if self.form.is_some() {
+            return Err(self.error(
+                &e,
+                "",
+                "<form> cannot be inside another <form>; each field belongs to one form",
+            ));
+        }
+        let submit_on_enter = self.flag_or(&e, "submit_on_enter", true)?;
+        let submit = self.event(&e, "@submit")?;
+        let reset = self.event(&e, "@reset")?;
+        let key = egui::Id::unique(key);
+        self.form = Some((self.scopes.len().checked_sub(1), key));
+        let children = self.children(e.children, path);
+        self.form = None;
+        Ok(Kind::Form {
+            key,
+            submit_on_enter,
+            submit,
+            reset,
+            children: children?,
+        })
+    }
+    /// A field's `validate`: a registered validator, or `alias.name` for a row's.
+    fn validator(&self, e: &Element) -> Result<Option<Ref>, Error> {
+        let Some(a) = e.attrs.get("validate") else {
+            return Ok(None);
+        };
+        if self.form.is_none() && !self.checking_unused {
+            return Err(self.error(
+                e,
+                "validate",
+                "'validate' reports the field's error to its form, so the <field> belongs inside <form>",
+            ));
+        }
+        let name = a.value.trim();
+        let found = if let Some((alias, field)) = name.split_once('.') {
+            let (depth, list) = self.row_list(e, "validate", alias)?;
+            list.validators
+                .get(field)
+                .map(|&index| Ref::Row { depth, index })
+        } else {
+            self.registry.validators.get(name).map(|i| Ref::Root(*i))
+        };
+        found
+            .map(Some)
+            .ok_or_else(|| self.error(e, "validate", format!("unknown validator '{name}'")))
+    }
     /// `<field label="Name"><text_edit e-model="name" /></field>`: a label and exactly one
     /// control, which is drawn every pass so the field always has its response.
     fn field(&mut self, mut e: Element, path: &str) -> Result<Kind, Error> {
@@ -3465,8 +3639,10 @@ impl<'r> Compiler<'r> {
                 format!("a field's control is always drawn, so it takes no {attr}; put it on the <field>"),
             ));
         }
+        let validate = self.validator(&e)?;
         let control = self.node(control, format!("{path}/0"), false)?;
         Ok(Kind::Field {
+            validate,
             label,
             direction,
             label_width,

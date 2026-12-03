@@ -60,6 +60,7 @@ Breaking changes and migration instructions are recorded here.
 - `switch::Style` renames `on_bg_color` and `off_bg_color` to `on_bg` and `off_bg`, matching the `_bg` background fields of `ButtonPalette` and `InputPalette`; the builder methods are renamed the same way.
 - `text_edit::Style::icon_button_style` is renamed to `password_toggle_style`, after the password show/hide button it styles and `Options::password_toggle_aria_label`.
 - The `render` closure of `FormUi::field` and `field_with_error` takes a third parameter, `invalid: bool`, which is true while the field shows its validation error. Pass it to the control to draw it invalid, for example `|ui, value, invalid| text_edit::render(ui, value, style, text_edit::Options::default().is_invalid(invalid))`, or ignore it with `|ui, value, _|`. It comes from the last pass's validation, since the control is drawn before its new value is validated; the form requests a repaint when the result changes, so the border follows the error message within a frame.
+- `FormUi` no longer has a lifetime parameter: it owns the form's `FormState` while the form is drawn. Write `&mut FormUi` instead of `&mut FormUi<'_>` in function signatures; closures passed to `Form::show` need no change.
 
 ### Color picker behavior changes
 
@@ -70,6 +71,7 @@ Breaking changes and migration instructions are recorded here.
 ### Form behavior changes
 
 - Pressing Enter in a single-line input registered with `form.field` or `form.field_with_error` now requests submission, so `submitted` becomes `true` when the form is valid. The input keeps focus after submitting. Multiline inputs still insert a newline, and Enter used to confirm an IME composition does not submit. To keep the previous behavior, use `Form::new(id).submit_on_enter(false)`.
+- New `Form::request_submit_id(ctx, id)` and `Form::request_reset_id(ctx, id)` request a submit or reset from outside the form's content, such as a button in a dialog's footer; `FormState::request_submit` and `request_reset` do the same for forms shown with `show_with_state`. The next show handles the request like `FormUi::request_submit` or `request_reset`, and a submit shows the fields' errors on that same pass.
 
 ### Text edit behavior changes
 

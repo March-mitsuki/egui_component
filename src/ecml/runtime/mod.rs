@@ -1,0 +1,342 @@
+//! Experimental, typed ECML interpreter. See `examples/ecml_hello_world` for its deliberately small grammar.
+//!
+//! Component tags use the exact names of `components` modules; `layout` is built in. A View is one mounted UI instance:
+//! show it once per pass, in one egui Context/viewport. Use separate Views for two mounts.
+//! Setters must only assign state; external effects belong in handlers. Each frame's first
+//! show submits edits immediately and then handlers in tree order. Later passes render the
+//! resulting state without resubmitting interactions. This is not rollback/transaction semantics.
+mod builder;
+mod controls;
+mod eval;
+mod form;
+mod modal;
+mod render;
+mod rust_widget;
+mod value;
+
+use super::Source;
+use super::template::Node;
+use super::widget::Widget;
+use super::{source, template};
+use crate::theme::Theme;
+pub(super) use builder::{Action, Binding, List, Validator};
+pub use builder::{Builder, RowBuilder};
+use eval::{Access, Event, Runtime};
+#[cfg(test)]
+use std::hash::Hash;
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+    sync::atomic::{AtomicU64, Ordering},
+};
+pub use value::{BindingValue, Value, ValueKind};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Error {
+    pub file: String,
+    pub line: usize,
+    pub column: usize,
+    pub message: String,
+}
+impl Error {
+    pub(super) fn at(file: &str, source: &str, offset: usize, message: impl Into<String>) -> Self {
+        let before = &source[..offset.min(source.len())];
+        Self {
+            file: file.into(),
+            line: before.bytes().filter(|b| *b == b'\n').count() + 1,
+            column: before.rsplit('\n').next().unwrap_or("").chars().count() + 1,
+            message: message.into(),
+        }
+    }
+}
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}:{}:{}: {}",
+            self.file, self.line, self.column, self.message
+        )
+    }
+}
+impl std::error::Error for Error {}
+
+impl<S: 'static> Builder<S> {
+    pub fn load(self, source: Source) -> Result<View<S>, Error> {
+        let (file, content, loader, path) = match source {
+            Source::Inline {
+                name,
+                text,
+                imports,
+            } => (
+                source::normalize(&name),
+                text,
+                source::Loader::Inline(imports.into_iter().collect()),
+                None::<std::path::PathBuf>,
+            ),
+            #[cfg(not(target_arch = "wasm32"))]
+            Source::File(path) => (
+                path.display().to_string(),
+                source::load(&path)?,
+                source::Loader::File,
+                Some(path),
+            ),
+        };
+        let mut read = vec![(file.clone(), Ok(content.clone()))];
+        let bundle = loader.bundle(&file, content, &mut read)?;
+        let registry = template::Registry::new(
+            &self.bindings,
+            &self.actions,
+            &self.validators,
+            &self.lists,
+            &self.widgets,
+        )
+        .map_err(|message| Error::at(&file, "", 0, message))?;
+        let root = registry.compile(&bundle)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let watcher = path.map(|path| source::Watcher::start(path, read));
+        #[cfg(target_arch = "wasm32")]
+        let _ = read;
+        #[cfg(target_arch = "wasm32")]
+        let _ = path;
+        static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
+        Ok(View {
+            root,
+            bindings: self.bindings,
+            actions: self.actions,
+            validators: self.validators,
+            lists: self.lists,
+            widgets: self.widgets,
+            error_window: self.error_window,
+            file,
+            loader,
+            error: None,
+            runtime_error: None,
+            autofocused: HashSet::new(),
+            rects: HashMap::new(),
+            focus_within: HashSet::new(),
+            autofocus_retry: HashMap::new(),
+            text_focus: HashSet::new(),
+            lost_reported: HashSet::new(),
+            instance: egui::Id::unique(("ecml", NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed))),
+            frame: None,
+            responses: HashMap::new(),
+            #[cfg(test)]
+            row_responses: HashMap::new(),
+            pending: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            watcher,
+        })
+    }
+}
+
+/// One mounted template; state is always owned by the caller.
+pub struct View<S> {
+    root: Node,
+    bindings: Vec<Binding<S>>,
+    actions: Vec<Action<S>>,
+    validators: Vec<Validator<S>>,
+    lists: Vec<List<S>>,
+    widgets: Vec<Widget<S>>,
+    error_window: bool,
+    instance: egui::Id,
+    /// The root file's name; its imports resolve from it.
+    file: String,
+    loader: source::Loader,
+    /// The last invalid template; the previous valid tree stays visible.
+    error: Option<Error>,
+    /// A problem found while drawing, such as a duplicate list key; recomputed each pass.
+    runtime_error: Option<Error>,
+    /// Autofocus controls drawn on the last frame, so they are focused only on appearing.
+    autofocused: HashSet<egui::Id>,
+    /// Areas of elements with an id, from the last show, for `$contains_pointer`.
+    rects: HashMap<egui::Id, (egui::Rect, egui::LayerId)>,
+    /// Elements with an id holding the focused control on the last show, for
+    /// `$contains_focus`.
+    focus_within: HashSet<egui::Id>,
+    autofocus_retry: HashMap<egui::Id, egui::Id>,
+    /// Text edits focused when last drawn and those whose focus loss was reported on the
+    /// last frame, so each loss fires one handler (see the text_edit renderer).
+    text_focus: HashSet<egui::Id>,
+    lost_reported: HashSet<egui::Id>,
+    frame: Option<(egui::ViewportId, u64)>,
+    responses: HashMap<String, egui::Response>,
+    /// Explicitly named controls inside loops, by id and row key, for tests.
+    #[cfg(test)]
+    row_responses: HashMap<(String, egui::Id), egui::Response>,
+    pending: Option<source::Candidate>,
+    #[cfg(not(target_arch = "wasm32"))]
+    watcher: Option<source::Watcher>,
+}
+impl<S: 'static> View<S> {
+    pub fn builder() -> Builder<S> {
+        Builder {
+            bindings: vec![],
+            actions: vec![],
+            validators: vec![],
+            lists: vec![],
+            widgets: vec![],
+            error_window: true,
+        }
+    }
+    /// The current template error, otherwise a problem found while drawing the last pass.
+    pub fn last_error(&self) -> Option<&Error> {
+        self.error.as_ref().or(self.runtime_error.as_ref())
+    }
+    /// Response for an explicitly named component from the most recent show.
+    /// Components inside `e-for` loops are not included.
+    pub fn response(&self, id: &str) -> Option<&egui::Response> {
+        self.responses.get(id)
+    }
+    #[cfg(test)]
+    pub(super) fn row_response(
+        &self,
+        id: &str,
+        key: &(impl Hash + fmt::Debug),
+    ) -> Option<&egui::Response> {
+        self.row_responses
+            .get(&(id.to_owned(), egui::Id::unique(key)))
+    }
+    /// Queue a replacement of the root file for the next frame; its imports are read
+    /// again too. Invalid replacements preserve the current tree.
+    pub fn replace(&mut self, text: impl Into<String>) {
+        self.pending = Some(source::Candidate {
+            parsed: self.loader.bundle(&self.file, text.into(), &mut vec![]),
+        });
+    }
+    pub fn show(&mut self, ui: &mut egui::Ui, theme: &Theme, state: &mut S) {
+        let stamp = (ui.ctx().viewport_id(), ui.ctx().cumulative_frame_nr());
+        let first = self.frame != Some(stamp);
+        if first {
+            self.frame = Some(stamp);
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(watcher) = &self.watcher
+                && let Some(candidate) = watcher.poll(ui.ctx())
+            {
+                self.pending = Some(candidate);
+            }
+            if let Some(candidate) = self.pending.take() {
+                let result = candidate.parsed.and_then(|bundle| {
+                    template::Registry::new(
+                        &self.bindings,
+                        &self.actions,
+                        &self.validators,
+                        &self.lists,
+                        &self.widgets,
+                    )
+                    .map_err(|m| Error::at(&self.file, "", 0, m))?
+                    .compile(&bundle)
+                });
+                match result {
+                    Ok(root) => {
+                        self.root = root;
+                        self.error = None;
+                    }
+                    Err(error) => self.error = Some(error),
+                }
+            }
+        }
+        self.responses.clear();
+        #[cfg(test)]
+        self.row_responses.clear();
+        let mut runtime = Runtime {
+            bindings: &self.bindings,
+            lists: &self.lists,
+            widgets: &self.widgets,
+            first,
+            events: vec![],
+            writes: vec![],
+            instance: self.instance.with(stamp.0),
+            root: self.instance.with(stamp.0),
+            rows: vec![],
+            ctx: ui.ctx().clone(),
+            rects: &self.rects,
+            rects_now: HashMap::new(),
+            focus_within: &self.focus_within,
+            focus_within_now: HashSet::new(),
+            focus_inside: false,
+            responses: &mut self.responses,
+            #[cfg(test)]
+            row_responses: &mut self.row_responses,
+            changed: false,
+            runtime_error: None,
+            autofocused: &self.autofocused,
+            autofocus_now: HashSet::new(),
+            autofocus_retry: &self.autofocus_retry,
+            autofocus_retry_now: HashMap::new(),
+            text_focus: &self.text_focus,
+            text_focus_now: HashSet::new(),
+            lost_reported: &self.lost_reported,
+            lost_now: HashSet::new(),
+            close_requested: false,
+            validators: &self.validators,
+            forms: vec![],
+            invalid: false,
+        };
+        render::render(
+            &self.root,
+            ui,
+            theme,
+            &mut runtime,
+            &mut Access::Root(state),
+        );
+        let Runtime {
+            changed,
+            events,
+            runtime_error,
+            autofocus_now,
+            autofocus_retry_now,
+            text_focus_now,
+            lost_now,
+            rects_now,
+            focus_within_now,
+            ..
+        } = runtime;
+        self.rects = rects_now;
+        self.focus_within = focus_within_now;
+        self.runtime_error = runtime_error;
+        if first {
+            self.autofocused = autofocus_now;
+            self.autofocus_retry = autofocus_retry_now;
+            self.text_focus = text_focus_now;
+            self.lost_reported = lost_now;
+        }
+        let handled = !events.is_empty();
+        for event in events {
+            match event {
+                Event::Root(action) => (self.actions[action].handler)(state),
+                Event::Row { lists, action, key } => {
+                    let mut list = &mut self.lists[lists[0]];
+                    for i in &lists[1..] {
+                        list = &mut list.lists[*i];
+                    }
+                    (list.actions[action].handler)(state, &*key)
+                }
+                Event::Update(update) => update(state),
+            }
+        }
+        if changed || handled {
+            ui.ctx().request_repaint();
+        }
+        if self.error_window {
+            let (title, error, hint) = match (&self.error, &self.runtime_error) {
+                (Some(error), _) => (
+                    "ECML template error",
+                    error,
+                    "Showing the last valid template. Save a correction to recover.",
+                ),
+                (None, Some(error)) => (
+                    "ECML runtime error",
+                    error,
+                    "Only the first row with each key is shown.",
+                ),
+                (None, None) => return,
+            };
+            egui::Window::new(title)
+                .id(self.instance.with("error"))
+                .show(ui.ctx(), |ui| {
+                    ui.colored_label(egui::Color32::LIGHT_RED, error.to_string());
+                    ui.label(hint);
+                });
+        }
+    }
+}
