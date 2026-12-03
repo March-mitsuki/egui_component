@@ -5733,3 +5733,44 @@ fn form_mistakes_are_load_errors() {
         assert!(error.message.contains(message), "{source}: {error}");
     }
 }
+
+#[test]
+fn a_rust_widget_learns_whether_its_field_shows_an_error() {
+    let seen = std::rc::Rc::new(std::cell::Cell::new(None));
+    let record = seen.clone();
+    let mut v = View::<Signup>::builder()
+        .validator("required", |s| {
+            if s.name.is_empty() {
+                Err("Name is required".into())
+            } else {
+                Ok(())
+            }
+        })
+        .widget("probe", move |w| {
+            w.show(move |ui, cx| {
+                record.set(Some(cx.invalid()));
+                ui.button("probe")
+            })
+        })
+        .load(Source::inline(
+            "probe.ecml",
+            r#"<form>
+                <field label="Name" validate="required"><x-probe /></field>
+                <button id="submit" @click="$submit">Save</button>
+            </form>"#,
+        ))
+        .unwrap();
+    let ctx = egui::Context::default();
+    let mut state = Signup::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(seen.get(), Some(false), "nothing shows before an attempt");
+    let submit = v.response("submit").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, submit);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(seen.get(), Some(true));
+    state.name = "Alice".into();
+    for _ in 0..2 {
+        frame(&ctx, &mut v, &mut state, vec![], false);
+    }
+    assert_eq!(seen.get(), Some(false), "a fixed field is valid again");
+}

@@ -1,0 +1,36 @@
+//! Compiling parsed ECML files into the tree the runtime draws: registry names,
+//! components, directives, and the type-checked attributes of each tag.
+use super::{
+    Error, Value, ValueKind,
+    parser::{Element, PropType},
+    runtime::{Action, Binding, List, Validator},
+    source::Bundle,
+    style::{self, StyleNames, Ty},
+    widget::Widget,
+};
+use crate::theme::{
+    self, ButtonSize, ButtonVariant, SetColor, TextEditSize, TextEditVariant, Theme,
+};
+use crate::{
+    components::{drawer::Side, field::FieldDirection, select::SelectSize, text_edit::InputType},
+    font::weight::FontWeight,
+};
+use egui::Color32;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+mod attrs;
+mod compiler;
+mod components;
+mod containers;
+mod literal;
+mod names;
+mod node;
+mod registry;
+mod tags;
+mod tree;
+
+use compiler::*;
+pub(in crate::ecml) use literal::*;
+pub(in crate::ecml) use node::*;
+pub(in crate::ecml) use registry::*;

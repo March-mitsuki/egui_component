@@ -145,6 +145,7 @@ pub(super) trait Backend<S> {
     fn update(&mut self, update: Box<dyn FnOnce(&mut S)>);
     /// The row and its key path, for row widgets.
     fn row(&self) -> (&dyn Any, &dyn Any);
+    fn invalid(&self) -> bool;
 }
 /// Passed to a widget's drawing function: state, theme, props and slots.
 pub struct Cx<'c, S> {
@@ -194,6 +195,13 @@ impl<S: 'static> Cx<'_, S> {
     }
     /// Queues a change to the state. It runs after the traversal with the event handlers,
     /// in tree order, and only in each frame's first pass.
+    /// Whether the widget is the control of a `<field validate="...">` that shows its
+    /// error, like the `invalid` that [`FormUi::field`](crate::form::FormUi::field)
+    /// passes to its closure: draw the control invalid, as `text_edit` does with
+    /// `Options::is_invalid`. Always `false` outside such a field.
+    pub fn invalid(&self) -> bool {
+        self.inner.invalid()
+    }
     pub fn update(&mut self, update: impl FnOnce(&mut S) + 'static) {
         self.inner.update(Box::new(update));
     }

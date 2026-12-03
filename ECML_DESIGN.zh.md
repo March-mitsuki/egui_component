@@ -29,7 +29,17 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 | `src/ecml/runtime/modal.rs` | dialog 和 drawer |
 | `src/ecml/runtime/rust_widget.rs` | `x-` 标签和 `Cx` 的后端 |
 | `src/ecml/parser.rs` | 标记与序言（import、define）解析、源码偏移、语法与输入限制，不访问应用状态 |
-| `src/ecml/template.rs` | 注册项及 schema 校验、组件展开（props、slot、作用域），编译为类型明确的可渲染节点 |
+| `src/ecml/template/mod.rs` | 只声明子模块和共用的 import |
+| `src/ecml/template/node.rs` | 编译产物：运行时绘制的节点、节点种类，以及属性里的表达式 |
+| `src/ecml/template/literal.rs` | 字面量：数值、主题颜色与色阶，以及组成表达式的 `Leaf` |
+| `src/ecml/template/registry.rs` | Rust 注册的名字，以及把解析结果编译成节点树的 `Registry::compile` |
+| `src/ecml/template/compiler.rs` | 编译器状态：frame（根文件或一个组件实例）、循环作用域和 id |
+| `src/ecml/template/names.rs` | 名字解析：binding、prop、行的值、handler（含 `$close`、`$submit`、`$reset`）和列表 |
+| `src/ecml/template/attrs.rs` | 属性值：长度、数值、条件、`:` 表达式、文字和 `Style` 字段 |
+| `src/ecml/template/tree.rs` | 元素与指令：`e-for`、`e-if` 链、子元素，以及所有元素共用的检查 |
+| `src/ecml/template/tags.rs` | 内置标签，每个标签一个分支 |
+| `src/ecml/template/containers.rs` | 有专门子元素规则的标签：dialog、drawer、form、field 和 choice |
+| `src/ecml/template/components.rs` | 引入的组件、props 与 slot，以及 Rust 控件（`x-` 标签） |
 | `src/ecml/source.rs` | 来源、把 import 解析成文件集合，以及原生后台轮询每一个文件 |
 | `style_macros/src/ecml.rs` | `ecml::source!`：编译期找到所有被引入的文件，在 release 和 WASM 构建中嵌入 |
 | `src/ecml/tests.rs` | 语法、绑定、布局、交互、身份及热更新回归测试 |
@@ -293,7 +303,7 @@ define Slots {
 </layout>
 ```
 
-- `import Name from "./path.ecml"`：一行一个，不加分号。路径相对于写 import 的文件，以 `./` 或 `../` 开头，按字面规范化（不解析符号链接），因此每个文件只有一个名字。名字由作者决定，只要不是内置标签（见 `template.rs` 的 `BUILT_INS`）即可，不做规范化，也不要求和文件名一致。同一个文件里重复导入同一个名字会报错。
+- `import Name from "./path.ecml"`：一行一个，不加分号。路径相对于写 import 的文件，以 `./` 或 `../` 开头，按字面规范化（不解析符号链接），因此每个文件只有一个名字。名字由作者决定，只要不是内置标签（见 `template/registry.rs` 的 `BUILT_INS`）即可，不做规范化，也不要求和文件名一致。同一个文件里重复导入同一个名字会报错。
 - `define Props { ... }` 和 `define Slots { ... }`：每种最多一个，和 import 的先后顺序不限；其他 `define` 名字一律报错，把这个关键字留给以后的块。各项用逗号分隔，结尾逗号可写可不写，块内可以写注释。根文件两者都不能声明，因为 `View::show` 既不传 props 也不填 slot。
 - prop 写成 `name: Type`，可以跟 `= 字面量` 作为默认值；没有默认值的 prop 是必填的。类型必须显式写出，和 Rust 一样：`String`、`bool`、`i8`、`u8`、`i32`、`i64`、`f32`、`icon`、`Color`（`$theme.colors.<scale>` 色阶，和 button 的 `color` 一样，对应 Rust 的 `theme::Color`）、`Color32`（一个 `$theme` 颜色）、`&mut T`（供 `e-model` 写入的值）、`fn()`（handler）、`Row<list>` 和 `List<list>`（已注册列表的一行或整个列表；子列表写成 `Row<projects.tasks>`）。默认值只能是标量和颜色类型的字面量。`:` 留给类型使用，以后加可选的类型标注不需要新语法。
 - 调用方用 `name="..."` 传常量（文本支持插值），其他值用 `:name="..."`。`:` 的值只能是一个名字或字面量：`bool` prop 可以接收条件，其他计算放在 Rust 的 bind 里。实例上写 `@` 属性会报错，handler 通过 `fn()` prop 传入。
@@ -566,7 +576,7 @@ segmented_control 和 select 的选项使用同一套规则：
 
 - 映射到 `crate::form`，相当于 `Form::show_with_data`：状态本身就是草稿，控件照常通过 `e-model` 写入，View 不另存一份草稿。重置后恢复草稿是 Rust 的事，所以 `@reset` 交给应用处理。`FormState` 存在 egui memory 里，key 是表单的 ECML 身份（循环里再加上行 key）加上 `"ecml_form"`。`FormUi` 持有自己的 `FormState`，所以运行时在遍历期间把正在绘制的表单放在一个栈上。
 - 校验函数用 `.validator(name, |s| -> Result<(), String>)` 注册，行的校验函数用 `RowBuilder::validator(name, |s, row| ...)` 注册。它们有自己的命名空间，只有 `validate` 会用到，不能作为 prop 传递。和 getter 一样，校验函数每个 pass 都会执行，不应有副作用。
-- `<field validate="...">` 必须写在 `<form>` 里（组件展开和 slot 内容都算），否则加载报错。字段按 `FormUi::field_with_error` 处理：先画出控件，再在同一个 pass 校验状态。key 是 field 的 ECML 身份，所以循环里的每一行各自校验。field 显示错误时，错误文字画在 field 下方；字段里的 text_edit 或 select 会和模板里写的 `is_invalid` 取「或」后标红。被 `e-if` 隐藏的字段不参与校验。
+- `<field validate="...">` 必须写在 `<form>` 里（组件展开和 slot 内容都算），否则加载报错。字段按 `FormUi::field_with_error` 处理：先画出控件，再在同一个 pass 校验状态。key 是 field 的 ECML 身份，所以循环里的每一行各自校验。field 显示错误时，错误文字画在 field 下方；字段里的 text_edit 或 select 会和模板里写的 `is_invalid` 取「或」后标红，Rust 控件则通过 `cx.invalid()` 得知。被 `e-if` 隐藏的字段不参与校验。
 - `$submit` 和 `$reset` 是内置处理函数，用法与 `$close` 相同。直接写在 `@` 属性上时，不带 id 的写法必须在 `<form>` 里，作用于所在的表单；带 id 的写法 `$submit.<id>` 和 `$reset.<id>` 可以写在任何地方，但 id 必须指向同一帧（同一文件）里的 `<form>`，规则与 `$contains_pointer.<id>` 相同，循环里只能指向同一行。处理函数在遍历时执行：如果目标表单正在绘制（按钮在表单里），这一 pass 就生效；否则写入 memory 中的 `FormState`，等表单下一次显示时生效。
 - 只有帧的第一个 pass 会把 `FormState` 写回 memory，`@submit` 和 `@reset` 也只在第一个 pass 排队。这样，第一个 pass 末尾才发出的请求会留到下一帧的第一个 pass 处理，不会被不执行 handler 的后续 pass 消耗掉。`submit_on_enter` 映射到 `Form::submit_on_enter`，默认 `true`。表单不能嵌套。
 
@@ -711,6 +721,7 @@ View::<State>::builder()
   - `theme() -> &Theme`：传给 `View::show` 的主题。
   - `prop::<T>(name) -> T`：读取模板传入的值。`T` 必须与声明完全一致（按 `TypeId` 比较）；名字未声明或类型不符是 Rust 代码的错误，直接 panic 并写明声明的类型。
   - `slot(name, ui) -> egui::Response`：在 `ui` 中绘制调用方填入的内容；没有填写时什么都不画，返回一个空的 Response。
+  - `invalid() -> bool`：控件是 `<field validate="...">` 的控件，且该字段正在显示错误时为 true，相当于 `FormUi::field` 传给闭包的 `invalid`；其他情况为 false。slot 里的控件不会继承它。
 - 行控件的绘制函数收到 `RowCx<S, T, K>`，它可以当作 `Cx<S>` 使用，另外提供 `row() -> &T`（这一行的数据）和 `key() -> &K`（与行的 `.on()` 收到的 key 路径相同）。
 - `state()` 返回的借用与 `slot()` 不能同时存在，由借用检查器保证。
 - prop 的类型 `T` 是现有值类型之一或它的 `Option`（见"可选值与 none"）。主题颜色、色阶和 variant 不能作为 prop，控件需要时通过 `cx.theme()` 自己读取。

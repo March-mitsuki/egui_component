@@ -48,7 +48,17 @@ arbitrary fields or callable Rust functions through strings.
 | `src/ecml/runtime/modal.rs` | Dialogs and drawers |
 | `src/ecml/runtime/rust_widget.rs` | `x-` tags and the backend behind `Cx` |
 | `src/ecml/parser.rs` | Markup and prologue (import, define) parsing, source offsets, grammar and input limits; no application-state access |
-| `src/ecml/template.rs` | Registration/schema validation, component expansion (props, slots, scopes) and compilation into typed renderable nodes |
+| `src/ecml/template/mod.rs` | Declares the submodules and their shared imports |
+| `src/ecml/template/node.rs` | The compiled tree the runtime draws: nodes, their kinds and attribute expressions |
+| `src/ecml/template/literal.rs` | Literals: numbers, theme colors and scales, and the `Leaf` values expressions are made of |
+| `src/ecml/template/registry.rs` | Names registered in Rust, and `Registry::compile`, which turns parsed files into a tree |
+| `src/ecml/template/compiler.rs` | Compiler state: frames (the root file or one component instance), loop scopes and ids |
+| `src/ecml/template/names.rs` | Resolving names: bindings, props, row values, handlers (including `$close`, `$submit`, `$reset`) and lists |
+| `src/ecml/template/attrs.rs` | Attribute values: lengths, numbers, conditions, `:` expressions, text and `Style` fields |
+| `src/ecml/template/tree.rs` | Elements and directives: `e-for`, `e-if` chains, children and the checks every element shares |
+| `src/ecml/template/tags.rs` | Built-in tags, one arm each |
+| `src/ecml/template/containers.rs` | Tags with rules of their own for children: dialog, drawer, form, field and choices |
+| `src/ecml/template/components.rs` | Imported components, props and slots, and Rust widgets (`x-` tags) |
 | `src/ecml/source.rs` | Sources, import resolution into a bundle of files, and native background polling of every file |
 | `style_macros/src/ecml.rs` | `ecml::source!`: finds the imported files at compile time and embeds them in release and WASM builds |
 | `src/ecml/tests.rs` | Grammar, binding, layout, interaction, identity and reload regression tests |
@@ -544,7 +554,7 @@ define Slots {
 - `import Name from "./path.ecml"`: one per line, no semicolon. Paths are relative
   to the importing file and start with `./` or `../`; they are resolved
   lexically (no symlink resolution), so each file has one name. The name is the
-  author's choice, any tag name not built in (`BUILT_INS` in `template.rs`), and
+  author's choice, any tag name not built in (`BUILT_INS` in `template/registry.rs`), and
   is not normalized or tied to the file name. A name imported twice in one file is
   an error.
 - `define Props { ... }` and `define Slots { ... }`: at most one of each, in any
@@ -1165,7 +1175,8 @@ segmented_control and select share these rules for their choices:
   the same pass. The key is the field's ECML identity, so each row of a loop
   validates on its own. While the field shows its error, the message is drawn below
   it, and its text_edit or select is drawn invalid, OR-ed with the template's
-  `is_invalid`. Fields hidden by `e-if` take no part.
+  `is_invalid`; a Rust widget learns it from `cx.invalid()`. Fields hidden by `e-if`
+  take no part.
 - `$submit` and `$reset` are built-in handlers used like `$close`. Written directly
   on an `@` attribute, the bare form must be inside a `<form>` and acts on it. The
   forms `$submit.<id>` and `$reset.<id>` may be written anywhere, but the id must
@@ -1408,6 +1419,10 @@ View::<State>::builder()
     is a bug in the Rust code and panics, naming the declared type.
   - `slot(name, ui) -> egui::Response`: draws the content the caller filled in,
     inside `ui`; an unfilled slot draws nothing and returns an empty Response.
+  - `invalid() -> bool`: true while the widget is the control of a
+    `<field validate="...">` that shows its error, like the `invalid` that
+    `FormUi::field` passes to its closure; false otherwise. Controls in its slots
+    do not inherit it.
 - A row widget's drawing function receives a `RowCx<S, T, K>`, which works as a
   `Cx<S>` and adds `row() -> &T` (the row's data) and `key() -> &K` (the same key
   path the row `.on()` receives).

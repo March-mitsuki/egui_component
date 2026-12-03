@@ -40,6 +40,8 @@ pub(super) fn render<S: 'static>(
         Ref::Close | Ref::Form { .. } => unreachable!("widgets are never built-ins"),
     };
     let disabled = rt.boolean(access, disabled);
+    // Taken, so controls in the widget's slots are not drawn invalid too.
+    let invalid = std::mem::take(&mut rt.invalid);
     let response = ui
         .add_enabled_ui(!disabled, |ui| {
             let mut backend = WidgetBackend {
@@ -52,6 +54,7 @@ pub(super) fn render<S: 'static>(
                 slots,
                 drawn: vec![],
                 row,
+                invalid,
             };
             (decl.show)(
                 ui,
@@ -89,6 +92,8 @@ struct WidgetBackend<'c, 'r, 's, S> {
     drawn: Vec<String>,
     /// The loop depth of a row widget's row.
     row: Option<usize>,
+    /// The widget is a validated field's control showing its error.
+    invalid: bool,
 }
 impl<S: 'static> Backend<S> for WidgetBackend<'_, '_, '_, S> {
     fn state(&self) -> &S {
@@ -157,5 +162,8 @@ impl<S: 'static> Backend<S> for WidgetBackend<'_, '_, '_, S> {
             .access
             .frame(self.row.expect("row widgets are drawn in loops"));
         (frame.item, &*frame.key.path)
+    }
+    fn invalid(&self) -> bool {
+        self.invalid
     }
 }
