@@ -1,0 +1,45 @@
+import Panel from "./panel.ecml"
+import Counter from "./counter.ecml"
+import Temperature from "./temperature.ecml"
+import FlightBooker from "./flight_booker.ecml"
+import Timer from "./timer.ecml"
+import Crud from "./crud.ecml"
+import CircleDrawer from "./circle_drawer.ecml"
+
+<!-- 7GUIs (https://eugenkiss.github.io/7guis/), tasks 1 to 6. Each task is a component
+     file; Rust registers everything they use, so every file sees the same names. An
+     instance's id prefixes the ids inside it: View::response("counter.increment"). -->
+<layout cross_align="center">
+    <frame inner_margin.top="32" inner_margin.bottom="24">
+    <layout max_width="640.0" item_spacing.y="20.0">
+        <layout main_dir="left_to_right" item_spacing.x="16.0">
+            <layout item_spacing.y="6.0">
+                <text size="heading" font_weight="bold">7GUIs</text>
+                <text size="sm" color="$theme.colors.fg.subtle">{{ task_summary }}</text>
+            </layout>
+            <layout main_dir="right_to_left">
+                <field label="Dark" label_width="40.0"><switch id="dark" e-model="dark" /></field>
+            </layout>
+        </layout>
+        <segmented_control id="task" e-model="task">
+            <choice value="counter">Counter</choice>
+            <choice value="temperature">Temperature</choice>
+            <choice value="flight">Flight</choice>
+            <choice value="timer">Timer</choice>
+            <choice value="crud">CRUD</choice>
+            <choice value="circles">Circles</choice>
+        </segmented_control>
+        <Panel>
+            <Counter id="counter" e-if="task_is_counter" />
+            <Temperature id="temperature" e-else-if="task_is_temperature" />
+            <FlightBooker id="flight" e-else-if="task_is_flight" />
+            <Timer id="timer" e-else-if="task_is_timer" />
+            <Crud id="crud" e-else-if="task_is_crud" />
+            <CircleDrawer id="circles" e-else />
+        </Panel>
+        <layout cross_align="center">
+            <text size="xs" color="$theme.colors.gray.l7">Edit the .ecml files while this runs</text>
+        </layout>
+    </layout>
+    </frame>
+</layout>

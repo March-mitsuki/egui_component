@@ -1,0 +1,20 @@
+<!-- 6. Circle Drawer: the canvas is a Rust widget (x-canvas). A click on empty space adds
+     a circle; right-clicking a circle opens a menu whose item opens the dialog below,
+     where the slider changes its diameter. Undo and Redo walk the history. -->
+<layout item_spacing.y="12.0">
+    <layout main_dir="left_to_right" item_spacing.x="8.0">
+        <button id="undo" variant="outline" :disabled="!can_undo" @click="undo">Undo</button>
+        <button id="redo" variant="outline" :disabled="!can_redo" @click="redo">Redo</button>
+    </layout>
+    <x-canvas id="canvas" />
+    <text size="sm" color="$theme.colors.fg.subtle">Click to add a circle · Right-click a circle to adjust it</text>
+    <dialog e-model="adjusting" title="{{ adjust_title }}" width="360.0">
+        <slider id="diameter" e-model="diameter" min="4.0" max="160.0" step="1.0"
+                aria_label="Diameter" />
+        <template #footer>
+            <layout main_dir="right_to_left">
+                <button id="adjust_done" @click="$close">Done</button>
+            </layout>
+        </template>
+    </dialog>
+</layout>

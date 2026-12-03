@@ -1,0 +1,10 @@
+<!-- The bordered panel each task is drawn in. -->
+define Slots {
+    default,
+}
+<frame fill="$theme.colors.bg.subtle" stroke.width="1.0" stroke.color="$theme.colors.gray.l1"
+       corner_radius="14" inner_margin="20">
+    <layout item_spacing.y="16.0">
+        <slot />
+    </layout>
+</frame>

@@ -100,3 +100,8 @@ required-features = ["ecml"]
 name = "ecml_todo_app"
 path = "examples/ecml_todo_app/main.rs"
 required-features = ["ecml"]
+
+[[example]]
+name = "ecml_7guis"
+path = "examples/ecml_7guis/main.rs"
+required-features = ["ecml"]

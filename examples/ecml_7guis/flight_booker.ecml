@@ -1,0 +1,37 @@
+<!-- 3. Flight Booker: a form. The validators are registered in Rust; a field shows its
+     error once it loses focus or a booking is attempted, and Enter in a field books.
+     7GUIs wants a bad date red while it is typed, so :is_invalid marks it at once; the
+     form ORs its own state in. -->
+<layout item_spacing.y="12.0">
+    <form id="flight" @submit="book" @reset="reset_flight">
+        <layout item_spacing.y="12.0">
+            <field label="Flight" label_width="96.0">
+                <select id="kind" e-model="flight_kind" width="240.0">
+                    <choice value="one_way">One-way flight</choice>
+                    <choice value="return">Return flight</choice>
+                </select>
+            </field>
+            <field label="Departure" label_width="96.0" validate="start_date_valid">
+                <text_edit id="start" e-model="start_date" width="240.0" placeholder="dd.mm.yyyy"
+                           :is_invalid="start_malformed" />
+            </field>
+            <!-- Disabled for a one-way flight; its validator then always passes. -->
+            <field label="Return" label_width="96.0" validate="return_date_valid">
+                <text_edit id="return" e-model="return_date" width="240.0" placeholder="dd.mm.yyyy"
+                           :disabled="one_way" :is_invalid="return_malformed" />
+            </field>
+            <layout main_dir="left_to_right" item_spacing.x="8.0">
+                <button id="book" :disabled="!can_book" @click="$submit">Book</button>
+                <button id="reset" variant="ghost" @click="$reset">Reset</button>
+            </layout>
+        </layout>
+    </form>
+    <dialog e-model="booked_open" title="Booked" width="360.0">
+        <text>{{ booked_message }}</text>
+        <template #footer>
+            <layout main_dir="right_to_left">
+                <button id="booked_ok" @click="$close">OK</button>
+            </layout>
+        </template>
+    </dialog>
+</layout>

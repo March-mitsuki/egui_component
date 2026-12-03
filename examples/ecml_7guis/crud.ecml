@@ -1,0 +1,38 @@
+<!-- 5. CRUD: Rust filters the people by surname prefix; clicking a name selects it and
+     copies it into the fields. Update and Delete act on the selection. -->
+<layout item_spacing.y="12.0">
+    <field label="Filter prefix" label_width="96.0">
+        <text_edit id="prefix" e-model="prefix" width="200.0" placeholder="Surname starts with" />
+    </field>
+    <layout main_dir="left_to_right" item_spacing.x="16.0">
+        <layout width="240.0">
+            <scroll_area id="people" with_frame max_height="180.0" min_height="180.0">
+                <layout item_spacing.y="2.0">
+                    <frame e-for="person in people"
+                           :fill="person.selected ? $theme.colors.primary.l2 : $theme.colors.bg.base"
+                           corner_radius="6" inner_margin.left="8" inner_margin.right="8"
+                           inner_margin.top="4" inner_margin.bottom="4">
+                        <layout main_dir="left_to_right" take_available_width>
+                            <text id="person" @click="person.select">{{ person.label }}</text>
+                        </layout>
+                    </frame>
+                    <text e-if="no_people" size="sm" color="$theme.colors.fg.subtle">No one matches.</text>
+                </layout>
+            </scroll_area>
+        </layout>
+        <layout item_spacing.y="8.0">
+            <field label="Name" label_width="72.0">
+                <text_edit id="name" e-model="name" width="160.0" />
+            </field>
+            <field label="Surname" label_width="72.0">
+                <text_edit id="surname" e-model="surname" width="160.0" />
+            </field>
+        </layout>
+    </layout>
+    <layout main_dir="left_to_right" item_spacing.x="8.0">
+        <button id="create" :disabled="!can_create" @click="create">Create</button>
+        <button id="update" variant="outline" :disabled="!can_update" @click="update">Update</button>
+        <button id="delete" variant="outline" color="$theme.colors.red" :disabled="!has_selection"
+                @click="delete">Delete</button>
+    </layout>
+</layout>
