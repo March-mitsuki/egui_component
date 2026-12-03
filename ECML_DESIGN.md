@@ -11,7 +11,7 @@ repository workflow is documented in [Contributing](CONTRIBUTING.md).
 
 ## Goals and boundaries
 
-ECML (egui Component Markup Language) lets developers change supported UI
+ECML (egui_component Markup Language) lets developers change supported UI
 structure, text, and styling while an application runs, without recompiling Rust
 or losing application state. Templates describe UI; Rust owns state and business
 behavior. Changes to Rust handlers, registrations, components, or language support

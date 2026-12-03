@@ -247,7 +247,7 @@
   "docs.deployment:title": "部署 Web 应用",
   "docs.deployment:body": "正常提供已有静态资源，页面请求回退到 index.html。开发时已启用 Trunk SPA 回退。应用在文档加载后渲染 404 页面；HTTP 404 状态需由服务端配置。",
   "docs.ecmlWhat:title": "ECML 是什么",
-  "docs.ecmlWhat:body": "ECML（egui Component Markup Language）是用于 egui_component 界面的实验性标记语言，位于可选的 ecml feature 中。模板描述界面上有哪些组件、如何布局、外观如何；状态和行为仍由 Rust 持有。ECML 没有自己的样式系统：标签和属性沿用 egui 和 egui_component 的命名，例如 cross_align、item_spacing.x 和 inner_margin，所以在 ECML 里学到的东西在 Rust 里同样适用。",
+  "docs.ecmlWhat:body": "ECML（egui_component Markup Language）是用于 egui_component 界面的实验性标记语言，位于可选的 ecml feature 中。模板描述界面上有哪些组件、如何布局、外观如何；状态和行为仍由 Rust 持有。ECML 没有自己的样式系统：标签和属性沿用 egui 和 egui_component 的命名，例如 cross_align、item_spacing.x 和 inner_margin，所以在 ECML 里学到的东西在 Rust 里同样适用。",
   "docs.ecmlWhy:title": "解决什么问题",
   "docs.ecmlWhy:body": "在即时模式的 Rust 代码里，每次调整间距、对齐或颜色都要重新编译、重启，找到合适的样式往往要来回很多次。使用 ECML 时，原生 debug 构建会在保存模板后约 150 ms 内重新加载它，应用继续运行、状态保持不变，你可以就地调整界面。界面结构集中在一个易读的文件里，不再分散在处理事件的代码中。Rust 仍然掌控一切：模板只能使用你按名称注册的值和 handler，加载时会做检查，出错时报告文件、行和列，界面保留上一次有效的版本。",
   "docs.ecmlWhen:title": "什么时候使用 ECML",

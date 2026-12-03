@@ -1,0 +1,4 @@
+name = "ECML"
+grammar = "ecml"
+path_suffixes = ["ecml"]
+block_comment = { start = "<!--", prefix = "", end = "-->", tab_size = 0 }

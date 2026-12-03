@@ -247,7 +247,7 @@
   "docs.deployment:title": "Web アプリのデプロイ",
   "docs.deployment:body": "既存の静的ファイルを配信し、ページへのリクエストは index.html にフォールバックさせます。開発時は Trunk の SPA フォールバックが有効です。アプリの 404 ページは読み込み後に描画され、HTTP 404 ステータスはサーバー側の設定が必要です。",
   "docs.ecmlWhat:title": "ECML とは",
-  "docs.ecmlWhat:body": "ECML（egui Component Markup Language）は egui_component のインターフェースを記述する実験的なマークアップ言語で、オプションの ecml feature で提供されます。テンプレートは、どのコンポーネントをどう配置し、どう見せるかを記述し、状態と振る舞いは Rust が持ちます。ECML は独自のスタイルシステムを持たず、タグと属性は cross_align、item_spacing.x、inner_margin のように egui と egui_component の名前をそのまま使うので、ECML で覚えたことは Rust でもそのまま使えます。",
+  "docs.ecmlWhat:body": "ECML（egui_component Markup Language）は egui_component のインターフェースを記述する実験的なマークアップ言語で、オプションの ecml feature で提供されます。テンプレートは、どのコンポーネントをどう配置し、どう見せるかを記述し、状態と振る舞いは Rust が持ちます。ECML は独自のスタイルシステムを持たず、タグと属性は cross_align、item_spacing.x、inner_margin のように egui と egui_component の名前をそのまま使うので、ECML で覚えたことは Rust でもそのまま使えます。",
   "docs.ecmlWhy:title": "解決する課題",
   "docs.ecmlWhy:body": "即時モードの Rust では、間隔や配置、色を変えるたびに再ビルドと再起動が必要で、見た目を決めるまでに何度も往復します。ECML では、ネイティブのデバッグビルドがテンプレートの保存後およそ 150 ms で再読み込みし、アプリは動いたまま状態も保たれるので、その場で画面を調整できます。UI の構造はイベント処理のコードに散らばらず、読みやすい 1 つのファイルにまとまります。主導権は Rust にあります。テンプレートが使えるのは名前で登録した値と handler だけで、読み込み時に検査され、エラーはファイル・行・列を示し、画面には最後の有効な UI が残ります。",
   "docs.ecmlWhen:title": "ECML を使うとき",

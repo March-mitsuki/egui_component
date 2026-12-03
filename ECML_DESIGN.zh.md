@@ -6,7 +6,7 @@
 
 ## 目标与边界
 
-ECML（egui Component Markup Language）让开发者在应用运行期间修改受支持的 UI 结构、文字和样式，无需重新编译 Rust，也不丢失应用状态。模板描述界面，Rust 持有状态并实现业务行为。修改 Rust handler、注册项、组件实现或语言能力仍需编译。
+ECML（egui_component Markup Language）让开发者在应用运行期间修改受支持的 UI 结构、文字和样式，无需重新编译 Rust，也不丢失应用状态。模板描述界面，Rust 持有状态并实现业务行为。修改 Rust handler、注册项、组件实现或语言能力仍需编译。
 
 运行时必须保持宿主无关：接收 `egui::Ui` 与本库 `Theme`，复用现有组件，将窗口、输入、渲染及重绘调度交给宿主。不得把 eframe、winit 或某个渲染器引入 ECML 运行时依赖。eframe 只是示例启动器。bevy_egui 等宿主需要兼容的 egui 版本并处理重绘请求；目前回调没有 Send/Sync 约束，集成时应考虑主线程存储。当前尚未提供可运行的 Bevy 集成示例。
 

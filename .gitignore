@@ -2,8 +2,9 @@ target/
 dist/
 .venv/
 *.log
-**tmp**
+**.tmp**
 
 __pycache__/
 
 .DS_Store
+tmp/

@@ -1,0 +1,13 @@
+{
+  "grammars": [
+    {
+      "name": "ecml",
+      "scope": "text.ecml",
+      "file-types": ["ecml"]
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT"
+  }
+}

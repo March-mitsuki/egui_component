@@ -1,0 +1,14 @@
+id = "ecml"
+name = "ECML"
+version = "0.1.0"
+schema_version = 1
+authors = ["Zehua Yang"]
+description = "Syntax highlighting for ECML, the egui_component markup language."
+repository = "https://github.com/March-mitsuki/egui_component"
+
+[grammars.ecml]
+repository = "https://github.com/March-mitsuki/egui_component"
+# Fill in the published grammar commit before releasing the extension.
+# prepare-zed-dev.py substitutes a local grammar commit for development.
+rev = "unpublished"
+path = "tools/ecml/tree-sitter-ecml"
