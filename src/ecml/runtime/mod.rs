@@ -62,6 +62,24 @@ impl std::error::Error for Error {}
 
 impl<S: 'static> Builder<S> {
     pub fn load(self, source: Source) -> Result<View<S>, Error> {
+        self.load_inner(source, |_| {})
+    }
+
+    #[cfg(feature = "ecml-bench")]
+    #[doc(hidden)]
+    pub fn load_with_stage_observer(
+        self,
+        source: Source,
+        stage_finished: impl FnMut(&'static str),
+    ) -> Result<View<S>, Error> {
+        self.load_inner(source, stage_finished)
+    }
+
+    fn load_inner(
+        self,
+        source: Source,
+        mut stage_finished: impl FnMut(&'static str),
+    ) -> Result<View<S>, Error> {
         let (file, content, loader, path) = match source {
             Source::Inline {
                 name,
@@ -82,7 +100,9 @@ impl<S: 'static> Builder<S> {
             ),
         };
         let mut read = vec![(file.clone(), Ok(content.clone()))];
+        stage_finished("source");
         let bundle = loader.bundle(&file, content, &mut read)?;
+        stage_finished("parse and imports");
         let registry = template::Registry::new(
             &self.bindings,
             &self.actions,
@@ -91,7 +111,9 @@ impl<S: 'static> Builder<S> {
             &self.widgets,
         )
         .map_err(|message| Error::at(&file, "", 0, message))?;
+        stage_finished("registry");
         let root = registry.compile(&bundle)?;
+        stage_finished("compile");
         #[cfg(not(target_arch = "wasm32"))]
         let watcher = path.map(|path| source::Watcher::start(path, read));
         #[cfg(target_arch = "wasm32")]
@@ -99,7 +121,7 @@ impl<S: 'static> Builder<S> {
         #[cfg(target_arch = "wasm32")]
         let _ = path;
         static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
-        Ok(View {
+        let view = View {
             root,
             bindings: self.bindings,
             actions: self.actions,
@@ -125,7 +147,11 @@ impl<S: 'static> Builder<S> {
             pending: None,
             #[cfg(not(target_arch = "wasm32"))]
             watcher,
-        })
+        };
+        drop(registry);
+        drop(bundle);
+        stage_finished("mount and cleanup");
+        Ok(view)
     }
 }
 

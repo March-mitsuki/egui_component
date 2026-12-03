@@ -41,7 +41,7 @@ struct Todo {
     editing: Option<String>,
 }
 #[derive(Default)]
-struct State {
+pub(crate) struct State {
     todos: Vec<Todo>,
     next_id: u64,
     draft: String,
@@ -87,7 +87,7 @@ impl State {
     }
 }
 
-fn builder() -> ecml::Builder<State> {
+pub(crate) fn builder() -> ecml::Builder<State> {
     use egui_component::icon::lucide;
     let count = |s: &State, done: bool| s.todos.iter().filter(|t| t.done == done).count();
     ecml::View::<State>::builder()

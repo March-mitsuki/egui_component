@@ -15,6 +15,7 @@ homepage = "https://github.com/March-mitsuki/egui_component"
 include = [
     "/src/**",
     "/tests/*.rs",
+    "/benches/**/*.rs",
     "/assets/**",
     "/examples/*.rs",
     "/examples/ecml_*/**",
@@ -27,6 +28,10 @@ include = [
     "/CHANGELOG.md",
     "/CHANGELOG.zh.md",
     "/LICENSE",
+    "/CONTRIBUTING.md",
+    "/CONTRIBUTING.zh.md",
+    "/ECML_DESIGN.md",
+    "/ECML_DESIGN.zh.md",
 ]
 
 [workspace]
@@ -39,6 +44,8 @@ default = []
 full = ["lucide_icon", "ecml", "calendar", "code"]
 lucide_icon = []
 ecml = []
+# Instrumentation for the repository's ECML benchmarks.
+ecml-bench = ["ecml"]
 # Calendar and date picker components; pulls in the `time` date library.
 calendar = ["dep:time"]
 # Syntax-highlighted code component; pulls in `syntect` through egui_extras.
@@ -47,6 +54,12 @@ code = ["egui_extras/syntect"]
 [[example]]
 name = "router"
 path = "examples/router/src/main.rs"
+
+[[bench]]
+name = "ecml"
+path = "benches/ecml/main.rs"
+harness = false
+required-features = ["ecml"]
 
 [dependencies]
 egui_component_style_macros = { version = "0.4.0", path = "style_macros" } # internal
