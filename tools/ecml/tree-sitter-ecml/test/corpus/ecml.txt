@@ -1,0 +1,226 @@
+==================
+Components, props, and slots
+==================
+
+<!-- shared controls -->
+import TodoRow from './todo_row.ecml'
+
+define Props {
+  todo: Row<projects.tasks>,
+  tasks: List<projects.tasks>,
+  done: &mut bool,
+  on_toggle: fn(),
+  indent: i8 = -4_i8,
+  tint: Color32 = $theme.colors.primary.l6,
+}
+define Slots { default, actions }
+
+<TodoRow :todo="todo" :width="8.0_f32">
+  <template #actions>
+    <x-todo.avatar @click="on_toggle" />
+  </template>
+</TodoRow>
+
+---
+
+(document
+  (comment)
+  (import_statement
+    (component_name)
+    (string))
+  (props_definition
+    (prop
+      (prop_name)
+      (binding))
+    (prop
+      (prop_name)
+      (binding))
+    (prop
+      (prop_name)
+      (type_name))
+    (prop
+      (prop_name))
+    (prop
+      (prop_name)
+      (type_name)
+      (number))
+    (prop
+      (prop_name)
+      (type_name)
+      (builtin_reference)))
+  (slots_definition
+    (slot_name)
+    (slot_name))
+  (element
+    (start_tag
+      (tag_name)
+      (bound_attribute
+        (bound_name)
+        (expression_value
+          (binding)))
+      (bound_attribute
+        (bound_name)
+        (expression_value
+          (number))))
+    (element
+      (start_tag
+        (tag_name)
+        (slot_attribute))
+      (element
+        (self_closing_tag
+          (tag_name)
+          (event_attribute
+            (event_name)
+            (expression_value
+              (binding)))))
+      (end_tag
+        (tag_name)))
+    (end_tag
+      (tag_name))))
+
+==================
+Directives, expression strings, and text
+==================
+
+<layout item_spacing.x="8.0">
+  <template e-for="todo in todos">
+    <checkbox e-model="todo.done" />
+    <text e-if="todo.done &amp;&amp; !$contains_focus.editor"
+          :color="todo.done ? $theme.colors.fg.base : $theme.colors.fg.subtle"
+          :placeholder="busy ? 'Saving {{ todo.title }}' : 'It\'s ready'"
+          aria_label="Edit {{ todo.title }}">
+      {{ todo.title }} &amp; 残り
+    </text>
+    <text e-else-if="busy" :placeholder='busy ? &apos;Saving {{ todo.title }}&apos; : none' />
+    <text e-else selectable>Waiting {briefly}</text>
+  </template>
+</layout>
+
+---
+
+(document
+  (element
+    (start_tag
+      (tag_name)
+      (attribute
+        (attribute_name)
+        (attribute_value)))
+    (element
+      (start_tag
+        (tag_name)
+        (directive
+          (directive_name)
+          (expression_value
+            (binding)
+            (binding))))
+      (element
+        (self_closing_tag
+          (tag_name)
+          (directive
+            (directive_name)
+            (expression_value
+              (binding)))))
+      (element
+        (start_tag
+          (tag_name)
+          (directive
+            (directive_name)
+            (expression_value
+              (binding)
+              (operator)
+              (operator)
+              (builtin_reference)))
+          (bound_attribute
+            (bound_name)
+            (expression_value
+              (binding)
+              (operator)
+              (builtin_reference)
+              (operator)
+              (builtin_reference)))
+          (bound_attribute
+            (bound_name)
+            (expression_value
+              (binding)
+              (operator)
+              (expression_string
+                (interpolation
+                  (binding)))
+              (operator)
+              (expression_string
+                (escape))))
+          (attribute
+            (attribute_name)
+            (attribute_value
+              (interpolation
+                (binding)))))
+        (interpolation
+          (binding))
+        (entity)
+        (end_tag
+          (tag_name)))
+      (element
+        (self_closing_tag
+          (tag_name)
+          (directive
+            (directive_name)
+            (expression_value
+              (binding)))
+          (bound_attribute
+            (bound_name)
+            (expression_value
+              (binding)
+              (operator)
+              (expression_string
+                (interpolation
+                  (binding)))
+              (operator)
+              (none)))))
+      (element
+        (start_tag
+          (tag_name)
+          (directive
+            (directive_name))
+          (attribute
+            (attribute_name)))
+        (end_tag
+          (tag_name)))
+      (end_tag
+        (tag_name)))
+    (end_tag
+      (tag_name))))
+
+==================
+Sibling tags remain visible after unfinished quotes and interpolation
+==================
+
+<layout>
+  <text aria_label="unfinished>
+  <button @click="save" />
+  <text>{{ unfinished</text>
+  <checkbox e-model="settings.done" />
+</layout>
+
+---
+
+(document
+  (element
+    (start_tag (tag_name))
+    (ERROR (tag_name) (attribute_name))
+    (element
+      (self_closing_tag
+        (tag_name)
+        (event_attribute
+          (event_name)
+          (expression_value (binding)))))
+    (element
+      (start_tag (tag_name))
+      (interpolation (binding) (MISSING "}}"))
+      (end_tag (tag_name)))
+    (element
+      (self_closing_tag
+        (tag_name)
+        (directive
+          (directive_name)
+          (expression_value (binding)))))
+    (end_tag (tag_name))))

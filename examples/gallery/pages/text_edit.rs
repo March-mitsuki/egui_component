@@ -51,6 +51,26 @@ pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
             .placeholder(locale.text("demo.textEdit:passwordPlaceholder")),
     );
     ui.data_mut(|data| data.insert_temp(id, value));
+    ui.add_space(12.0);
+    let id = ui.make_persistent_id("invalid-demo");
+    let mut value = ui.data_mut(|data| data.get_temp::<String>(id).unwrap_or_default());
+    text::render(
+        ui,
+        locale.text("demo.textEdit:invalid"),
+        text::Style::new(theme),
+        Default::default(),
+    );
+    // Invalid while empty: the border turns red, also on hover and focus.
+    let invalid = value.trim().is_empty();
+    text_edit::render(
+        ui,
+        &mut value,
+        text_edit::Style::new_outline_md(theme),
+        text_edit::Options::default()
+            .placeholder(locale.text("demo.textEdit:invalidPlaceholder"))
+            .is_invalid(invalid),
+    );
+    ui.data_mut(|data| data.insert_temp(id, value));
     for (label, sample, options) in [
         (
             "demo.textEdit:readOnly",

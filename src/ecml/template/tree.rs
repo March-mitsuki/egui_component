@@ -1,0 +1,403 @@
+//! Elements and directives: `e-for`, `e-if` chains, children, and the checks every element shares.
+use super::*;
+
+impl<'r> Compiler<'r> {
+    /// Compiles `<x e-for="alias in list">` as a loop whose body is the element itself.
+    pub(super) fn repeat(
+        &mut self,
+        mut e: Element,
+        path: String,
+        root: bool,
+    ) -> Result<Node, Error> {
+        if root {
+            return Err(self.error(&e, "e-for", "e-for is not allowed on the root element"));
+        }
+        let value = self.attr(&e, "e-for", "");
+        let parts: Vec<_> = value.split_whitespace().collect();
+        let [alias, "in", list] = parts[..] else {
+            return Err(self.error(
+                &e,
+                "e-for",
+                "e-for must be written as \"<alias> in <list>\"",
+            ));
+        };
+        if !identifier(alias) {
+            return Err(self.error(
+                &e,
+                "e-for",
+                format!(
+                    "e-for alias and list must be plain names{}",
+                    reserved_hint(alias)
+                ),
+            ));
+        }
+        let (list, names) = self.list_ref(&e, "e-for", list)?;
+        let registry: &'r Registry = self.registry;
+        if registry.bindings.contains_key(alias)
+            || registry.actions.contains_key(alias)
+            || registry.lists.contains_key(alias)
+            || self.current().props.contains_key(alias)
+            || self
+                .scopes
+                .iter()
+                .any(|scope| scope.frame == self.frame && scope.alias == alias)
+        {
+            return Err(self.error(
+                &e,
+                "e-for",
+                format!(
+                    "loop alias '{alias}' collides with a registered name, prop or outer alias"
+                ),
+            ));
+        }
+        let at = self.error(&e, "e-for", "");
+        let alias = alias.to_owned();
+        e.attrs.remove("e-for");
+        self.scopes.push(Scope {
+            alias,
+            names,
+            offset: e.offset,
+            frame: self.frame,
+        });
+        let body = self.node(e, path, false);
+        self.scopes.pop();
+        let body = body?;
+        Ok(Node {
+            key: body.key.clone(),
+            explicit_id: None,
+            visible: None,
+            style: vec![],
+            kind: Kind::For {
+                list,
+                body: Box::new(body),
+                file: self.file(),
+                line: at.line,
+                column: at.column,
+            },
+        })
+    }
+    pub(super) fn root(&mut self, e: Element) -> Result<Node, Error> {
+        match self.directive(&e)? {
+            Some("e-if") => {
+                let branch = self.branch(e, "0".into())?;
+                Ok(chain(branch))
+            }
+            Some(d) => Err(self.error(
+                &e,
+                d,
+                format!("{d} must follow an element with e-if or e-else-if; the root has none"),
+            )),
+            None => self.node(e, "0".into(), true),
+        }
+    }
+    /// A component's root: like the file root, but it may repeat with e-for.
+    pub(super) fn component_root(&mut self, e: Element, path: String) -> Result<Node, Error> {
+        match self.directive(&e)? {
+            Some("e-if") => {
+                let branch = self.branch(e, path)?;
+                Ok(chain(branch))
+            }
+            Some(d) => Err(self.error(
+                &e,
+                d,
+                format!("{d} must follow an element with e-if or e-else-if; the root has none"),
+            )),
+            None => self.node(e, path, false),
+        }
+    }
+    /// The conditional directive on an element, if any; at most one is allowed.
+    pub(super) fn directive(&self, e: &Element) -> Result<Option<&'static str>, Error> {
+        let mut found = CONDITIONS.into_iter().filter(|d| e.attrs.contains_key(*d));
+        let first = found.next();
+        if let Some(second) = found.next() {
+            return Err(self.error(
+                e,
+                second,
+                "an element takes only one of e-if, e-else-if and e-else",
+            ));
+        }
+        Ok(first)
+    }
+    /// Child elements, grouping e-if/e-else-if/e-else siblings into chains. Every branch
+    /// keeps its own structural path, so branch selection never shifts sibling identity.
+    pub(super) fn children(
+        &mut self,
+        elements: Vec<Element>,
+        path: &str,
+    ) -> Result<Vec<Node>, Error> {
+        let mut nodes: Vec<Node> = vec![];
+        let mut open = false;
+        for (i, child) in elements.into_iter().enumerate() {
+            let child_path = format!("{path}/{i}");
+            match self.directive(&child)? {
+                Some("e-if") => {
+                    let branch = self.branch(child, child_path)?;
+                    nodes.push(chain(branch));
+                    open = true;
+                }
+                Some(d) => {
+                    if !open {
+                        return Err(self.error(
+                            &child,
+                            d,
+                            format!("{d} must directly follow an element with e-if or e-else-if"),
+                        ));
+                    }
+                    open = d == "e-else-if";
+                    let branch = self.branch(child, child_path)?;
+                    let Some(Node {
+                        kind: Kind::If { branches },
+                        ..
+                    }) = nodes.last_mut()
+                    else {
+                        unreachable!("an open chain ends the node list")
+                    };
+                    branches.push(branch);
+                }
+                None => {
+                    nodes.push(self.node(child, child_path, false)?);
+                    open = false;
+                }
+            }
+        }
+        Ok(nodes)
+    }
+    pub(super) fn branch(
+        &mut self,
+        mut e: Element,
+        path: String,
+    ) -> Result<(Option<BoolExpr>, Node), Error> {
+        let directive = self.directive(&e)?.expect("conditional element");
+        if e.attrs.contains_key("e-for") {
+            return Err(self.error(
+                &e,
+                directive,
+                format!("{directive} cannot be combined with e-for; nest them, using a template if no layout is wanted"),
+            ));
+        }
+        let condition = if directive == "e-else" {
+            None
+        } else {
+            Some(self.condition(&e, directive)?)
+        };
+        e.attrs.remove(directive);
+        Ok((condition, self.node(e, path, false)?))
+    }
+    pub(super) fn node(&mut self, e: Element, path: String, root: bool) -> Result<Node, Error> {
+        match self.choices {
+            Some(owner) if !matches!(e.tag.as_str(), "choice" | "template") => {
+                return Err(self.error(
+                    &e,
+                    "",
+                    format!(
+                        "<{owner}> holds only <choice> and <template> elements holding choices, not <{}>",
+                        e.tag
+                    ),
+                ));
+            }
+            Some(_) => {
+                if let Some(attr) = ["id", "visible", ":visible"]
+                    .into_iter()
+                    .find(|a| e.attrs.contains_key(*a))
+                {
+                    return Err(self.error(
+                        &e,
+                        attr,
+                        format!("<{}> among choices takes no {attr}", e.tag),
+                    ));
+                }
+            }
+            None if e.tag == "choice" => {
+                return Err(self.error(
+                    &e,
+                    "",
+                    "<choice> belongs in <segmented_control> or <select>",
+                ));
+            }
+            None => {}
+        }
+        if e.attrs.contains_key("e-for") {
+            return self.repeat(e, path, root);
+        }
+        if let Some(&unit) = self.units[self.current().unit].tags.get(&e.tag) {
+            return self.instance(e, path, unit);
+        }
+        if e.tag == "slot" {
+            return self.slot(e, path);
+        }
+        if let Some(name) = e.attrs.keys().find(|name| name.starts_with('#')) {
+            return Err(self.error(
+                &e,
+                name,
+                format!("{name} names a slot to fill, so it belongs on a <template> directly inside a component's tag"),
+            ));
+        }
+        let allowed: &[&str] = match e.tag.as_str() {
+            // Widgets check their own attributes, which depend on their declaration.
+            tag if tag.starts_with("x-") => &[],
+            // Only id and directives, which are handled before reaching here.
+            "template" => &[],
+            "layout" => &["main_dir", "main_wrap", ":main_wrap", "main_align", "main_justify", ":main_justify", "cross_align", "cross_justify", ":cross_justify", "width", ":width", "min_width", ":min_width", "max_width", ":max_width", "height", ":height", "min_height", ":min_height", "max_height", ":max_height", "take_available_width", ":take_available_width", "take_available_height", ":take_available_height", "item_spacing.x", ":item_spacing.x", "item_spacing.y", ":item_spacing.y", "disabled", ":disabled", "opacity", ":opacity"],
+            // All attributes are Style fields.
+            "frame" => &[],
+            "card" => &["size", ":size"],
+            "scroll_area" => &[
+                "with_frame", "scroll_axes", "max_height", ":max_height", "min_height", ":min_height",
+                "auto_shrink", ":auto_shrink", "auto_shrink.x", ":auto_shrink.x", "auto_shrink.y", ":auto_shrink.y",
+            ],
+            "separator" => &["ratio", ":ratio"],
+            "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "font_family", ":font_family", "selectable", ":selectable", "@click", "@double_click"],
+            "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
+            "icon_button" => &["icon", ":icon", "size", ":size", "variant", ":variant", "color", ":color", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
+            "icon" => &["icon", ":icon", "box_size", ":box_size", "icon_size", ":icon_size", "color", ":color", "aria_label", ":aria_label"],
+            "progress" => &["value", ":value", "width", ":width", "height", ":height", "aria_label", ":aria_label"],
+            "segmented_control" => &["disabled", ":disabled", "e-model"],
+            "choice" => &["value", ":value"],
+            "select" => &[
+                "e-model", "size", ":size", "color", ":color", "width", ":width",
+                "popup_max_height", ":popup_max_height", "placeholder", ":placeholder",
+                "disabled", ":disabled", "is_invalid", ":is_invalid", "aria_label", ":aria_label",
+            ],
+            "slider" => &[
+                "e-model", "min", ":min", "max", ":max", "step", ":step", "width", ":width",
+                "disabled", ":disabled", "aria_label", ":aria_label",
+            ],
+            "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", ":width", "placeholder", ":placeholder", "disabled", ":disabled", "read_only", ":read_only", "is_invalid", ":is_invalid", "input_type", ":input_type", "password_toggle_aria_label", ":password_toggle_aria_label", "aria_label", ":aria_label", "multiline", "rows", ":rows", "max_rows", ":max_rows", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
+            "switch" => &["size", ":size", "color", ":color", "disabled", ":disabled", "aria_label", ":aria_label", "e-model"],
+            "checkbox" => &[
+                "size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate",
+                "aria_label", ":aria_label", "e-model",
+                "label_style.size", ":label_style.size", "label_style.font_weight", ":label_style.font_weight",
+                "label_style.color", ":label_style.color", "label_style.underline", ":label_style.underline",
+                "label_style.strikethrough", ":label_style.strikethrough",
+                "label_style.font_family", ":label_style.font_family",
+            ],
+            "form" => &["submit_on_enter", ":submit_on_enter", "@submit", "@reset"],
+            "field" => &[
+                "validate", "label", ":label", "direction", ":direction", "label_width", ":label_width",
+                "label_style.size", ":label_style.size", "label_style.font_weight", ":label_style.font_weight",
+                "label_style.color", ":label_style.color", "label_style.underline", ":label_style.underline",
+                "label_style.strikethrough", ":label_style.strikethrough", "label_style.truncate", ":label_style.truncate",
+                "label_style.font_family", ":label_style.font_family",
+            ],
+            "dialog" => &[
+                "e-model", "title", ":title", "aria_label", ":aria_label", "close_aria_label", ":close_aria_label",
+                "close_on_escape", ":close_on_escape", "close_on_backdrop", ":close_on_backdrop",
+                "backdrop_color", ":backdrop_color", "width", ":width", "height", ":height",
+            ],
+            "drawer" => &[
+                "e-model", "title", ":title", "aria_label", ":aria_label", "close_aria_label", ":close_aria_label",
+                "close_on_escape", ":close_on_escape", "close_on_backdrop", ":close_on_backdrop",
+                "backdrop_color", ":backdrop_color", "side", ":side", "width", ":width",
+                "animation_duration", ":animation_duration",
+            ],
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, select, slider, text_edit, switch, checkbox, field, form, dialog, drawer (no aliases), and the names this file imports", e.tag))),
+        };
+        if matches!(e.tag.as_str(), "dialog" | "drawer")
+            && let Some(attr) = ["visible", ":visible"]
+                .into_iter()
+                .find(|a| e.attrs.contains_key(*a))
+        {
+            return Err(self.error(
+                &e,
+                attr,
+                format!("<{}> takes no space to hide, so it takes no {attr}; e-model opens and closes it, and e-if removes it", e.tag),
+            ));
+        }
+        let widget = e.tag.starts_with("x-");
+        let schema = if widget { None } else { style::for_tag(&e.tag) };
+        // Every element may be hidden while keeping its space.
+        for name in e.attrs.keys() {
+            if !widget
+                && !["id", "visible", ":visible"].contains(&name.as_str())
+                && !allowed.contains(&name.as_str())
+                && !schema.is_some_and(|s| s.find(name.trim_start_matches(':')).is_some())
+            {
+                return Err(self.error(
+                    &e,
+                    name,
+                    format!("unknown attribute '{name}' on <{}>", e.tag),
+                ));
+            }
+        }
+        if !widget {
+            let bools = bool_attrs(&e.tag);
+            self.bare(&e, &|name| name == "visible" || bools.contains(&name))?;
+        }
+        let visible = if e.attrs.contains_key("visible") || e.attrs.contains_key(":visible") {
+            Some(self.flag(&e, "visible")?)
+        } else {
+            None
+        };
+        let own_id = e.attrs.get("id").map(|a| a.value.clone());
+        if let Some(id) = &own_id
+            && (id.trim().is_empty() || !self.frames[self.frame].ids.insert(id.clone()))
+        {
+            return Err(self.error(&e, "id", "id must be nonempty and unique within its file"));
+        }
+        // A component's root takes the id written on the instance, so the caller's
+        // `$contains_pointer` and View::response see it.
+        let (explicit_id, key) = match self.frames[self.frame].root.take() {
+            Some((id, key)) => (Some(id), key),
+            None => {
+                let prefix = &self.current().prefix;
+                // Include tag so a type change never inherits another widget's editing state.
+                match &own_id {
+                    Some(id) => (
+                        Some(format!("{prefix}{id}")),
+                        format!("id:{prefix}{id}:{}", e.tag),
+                    ),
+                    None => (None, format!("path:{path}:{}", e.tag)),
+                }
+            }
+        };
+        if !widget
+            && !matches!(
+                e.tag.as_str(),
+                "layout"
+                    | "frame"
+                    | "template"
+                    | "card"
+                    | "scroll_area"
+                    | "segmented_control"
+                    | "select"
+                    | "field"
+                    | "form"
+                    | "dialog"
+                    | "drawer"
+            )
+            && !e.children.is_empty()
+        {
+            return Err(self.error(
+                &e,
+                "",
+                "only layout, frame, template, slot, card, scroll_area, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, and field accepts one control",
+            ));
+        }
+        if !matches!(e.tag.as_str(), "text" | "button" | "checkbox" | "choice")
+            && !e.text.trim().is_empty()
+        {
+            return Err(self.error(
+                &e,
+                "",
+                "text content is only allowed inside text, button, checkbox and choice",
+            ));
+        }
+        let style = match schema {
+            Some(schema) => self.style_sets(&e, schema)?,
+            None => vec![],
+        };
+        let kind = if widget {
+            self.widget(e, &path)?
+        } else {
+            self.built_in(e, path, &key)?
+        };
+        Ok(Node {
+            key,
+            explicit_id,
+            visible,
+            style,
+            kind,
+        })
+    }
+}

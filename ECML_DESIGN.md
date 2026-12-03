@@ -7,11 +7,11 @@ for contributors to the optional `ecml` feature. Read it before changing the
 language, binding API, renderer, or reload pipeline. For application integration
 see the [ECML user guide](examples/ecml_hello_world/README.md); for supported
 syntax, see the gallery's ECML page (`examples/gallery/ecml_docs/`). General
-repository workflow is documented in [Contributing](CONTRIBUTE.md).
+repository workflow is documented in [Contributing](CONTRIBUTING.md).
 
 ## Goals and boundaries
 
-ECML (egui Component Markup Language) lets developers change supported UI
+ECML (egui_component Markup Language) lets developers change supported UI
 structure, text, and styling while an application runs, without recompiling Rust
 or losing application state. Templates describe UI; Rust owns state and business
 behavior. Changes to Rust handlers, registrations, components, or language support
@@ -38,9 +38,27 @@ arbitrary fields or callable Rust functions through strings.
 | File | Responsibility |
 | --- | --- |
 | `src/ecml/mod.rs` | Module declarations and re-exports only; no implementation |
-| `src/ecml/runtime.rs` | Public value/binding types, builder, View lifecycle, rendering, model writes and event dispatch |
+| `src/ecml/runtime/mod.rs` | `Error`, `Builder::load` and the View lifecycle (show per pass, running handlers, the error window) |
+| `src/ecml/runtime/value.rs` | Public value types: `Value`, `ValueKind`, `BindingValue` |
+| `src/ecml/runtime/builder.rs` | Registrations (bindings, handlers, validators, lists) and `Builder`, `RowBuilder` |
+| `src/ecml/runtime/eval.rs` | One pass's interpreter state: reading bindings and attribute expressions, buffering model writes in loops, queuing handlers |
+| `src/ecml/runtime/render.rs` | The tree walk: branches, fragments, loops and layout containers |
+| `src/ecml/runtime/controls.rs` | Built-in controls, one function per tag |
+| `src/ecml/runtime/form.rs` | `<form>`, fields with `validate`, and `$submit`/`$reset` |
+| `src/ecml/runtime/modal.rs` | Dialogs and drawers |
+| `src/ecml/runtime/rust_widget.rs` | `x-` tags and the backend behind `Cx` |
 | `src/ecml/parser.rs` | Markup and prologue (import, define) parsing, source offsets, grammar and input limits; no application-state access |
-| `src/ecml/template.rs` | Registration/schema validation, component expansion (props, slots, scopes) and compilation into typed renderable nodes |
+| `src/ecml/template/mod.rs` | Declares the submodules and their shared imports |
+| `src/ecml/template/node.rs` | The compiled tree the runtime draws: nodes, their kinds and attribute expressions |
+| `src/ecml/template/literal.rs` | Literals: numbers, theme colors and scales, and the `Leaf` values expressions are made of |
+| `src/ecml/template/registry.rs` | Names registered in Rust, and `Registry::compile`, which turns parsed files into a tree |
+| `src/ecml/template/compiler.rs` | Compiler state: frames (the root file or one component instance), loop scopes and ids |
+| `src/ecml/template/names.rs` | Resolving names: bindings, props, row values, handlers (including `$close`, `$submit`, `$reset`) and lists |
+| `src/ecml/template/attrs.rs` | Attribute values: lengths, numbers, conditions, `:` expressions, text and `Style` fields |
+| `src/ecml/template/tree.rs` | Elements and directives: `e-for`, `e-if` chains, children and the checks every element shares |
+| `src/ecml/template/tags.rs` | Built-in tags, one arm each |
+| `src/ecml/template/containers.rs` | Tags with rules of their own for children: dialog, drawer, form, field and choices |
+| `src/ecml/template/components.rs` | Imported components, props and slots, and Rust widgets (`x-` tags) |
 | `src/ecml/source.rs` | Sources, import resolution into a bundle of files, and native background polling of every file |
 | `style_macros/src/ecml.rs` | `ecml::source!`: finds the imported files at compile time and embeds them in release and WASM builds |
 | `src/ecml/tests.rs` | Grammar, binding, layout, interaction, identity and reload regression tests |
@@ -64,9 +82,14 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
 - An adapter maps styling attributes (`size`, `variant`, `color`, ...) to the
   component's `Style` and every other attribute (`disabled`, `placeholder`,
   `aria_label`, events) to its `Options`, following the component API conventions
-  in [CONTRIBUTE.md](CONTRIBUTE.md#component-api-conventions).
+  in [CONTRIBUTING.md](CONTRIBUTING.md#component-api-conventions).
 - Preserve egui field names and snake_case. Structured properties use dotted
   paths such as `item_spacing.x`, not `gap_x` or `item_spacing_x`.
+- A component's `Style` fields are attributes named by their Rust field path, such
+  as `palette.hover_bg` or `popup_frame.stroke.width` (see Style fields). A nested
+  `text::Style` is the exception: `label_style.size` and `:label_style.color` on
+  field and checkbox take `<text>`'s attributes, with the same values. Written
+  fields apply over the style the tag's preset built; the others keep it.
 - The parser retains the complete attribute name. The schema explicitly defines
   each supported path, value type, default, and mapping. Dotted UI properties do
   not imply nested application-state binding or automatic Rust reflection.
@@ -78,18 +101,38 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
   and type/capability mismatches. Never silently ignore unsupported syntax or
   perform lossy conversions.
 
-The custom grammar requires one root and quoted attribute values; the bare
-`e-else` and `#name` are the only attributes without a value. Before the root
+The custom grammar requires one root and quoted attribute values; only `e-else`,
+`#name` and the bool shorthand (below) are written without a value. Before the root
 come only comments, `import` lines and `define` blocks (see Components). It
 supports self-closing elements, text, comments, and five named entities
 (`amp`, `lt`, `gt`, `quot`, `apos`). As in HTML, an `&` that does not start
 `&name;` is literal, so conditions write `a && b` without escaping. Names use ASCII segments starting with a letter
 or underscore, followed by letters, digits, underscores or hyphens; attribute
-paths may join segments with dots, with optional `:`/`@`/`#` prefixes. `true` and
-`false` are reserved for bool literals: registered bindings, handlers and lists,
-and `e-for` aliases, cannot use them. A file and everything it imports are
+paths may join segments with dots, with optional `:`/`@`/`#` prefixes; among tag
+names only a Rust widget's `x-alias.name` has dots. `true`, `false` and `none` are
+reserved literals: registered bindings, handlers, lists and widgets, and `e-for`
+aliases, cannot use them. A file and everything it imports are
 limited to 256 KiB together, 256 files, and 64 element levels per file. Errors carry file, line and column;
 text interpolation errors currently point to the containing element.
+
+### Bool shorthand
+
+```html
+<button disabled>Save</button>
+<scroll_area with_frame max_height="240.0">...</scroll_area>
+```
+
+- As in HTML and Vue, a bool attribute written by name alone means
+  `name="true"`; leaving it out keeps the attribute's default. Attributes that
+  default to true (such as `auto_shrink`) still need `="false"` to turn off, and
+  `name="true"` and `name="false"` keep working.
+- Only bool targets take the shorthand: built-in bool attributes, component props
+  declared as `bool`, and Rust widget props declared as `bool` or `Option<bool>`
+  (where it means `Some(true)`). On any other attribute a missing value is a load
+  error. `:name`, `@event`, `e-model`, `e-for`, `e-if`, `e-else-if` and `id` always
+  take a value; `e-else` and `#name` are unchanged.
+- The parser records whether a value was written, so the shorthand differs from
+  `name=""`, which is still a valid value for text attributes.
 
 ## Layout contract
 
@@ -182,7 +225,7 @@ whole frame, outer margin included, as `Frame::show` reports it.
 
 - `<card size="sm|md|lg">` (default `md`, also `:size`) wraps its children in the
   Rust `card` component's themed frame (padding, corner radius, background and
-  border) and stacks them top-down; nest a `layout` for another direction or for
+  border; `frame.*` overrides them, see Style fields) and stacks them top-down; nest a `layout` for another direction or for
   spacing. Like a block element, a card in a vertical parent spans the available
   width, and in a row it fits its content.
 - `<separator ratio="0.5" />` draws a line across the parent's main axis using
@@ -200,7 +243,7 @@ so reads cost one clone at most, as before, since a `Value` owns its data; `.bin
 Current values are String, bool, i8, u8, i32, i64, f32 and icons
 (`egui::ImageSource<'static>`, such as `icon::lucide::HEART`; see Icons). Each keeps
 its Rust type, with no coercion between them (see Numbers); editable controls accept String for
-text_edit and bool for switch and checkbox. Getters are evaluated on demand without dependency
+text_edit, f32 for slider and bool for switch and checkbox. Getters are evaluated on demand without dependency
 tracking or caching and must not have business side effects. Setters should only
 synchronously update state. External effects belong in explicit handlers, which
 must not block rendering with long work.
@@ -511,7 +554,7 @@ define Slots {
 - `import Name from "./path.ecml"`: one per line, no semicolon. Paths are relative
   to the importing file and start with `./` or `../`; they are resolved
   lexically (no symlink resolution), so each file has one name. The name is the
-  author's choice, any tag name not built in (`BUILT_INS` in `template.rs`), and
+  author's choice, any tag name not built in (`BUILT_INS` in `template/registry.rs`), and
   is not normalized or tied to the file name. A name imported twice in one file is
   an error.
 - `define Props { ... }` and `define Slots { ... }`: at most one of each, in any
@@ -620,35 +663,102 @@ define Slots {
     `color`, `underline`, `strikethrough`, `truncate`, `selectable`;
   - button `size`, `variant`, `color`, `disabled`, `loading` (disabled wins when
     both hold);
-  - text_edit `size`, `variant`, `color`, `disabled`, `read_only`, `input_type`
-    (`text`, `password`);
+  - text_edit `size`, `variant`, `color`, `disabled`, `read_only`, `is_invalid`,
+    `input_type` (`text`, `password`), and on a multiline one `rows`, `max_rows`;
+  - select `size`, `color`, `disabled`, `is_invalid`; slider `disabled`;
   - icon_button `size`, `variant`, `color`;
   - switch `size`, `color`, `disabled`; checkbox `size`, `color`, `disabled`,
-    `indeterminate`; segmented_control `disabled`;
+    `indeterminate`, and `label_style.` with text's `size`, `font_weight`, `color`,
+    `underline`, `strikethrough`; segmented_control `disabled`;
+  - field `direction`, `label_width`, and `label_style.` with the same attributes as
+    checkbox's plus `truncate`;
+  - dialog and drawer `close_on_escape`, `close_on_backdrop`, `backdrop_color` and
+    `frame.` with frame's attributes; dialog `width`, `height`; drawer `side`,
+    `width`, `animation_duration`;
   - icon `color`, a theme color like text's;
   - layout `main_wrap`, `main_justify`, `cross_justify`,
     `take_available_width`, `take_available_height` and `disabled`;
   - the numeric attributes: layout sizes, `item_spacing.x`, `item_spacing.y` and
     `opacity`; frame margins, `corner_radius` and `stroke.width`; button and
     text_edit `width`; separator `ratio`; progress `value`, `width`, `height`;
-    icon `box_size`, `icon_size`;
-  - the text attributes `placeholder`, `aria_label`, `tooltip` and
-    `password_toggle_aria_label`.
+    icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider
+    `min`, `max`, `step`, `width`;
+  - the text attributes `placeholder`, `aria_label`, `tooltip`,
+    `password_toggle_aria_label`, field's `label`, and text's `font_family`
+    (also `label_style.font_family`);
+  - every `Style` field attribute (see Style fields).
 
   `color` on button, icon_button, text_edit, switch and checkbox is a color scale, passed to
-  the component's `_color` constructors. Text lines are 1 point wide in the text
+  the component's `_color` constructors. A `label_style.size` of `heading` sets the
+  heading preset's size and weight, as on text. Text lines are 1 point wide in the text
   color, mapping to `text::Style::underline`/`strikethrough`. `main_dir`,
   `main_align` and `cross_align` stay constant. In a text attribute a static value is text as
   written, with `{{ }}` interpolation, so it may start with `$` or a digit; in
   `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` each quoted value is such
   text, and a bare name shows one binding as text. `\'` and `\\` write a quote and
   a backslash inside quotes; `&apos;` cannot, since the parser decodes entities
-  before the expression is read. Raw `Style`
-  fields such as padding, corner radius or palettes are not exposed: the theme
-  decides them, and per-template overrides would need a separate mechanism.
+  before the expression is read. `font_family` names a family registered with
+  `FontManager`; an unknown family draws in the default one, as in Rust, since fonts
+  may be registered after the template loads.
+- ECML has no `class` or style sheet, and none is planned. To reuse styling, wrap
+  the styled elements in a component and import it: props pass values, `&mut`
+  props models, `fn()` props handlers and slots content, so a component covers what a
+  class would, and an element's style comes only from its own attributes or the
+  component it is written in. App-wide defaults belong to the Rust `Theme` passed to
+  `View::show`, not to templates.
 - Expressions are evaluated each pass when the element is drawn, with the same
   read rules as `:disabled`: inside loops, buffered writes show on the next pass.
   Styling never changes identity.
+
+## Style fields
+
+```html
+<button height="40.0" corner_radius="20" palette.normal_bg="$theme.colors.red.l6"
+        :palette.text_color="busy ? $theme.colors.gray.l6 : $theme.colors.red.foreground">Delete</button>
+<select e-model="project" popup_frame.fill="$theme.colors.bg.accent" palette.focus_stroke.width="2.0">...</select>
+<card frame.inner_margin="24" frame.inner_margin.top="8">...</card>
+```
+
+- Each built-in tag whose component has a `Style` takes that `Style`'s fields as
+  attributes named by their Rust field path, joined with dots. The component's
+  preset (`size`, `variant`, `color`, `with_frame`) builds the style first, then
+  the tag's other attributes, then the written fields replace theirs; unwritten
+  fields keep the preset's. Every field also takes `:` with an expression.
+- egui value types expand the same way everywhere: a `Stroke` is `.width` and
+  `.color`; a `CornerRadius` or `Margin` is the whole value (every corner or
+  side) and `.nw`/`.ne`/`.sw`/`.se` or `.left`/`.right`/`.top`/`.bottom` for one,
+  where a part overrides the whole wherever each is written; a `Frame` is
+  `inner_margin`, `outer_margin`, `fill`, `stroke` and `corner_radius`, as on
+  `<frame>`. Colors are `$theme` colors or `Color32` props, lengths `f32`, radii
+  `u8`, margins `i8` (see Numbers), and `egui::Align` is `min`, `center` or `max`.
+- The fields are listed explicitly per component in `src/ecml/style.rs`, and
+  `ecml::style_attributes(tag)` returns them; a new Rust field is not exposed
+  until it is added there. Left out on purpose: `focus_ring`, which the theme sets
+  for accessibility; select's `popup_align`; `Frame::shadow`; text's `underline`
+  and `strikethrough`, which stay bools; and fields a tag already takes under the
+  same name with other rules, such as button's `width`, `icon_left` or `variant`.
+- What each tag takes:
+  - frame: all of `Frame`, over `Frame::new()`; card, field, dialog and drawer:
+    `frame.*`; scroll_area: `outer_frame.*` and `inner_frame.*` (the content
+    margin is `inner_frame.inner_margin`);
+  - button: `padding_x`, `height`, `corner_radius`, `text_size`, `icon_size`,
+    `gap`, `content_align` and `palette.*` (`normal_bg`, `hover_bg`, `active_bg`,
+    `text_color`, `stroke`); icon_button: `width`, `height`, `icon_size`,
+    `corner_radius`, `palette.*`; segmented_control: `selected.*` and
+    `unselected.*`, each a button's;
+  - text_edit: `padding_x`, `height`, `corner_radius`, `text_size`, `palette.*`
+    (`InputPalette`: `normal_bg`, `hover_bg`, `focus_bg`, `text_color`,
+    `placeholder_color`, `border_stroke`, `hover_stroke`, `focus_stroke`,
+    `invalid_stroke`) and `password_toggle_style.*`, an icon_button's; select:
+    `height`, `padding_x`, `corner_radius`, `text_size`, `icon_size`, `gap`,
+    `palette.*` (an `InputPalette`, where focus is the open popup),
+    `arrow_icon_size`, `arrow_icon_color`, `popup_gap` and `popup_frame.*`;
+  - progress: `track_color`, `fill_color`; slider: `height`, `track_height`,
+    `thumb_radius`, `track_color`, `fill_color`, `thumb_color`; switch: `height`,
+    `width`, `on_bg`, `off_bg`, `knob_color`; checkbox: `box_size`,
+    `corner_radius`, `checked_bg`, `border_color`, `check_color`, `gap`.
+- Style fields are not a style sheet: they style one element. Reuse them through
+  a component (see Dynamic styling), and set app-wide defaults in the `Theme`.
 
 ## Numbers
 
@@ -657,9 +767,9 @@ Rust code would:
 
 | Type | Attributes |
 | --- | --- |
-| `i8` (`egui::Margin`) | frame `inner_margin`, `outer_margin` and their sides |
-| `u8` (`egui::CornerRadius`) | frame `corner_radius` and its corners |
-| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; frame `stroke.width`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size` |
+| `i8` (`egui::Margin`) | every margin among the Style fields and its sides, such as frame `inner_margin` or card `frame.outer_margin.top` |
+| `u8` | every `corner_radius` among the Style fields and its corners (`egui::CornerRadius`); multiline text_edit `rows`, `max_rows` |
+| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider `min`, `max`, `step`, `width`; field `label_width`; dialog `width`, `height`; drawer `width`, `animation_duration`; every length among the Style fields, such as `height`, `gap` or a `stroke.width` |
 
 - Literals are Rust decimal literals: `4`, `-4`, `1_000`, `8.0`, `8.`, `1.5e2`.
   A suffix is optional and must match the field (`4_i8`, `4i8`, `8.0_f32`), so
@@ -670,8 +780,8 @@ Rust code would:
   radius as `u8` and a width as `f32`. An `i32` or `i64` binding on a margin is a
   load error naming the expected type. Convert and clamp in the Rust getter
   (`(h / 2.0).clamp(-128.0, 127.0) as i8`).
-- Fields egui restricts further are checked as well: sizes, spacing and
-  `stroke.width` must be finite and nonnegative, and `ratio`, `opacity` and
+- Fields egui restricts further are checked as well: sizes, spacing and the
+  Style field lengths, `stroke.width` among them, must be finite and nonnegative, and `ratio`, `opacity` and
   progress `value` from 0.0 to 1.0. Literals outside the range fail to load. A binding outside it is
   clamped when drawn (NaN to the minimum) and reported through `last_error()` at
   the attribute, until a later pass reads a valid value.
@@ -718,10 +828,33 @@ Rust code would:
   request is repeated once on the next frame, before the field is drawn: a field
   first drawn unfocused can lose a late request on the web, where the text agent
   only takes keyboard input for a field that draws focused.
-- Multiline input is not supported in ECML yet. When it is added to `text_edit`
-  (mapped to `render_multiline`), Enter inserts a newline and `@submit` is
-  rejected on multiline fields; `@cancel` and `@blur` keep their meaning.
-  Single-line-only and multiline-only attributes are validated per mode.
+- On a multiline text_edit Enter inserts a newline, so `@submit` is rejected
+  there; Escape still ends editing (egui drops focus on Escape for multiline
+  editors too), so `@cancel` and `@blur` keep their meaning.
+
+## Multiline text_edit
+
+```html
+<text_edit e-model="note" multiline rows="3" max_rows="8" placeholder="Notes" @blur="save" />
+<text_edit e-model="log" multiline :max_rows="none" read_only />
+```
+
+- `multiline` makes a text_edit draw with `text_edit::render_multiline` instead of
+  `render`. It is a separate attribute rather than a separate tag because Rust
+  keeps both in one module with one `Style` and `Options`, as egui does with
+  `TextEdit::multiline`. It takes only a constant (the shorthand or `"true"`),
+  since it decides which other attributes are valid.
+- `rows` maps to the `rows` parameter, the rows shown at least; it defaults to 4,
+  egui's `desired_rows` default, and must be at least 1. `max_rows` maps to
+  `Style::max_rows`: left out it keeps the Style's default (5), and `none` lets
+  the field grow with its text without a limit. Past the limit the text scrolls
+  inside the frame. Both are `u8`, since ECML has no `usize`; when both are
+  constants, `max_rows` below `rows` is a load error (Rust silently uses the
+  larger one).
+- `input_type`, `password_toggle_aria_label` and `@submit` are rejected on a
+  multiline text_edit (passwords are single-line in Rust; Enter starts a new
+  line), and `rows` and `max_rows` on a single-line one. Every other attribute,
+  including `autofocus` and the other events, works in both modes.
 
 ## Pointer state and visibility
 
@@ -848,19 +981,22 @@ View::<State>::builder()
 <switch e-model="dark" aria_label="Dark mode" />
 ```
 
-- `aria_label` on button, checkbox, switch, icon and progress maps to the
-  components' `Options::aria_label`, and on icon_button to the `aria_label`
+- `aria_label` on button, checkbox, switch, icon, progress, select, slider and
+  text_edit maps to the components' `Options::aria_label`, and on icon_button to the `aria_label`
   parameter of `icon_button::render`, which is why it is required there: the name screen readers announce, replacing the visible
   text, like HTML `aria-label`. It is never drawn. Use it when the visible text
   alone is unclear (many rows' "Delete") or missing (a checkbox without content, a
-  switch).
+  switch, an input without a visible label). A text_edit's `placeholder` is not a
+  name: it is exposed as the placeholder and disappears once there is text. A
+  select's name is read with its selected text, which stays its value.
 - Like `placeholder` it interpolates, and `:aria_label` picks between texts with a
   condition (see Dynamic styling).
 - An icon without `aria_label` is decorative and skipped by screen readers; with
   one it is read as an image. A progress bar's name is read with its percentage.
-- Other elements reject it: text is read as itself, layouts and templates draw no
-  control, and text_edit has no name override in Rust yet. Labelling a text_edit
-  (Rust `field` already links a visible label) and other ARIA properties are future
+- Other elements reject it: text is read as itself, and layouts and templates
+  draw no control. A visible label names its control through `<field>` (see Field),
+  which also names a segmented_control's group; outside a field the group has no
+  name and each choice is read with its own text. Other ARIA properties are future
   work.
 
 ## Tooltips
@@ -888,24 +1024,465 @@ View::<State>::builder()
 </segmented_control>
 ```
 
-- `e-model` takes a `String` model. Each `<choice>` maps to one entry of the
-  `choices` parameter of `segmented_control::render`: `value` is what the model
-  takes when it is chosen, and its text content, with interpolation, the label.
-  Choices are told apart by position when drawing, so values only need to be
-  unique; a duplicate is a load error.
-- `<choice>` is not a component: it is valid only directly inside
-  segmented_control, takes only `value` (no `id`, `visible` or directives) and
-  holds only text. A segmented_control holds at least one choice and nothing else.
+- `e-model` takes a `String` model. Each choice maps to one entry of the
+  `choices` parameter of `segmented_control::render`; see Choices for how they
+  are written. Choices are told apart by position when drawing.
 - A model matching no value selects nothing; the group's Tab stop is then its
   first choice, as in Rust. The model is written only when a choice is activated.
 - Rust enums are mapped in the binding's getter and setter; ECML has no enum
   values.
 
+## Choices
+
+```html
+<select e-model="project" placeholder="Pick a project">
+    <choice value="">All projects</choice>
+    <choice e-for="p in projects" :value="p.id">{{ p.name }}</choice>
+    <template e-for="m in members">
+        <choice e-if="m.active" :value="m.id">{{ m.name }}</choice>
+    </template>
+</select>
+```
+
+segmented_control and select share these rules for their choices:
+
+- `<choice>` is not a component and is valid only in segmented_control or select.
+  `value` is the String written to the model when it is chosen: a constant (with
+  interpolation), or with `:value` a String binding or `cond ? 'a' : 'b'`. Its
+  text content, with interpolation, is the label. A `<choice>` holds only text
+  and takes no `id` or `visible`.
+- A `<choice>` may carry `e-for`, `e-if`, `e-else-if` and `e-else`, as Vue's
+  `<option v-for>`: `e-for` repeats the `<choice>` itself, and the alias is
+  available in its attributes and text. As on any element, `e-for` and a
+  conditional cannot share an element; to filter rows, filter in the Rust list
+  reader, or wrap a `<choice e-if>` in a `<template e-for>`.
+- The container holds only `<choice>` elements and `<template>` elements that
+  hold only choices (they may nest). Such a `<template>` only groups and carries
+  directives; it takes no `id` or `visible`. The container must contain at least
+  one `<choice>` element, but may have no choices at run time (an empty list).
+- Duplicate constant values among unconditional choices at one level are load
+  errors. Other duplicates (from loops, bindings or branches) only show at run
+  time: the first one is kept, the rest are skipped and reported through the
+  error window and `last_error()`, as duplicate list keys are.
+
+## Select
+
+```html
+<select e-model="priority" size="sm" width="200.0" placeholder="Choose a priority" :is_invalid="missing_priority">
+    <choice value="low">Low</choice>
+    <choice value="high">High</choice>
+</select>
+```
+
+- It maps to `select::render`, and draws each popup entry with
+  `select::render_item`. See Choices for how choices are written.
+- `e-model` takes a `String` or `Option<String>` model. The trigger shows the
+  label of the choice matching the model, or the placeholder when none matches
+  (or the model is `None`). Choosing writes the choice's value (as `Some` for an
+  `Option<String>`) and closes the popup. select never writes `None` itself;
+  clear it from a handler or another control.
+- `size` (`xs`, `sm`, `md`, `lg`, mapping to `SelectSize`) and `color` (a color
+  scale) go to `Style::new`. `width` maps to `Style::width` and is an optional
+  attribute that takes `none`; `popup_max_height` is an f32 that maps to
+  `Style::popup_max_height`.
+- `placeholder` (text with interpolation, defaulting to Rust's "Select..."),
+  `disabled` and `is_invalid` map to the `Options` fields of the same names and
+  take `:` expressions; the bool ones take the shorthand. `popup_close_behavior`
+  is not exposed yet: choosing always closes the popup.
+- The popup id derives from the element's ECML identity, so several selects,
+  including ones in loops, never interfere. Keyboard navigation is the Rust
+  component's.
+- `aria_label` maps to `Options::aria_label`; see Accessible names.
+
+## Slider
+
+```html
+<slider e-model="volume" min="0.0" max="100.0" step="1.0" width="200.0" aria_label="Volume" />
+<slider e-model="ratio" :min="lo" :max="hi" :disabled="locked" />
+```
+
+- It maps to `slider::render`. `e-model` takes an `f32` model only, as
+  `render` takes `&mut f32`; convert other number types in the model's getter
+  and setter.
+- `min` and `max` are required f32 attributes forming the `range` parameter, like
+  egui's `Slider::new`. Constants where `max` is not greater than `min` fail to
+  load; bound values that are not are reported through `last_error()`, and the
+  slider then does not respond, as in Rust. Drawing clamps the model into the
+  range and writes it back, as Rust does.
+- `step` maps to `Options::step`, the keyboard increment: an f32 greater than 0
+  (a bound 0 is reported and falls back to one hundredth of the range). As in
+  Rust, dragging is not snapped to it. `width` maps to `Style::width`, which is
+  not an `Option`, so it does not take `none`; left out it keeps the Style's
+  default.
+- `disabled` and `aria_label` map to the `Options` fields. The slider fires no
+  events: like switch and checkbox it only writes its model. Show the value with
+  `{{ }}` text.
+
+## Field
+
+```html
+<field label="Name"><text_edit e-model="name" /></field>
+<field label="Volume" direction="vertical" label_style.size="sm">
+    <slider e-model="volume" min="0.0" max="1.0" />
+</field>
+<field label="Notify {{ user }}" label_width="160.0"><switch e-model="notify" /></field>
+```
+
+- It maps to `field::render`: a label, then one control. The label names the
+  control for screen readers (`labelled_by`, like `<label for>`), and clicking it
+  focuses the control; a switch or checkbox also toggles, on the next frame's first
+  pass, so the write lands where ECML applies interactions.
+- `label` is required text, interpolated like `aria_label`, or `:label` choosing
+  between texts. `direction` is `horizontal` (default, label on the left) or
+  `vertical` (label above), Rust's `FieldDirection`. `label_width` is an f32 mapping
+  to `Style::label_width`, default 120.0; with a constant vertical direction it is
+  a load error, since only a horizontal label has a width. `label_style.*` styles
+  the label (see Language and naming conventions); `selectable` is not among them,
+  as the label is never selectable, so its clicks reach the control.
+- The child is exactly one control: text_edit, select, slider, switch, checkbox,
+  segmented_control or a Rust widget (`x-` tag), whose returned response is the
+  one labelled. Field draws it every pass, so it takes no `e-if`, `e-else-if`,
+  `e-else` or `e-for`; put those on the `<field>`. `visible` is allowed, since a
+  hidden control still has its response. Other tags, imported components, slots and
+  text content are load errors.
+- As in HTML, a control's own name wins: an `aria_label` on it, or a checkbox's text,
+  replaces the field label as the announced name.
+
+## Form
+
+```html
+<form id="signup" @submit="sign_up" @reset="clear">
+    <field label="Email" validate="email_valid"><text_edit e-model="email" /></field>
+    <button @click="$submit">Sign up</button>
+</form>
+<button @click="$submit.signup">Sign up</button>
+```
+
+- It maps to `crate::form` as `Form::show_with_data` would: the state is the draft.
+  Controls write it through `e-model` as usual, and the View keeps no copy of it.
+  Restoring the draft on reset is Rust's job, so `@reset` hands it to the
+  application. `FormState` lives in egui memory, keyed by the form's ECML identity
+  (plus the row key inside loops) and `"ecml_form"`. `FormUi` owns its
+  `FormState`, so the runtime keeps the forms being drawn on a stack during the
+  traversal.
+- Validators are registered with `.validator(name, |s| -> Result<(), String>)`, and
+  a row's with `RowBuilder::validator(name, |s, row| ...)`. They have their own
+  namespace, are used only by `validate`, and cannot be passed as props. Like
+  getters, they run every pass and must not have side effects.
+- `<field validate="...">` must be inside a `<form>` (component expansions and slot
+  contents count), or loading fails. The field goes through
+  `FormUi::field_with_error`: the control is drawn, then the state is validated on
+  the same pass. The key is the field's ECML identity, so each row of a loop
+  validates on its own. While the field shows its error, the message is drawn below
+  it, and its text_edit or select is drawn invalid, OR-ed with the template's
+  `is_invalid`; a Rust widget learns it from `cx.invalid()`. Fields hidden by `e-if`
+  take no part.
+- `$submit` and `$reset` are built-in handlers used like `$close`. Written directly
+  on an `@` attribute, the bare form must be inside a `<form>` and acts on it. The
+  forms `$submit.<id>` and `$reset.<id>` may be written anywhere, but the id must
+  name a `<form>` in the same frame (file), under the same rule as
+  `$contains_pointer.<id>`: inside loops, only one in the same row. The handler
+  runs during the traversal. If the target form is being drawn (the button is
+  inside it), the request applies on this pass; otherwise it is written to the
+  form's `FormState` in memory and applies the next time the form is shown.
+- Only the frame's first pass writes `FormState` back to memory, and `@submit` and
+  `@reset` are only queued on that pass. A request made at the end of the first
+  pass is therefore handled on the next frame's first pass, instead of being taken
+  by a later pass that runs no handlers. `submit_on_enter` maps to
+  `Form::submit_on_enter` and defaults to `true`. Forms do not nest.
+
+## Dialog and drawer
+
+```html
+<dialog e-model="confirm_open" title="Delete {{ todo.title }}?" width="360.0">
+    <text>This cannot be undone.</text>
+    <template #footer>
+        <layout main_dir="right_to_left" item_spacing.x="8.0">
+            <button color="$theme.colors.red" @click="delete">Delete</button>
+            <button variant="ghost" @click="$close">Cancel</button>
+        </layout>
+    </template>
+</dialog>
+
+<drawer e-model="filters_open" side="left" aria_label="Filters">
+    <template #header><text size="heading">Filters</text></template>
+    <field label="Done"><switch e-model="hide_done" /></field>
+</drawer>
+```
+
+- `<dialog>` maps to `dialog::render` and `<drawer>` to `drawer::render`; both fill
+  `modal::Slots`. The runtime calls them on every pass with the model's value, so a
+  drawer's exit animation needs nothing from the template.
+- `e-model` is required and takes a writable bool. Every close request (Escape, a
+  backdrop click, the header's close button, `$close`) writes `false` once, on the
+  frame's first pass, like any model write. A setter that ignores `false` keeps the
+  modal open, which is how a template vetoes closing, for example while there are
+  unsaved changes; the setter only sees `false`, not the reason. Opening is any
+  write of `true`, usually from a handler.
+- Slots, written like a component's: loose children are the body, which scrolls;
+  `<template #footer>` the footer; `<template #header>` the header. `title`
+  (interpolated, or `:title`) draws `modal::render_header` instead, which also
+  names the modal for screen readers; `title` together with `#header` is a load
+  error. Without `title` the modal needs `aria_label`, mapping to
+  `Options::aria_label`, so it is never unnamed: a modal with neither is a load
+  error. `close_aria_label` maps to `HeaderOptions` and needs `title`; a `#header`
+  draws its own buttons. Other slot names are load errors.
+- `close_on_escape` and `close_on_backdrop` map to `Options`, default `true`, and
+  take the bool shorthand and `:`. `backdrop_color` is one `$theme` color.
+  `frame.*` takes `<frame>`'s attributes (see Style fields): written fields apply
+  over the theme's frame. A dialog's
+  `width` and `height` set `Style::size` and take `none`, which is 0.0, sized by
+  its content. A drawer's `side` is `left` or `right` (default), `width` the panel's
+  width and `animation_duration` its slide in seconds.
+- `$close` is a built-in handler, valid wherever a handler is (`@click` and the
+  other `@` attributes, a `fn()` prop): it closes the innermost dialog or drawer it
+  is drawn in, through the same `false` write. Written directly as an `@`
+  attribute, it must be inside a `<dialog>` or `<drawer>` in the template
+  (component expansion and slot content count); passed to a `fn()` prop it is not
+  checked, since the component may draw it inside its own modal. Outside any modal
+  it does nothing.
+- Neither takes space where it is written, so `visible` is rejected; `e-if`,
+  `e-for` and `id` work as on any element. With an `id`, `View::response(id)` and
+  `$contains_*` see the modal's area while it is shown. Content keeps its own
+  identity, so ids inside are written as anywhere else.
+
+## Scroll area
+
+```html
+<scroll_area id="todo_list" max_height="240.0" inner_frame.inner_margin="8">
+    <layout e-for="todo in todos" id="row" main_dir="left_to_right" item_spacing.x="8.0">
+        <checkbox e-model="todo.done" aria_label="{{ todo.title }}" />
+        <text>{{ todo.title }}</text>
+    </layout>
+</scroll_area>
+<scroll_area with_frame scroll_axes="both" :max_height="compact ? 160.0 : none">...</scroll_area>
+```
+
+- It maps to `scroll_area::render`. By default it uses `Style::new(theme)`, with
+  no frame or padding; `with_frame` uses `Style::new_with_frame(theme)`, the card
+  frame with 4 points of padding. `with_frame` takes only a constant, since it
+  picks the constructor.
+- `scroll_axes` maps to `ScrollAxes`: `vertical` (default), `horizontal` or
+  `both`. Like `main_dir`, it takes only a constant.
+- `max_height` and `min_height` are f32 and map to the `Option<f32>` fields of
+  the same name in `Style`, so they are optional attributes that take `none` or
+  an `Option<f32>` binding. Without `max_height`, the area grows at most to the
+  parent's remaining height.
+- `auto_shrink` sets both axes and `auto_shrink.x` and `auto_shrink.y` override
+  one, mapping to `Style::auto_shrink: [bool; 2]`, which defaults to true; all
+  take `:` conditions.
+- `outer_frame.*` and `inner_frame.*` are its two frames (see Style fields): the
+  outer one draws the border and background, and `inner_frame.inner_margin` is
+  the margin around the content, which `Style::padding` sets in Rust. Fields not
+  written keep the constructor's (no margin without a frame, 4 with
+  `with_frame`).
+- Children are drawn in the scrolled content, top-down as egui lays them out by
+  default; write a `<layout>` inside for another direction.
+- Identity: egui memory keeps the scroll position, and the `id_salt` is the
+  element's ECML identity (explicit id or structural path, plus the row key in
+  loops), so the position follows the element. An explicit id keeps it when the
+  template's structure changes.
+- It returns the Response of the whole area, frame included, for
+  `View::response`, `$contains_pointer` and `visible`. It has no events.
+- Programmatic scrolling (`Options::scroll_offset`) and egui's
+  `stick_to_bottom` are not supported yet: as bound values they would force the
+  position every frame, so they need one-shot commands. A Rust widget covers
+  them meanwhile.
+
+## Optional values and none
+
+```rust
+View::<State>::builder()
+    .bind("selected_name", |s| s.selected.as_ref().map(|p| p.name.clone())) // Option<String>
+    .bind("limit", |s| s.limit)                                              // f32
+```
+
+```html
+<button :icon_left="loading ? none : save_icon" :tooltip="selected_name">Save</button>
+<button :width="compact ? 96.0 : none">Open</button>
+```
+
+- Optionality belongs to the target, not to a new kind of value. Attributes that
+  are `Option` in Rust (such as button's `icon_left`, `icon_right`, `width` and
+  `tooltip`, the controls' `aria_label`, and text_edit's `placeholder`) and Rust
+  widget props declared as `Option<T>` are optional targets. The exact list is
+  the schema's, and each attribute's description says so.
+- `none` is a reserved word valid only in the value position of an expression.
+  It means "no value", the same as leaving the attribute out. It is valid only on
+  optional targets; on a required one it is a load error. The constant
+  `tooltip="none"` is still the text "none": only a bare `none` inside a `:`
+  expression is reserved.
+- `.bind()` and the row `.bind()` may return `Option<T>`, where `T` is one of the
+  existing value types. `BindingValue` is implemented for `Option<T>`, and
+  `ValueKind` records whether a kind is optional.
+- Typing stays strict and widens in one direction only:
+  - A `T` binding or literal may be used on an optional target and is wrapped in
+    `Some`, just as a writable path may be passed to a `T` prop.
+  - An `Option<T>` binding may be used only on an optional target; it is never
+    unwrapped, and using it on a required target is an error.
+  - `{{ }}` interpolation, `e-if` and condition terms reject `Option`. What to
+    show for no value, or whether it counts as true, is decided in the Rust
+    getter; ECML defines no implicit rule such as "none is false".
+- `.model()` may register an `Option<T>` too, but for now only select's
+  `e-model` takes an `Option<String>` model (see Select); any other `e-model` or
+  `&mut` prop rejects an Option model. `Option<T>` in an ECML component's
+  `define Props` is left for later and will follow the same rules.
+
+## Rust widgets (x- tags)
+
+Rust widgets are ECML's escape hatch: any component ECML has no adapter for yet,
+or the application's own egui code, can be registered as a widget and drawn from
+a template with an `x-` prefixed tag.
+
+```rust
+View::<State>::builder()
+    // A leaf widget returns the Response it drew
+    .widget("chart", |w| w
+        .prop::<f32>("max")
+        .prop::<Option<String>>("title")
+        .show(|ui, cx| {
+            let max = cx.prop::<f32>("max");
+            let title = cx.prop::<Option<String>>("title");
+            my_chart(ui, &cx.state().points, max, title.as_deref())
+        }))
+    // A container declares slots; Rust decides where the ECML content goes
+    .widget("panel", |w| w
+        .slots(["default", "header"])
+        .show(|ui, cx| {
+            egui::Frame::group(ui.style())
+                .show(ui, |ui| {
+                    cx.slot("header", ui);
+                    ui.separator();
+                    cx.slot("default", ui);
+                })
+                .response
+        }))
+    // Changing state: copy, edit, then submit with cx.update
+    .widget("volume", |w| w.show(|ui, cx| {
+        let mut volume = cx.state().volume;
+        let response = ui.add(egui::Slider::new(&mut volume, 0.0..=1.0));
+        if response.changed() {
+            cx.update(move |s| s.volume = volume);
+        }
+        response
+    }))
+    // A row widget: cx.row() is the row's data and cx.key() its key, as in the row .on()
+    .list("todos", read, find, key, |rows| rows
+        .widget("avatar", |w| w.show(|ui, cx| avatar(ui, &cx.row().owner))))
+```
+
+```html
+<x-chart id="chart" :max="limit" title="Sales" tooltip="Click to expand"
+         @click="open_detail" @secondary_click="open_menu" />
+
+<x-panel :disabled="busy">
+    <template #header><text>Settings</text></template>
+    <switch e-model="dark" />
+</x-panel>
+
+<layout e-for="todo in todos" main_dir="left_to_right">
+    <x-todo.avatar />
+    <text>{{ todo.title }}</text>
+</layout>
+```
+
+### Naming
+
+- The tag is `x-<name>`, where the name is the registered name (snake_case, as in
+  `x-line_chart`); a row widget is `x-<alias>.<name>`, as in
+  `@click="todo.remove"`. `x-` is a prefix, not part of the name.
+- Built-in tags contain no `-`. Import names may contain `-` today, so a new rule
+  makes an import name starting with `x-` a load error; the `x-` prefix then
+  belongs to Rust widgets alone and cannot collide with a built-in or a
+  component. The parser must accept `.` in tag names (today only attribute names
+  allow it).
+- Names are unique within a scope (the root, or the rows of one list); a
+  duplicate registration fails in `build`.
+
+### Rust registration
+
+- `.widget(name, |w| w ... .show(f))`: `w` is a declaration builder.
+  `.prop::<T>(name)` and `.slots([...])` declare the interface and `.show(f)`
+  supplies the drawing function, returning the finished declaration. Without props
+  or slots, write `|w| w.show(f)`.
+- `f: Fn(&mut egui::Ui, &mut Cx<S>) -> egui::Response`. It is `Fn` rather than
+  `FnMut`, so one widget may nest inside its own slot; use `Cell`/`RefCell` or egui
+  memory for inner mutable state. `Cx` provides:
+  - `state() -> &S`: reads state. Inside loops the lists' iterators borrow the
+    state, so it is read-only everywhere.
+  - `update(impl FnOnce(&mut S) + 'static)`: changes state. Changes are queued
+    and run with the event handlers after the traversal, in tree order, only in
+    each frame's first pass, so a multi-pass frame never repeats them.
+  - `theme() -> &Theme`: the theme passed to `View::show`.
+  - `prop::<T>(name) -> T`: the value the template passed. `T` must match the
+    declaration exactly (compared by `TypeId`); an undeclared name or a wrong type
+    is a bug in the Rust code and panics, naming the declared type.
+  - `slot(name, ui) -> egui::Response`: draws the content the caller filled in,
+    inside `ui`; an unfilled slot draws nothing and returns an empty Response.
+  - `invalid() -> bool`: true while the widget is the control of a
+    `<field validate="...">` that shows its error, like the `invalid` that
+    `FormUi::field` passes to its closure; false otherwise. Controls in its slots
+    do not inherit it.
+- A row widget's drawing function receives a `RowCx<S, T, K>`, which works as a
+  `Cx<S>` and adds `row() -> &T` (the row's data) and `key() -> &K` (the same key
+  path the row `.on()` receives).
+- The borrow returned by `state()` cannot coexist with `slot()`, which the borrow
+  checker enforces.
+- A prop type `T` is one of the existing value types or its `Option` (see
+  "Optional values and none"). Theme colors, scales and variants cannot be props;
+  a widget that needs them reads `cx.theme()` itself.
+
+### Template attributes
+
+- Common: `id`, `visible`/`:visible`, and the `e-if`, `e-else-if`, `e-else` and
+  `e-for` directives.
+- `disabled`/`:disabled` wraps the whole widget in `ui.add_enabled_ui`, so slot
+  content is disabled with it.
+- `tooltip`/`:tooltip` calls `tooltip::render` with the returned Response, with
+  the same rules as on button.
+- Events: `@click`, `@double_click` and `@secondary_click` map to the returned
+  Response's `clicked()`, `double_clicked()` and `secondary_clicked()`, named
+  after egui. Handlers take no arguments, may be root or row handlers, and run
+  like every other event: after the traversal, in tree order, only in each
+  frame's first pass.
+- Props: `name="..."` is a constant and `:name="..."` an expression, with the
+  grammar and type checks of "Dynamic styling"; optional props accept `none`. A
+  missing required prop or an undeclared prop is a load error. Constants of
+  String props support `{{ }}` interpolation.
+- Slots follow the ECML component rules: direct children fill `default` and
+  `<template #x>` fills `x`; only declared slots may be filled. A widget that
+  declares no slots takes no children.
+- `$contains_pointer.<id>`, `$contains_focus.<id>` and `View::response("<id>")`
+  use the returned Response.
+
+### Runtime semantics
+
+- The drawing function receives the current `ui` at the element's position,
+  without an extra layout around it, and egui decides its size, so the parent
+  layout's direction and spacing apply to it as usual.
+- Identity: like every element, the widget is drawn in a Ui whose `scope_id` is
+  its ECML identity (explicit id or structural path, plus the row key in loops),
+  so when one widget appears in many rows, the state it keeps in egui memory stays
+  separate per row.
+- egui may run the drawing function several times in a multi-pass frame, but it
+  only reads state, and `cx.update` queues only in the first pass, so "at most
+  one commit per frame" still holds. Changes apply after the traversal: later
+  elements in the same frame still read the old value, and the next frame shows
+  the new one (a change requests a repaint).
+- Slot content is compiled in the caller's frame, with the caller's names,
+  aliases, ids and loop depth; its `e-model` writes and handlers follow the usual
+  ECML contract. Each slot is drawn at most once per frame to keep ids unique;
+  drawing a slot twice or drawing an undeclared slot is a bug in the Rust code and
+  panics.
+- Hot reload replaces only the template tree; registered widgets and their
+  closures are kept.
+
 ## Extending ECML
 
 For a new component/property, define its name, type, defaults, supported dynamic
 bindings/events, scope, and identity implications. Add schema validation and a
-renderer mapping to an existing component or native layout operation. Include a
+renderer mapping to an existing component or native layout operation. A component's `Style` fields go in its schema in `src/ecml/style.rs`, which the
+compiler, the runtime and `style_attributes` share. Include a
 positive test and a meaningful failure/behavior regression. Document new syntax
 on the gallery's ECML page with an editable demo (a template in
 `examples/gallery/ecml_docs/templates/` plus en/zh/ja copy), and update both
@@ -914,13 +1491,18 @@ designed here first and moves to the gallery once implemented; runtime contracts
 and invariants stay here. New ECML examples are only for complete application
 scenarios and are named `ecml_*`.
 
-Current adapters are layout, frame, template, slot, card, separator, text, button,
-icon_button, icon, progress, segmented_control, text_edit, switch and checkbox,
-plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives and imported
-components. Events
-are `@click`, the text_edit events and the text click events above. Other events,
-multiline input, Rust-computed style values, other `$theme` fields, nested state
-paths, custom Rust slots, scoped slots, recursive components, more types/components, derive helpers, lazy models and browser hot reload are
+Current adapters are layout, frame, template, slot, card, scroll_area, separator,
+text, button, icon_button, icon, progress, segmented_control, select, slider,
+text_edit (single-line and multiline), switch, checkbox, field, form, dialog and
+drawer,
+plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported
+components and Rust widgets as `x-` tags. Events are `@click`, the text_edit
+events, the text click events, and `@click`, `@double_click` and
+`@secondary_click` on Rust widgets; the built-in handler `$close` closes a dialog
+or drawer, and `$submit` and `$reset` submit or reset a form. Optional attributes take `none` and
+read-only `Option` bindings. Other events,
+Rust-computed style values, other `$theme` fields, nested state
+paths, scoped slots, recursive components, more types/components, derive helpers, lazy models and browser hot reload are
 future work, not accepted syntax. A derive helper must remain optional and
 generate the same explicit registration model.
 

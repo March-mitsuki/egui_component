@@ -204,11 +204,11 @@ pub fn render<R>(
             }
             frame.inner
         });
-        if let Some(open) = open {
-            if response.header_response.clicked() {
-                *open = !*open;
-                ui.ctx().request_repaint();
-            }
+        if let Some(open) = open
+            && response.header_response.clicked()
+        {
+            *open = !*open;
+            ui.ctx().request_repaint();
         }
         focus::ring(
             ui,

@@ -19,6 +19,7 @@ pub mod icon;
 pub mod icon_button;
 pub mod icon_menu_button;
 pub mod menu_button;
+pub mod modal;
 pub mod navigation;
 pub mod progress;
 pub mod scroll_area;

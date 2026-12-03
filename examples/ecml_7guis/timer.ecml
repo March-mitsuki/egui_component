@@ -1,0 +1,23 @@
+<!-- 4. Timer: Rust advances the elapsed time every frame up to the duration. Moving the
+     slider changes the duration at once; Reset starts again from zero. -->
+<layout item_spacing.y="12.0">
+    <!-- A field labels controls only; a progress bar is named by its aria_label. -->
+    <layout main_dir="left_to_right" cross_align="center">
+        <layout width="104.0"><text>Elapsed</text></layout>
+        <progress id="elapsed" :value="timer_ratio" width="320.0" height="8.0" aria_label="Elapsed time" />
+    </layout>
+    <layout main_dir="left_to_right">
+        <frame inner_margin.left="104">
+            <text size="sm" color="$theme.colors.fg.subtle">{{ elapsed_text }}</text>
+        </frame>
+    </layout>
+    <field label="Duration" label_width="96.0">
+        <slider id="duration" e-model="duration" min="0.0" max="30.0" step="0.5" width="320.0" />
+    </field>
+    <layout main_dir="left_to_right">
+        <frame inner_margin.left="104">
+            <text size="sm" color="$theme.colors.fg.subtle">{{ duration_text }}</text>
+        </frame>
+    </layout>
+    <button id="reset_timer" @click="reset_timer">Reset</button>
+</layout>

@@ -4,7 +4,7 @@ use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
 use crate::{
     components::icon_button,
     consts::FONT_MANAGER,
-    theme::{Color, TextEditPalette, TextEditSize, TextEditVariant, Theme},
+    theme::{Color, InputPalette, TextEditSize, TextEditVariant, Theme},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -20,12 +20,13 @@ pub struct Style {
     pub height: f32,
     pub corner_radius: CornerRadius,
     pub text_size: f32,
-    pub palette: TextEditPalette,
+    pub palette: InputPalette,
     /// 是否强制固定宽度（None = 占满可用宽度）
     pub width: Option<f32>,
 
     pub variant: TextEditVariant,
-    pub icon_button_style: icon_button::Style,
+    /// The show/hide button of password inputs.
+    pub password_toggle_style: icon_button::Style,
     /// Multiline only: the editor grows with its text up to this many rows,
     /// then scrolls inside its frame. `None` grows without limit. Defaults
     /// to 5; set it equal to `rows` for a fixed height like an HTML textarea.
@@ -84,9 +85,9 @@ impl Style {
             TextEditSize::Md => crate::theme::ButtonSize::Sm,
             TextEditSize::Lg => crate::theme::ButtonSize::Md,
         };
-        let icon_button_style = icon_button::Style::new(
+        let password_toggle_style = icon_button::Style::new(
             theme,
-            color.clone(),
+            color,
             button_size,
             crate::theme::ButtonVariant::Ghost,
         );
@@ -100,7 +101,7 @@ impl Style {
             palette,
             width: None,
             variant,
-            icon_button_style,
+            password_toggle_style,
             max_rows: Some(5),
         }
     }
@@ -289,7 +290,7 @@ impl Style {
         self
     }
 
-    pub fn palette(mut self, palette: TextEditPalette) -> Self {
+    pub fn palette(mut self, palette: InputPalette) -> Self {
         self.palette = palette;
         self
     }
@@ -318,9 +319,16 @@ pub struct Options<'a> {
     pub disabled: bool,
     /// Allow selection and copying while preventing edits.
     pub read_only: bool,
+    /// Draws the invalid border, e.g. after failed validation, and marks the
+    /// input invalid for screen readers, like `aria-invalid`.
+    pub is_invalid: bool,
     /// Accessible name of the password visibility toggle. Defaults to
     /// "Show password"; the pressed state tells whether it is visible.
     pub password_toggle_aria_label: &'a str,
+    /// Screen-reader name of the input, like `aria-label`; never drawn. `None` (default)
+    /// leaves the name to a [`field`](super::field) label, if any. The placeholder is
+    /// not a name: it disappears once there is text.
+    pub aria_label: Option<&'a str>,
 }
 impl Default for Options<'_> {
     fn default() -> Self {
@@ -329,7 +337,9 @@ impl Default for Options<'_> {
             input_type: InputType::Text,
             disabled: false,
             read_only: false,
+            is_invalid: false,
             password_toggle_aria_label: "Show password",
+            aria_label: None,
         }
     }
 }
@@ -354,11 +364,41 @@ impl<'a> Options<'a> {
         self
     }
 
+    pub fn is_invalid(mut self, is_invalid: bool) -> Self {
+        self.is_invalid = is_invalid;
+        self
+    }
+
     /// Localize the password toggle's accessible name.
     pub fn password_toggle_aria_label(mut self, label: &'a str) -> Self {
         self.password_toggle_aria_label = label;
         self
     }
+
+    /// Name the input for screen readers when no visible label names it, e.g.
+    /// "Search".
+    pub fn aria_label(mut self, label: &'a str) -> Self {
+        self.aria_label = Some(label);
+        self
+    }
+}
+
+/// Gives the editor `options.aria_label` as its accessible name, and marks it
+/// invalid with `options.is_invalid`.
+fn set_accessibility(ui: &Ui, response: &egui::Response, options: &Options<'_>) {
+    // An empty label would take precedence over a field's `labelled_by`.
+    let label = options.aria_label.filter(|label| !label.is_empty());
+    if label.is_none() && !options.is_invalid {
+        return;
+    }
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        if let Some(label) = label {
+            node.set_label(label);
+        }
+        if options.is_invalid {
+            node.set_invalid(egui::accesskit::Invalid::True);
+        }
+    });
 }
 
 pub fn render(
@@ -395,7 +435,7 @@ fn render_singleline(
     if password {
         password_visible = ui.data(|data| data.get_temp(visibility_id).unwrap_or(false));
         let icon_right = rect.right() - style.padding_x;
-        let icon_left = icon_right - style.icon_button_style.width;
+        let icon_left = icon_right - style.password_toggle_style.width;
         icon_rect = egui::Rect::from_min_max(
             egui::pos2(icon_left, rect.top()),
             egui::pos2(icon_right, rect.bottom()),
@@ -446,6 +486,7 @@ fn render_singleline(
             .min_size(editor_rect.size())
             .align(egui::Align2::LEFT_CENTER),
     );
+    set_accessibility(ui, &response, &options);
 
     // Render the toggle after the input so Tab order is input -> toggle.
     let mut toggle_hovered = false;
@@ -467,7 +508,7 @@ fn render_singleline(
             &mut button_ui,
             icon,
             options.password_toggle_aria_label,
-            style.icon_button_style.clone(),
+            style.password_toggle_style.clone(),
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand);
         // A toggle button: pressed while the password is visible.
@@ -516,34 +557,44 @@ fn render_singleline(
         ui.painter().rect_stroke(
             rect,
             style.corner_radius,
-            style.palette.border_stroke,
+            style.palette.border(hover, options.is_invalid),
             StrokeKind::Inside,
         );
     }
-    paint_focus(ui, &response, rect, &style);
+    paint_focus(ui, &response, rect, &style, hover, options.is_invalid);
 
     response.rect = rect;
     response
 }
 
-fn paint_focus(ui: &Ui, response: &egui::Response, rect: egui::Rect, style: &Style) {
+/// Draws the border that depends on hover or focus: the flushed underline,
+/// or the focus ring of the other variants.
+fn paint_focus(
+    ui: &Ui,
+    response: &egui::Response,
+    rect: egui::Rect,
+    style: &Style,
+    hover: f32,
+    invalid: bool,
+) {
     let focused = focus::focused(response);
     if style.variant == TextEditVariant::Flushed {
         let stroke = if focused {
-            style.palette.focus_stroke
+            style.palette.focus(invalid)
         } else {
-            style.palette.border_stroke
+            style.palette.border(hover, invalid)
         };
         let y = rect.bottom() - stroke.width / 2.0;
         ui.painter().hline(rect.x_range(), y, stroke);
     } else if focused {
+        let stroke = style.palette.focus(invalid);
         focus::draw_ring(
             ui,
             rect,
             style.corner_radius,
             crate::theme::FocusRing {
-                color: style.palette.focus_stroke.color,
-                width: style.palette.focus_stroke.width,
+                color: stroke.color,
+                width: stroke.width,
             },
         );
     }
@@ -553,49 +604,56 @@ pub fn match_text_edit_palette(
     theme: &Theme,
     color: Option<Color>,
     variant: &TextEditVariant,
-) -> TextEditPalette {
+) -> InputPalette {
     // The focused border is the focus indicator: theme width, and the
     // control's own color when one is given.
     let focus_stroke = Stroke::new(
         theme.focus_ring.width,
         color.map_or(theme.focus_ring.color, |c| c.normal()),
     );
+    let invalid_stroke = Stroke::new(1.0_f32, theme.colors.red.normal());
 
     match variant {
         TextEditVariant::Subtle => {
             // 有底色填充，无边框，focus 时出现 focus ring
-            TextEditPalette {
+            InputPalette {
                 normal_bg: theme.colors.fg.base.gamma_multiply(0.06),
                 hover_bg: theme.colors.fg.base.gamma_multiply(0.1),
                 focus_bg: theme.colors.fg.base.gamma_multiply(0.06),
                 text_color: theme.colors.fg.base,
                 placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
                 border_stroke: Stroke::new(1.0_f32, Color32::TRANSPARENT),
+                hover_stroke: Stroke::new(1.0_f32, Color32::TRANSPARENT),
                 focus_stroke,
+                invalid_stroke,
             }
         }
         TextEditVariant::Outline => {
             // 透明背景，有边框，focus 时边框变为 focus color
-            TextEditPalette {
+            InputPalette {
                 normal_bg: Color32::TRANSPARENT,
                 hover_bg: Color32::TRANSPARENT,
                 focus_bg: Color32::TRANSPARENT,
                 text_color: theme.colors.fg.base,
                 placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
                 border_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.25)),
+                hover_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.4)),
                 focus_stroke,
+                invalid_stroke,
             }
         }
         TextEditVariant::Flushed => {
             // 透明背景，只有底部边线，focus 时底线变为 focus color
-            TextEditPalette {
+            InputPalette {
                 normal_bg: Color32::TRANSPARENT,
                 hover_bg: Color32::TRANSPARENT,
                 focus_bg: Color32::TRANSPARENT,
                 text_color: theme.colors.fg.base,
                 placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
                 border_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.25)),
+                hover_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.4)),
                 focus_stroke,
+                invalid_stroke,
             }
         }
     }
@@ -633,10 +691,12 @@ pub fn render_multiline(
             .fill(style.palette.normal_bg)
             .corner_radius(style.corner_radius)
             .inner_margin(egui::Margin::symmetric(4, 2))
+            // Reserves the border's width; the border itself is painted below,
+            // once hover is known.
             .stroke(if flushed {
                 Stroke::NONE
             } else {
-                style.palette.border_stroke
+                Stroke::new(style.palette.border_stroke.width, Color32::TRANSPARENT)
             });
         let mut read_only_text;
         let buffer: &mut dyn egui::TextBuffer = if options.read_only {
@@ -679,6 +739,7 @@ pub fn render_multiline(
             }
         });
         let response = framed.inner;
+        set_accessibility(ui, &response, &options);
         let rect = framed.response.rect;
         // Clicks on the frame's padding or scrollbar gutter focus the editor,
         // like an HTML textarea, without adding a Tab stop.
@@ -690,7 +751,20 @@ pub fn render_multiline(
         {
             response.request_focus();
         }
-        paint_focus(ui, &response, rect, &style);
+        let hover = ui.ctx().animate_bool_with_time(
+            response.id.with("hover"),
+            ui.is_enabled() && ui.rect_contains_pointer(rect),
+            0.15,
+        );
+        if !flushed {
+            ui.painter().rect_stroke(
+                rect,
+                style.corner_radius,
+                style.palette.border(hover, options.is_invalid),
+                StrokeKind::Inside,
+            );
+        }
+        paint_focus(ui, &response, rect, &style, hover, options.is_invalid);
         response
     })
     .inner
@@ -818,6 +892,49 @@ mod tests {
             _ => None,
         });
         assert_eq!(hint.unwrap().job.sections[0].format.font_id, expected);
+    }
+
+    #[test]
+    fn invalid_border_replaces_the_hover_border_and_tints_the_focus() {
+        let theme =
+            crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+                .unwrap();
+        let palette = Style::new_outline_md(&theme.light).palette;
+        let red = palette.invalid_stroke;
+        assert_ne!(red, palette.border_stroke);
+        for hover in [0.0, 1.0] {
+            assert_eq!(
+                palette.border(hover, true),
+                red,
+                "hover keeps the invalid border"
+            );
+        }
+        assert_eq!(palette.border(1.0, false), palette.hover_stroke);
+        assert_eq!(palette.focus(false), palette.focus_stroke);
+        assert_eq!(
+            palette.focus(true),
+            Stroke::new(palette.focus_stroke.width, red.color)
+        );
+
+        // Both editors paint the invalid border.
+        for multiline in [false, true] {
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(Default::default(), |ui| {
+                let style = Style::new_outline_md(&theme.light);
+                let options = Options::default().is_invalid(true);
+                if multiline {
+                    render_multiline(ui, &mut String::new(), 3, style, options);
+                } else {
+                    render(ui, &mut String::new(), style, options);
+                }
+            });
+            output.textures_delta.clear();
+            let painted = output
+                .shapes
+                .iter()
+                .any(|shape| matches!(&shape.shape, egui::Shape::Rect(r) if r.stroke == red));
+            assert!(painted, "multiline: {multiline}");
+        }
     }
 
     #[test]
@@ -1010,7 +1127,7 @@ mod tests {
                             .height();
                     });
                 },
-                crate::components::scroll_area::Style::new_no_frame(),
+                crate::components::scroll_area::Style::new(&theme.light),
                 Default::default(),
             );
         })

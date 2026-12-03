@@ -1,0 +1,19 @@
+<layout item_spacing.y="8.0">
+    <text>Name: {{ name }}</text>
+    <button variant="outline" @click="open_drawer">Edit profile</button>
+    <drawer e-model="drawer_open" side="right" width="360.0" aria_label="Profile">
+        <!-- A #header replaces title's standard header, so aria_label names the drawer. -->
+        <template #header>
+            <text size="heading">Profile</text>
+        </template>
+        <layout item_spacing.y="8.0">
+            <field label="Name"><text_edit e-model="name" /></field>
+            <field label="Enabled"><switch e-model="enabled" /></field>
+        </layout>
+        <template #footer>
+            <layout main_dir="right_to_left">
+                <button @click="$close">Done</button>
+            </layout>
+        </template>
+    </drawer>
+</layout>

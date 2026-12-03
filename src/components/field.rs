@@ -92,7 +92,7 @@ pub fn render(
             // Give the label cell its real text height so the row centers it
             // against the control; a zero-height cell grows downward from the
             // row's center and sits visibly low next to short controls.
-            let text_height = egui::WidgetText::from(text::rich_text(ui, label, &label_style))
+            let text_height = text::rich_text(ui, label, &label_style)
                 .into_galley(
                     ui,
                     Some(egui::TextWrapMode::Extend),

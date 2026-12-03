@@ -134,19 +134,18 @@ mod tests {
                 .map(|component| component.source()),
         ) {
             for literal in source.split('"').skip(1).step_by(2) {
-                if let Some((namespace, name)) = literal.split_once(':') {
-                    if !namespace.is_empty()
-                        && !name.is_empty()
-                        && namespace
-                            .chars()
-                            .all(|c| c.is_ascii_alphabetic() || c == '.')
-                        && name.chars().all(|c| c.is_ascii_alphanumeric())
-                    {
-                        assert!(
-                            CATALOGS[0].0.contains_key(literal),
-                            "unknown translation key: {literal}"
-                        );
-                    }
+                if let Some((namespace, name)) = literal.split_once(':')
+                    && !namespace.is_empty()
+                    && !name.is_empty()
+                    && namespace
+                        .chars()
+                        .all(|c| c.is_ascii_alphabetic() || c == '.')
+                    && name.chars().all(|c| c.is_ascii_alphanumeric())
+                {
+                    assert!(
+                        CATALOGS[0].0.contains_key(literal),
+                        "unknown translation key: {literal}"
+                    );
                 }
             }
         }

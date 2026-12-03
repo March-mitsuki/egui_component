@@ -41,7 +41,7 @@
 
 ```toml
 [dependencies]
-egui_component = "0.3.0"
+egui_component = "0.4.0"
 ```
 
 ### 先行版 (直接添加我们的 dev branch)
@@ -62,7 +62,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 | `full` | 以上全部 |
 
 ```toml
-egui_component = { version = "0.3.0", features = ["full"] }
+egui_component = { version = "0.4.0", features = ["full"] }
 ```
 
 ### 可选日历组件
@@ -70,7 +70,7 @@ egui_component = { version = "0.3.0", features = ["full"] }
 `calendar` 和 `date_picker` 依赖日期库 [`time`](https://crates.io/crates/time)，因此放在 `calendar` feature 之后：
 
 ```toml
-egui_component = { version = "0.3.0", features = ["calendar"] }
+egui_component = { version = "0.4.0", features = ["calendar"] }
 ```
 
 未启用该 feature 时，这两个组件和 `time` 依赖都不会被编译。
@@ -80,7 +80,7 @@ egui_component = { version = "0.3.0", features = ["calendar"] }
 带语法高亮的 `code` 组件依赖开启了 [`syntect`](https://crates.io/crates/syntect) 的 `egui_extras`，体积较大，因此放在 `code` feature 之后：
 
 ```toml
-egui_component = { version = "0.3.0", features = ["code"] }
+egui_component = { version = "0.4.0", features = ["code"] }
 ```
 
 ### 图片加载器
@@ -98,7 +98,7 @@ egui_extras = { version = "0.37", features = ["http", "file", "image"] }
 启用 `lucide_icon` feature 即可使用完整的 Lucide SVG 图标集：
 
 ```toml
-egui_component = { version = "0.3.0", features = ["lucide_icon"] }
+egui_component = { version = "0.4.0", features = ["lucide_icon"] }
 ```
 
 ```rust
@@ -153,7 +153,7 @@ fn my_page(ui: &mut egui::Ui) {
 cargo run --example gallery
 ```
 
-浏览器版的本地运行与构建方法见[贡献指南](CONTRIBUTE.zh.md#开发环境)。
+浏览器版的本地运行与构建方法见[贡献指南](CONTRIBUTING.zh.md#开发环境)。
 
 ### 在 bevy 中使用
 
@@ -192,7 +192,7 @@ Noto Sans CJK 这类中日韩字体合集，各个字形覆盖的字符相同，
 
 Gallery 的 **Text** 页面提供字体切换、缺字回退和字体 URL 加载示例。
 
-### ECML 原型（可选）
+### ECML（可选）
 
 启用 `ecml` feature，可使用与组件模块同名的标签声明界面，并在原生 Debug 应用中热更新模板、保留 Rust 状态。
 
@@ -200,7 +200,9 @@ Gallery 的 **Text** 页面提供字体切换、缺字回退和字体 URL 加载
 cargo run --features ecml --example ecml_hello_world
 ```
 
-运行后编辑 `examples/ecml_hello_world/counter.ecml`。目前支持内置 `layout`、`template`、`slot` 以及 `text`、`button`、`text_edit`、`switch`、`checkbox` 组件，列表用 `e-for` 渲染，条件分支用 `e-if`/`e-else-if`/`e-else`，一个文件还可以把其他 `.ecml` 文件作为组件导入。`cargo run --features ecml --example ecml_todo_app` 运行一个完整的 todo 应用。这是实验性原型。语法及可交互 demo 见 Gallery 的 [ECML 页面](https://march-mitsuki.github.io/egui_component/zh/ecml/set-up-a-view)，接入方式与热更新见 [ECML 示例说明](examples/ecml_hello_world/README.md)。
+运行后编辑 `examples/ecml_hello_world/counter.ecml`。
+
+这是**实验性**原型。语法及可交互 demo 见 Gallery 的 [ECML 页面](https://march-mitsuki.github.io/egui_component/zh/ecml/set-up-a-view)，接入方式与热更新见 [ECML 示例说明](examples/ecml_hello_world/README.md)。
 
 ## 🌍 谁在用 egui_component ?
 
@@ -210,7 +212,7 @@ cargo run --features ecml --example ecml_hello_world
 
 ## 参与贡献
 
-欢迎参与贡献，详见[贡献指南](CONTRIBUTE.zh.md)。
+欢迎参与贡献，详见[贡献指南](CONTRIBUTING.zh.md)。
 
 ## 📄 LICENSE
 

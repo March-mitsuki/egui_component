@@ -1,7 +1,8 @@
 //! Animated modal drawers. Call [`render`] every frame, including while closed,
 //! so the caller-owned `open` state can drive the exit animation.
+use super::modal::{CloseReason, Slots};
 use crate::theme::Theme;
-use egui::{Context, Id, Ui};
+use egui::{Context, Id};
 use egui_component_style_macros::FrameModifier;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,15 +52,6 @@ impl Style {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CloseReason {
-    Escape,
-    Backdrop,
-    CloseButton,
-    /// Content called `ui.close()`, for example a Cancel button.
-    Content,
-}
-
 pub struct DrawerResponse<R> {
     /// Absent when fully closed. The builder closure is only called while visible.
     pub inner: Option<R>,
@@ -75,90 +67,33 @@ impl<R> DrawerResponse<R> {
     }
 }
 
-type Slot<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
-/// Optional slots, rendered in a fixed layout regardless of registration order.
-/// Each slot may be registered once; registering again replaces it.
-#[derive(Default)]
-pub struct Drawer<'a> {
-    header: Option<Slot<'a>>,
-    body: Option<Slot<'a>>,
-    footer: Option<Slot<'a>>,
-}
-impl<'a> Drawer<'a> {
-    pub fn header(&mut self, render: impl FnOnce(&mut Ui) + 'a) {
-        self.header = Some(Box::new(render));
-    }
-    pub fn body(&mut self, render: impl FnOnce(&mut Ui) + 'a) {
-        self.body = Some(Box::new(render));
-    }
-    pub fn footer(&mut self, render: impl FnOnce(&mut Ui) + 'a) {
-        self.footer = Some(Box::new(render));
-    }
-}
-
-/// Options for [`render_header`].
-#[derive(Clone, Copy, Debug)]
-pub struct HeaderOptions<'a> {
-    /// Screen-reader name of the close button, like `aria-label`. Defaults to "Close".
-    pub close_aria_label: &'a str,
-}
-impl Default for HeaderOptions<'_> {
-    fn default() -> Self {
-        Self {
-            close_aria_label: "Close",
-        }
-    }
-}
-
-/// Standard title and close button. Returns whether the close button was clicked.
-/// Call `ui.close()` (as this helper does) to request closing the drawer.
-/// The title also names the drawer for screen readers.
-pub fn render_header(ui: &mut Ui, theme: &Theme, title: &str, options: HeaderOptions<'_>) -> bool {
-    let mut clicked = false;
-    ui.horizontal(|ui| {
-        let title = super::text::render(
-            ui,
-            title,
-            super::text::Style::new_heading(theme),
-            Default::default(),
-        );
-        super::modal_focus::label_dialog(ui.ctx(), title.id);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            clicked = super::icon_button::render(
-                ui,
-                crate::icon::ICONS.close.clone(),
-                options.close_aria_label,
-                super::icon_button::Style::new_ghost_sm(theme),
-            )
-            .clicked();
-            if clicked {
-                ui.close();
-            }
-        });
-    });
-    if clicked {
-        ui.data_mut(|data| data.insert_temp(ui.scope_id().with("drawer-close-button"), true));
-    }
-    clicked
-}
-
 /// Behavior of [`render`], separate from visual styling.
 #[derive(Clone, Copy, Debug)]
-pub struct Options {
+pub struct Options<'a> {
+    /// Screen-reader name of the drawer, like `aria-label`. Needed when the header is
+    /// not [`render_header`](super::modal::render_header), whose title already
+    /// names it (like `aria-labelledby`, which screen readers prefer).
+    pub aria_label: Option<&'a str>,
     /// Request closing on Escape. Defaults to `true`.
     pub close_on_escape: bool,
     /// Request closing on a backdrop click. Defaults to `true`.
     pub close_on_backdrop: bool,
 }
-impl Default for Options {
+impl Default for Options<'_> {
     fn default() -> Self {
         Self {
+            aria_label: None,
             close_on_escape: true,
             close_on_backdrop: true,
         }
     }
 }
-impl Options {
+impl<'a> Options<'a> {
+    pub fn aria_label(mut self, label: &'a str) -> Self {
+        self.aria_label = Some(label);
+        self
+    }
+
     pub fn close_on_escape(mut self, value: bool) -> Self {
         self.close_on_escape = value;
         self
@@ -176,9 +111,9 @@ pub fn render<'a, R>(
     ctx: &Context,
     id: impl std::hash::Hash + std::fmt::Debug,
     open: bool,
-    renderer: impl FnOnce(&mut Drawer<'a>) -> R,
+    renderer: impl FnOnce(&mut Slots<'a>) -> R,
     style: Style,
-    options: Options,
+    options: Options<'_>,
 ) -> DrawerResponse<R> {
     let id = Id::unique(id);
     let animation_id = id.with("animation");
@@ -213,9 +148,8 @@ pub fn render<'a, R>(
         .fixed_pos(egui::pos2(x, screen.top()))
         .constrain(false)
         .fade_in(false);
-    let mut slots = Drawer::default();
+    let mut slots = Slots::default();
     let inner = renderer(&mut slots);
-    let mut header_closed = false;
     // Focus enters on open, wraps inside, and returns to the opener on close
     // (as soon as `open` is false, without waiting for the exit animation).
     if open {
@@ -226,7 +160,7 @@ pub fn render<'a, R>(
         .frame(egui::Frame::NONE)
         .backdrop_color(style.backdrop_color.gamma_multiply(eased))
         .show(ctx, |ui| {
-            super::modal_focus::dialog_scope(ui, |ui| {
+            super::modal_focus::dialog_scope(ui, options.aria_label, |ui| {
                 ui.set_clip_rect(screen);
                 ui.set_width(width);
                 ui.set_height(screen.height());
@@ -267,14 +201,7 @@ pub fn render<'a, R>(
                     bottom = footer_ui.min_rect().top() - content.spacing().item_spacing.y;
                 }
                 if let Some(header) = slots.header {
-                    content.scope_builder(egui::UiBuilder::new().id_salt("header"), |ui| {
-                        header(ui);
-                        header_closed = ui
-                            .data_mut(|data| {
-                                data.remove_temp::<bool>(ui.scope_id().with("drawer-close-button"))
-                            })
-                            .unwrap_or(false);
-                    });
+                    content.scope_builder(egui::UiBuilder::new().id_salt("header"), header);
                 }
                 if let Some(body) = slots.body {
                     let body_rect = egui::Rect::from_min_max(
@@ -297,19 +224,14 @@ pub fn render<'a, R>(
     if open {
         super::modal_focus::end(ctx, id);
     }
-    let close_reason = if !open || !modal.is_top_modal {
-        None
-    } else if header_closed {
-        Some(CloseReason::CloseButton)
-    } else if modal.response.should_close() {
-        Some(CloseReason::Content)
-    } else if options.close_on_backdrop && modal.backdrop_response.clicked() {
-        Some(CloseReason::Backdrop)
-    } else if options.close_on_escape
-        && !modal.any_popup_open
-        && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-    {
-        Some(CloseReason::Escape)
+    let close_reason = if open {
+        super::modal::close_reason(
+            ctx,
+            &modal,
+            modal.inner.1,
+            options.close_on_escape,
+            options.close_on_backdrop,
+        )
     } else {
         None
     };

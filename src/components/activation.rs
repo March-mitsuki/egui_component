@@ -18,7 +18,14 @@ pub(super) fn request(ctx: &Context, target: Id) {
 
 /// Consume a pending activation for `id`. Stale requests (e.g. the control was
 /// hidden on the next pass) are ignored so they cannot fire later.
+///
+/// Only a frame's first pass consumes it: a discarded pass's effects may be dropped
+/// (ECML applies a frame's interactions on its first pass only), so a request made in
+/// one frame is acted on in the next frame's first pass.
 pub(super) fn take(ctx: &Context, id: Id) -> bool {
+    if ctx.current_pass_index() != 0 {
+        return false;
+    }
     let key = key(ctx);
     let Some((target, pass)) = ctx.data(|data| data.get_temp::<(Id, u64)>(key)) else {
         return false;

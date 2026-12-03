@@ -368,7 +368,7 @@ fn field_label_names_its_control_and_form_errors_describe_it() {
                 ui,
                 "email",
                 email,
-                |ui, value| {
+                |ui, value, _| {
                     super::field::render(
                         ui,
                         "Email",
@@ -417,9 +417,15 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
     let mut run = |ui: &mut egui::Ui| {
         super::dialog::render(
             ui.ctx(),
-            |ui| super::dialog::render_header(ui, &theme, "Delete file", || {}, Default::default()),
+            "delete",
+            true,
+            |slots| {
+                slots.header(|ui| {
+                    super::modal::render_header(ui, &theme, "Delete file", Default::default());
+                })
+            },
             super::dialog::Style::new(&theme),
-            super::dialog::Options::default().title("delete"),
+            Default::default(),
         );
     };
     tree(&ctx, vec![], &mut run);
@@ -441,7 +447,7 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
             true,
             |drawer| {
                 drawer.header(|ui| {
-                    super::drawer::render_header(ui, &theme, "Settings", Default::default());
+                    super::modal::render_header(ui, &theme, "Settings", Default::default());
                 })
             },
             super::drawer::Style::new(&theme),
@@ -457,6 +463,49 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
             .labelled_by()
             .contains(&text_node(&nodes, "Settings"))
     );
+}
+
+#[test]
+fn dialog_and_drawer_without_a_standard_header_are_named_by_aria_label() {
+    let theme = theme();
+    let custom_header = |slots: &mut super::modal::Slots<'_>| {
+        slots.header(|ui| {
+            ui.label("Custom header");
+        })
+    };
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut run = |ui: &mut egui::Ui| {
+        super::dialog::render(
+            ui.ctx(),
+            "custom",
+            true,
+            custom_header,
+            super::dialog::Style::new(&theme),
+            super::dialog::Options::default().aria_label("Rename file"),
+        );
+    };
+    tree(&ctx, vec![], &mut run);
+    let nodes = tree(&ctx, vec![], &mut run);
+    let dialog = &find(&nodes, |n| n.role() == Role::Dialog).1;
+    assert_eq!(dialog.label(), Some("Rename file"));
+
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut run = |ui: &mut egui::Ui| {
+        super::drawer::render(
+            ui.ctx(),
+            "custom",
+            true,
+            custom_header,
+            super::drawer::Style::new(&theme),
+            super::drawer::Options::default().aria_label("Filters"),
+        );
+    };
+    tree(&ctx, vec![], &mut run);
+    let nodes = tree(&ctx, vec![], &mut run);
+    let drawer = &find(&nodes, |n| n.role() == Role::Dialog).1;
+    assert_eq!(drawer.label(), Some("Filters"));
 }
 
 #[test]
@@ -682,4 +731,112 @@ fn aria_label_replaces_the_visible_name() {
         ["Buy milk".into(), "Mark all as complete".into()].into()
     );
     assert_eq!(name_of(Role::Switch), ["Dark mode".into()].into());
+}
+
+#[test]
+fn aria_label_names_inputs_without_a_visible_label() {
+    use super::{slider, text_edit};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let theme = theme();
+    let (mut volume, mut query, mut note) = (0.5, String::new(), String::new());
+    let nodes = nodes(&ctx, |ui| {
+        let volume_label = slider::Options::default().aria_label("Volume");
+        slider::render(
+            ui,
+            &mut volume,
+            0.0..=1.0,
+            slider::Style::new(&theme),
+            volume_label,
+        );
+        let project = select::Options::default().aria_label("Project");
+        select::render(
+            ui,
+            egui::Id::unique("project"),
+            "Apple",
+            select::Style::new(&theme, None, select::SelectSize::Md),
+            project,
+            |_| {},
+        );
+        let search = text_edit::Options::default()
+            .placeholder("Type to search")
+            .aria_label("Search");
+        text_edit::render(
+            ui,
+            &mut query,
+            text_edit::Style::new_outline_md(&theme),
+            search,
+        );
+        let notes = text_edit::Options::default().aria_label("Notes");
+        text_edit::render_multiline(
+            ui,
+            &mut note,
+            3,
+            text_edit::Style::new_outline_md(&theme),
+            notes,
+        );
+    });
+    let named = |role: Role| -> std::collections::BTreeSet<_> {
+        nodes
+            .iter()
+            .filter(|n| n.role() == role)
+            .map(|n| n.label().unwrap_or_default().to_owned())
+            .collect()
+    };
+    assert_eq!(named(Role::Slider), ["Volume".into()].into());
+    assert_eq!(named(Role::ComboBox), ["Project".into()].into());
+    let combo = nodes.iter().find(|n| n.role() == Role::ComboBox).unwrap();
+    assert_eq!(
+        combo.value(),
+        Some("Apple"),
+        "the selection stays the value"
+    );
+    assert_eq!(
+        named(Role::TextInput)
+            .union(&named(Role::MultilineTextInput))
+            .cloned()
+            .collect::<Vec<_>>(),
+        vec!["Notes".to_owned(), "Search".to_owned()]
+    );
+    let search = nodes.iter().find(|n| n.label() == Some("Search")).unwrap();
+    assert_eq!(search.placeholder(), Some("Type to search"));
+}
+
+#[test]
+fn is_invalid_marks_inputs_invalid() {
+    use super::text_edit;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let theme = theme();
+    let (mut single, mut multi) = (String::new(), String::new());
+    let nodes = nodes(&ctx, |ui| {
+        let invalid = text_edit::Options::default().is_invalid(true);
+        let style = text_edit::Style::new_outline_md(&theme);
+        text_edit::render(ui, &mut single, style.clone(), invalid);
+        text_edit::render_multiline(ui, &mut multi, 3, style, invalid);
+        select::render(
+            ui,
+            egui::Id::unique("project"),
+            "",
+            select::Style::new(&theme, None, select::SelectSize::Md),
+            select::Options::default().is_invalid(true),
+            |_| {},
+        );
+        // A valid input is not marked.
+        text_edit::render(
+            ui,
+            &mut String::new(),
+            text_edit::Style::new_outline_md(&theme),
+            text_edit::Options::default().aria_label("Valid"),
+        );
+    });
+    let invalid = |n: &Node| n.invalid() == Some(egui::accesskit::Invalid::True);
+    for role in [Role::TextInput, Role::MultilineTextInput, Role::ComboBox] {
+        assert!(
+            nodes.iter().any(|n| n.role() == role && invalid(n)),
+            "{role:?} is invalid"
+        );
+    }
+    let valid = nodes.iter().find(|n| n.label() == Some("Valid")).unwrap();
+    assert_eq!(valid.invalid(), None);
 }

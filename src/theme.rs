@@ -44,15 +44,49 @@ pub enum TextEditVariant {
     Outline,
     Flushed,
 }
+/// Colors of an input-like control: [`text_edit`](crate::components::text_edit)
+/// and the [`select`](crate::components::select) trigger. "Focus" also covers an
+/// open select popup. Disabled colors are derived by fading, as in other components.
 #[derive(Clone)]
-pub struct TextEditPalette {
+pub struct InputPalette {
     pub normal_bg: Color32,
     pub hover_bg: Color32,
     pub focus_bg: Color32,
     pub text_color: Color32,
     pub placeholder_color: Color32,
     pub border_stroke: Stroke,
+    pub hover_stroke: Stroke,
     pub focus_stroke: Stroke,
+    /// Border while the value is invalid, e.g. after failed validation; the
+    /// focused border keeps `focus_stroke`'s width.
+    pub invalid_stroke: Stroke,
+}
+impl InputPalette {
+    /// The border while not focused: `invalid_stroke` while invalid, which hover
+    /// leaves unchanged, otherwise `border_stroke` blended toward `hover_stroke`
+    /// by `hover` (0..=1).
+    pub fn border(&self, hover: f32, invalid: bool) -> Stroke {
+        if invalid {
+            return self.invalid_stroke;
+        }
+        let (a, b) = (self.border_stroke, self.hover_stroke);
+        Stroke::new(
+            egui::lerp(a.width..=b.width, hover),
+            Color32::from(
+                egui::Rgba::from(a.color) * (1.0 - hover) + egui::Rgba::from(b.color) * hover,
+            ),
+        )
+    }
+
+    /// The border while focused: `focus_stroke`, in `invalid_stroke`'s color
+    /// while invalid.
+    pub fn focus(&self, invalid: bool) -> Stroke {
+        if invalid {
+            Stroke::new(self.focus_stroke.width, self.invalid_stroke.color)
+        } else {
+            self.focus_stroke
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

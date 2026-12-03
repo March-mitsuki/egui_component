@@ -1,7 +1,7 @@
 use super::focus;
 use egui::{Color32, CornerRadius, Popup, Response, Sense, Stroke, Ui};
 
-use crate::theme::{Color, Theme};
+use crate::theme::{Color, InputPalette, Theme};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectSize {
@@ -22,25 +22,9 @@ pub struct Style {
     pub gap: f32,
     pub width: Option<f32>,
 
-    // Palette / Colors
-    pub normal_bg: Color32,
-    pub hover_bg: Color32,
-    pub active_bg: Color32,
-    pub disabled_bg: Color32,
-
-    pub text_color: Color32,
-    pub placeholder_color: Color32,
-    pub disabled_text_color: Color32,
-
-    pub border_stroke: Stroke,
-    pub hover_border_stroke: Stroke,
-    pub active_border_stroke: Stroke,
-    pub disabled_border_stroke: Stroke,
-
-    // Invalid state strokes
-    pub invalid_border_stroke: Stroke,
-    pub invalid_hover_border_stroke: Stroke,
-    pub invalid_active_border_stroke: Stroke,
+    /// Trigger colors; "focus" is the open popup. `focus_stroke`'s color also
+    /// marks the selected item.
+    pub palette: InputPalette,
 
     // Icon Settings
     pub arrow_icon_size: f32,
@@ -67,8 +51,6 @@ impl Style {
             None => theme.colors.primary.normal(),
         };
 
-        let active_border_stroke = Stroke::new(1.5_f32, focus_color);
-
         Self {
             focus_ring: theme.focus_ring,
             height,
@@ -79,25 +61,17 @@ impl Style {
             gap: 6.0,
             width: None,
 
-            // Palette
-            normal_bg: theme.colors.fg.base.gamma_multiply(0.06),
-            hover_bg: theme.colors.fg.base.gamma_multiply(0.1),
-            active_bg: theme.colors.fg.base.gamma_multiply(0.06),
-            disabled_bg: theme.colors.fg.base.gamma_multiply(0.03),
-
-            text_color: theme.colors.fg.base,
-            placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
-            disabled_text_color: theme.colors.fg.base.gamma_multiply(0.3),
-
-            border_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.15)),
-            hover_border_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.25)),
-            active_border_stroke,
-            disabled_border_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.05)),
-
-            // Invalid state strokes
-            invalid_border_stroke: Stroke::new(1.0_f32, theme.colors.red.normal()),
-            invalid_hover_border_stroke: Stroke::new(1.0_f32, theme.colors.red.hover()),
-            invalid_active_border_stroke: Stroke::new(1.5_f32, theme.colors.red.active()),
+            palette: InputPalette {
+                normal_bg: theme.colors.fg.base.gamma_multiply(0.06),
+                hover_bg: theme.colors.fg.base.gamma_multiply(0.1),
+                focus_bg: theme.colors.fg.base.gamma_multiply(0.06),
+                text_color: theme.colors.fg.base,
+                placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
+                border_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.15)),
+                hover_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.25)),
+                focus_stroke: Stroke::new(1.5_f32, focus_color),
+                invalid_stroke: Stroke::new(1.0_f32, theme.colors.red.normal()),
+            },
 
             // Icon
             arrow_icon_size: 12.0,
@@ -145,6 +119,9 @@ pub struct Options<'a> {
     pub is_invalid: bool,
     /// When the popup closes. Defaults to `CloseOnClick`.
     pub popup_close_behavior: egui::PopupCloseBehavior,
+    /// Screen-reader name, like `aria-label`; never drawn. `None` (default) leaves the
+    /// name to a [`field`](super::field) label, if any.
+    pub aria_label: Option<&'a str>,
 }
 impl Default for Options<'_> {
     fn default() -> Self {
@@ -153,6 +130,7 @@ impl Default for Options<'_> {
             disabled: false,
             is_invalid: false,
             popup_close_behavior: egui::PopupCloseBehavior::CloseOnClick,
+            aria_label: None,
         }
     }
 }
@@ -174,6 +152,13 @@ impl<'a> Options<'a> {
 
     pub fn popup_close_behavior(mut self, behavior: egui::PopupCloseBehavior) -> Self {
         self.popup_close_behavior = behavior;
+        self
+    }
+
+    /// Name the select for screen readers when no visible label names it, e.g.
+    /// "Project". The selected text stays its value.
+    pub fn aria_label(mut self, label: &'a str) -> Self {
+        self.aria_label = Some(label);
         self
     }
 }
@@ -243,10 +228,16 @@ pub(crate) fn render_trigger(
         let mut info = egui::WidgetInfo::new(egui::Role::ComboBox);
         info.enabled = !options.disabled && ui.is_enabled();
         info.current_text_value = Some(selected_text.to_owned());
+        info.label = options.aria_label.map(str::to_owned);
         info
     });
-    ui.ctx()
-        .accesskit_node_builder(response.id, |node| node.set_expanded(is_open));
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_expanded(is_open);
+        // Like `aria-invalid`.
+        if options.is_invalid {
+            node.set_invalid(egui::accesskit::Invalid::True);
+        }
+    });
 
     // 2. Query popup open state
 
@@ -259,52 +250,31 @@ pub(crate) fn render_trigger(
         .ctx()
         .animate_bool_with_time(response.id.with("open"), is_open, 0.15);
 
-    // 5. Draw background
-    let bg_color = if options.disabled {
-        style.disabled_bg
-    } else if is_open {
-        style.active_bg
-    } else {
-        let base_rgba = egui::Rgba::from(style.normal_bg);
-        let hover_rgba = egui::Rgba::from(style.hover_bg);
-        let mixed_rgba = base_rgba * (1.0 - hover_factor) + hover_rgba * hover_factor;
-        Color32::from(mixed_rgba)
-    };
+    let palette = &style.palette;
+    // Disabled fades like a disabled egui Ui, as text_edit does.
+    let mut painter = ui.painter().clone();
+    if options.disabled {
+        painter.multiply_opacity(ui.visuals().disabled_alpha());
+    }
 
-    // 6. Draw border
-    let stroke = if options.disabled {
-        style.disabled_border_stroke
-    } else if options.is_invalid {
-        if is_open {
-            style.invalid_active_border_stroke
-        } else {
-            let base_stroke = style.invalid_border_stroke;
-            let hover_stroke = style.invalid_hover_border_stroke;
-            let mixed_color = Color32::from(
-                egui::Rgba::from(base_stroke.color) * (1.0 - hover_factor)
-                    + egui::Rgba::from(hover_stroke.color) * hover_factor,
-            );
-            Stroke::new(
-                base_stroke.width * (1.0 - hover_factor) + hover_stroke.width * hover_factor,
-                mixed_color,
-            )
-        }
-    } else if is_open {
-        style.active_border_stroke
+    // 5. Draw background
+    let bg_color = if is_open {
+        palette.focus_bg
     } else {
-        let base_stroke = style.border_stroke;
-        let hover_stroke = style.hover_border_stroke;
-        let mixed_color = Color32::from(
-            egui::Rgba::from(base_stroke.color) * (1.0 - hover_factor)
-                + egui::Rgba::from(hover_stroke.color) * hover_factor,
-        );
-        Stroke::new(
-            base_stroke.width * (1.0 - hover_factor) + hover_stroke.width * hover_factor,
-            mixed_color,
+        Color32::from(
+            egui::Rgba::from(palette.normal_bg) * (1.0 - hover_factor)
+                + egui::Rgba::from(palette.hover_bg) * hover_factor,
         )
     };
 
-    ui.painter().rect(
+    // 6. Draw border
+    let stroke = if is_open {
+        palette.focus(options.is_invalid)
+    } else {
+        palette.border(hover_factor, options.is_invalid)
+    };
+
+    painter.rect(
         rect,
         style.corner_radius,
         bg_color,
@@ -313,12 +283,10 @@ pub(crate) fn render_trigger(
     );
 
     // 7. Draw content (Selected text + arrow_down icon)
-    let text_color = if options.disabled {
-        style.disabled_text_color
-    } else if selected_text.is_empty() {
-        style.placeholder_color
+    let text_color = if selected_text.is_empty() {
+        palette.placeholder_color
     } else {
-        style.text_color
+        palette.text_color
     };
 
     let display_text = if selected_text.is_empty() {
@@ -336,21 +304,17 @@ pub(crate) fn render_trigger(
         egui::text::LayoutJob::simple(display_text.to_owned(), font_id, text_color, text_width);
     job.wrap.max_rows = 1;
     job.wrap.break_anywhere = true;
-    let galley = ui.painter().layout_job(job);
+    let galley = painter.layout_job(job);
 
     // Calculate text position (vertically centered, left aligned with padding)
     let text_pos = egui::pos2(
         rect.left() + style.padding_x,
         rect.center().y - galley.size().y / 2.0,
     );
-    ui.painter().galley(text_pos, galley, text_color);
+    painter.galley(text_pos, galley, text_color);
 
     // Draw Arrow Icon (aligned to right, with rotation animation when open)
-    let arrow_color = if options.disabled {
-        style.disabled_text_color
-    } else {
-        style.arrow_icon_color
-    };
+    let arrow_color = style.arrow_icon_color;
 
     let arrow_size = style.arrow_icon_size;
     let arrow_center = egui::pos2(
@@ -369,8 +333,8 @@ pub(crate) fn render_trigger(
     let p2 = arrow_center + rotate_point(egui::vec2(arrow_size / 2.0, -arrow_size / 4.0));
 
     let arrow_stroke = Stroke::new(1.5_f32, arrow_color);
-    ui.painter().line_segment([p0, p1], arrow_stroke);
-    ui.painter().line_segment([p1, p2], arrow_stroke);
+    painter.line_segment([p0, p1], arrow_stroke);
+    painter.line_segment([p1, p2], arrow_stroke);
 
     focus::ring(ui, &response, rect, style.corner_radius, style.focus_ring);
 
@@ -403,7 +367,7 @@ pub fn render_item(
     // Draw background
     let bg_color = if selected {
         // Highlight background for selected item
-        style.active_border_stroke.color.gamma_multiply(0.12)
+        style.palette.focus_stroke.color.gamma_multiply(0.12)
     } else if is_hovered {
         theme.colors.fg.base.gamma_multiply(0.08)
     } else {
@@ -424,9 +388,9 @@ pub fn render_item(
 
     // Draw text
     let text_color = if selected {
-        style.active_border_stroke.color
+        style.palette.focus_stroke.color
     } else {
-        style.text_color
+        style.palette.text_color
     };
 
     let font_family = crate::consts::FONT_MANAGER.default_egui_font_family(ui.ctx());
@@ -444,7 +408,7 @@ pub fn render_item(
     // Draw checkmark icon on the right if selected
     if selected {
         let checkmark_center = egui::pos2(rect.right() - style.padding_x, rect.center().y);
-        let check_stroke = Stroke::new(1.8_f32, style.active_border_stroke.color);
+        let check_stroke = Stroke::new(1.8_f32, style.palette.focus_stroke.color);
         ui.painter().line_segment(
             [
                 checkmark_center + egui::vec2(-4.0, 0.0),

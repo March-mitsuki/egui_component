@@ -1,0 +1,430 @@
+//! The compiled tree the runtime draws: nodes, their kinds, and the expressions in attributes.
+use super::*;
+
+/// A text `size`: a theme text size, or `heading` (the heading preset: large and bold).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::ecml) enum TextSize {
+    Xxs,
+    Xs,
+    Sm,
+    Md,
+    Lg,
+    Xl,
+    Heading,
+}
+/// A resolved name: a root registration, or a registration of the list of the loop
+/// at `depth` in the enclosing loops (0 is the outermost).
+#[derive(Clone, Copy)]
+pub(in crate::ecml) enum Ref {
+    Root(usize),
+    Row {
+        depth: usize,
+        index: usize,
+    },
+    /// The built-in `$close` handler, which closes the enclosing dialog or drawer. It is
+    /// only ever a handler, never a value.
+    Close,
+    /// The built-in `$submit` or `$reset` handler, for the enclosing form or
+    /// `$submit.<id>`'s. `depth` is the loop row the form is drawn in (`None` outside
+    /// loops), `key` its node key's hash; like `$close`, only ever a handler.
+    Form {
+        reset: bool,
+        depth: Option<usize>,
+        key: egui::Id,
+    },
+}
+#[derive(Clone)]
+pub(in crate::ecml) enum BoolExpr {
+    Literal(bool),
+    Binding(Ref, bool),
+    /// `$contains_pointer.<id>` or `$contains_focus.<id>`: whether the pointer is over the
+    /// element's area, or keyboard focus is on a control inside it, as of the last frame.
+    /// `depth` is the loop row the element is drawn in (`None` outside loops), `key` its
+    /// node key; the bool negates.
+    Contains {
+        focus: bool,
+        depth: Option<usize>,
+        key: String,
+        negate: bool,
+    },
+    /// `a || b`, and `a && b`, which binds tighter.
+    Any(Vec<BoolExpr>),
+    All(Vec<BoolExpr>),
+}
+/// An attribute value: a constant, or `cond ? then : otherwise` from a `:` attribute.
+#[derive(Clone)]
+pub(in crate::ecml) enum Expr<T> {
+    Const(T),
+    If(BoolExpr, T, Box<Expr<T>>),
+}
+impl<T> Expr<T> {
+    pub(super) fn map<U>(self, f: &impl Fn(T) -> U) -> Expr<U> {
+        match self {
+            Self::Const(v) => Expr::Const(f(v)),
+            Self::If(c, then, otherwise) => Expr::If(c, f(then), Box::new(otherwise.map(f))),
+        }
+    }
+}
+/// The value of a required attribute, compiled with the optional path's types.
+pub(super) fn required<T>(expr: Expr<Option<T>>) -> Expr<T> {
+    expr.map(&|v| v.expect("required attributes reject none"))
+}
+/// One value of a numeric attribute: a literal, or a binding of the attribute's type.
+/// `None` is `none`, which only optional attributes accept.
+#[derive(Clone, Copy)]
+pub(in crate::ecml) enum Num<T> {
+    Lit(T),
+    Bind(Ref),
+    None,
+}
+/// An `f32` attribute that egui restricts further, such as a nonnegative width. Literals
+/// are checked when loading; a binding outside `min..=max` is clamped when drawing and
+/// reported at `line`/`column`.
+/// A child Ui: `egui::Layout`'s fields, `Ui` sizing (applied as `Ui::set_*`), spacing and state.
+pub(in crate::ecml) struct LayoutNode {
+    /// `main_dir`, `main_align` and `cross_align`; the bools below are evaluated each pass.
+    pub layout: egui::Layout,
+    pub main_wrap: BoolExpr,
+    pub main_justify: BoolExpr,
+    pub cross_justify: BoolExpr,
+    pub width: Option<Float>,
+    pub min_width: Option<Float>,
+    /// Caps the layout's width; the parent's `cross_align` places the narrower box.
+    pub max_width: Option<Float>,
+    pub height: Option<Float>,
+    pub min_height: Option<Float>,
+    pub max_height: Option<Float>,
+    pub take_available_width: BoolExpr,
+    pub take_available_height: BoolExpr,
+    pub item_spacing_x: Option<Float>,
+    pub item_spacing_y: Option<Float>,
+    pub disabled: BoolExpr,
+    pub opacity: Option<Float>,
+    pub children: Vec<Node>,
+}
+pub(in crate::ecml) struct Float {
+    pub expr: Expr<Num<f32>>,
+    pub attr: String,
+    pub min: f32,
+    pub max: f32,
+    pub file: Rc<str>,
+    pub line: usize,
+    pub column: usize,
+}
+/// Text with `{{ }}` interpolation, or `cond ? 'text' : 'text'` from a `:` attribute.
+pub(in crate::ecml) type TextExpr = Expr<Vec<TextPart>>;
+/// The text of an optional attribute: `None` is `none`, and a lone binding of an `Option`
+/// type holding no value also leaves the attribute unset.
+pub(in crate::ecml) type OptText = Expr<Option<Vec<TextPart>>>;
+/// An optional icon attribute: `None` is `none`; the binding may be an `Option` too.
+pub(in crate::ecml) type OptIcon = Expr<Option<Ref>>;
+#[derive(Clone)]
+pub(in crate::ecml) enum TextPart {
+    Literal(String),
+    Binding(Ref),
+}
+pub(in crate::ecml) struct Node {
+    pub key: String,
+    pub explicit_id: Option<String>,
+    /// `visible`/`:visible`: when false the element keeps its space but is not drawn and
+    /// does not respond, like egui's `Ui::set_invisible`.
+    pub visible: Option<BoolExpr>,
+    /// The `Style` field attributes of a built-in tag (see [`style`]), applied over its
+    /// preset; empty for everything else.
+    pub style: StyleSets,
+    pub kind: Kind,
+}
+/// A `Style` field attribute's value, by the field's [`Ty`].
+pub(in crate::ecml) enum StyleExpr {
+    Length(Float),
+    U8(Expr<Num<u8>>),
+    I8(Expr<Num<i8>>),
+    Color(Expr<ThemeColor>),
+    Align(Expr<egui::Align>),
+}
+/// Written `Style` fields: the field's index in its tag's schema, in application order.
+pub(in crate::ecml) type StyleSets = Vec<(usize, StyleExpr)>;
+pub(in crate::ecml) enum Kind {
+    /// A conditional chain: draws the first branch whose condition holds (`None` is e-else).
+    If {
+        branches: Vec<(Option<BoolExpr>, Node)>,
+    },
+    /// Children drawn directly into the parent Ui, without a layout of their own: a
+    /// `<template>`, or a `<slot>` with what fills it.
+    Fragment {
+        children: Vec<Node>,
+    },
+    /// Repeats `body` once per list row; `line`/`column` locate the e-for attribute.
+    For {
+        /// A root list, or a child list (`Row::index`) of the row at `Row::depth`.
+        list: Ref,
+        body: Box<Node>,
+        file: Rc<str>,
+        line: usize,
+        column: usize,
+    },
+    Layout(Box<LayoutNode>),
+    /// An `egui::Frame` around children, which keep the parent's layout. Its fields are
+    /// the node's style, over `Frame::new()`: no margin, fill, stroke or rounding.
+    Frame {
+        children: Vec<Node>,
+    },
+    /// A themed frame around children stacked top-down, like the Rust `card` component.
+    Card {
+        size: Expr<theme::CardSize>,
+        children: Vec<Node>,
+    },
+    /// A scrolled viewport around children, like the Rust `scroll_area` component.
+    ScrollArea {
+        /// `Style::new_with_frame` rather than `Style::new`.
+        with_frame: bool,
+        /// `vertical`, `horizontal` or `both`.
+        scroll_axes: &'static str,
+        max_height: Option<Float>,
+        min_height: Option<Float>,
+        auto_shrink: [BoolExpr; 2],
+        children: Vec<Node>,
+    },
+    /// A line across the parent's main axis, like the Rust `separator` component.
+    Separator {
+        ratio: Option<Float>,
+    },
+    Text {
+        text: Vec<TextPart>,
+        style: TextStyle,
+        /// `None` keeps the default: selectable unless an event makes the text clickable.
+        selectable: Option<BoolExpr>,
+        /// Handlers for egui's `clicked()` and `double_clicked()`; either makes the text
+        /// clickable and not selectable.
+        click: Option<Ref>,
+        double_click: Option<Ref>,
+    },
+    Button {
+        text: Vec<TextPart>,
+        size: Expr<ButtonSize>,
+        variant: Expr<ButtonVariant>,
+        color: Option<Expr<ThemeScale>>,
+        /// Registered icon bindings, picked per pass like any `:` value.
+        icon_left: Option<OptIcon>,
+        icon_right: Option<OptIcon>,
+        width: Option<Float>,
+        disabled: BoolExpr,
+        loading: BoolExpr,
+        aria_label: Option<OptText>,
+        tooltip: Option<OptText>,
+        click: Option<Ref>,
+    },
+    /// An icon-only button, like the Rust `icon_button` component; `aria_label` names it.
+    IconButton {
+        icon: Expr<Ref>,
+        size: Expr<ButtonSize>,
+        variant: Expr<ButtonVariant>,
+        color: Option<Expr<ThemeScale>>,
+        aria_label: TextExpr,
+        tooltip: Option<OptText>,
+        click: Option<Ref>,
+    },
+    /// A themed image, like the Rust `icon` component: decorative unless `aria_label` names it.
+    Icon {
+        icon: Expr<Ref>,
+        box_size: Option<Float>,
+        icon_size: Option<Float>,
+        color: Option<Expr<ThemeColor>>,
+        aria_label: Option<OptText>,
+    },
+    /// A progress bar, like the Rust `progress` component; no `value` is indeterminate.
+    Progress {
+        value: Option<Float>,
+        width: Option<Float>,
+        height: Option<Float>,
+        aria_label: Option<OptText>,
+    },
+    /// A single-select group, like the Rust `segmented_control` component. Each
+    /// `<choice>` is a value written to the String model and its label.
+    SegmentedControl {
+        model: Ref,
+        /// `Choice` nodes, possibly inside loops, conditionals and templates.
+        choices: Vec<Node>,
+        disabled: BoolExpr,
+        /// Where the element is written, for duplicate values found when drawing.
+        file: Rc<str>,
+        line: usize,
+        column: usize,
+    },
+    /// One option of a segmented_control or select: the String the model takes, and the
+    /// label. Only drawn by its container.
+    Choice {
+        value: TextExpr,
+        label: Vec<TextPart>,
+    },
+    /// A dropdown, like the Rust `select` component, writing the chosen choice's value to
+    /// a String or `Option<String>` model.
+    Select {
+        model: Ref,
+        choices: Vec<Node>,
+        size: Expr<SelectSize>,
+        color: Option<Expr<ThemeScale>>,
+        width: Option<Float>,
+        popup_max_height: Option<Float>,
+        placeholder: Option<OptText>,
+        disabled: BoolExpr,
+        is_invalid: BoolExpr,
+        aria_label: Option<OptText>,
+        file: Rc<str>,
+        line: usize,
+        column: usize,
+    },
+    /// A slider, like the Rust `slider` component, writing an f32 model within
+    /// `min..=max`.
+    Slider {
+        model: Ref,
+        min: Float,
+        max: Float,
+        step: Option<Float>,
+        width: Option<Float>,
+        disabled: BoolExpr,
+        aria_label: Option<OptText>,
+        /// Where the element is written, for a bound range that is empty.
+        file: Rc<str>,
+        line: usize,
+        column: usize,
+    },
+    TextEdit {
+        model: Ref,
+        size: Expr<TextEditSize>,
+        variant: Expr<TextEditVariant>,
+        color: Option<Expr<ThemeScale>>,
+        width: Option<Float>,
+        placeholder: Option<OptText>,
+        disabled: BoolExpr,
+        read_only: BoolExpr,
+        is_invalid: BoolExpr,
+        input_type: Expr<InputType>,
+        password_toggle_aria_label: Option<OptText>,
+        aria_label: Option<OptText>,
+        /// `Some` draws `render_multiline` with these rows. Boxed: most inputs are
+        /// single-line, and it would make this the largest `Kind` by far.
+        multiline: Option<Box<Multiline>>,
+        autofocus: bool,
+        /// Handlers for losing focus by Enter, by Escape, and otherwise.
+        submit: Option<Ref>,
+        cancel: Option<Ref>,
+        blur: Option<Ref>,
+    },
+    /// A form, like the Rust `Form` with borrowed data: the state is the draft, and its
+    /// fields validate with registered validators. `key` is the node key's hash, which
+    /// `$submit.<id>` also computes.
+    Form {
+        key: egui::Id,
+        submit_on_enter: BoolExpr,
+        submit: Option<Ref>,
+        reset: Option<Ref>,
+        children: Vec<Node>,
+    },
+    /// A label and one control, like the Rust `field` component: the label names the
+    /// control for screen readers, and clicking it focuses or toggles the control.
+    /// Inside a form, `validate` names its validator.
+    Field {
+        validate: Option<Ref>,
+        label: OptText,
+        direction: Expr<FieldDirection>,
+        label_width: Option<Float>,
+        label_style: TextStyle,
+        control: Box<Node>,
+    },
+    /// A dialog or drawer: drawn over the screen, taking no space in its parent.
+    Modal(Box<ModalNode>),
+    Switch {
+        model: Ref,
+        size: Expr<&'static str>,
+        color: Option<Expr<ThemeScale>>,
+        disabled: BoolExpr,
+        aria_label: Option<OptText>,
+    },
+    /// A Rust widget (`<x-name>`, or `<x-alias.name>` for a row widget): the application's
+    /// egui code, given its props and slots and wrapped in `disabled` and `tooltip`.
+    Widget {
+        widget: Ref,
+        /// The tag as written, for panic messages from `Cx`.
+        tag: String,
+        /// Each declared prop, in declaration order; `None` is an unset optional prop.
+        props: Vec<Option<WidgetProp>>,
+        /// Filled slots and their content, compiled in the caller's frame.
+        slots: Vec<(String, Vec<Node>)>,
+        disabled: BoolExpr,
+        tooltip: Option<OptText>,
+        click: Option<Ref>,
+        double_click: Option<Ref>,
+        secondary_click: Option<Ref>,
+    },
+    Checkbox {
+        model: Ref,
+        label: Vec<TextPart>,
+        /// `label_style.*`, over the size preset's label style.
+        label_style: TextStyle,
+        size: Expr<&'static str>,
+        color: Option<Expr<ThemeScale>>,
+        disabled: BoolExpr,
+        indeterminate: BoolExpr,
+        aria_label: Option<OptText>,
+    },
+}
+/// Text styling: `<text>`'s attributes, and the same attributes under a prefix such as
+/// `label_style.` for a component's nested `text::Style`. Each applies over a base style;
+/// unwritten ones keep it.
+pub(in crate::ecml) struct ModalNode {
+    /// The bool that opens it; any close request writes false.
+    pub model: Ref,
+    pub kind: ModalKind,
+    /// Draws `modal::render_header`, which also names the modal.
+    pub title: Option<OptText>,
+    pub close_aria_label: Option<OptText>,
+    pub aria_label: Option<OptText>,
+    pub close_on_escape: BoolExpr,
+    pub close_on_backdrop: BoolExpr,
+    pub backdrop_color: Option<Expr<ThemeColor>>,
+    /// The `#header` slot, drawn when there is no title.
+    pub header: Vec<Node>,
+    pub body: Vec<Node>,
+    pub footer: Vec<Node>,
+}
+pub(in crate::ecml) enum ModalKind {
+    /// `None` keeps the style's size; a `none` value is 0.0, sized by content.
+    Dialog {
+        width: Option<Float>,
+        height: Option<Float>,
+    },
+    Drawer {
+        side: Expr<Side>,
+        width: Option<Float>,
+        animation_duration: Option<Float>,
+    },
+}
+pub(in crate::ecml) struct TextStyle {
+    /// `heading` also sets the heading preset's weight, which `font_weight` overrides.
+    pub size: Option<Expr<TextSize>>,
+    pub font_weight: Option<Expr<FontWeight>>,
+    pub color: Option<Expr<ThemeColor>>,
+    pub underline: BoolExpr,
+    pub strikethrough: BoolExpr,
+    pub truncate: BoolExpr,
+    /// A family registered with `FontManager`; an unknown one draws in the default family.
+    pub font_family: Option<OptText>,
+}
+/// The rows of a multiline text_edit.
+pub(in crate::ecml) struct Multiline {
+    pub rows: Expr<Num<u8>>,
+    /// `None` keeps the Style's default; `Num::None` lets it grow without a limit.
+    pub max_rows: Option<Expr<Num<u8>>>,
+}
+/// A Rust widget prop's value, by its declared type.
+pub(in crate::ecml) enum WidgetProp {
+    Text(OptText),
+    Bool(BoolExpr),
+    I8(Expr<Num<i8>>),
+    U8(Expr<Num<u8>>),
+    I32(Expr<Num<i32>>),
+    I64(Expr<Num<i64>>),
+    F32(Expr<Num<f32>>),
+    Icon(OptIcon),
+}

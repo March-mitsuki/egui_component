@@ -8,6 +8,9 @@ pub(super) const MAX_BYTES: usize = 256 * 1024;
 pub(super) struct Attribute {
     pub value: String,
     pub offset: usize,
+    /// Written without a value: `e-else`, `#name`, or the bool shorthand, which reads as
+    /// `"true"` and which only bool attributes accept.
+    pub bare: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -441,6 +444,17 @@ impl Parser<'_> {
         }
         Ok(self.source[start..self.pos].into())
     }
+    /// A tag name. Rust widget tags may name a row widget, as in `x-todo.avatar`.
+    fn tag(&mut self) -> Result<String, Error> {
+        let start = self.pos;
+        let name = self.name(false)?;
+        if name.starts_with("x-") {
+            while self.take(".") {
+                self.name(false)?;
+            }
+        }
+        Ok(self.source[start..self.pos].into())
+    }
     fn element(&mut self, depth: usize) -> Result<Element, Error> {
         if depth >= 64 {
             return Err(self.error("nesting exceeds 64 levels"));
@@ -449,7 +463,7 @@ impl Parser<'_> {
         if !self.take("<") {
             return Err(self.error("expected '<'"));
         }
-        let tag = self.name(false)?;
+        let tag = self.tag()?;
         let mut attrs = BTreeMap::new();
         loop {
             let before = self.pos;
@@ -486,6 +500,7 @@ impl Parser<'_> {
                         Attribute {
                             value: String::new(),
                             offset,
+                            bare: true,
                         },
                     )
                     .is_some()
@@ -494,9 +509,29 @@ impl Parser<'_> {
                 }
                 continue;
             }
-            if !self.take("=") {
-                return Err(self.error("expected '='"));
+            if !self.rest().starts_with('=') {
+                // The bool shorthand: `disabled` means `disabled="true"`.
+                if name.starts_with([':', '@']) || name.starts_with("e-") || name == "id" {
+                    self.pos = offset;
+                    return Err(self.error(format!("{name} needs a value")));
+                }
+                self.pos = after_name;
+                if attrs
+                    .insert(
+                        name.clone(),
+                        Attribute {
+                            value: "true".into(),
+                            offset,
+                            bare: true,
+                        },
+                    )
+                    .is_some()
+                {
+                    return Err(self.error(format!("duplicate attribute '{name}'")));
+                }
+                continue;
             }
+            self.take("=");
             self.space();
             let quote = if self.take("\"") {
                 '"'
@@ -513,7 +548,14 @@ impl Parser<'_> {
             let value = decode(&self.source[start..self.pos]).map_err(|m| self.error(m))?;
             self.pos += 1;
             if attrs
-                .insert(name.clone(), Attribute { value, offset })
+                .insert(
+                    name.clone(),
+                    Attribute {
+                        value,
+                        offset,
+                        bare: false,
+                    },
+                )
                 .is_some()
             {
                 return Err(self.error(format!("duplicate attribute '{name}'")));
@@ -523,7 +565,7 @@ impl Parser<'_> {
         let mut text = String::new();
         loop {
             if self.take("</") {
-                let closing = self.name(false)?;
+                let closing = self.tag()?;
                 self.space();
                 if closing != tag || !self.take(">") {
                     return Err(self.error(format!("expected </{tag}>")));

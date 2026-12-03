@@ -339,7 +339,9 @@ pub enum EcmlTopic {
     NestedLoops,
     Conditionals,
     Styling,
+    Optional,
     Components,
+    RustWidgets,
     Text,
     Button,
     IconButton,
@@ -347,11 +349,18 @@ pub enum EcmlTopic {
     Switch,
     Checkbox,
     SegmentedControl,
+    Select,
+    Slider,
+    Field,
+    Form,
+    Dialog,
+    Drawer,
     Progress,
     Icon,
     Layout,
     Frame,
     Card,
+    ScrollArea,
     Separator,
     Template,
     Slot,
@@ -368,7 +377,9 @@ impl EcmlTopic {
         Self::NestedLoops,
         Self::Conditionals,
         Self::Styling,
+        Self::Optional,
         Self::Components,
+        Self::RustWidgets,
         Self::Text,
         Self::Button,
         Self::IconButton,
@@ -376,11 +387,18 @@ impl EcmlTopic {
         Self::Switch,
         Self::Checkbox,
         Self::SegmentedControl,
+        Self::Select,
+        Self::Slider,
+        Self::Field,
+        Self::Form,
+        Self::Dialog,
+        Self::Drawer,
         Self::Progress,
         Self::Icon,
         Self::Layout,
         Self::Frame,
         Self::Card,
+        Self::ScrollArea,
         Self::Separator,
         Self::Template,
         Self::Slot,
@@ -396,6 +414,12 @@ impl EcmlTopic {
             Self::Button => "button",
             Self::IconButton => "icon-button",
             Self::SegmentedControl => "segmented-control",
+            Self::Select => "select",
+            Self::Slider => "slider",
+            Self::Field => "field",
+            Self::Form => "form",
+            Self::Dialog => "dialog",
+            Self::Drawer => "drawer",
             Self::Progress => "progress",
             Self::Icon => "icon",
             Self::TextEdit => "text-edit",
@@ -404,12 +428,15 @@ impl EcmlTopic {
             Self::Layout => "layout",
             Self::Frame => "frame",
             Self::Card => "card",
+            Self::ScrollArea => "scroll-area",
             Self::Separator => "separator",
             Self::Loops => "loops",
             Self::NestedLoops => "nested-loops",
             Self::Conditionals => "conditionals",
             Self::Styling => "dynamic-styling",
+            Self::Optional => "optional-values",
             Self::Components => "components",
+            Self::RustWidgets => "rust-widgets",
             Self::Template => "template",
             Self::Slot => "slot",
             Self::Sources => "hot-reload",
@@ -425,11 +452,19 @@ impl EcmlTopic {
             | Self::NestedLoops
             | Self::Conditionals
             | Self::Styling
-            | Self::Components => EcmlGroup::Basics,
+            | Self::Optional
+            | Self::Components
+            | Self::RustWidgets => EcmlGroup::Basics,
             Self::Text
             | Self::Button
             | Self::IconButton
             | Self::SegmentedControl
+            | Self::Select
+            | Self::Slider
+            | Self::Field
+            | Self::Form
+            | Self::Dialog
+            | Self::Drawer
             | Self::Progress
             | Self::Icon
             | Self::TextEdit
@@ -438,6 +473,7 @@ impl EcmlTopic {
             | Self::Layout
             | Self::Frame
             | Self::Card
+            | Self::ScrollArea
             | Self::Separator
             | Self::Template
             | Self::Slot => EcmlGroup::Tags,
@@ -451,6 +487,12 @@ impl EcmlTopic {
             Self::Button => "button",
             Self::IconButton => "icon_button",
             Self::SegmentedControl => "segmented_control",
+            Self::Select => "select",
+            Self::Slider => "slider",
+            Self::Field => "field",
+            Self::Form => "form",
+            Self::Dialog => "dialog",
+            Self::Drawer => "drawer",
             Self::Progress => "progress",
             Self::Icon => "icon",
             Self::TextEdit => "text_edit",
@@ -459,6 +501,7 @@ impl EcmlTopic {
             Self::Layout => "layout",
             Self::Frame => "frame",
             Self::Card => "card",
+            Self::ScrollArea => "scroll_area",
             Self::Separator => "separator",
             Self::Template => "template",
             Self::Slot => "slot",
@@ -477,7 +520,9 @@ impl EcmlTopic {
             Self::NestedLoops => "ecml.nestedLoops:title",
             Self::Conditionals => "ecml.conditionals:title",
             Self::Styling => "ecml.styling:title",
+            Self::Optional => "ecml.optional:title",
             Self::Components => "ecml.components:title",
+            Self::RustWidgets => "ecml.rustWidgets:title",
             Self::Sources => "ecml.sources:title",
             Self::Diagnostics => "ecml.diagnostics:title",
             _ => unreachable!("tag pages are titled by their tag"),
@@ -492,6 +537,12 @@ impl EcmlTopic {
             Self::Button => "ecml.button:body",
             Self::IconButton => "ecml.iconButton:body",
             Self::SegmentedControl => "ecml.segmentedControl:body",
+            Self::Select => "ecml.select:body",
+            Self::Slider => "ecml.slider:body",
+            Self::Field => "ecml.field:body",
+            Self::Form => "ecml.form:body",
+            Self::Dialog => "ecml.dialog:body",
+            Self::Drawer => "ecml.drawer:body",
             Self::Progress => "ecml.progress:body",
             Self::Icon => "ecml.icon:body",
             Self::TextEdit => "ecml.textEdit:body",
@@ -501,12 +552,15 @@ impl EcmlTopic {
             Self::NestedLoops => "ecml.nestedLoops:body",
             Self::Conditionals => "ecml.conditionals:body",
             Self::Styling => "ecml.styling:body",
+            Self::Optional => "ecml.optional:body",
             Self::Components => "ecml.components:body",
+            Self::RustWidgets => "ecml.rustWidgets:body",
             Self::Template => "ecml.template:body",
             Self::Slot => "ecml.slot:body",
             Self::Layout => "ecml.layout:body",
             Self::Frame => "ecml.frame:body",
             Self::Card => "ecml.card:body",
+            Self::ScrollArea => "ecml.scrollArea:body",
             Self::Separator => "ecml.separator:body",
             Self::Sources => "ecml.sources:body",
             Self::Diagnostics => "ecml.diagnostics:body",
@@ -540,32 +594,28 @@ impl Route for Page {
         if path == "/ecml" {
             return Self::Ecml(EcmlTopic::QuickStart);
         }
-        if let Some(params) = PathPattern::new("/ecml/:topic").unwrap().match_path(path) {
-            if let Some(topic) = EcmlTopic::ALL
+        if let Some(params) = PathPattern::new("/ecml/:topic").unwrap().match_path(path)
+            && let Some(topic) = EcmlTopic::ALL
                 .iter()
                 .find(|topic| Some(topic.slug()) == params.get("topic"))
-            {
-                return Self::Ecml(*topic);
-            }
+        {
+            return Self::Ecml(*topic);
         }
-        if let Some(params) = PathPattern::new("/docs/:page").unwrap().match_path(path) {
-            if let Some(doc) = Doc::ALL
+        if let Some(params) = PathPattern::new("/docs/:page").unwrap().match_path(path)
+            && let Some(doc) = Doc::ALL
                 .iter()
                 .find(|doc| Some(doc.slug()) == params.get("page"))
-            {
-                return Self::Docs(*doc);
-            }
+        {
+            return Self::Docs(*doc);
         }
         if let Some(params) = PathPattern::new("/components/:name")
             .unwrap()
             .match_path(path)
-        {
-            if let Some(component) = Component::ALL
+            && let Some(component) = Component::ALL
                 .iter()
                 .find(|component| Some(component.slug()) == params.get("name"))
-            {
-                return Self::Component(*component);
-            }
+        {
+            return Self::Component(*component);
         }
         Self::NotFound(path.into())
     }

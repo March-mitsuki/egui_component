@@ -5,7 +5,7 @@
 //! fn editor(ui: &mut egui::Ui) {
 //!     let result = Form::new("name_form").show::<String, _>(ui, |form, ui, name| {
 //!         form.field(ui, "name", name,
-//!             |ui, value| ui.text_edit_singleline(value),
+//!             |ui, value, _invalid| ui.text_edit_singleline(value),
 //!             |value| if value.trim().is_empty() {
 //!                 Err("Name is required".into())
 //!             } else { Ok(()) });
@@ -39,11 +39,30 @@ use egui::{Id, Response, Ui};
 pub struct FormState {
     touched: HashSet<Id>,
     submit_attempted: bool,
+    /// Fields that failed validation on the last pass, so the next pass can draw
+    /// them invalid before validating again.
+    failed: HashSet<Id>,
+    /// Requests made outside the form's content, handled when it is next shown.
+    submit_pending: bool,
+    reset_pending: bool,
 }
 
 impl FormState {
     pub fn reset(&mut self) {
         *self = Self::default();
+    }
+
+    /// Request submission from outside the form's content, such as a dialog's
+    /// footer. The next `show` validates every field and reports `submitted` if
+    /// all pass, as [`FormUi::request_submit`] does.
+    pub fn request_submit(&mut self) {
+        self.submit_pending = true;
+    }
+
+    /// Request a reset from outside the form's content; the next `show` handles it
+    /// as [`FormUi::request_reset`] does.
+    pub fn request_reset(&mut self) {
+        self.reset_pending = true;
     }
 
     pub fn submit_attempted(&self) -> bool {
@@ -77,6 +96,22 @@ impl Form {
         ui.make_persistent_id(self.id_salt)
     }
 
+    /// Request submission of the form with this [`id`](Self::id) from anywhere,
+    /// such as a button outside its content; the next `show` or `show_with_data`
+    /// handles it. Forms shown with `show_with_state` use
+    /// [`FormState::request_submit`] instead.
+    pub fn request_submit_id(ctx: &egui::Context, id: Id) {
+        ctx.data_mut(|d| d.get_temp_mut_or_default::<FormState>(id).request_submit());
+        ctx.request_repaint();
+    }
+
+    /// Request a reset of the form with this [`id`](Self::id) from anywhere; see
+    /// [`request_submit_id`](Self::request_submit_id).
+    pub fn request_reset_id(ctx: &egui::Context, id: Id) {
+        ctx.data_mut(|d| d.get_temp_mut_or_default::<FormState>(id).request_reset());
+        ctx.request_repaint();
+    }
+
     /// Forget cached interaction state. Does not modify any draft.
     pub fn remove_state(&self, ui: &Ui) {
         let id = self.id(ui);
@@ -98,7 +133,7 @@ impl Form {
     pub fn show<D, R>(
         self,
         ui: &mut Ui,
-        content: impl FnOnce(&mut FormUi<'_>, &mut Ui, &mut D) -> R,
+        content: impl FnOnce(&mut FormUi, &mut Ui, &mut D) -> R,
     ) -> FormResponse<R, D>
     where
         D: Default + Clone + Send + Sync + 'static,
@@ -122,7 +157,7 @@ impl Form {
         self,
         ui: &mut Ui,
         data: &mut D,
-        content: impl FnOnce(&mut FormUi<'_>, &mut Ui, &mut D) -> R,
+        content: impl FnOnce(&mut FormUi, &mut Ui, &mut D) -> R,
     ) -> FormResponse<R> {
         let id = self.id(ui);
         let mut state = ui.data(|d| d.get_temp::<FormState>(id).unwrap_or_default());
@@ -137,39 +172,14 @@ impl Form {
         ui: &mut Ui,
         data: &mut D,
         state: &mut FormState,
-        content: impl FnOnce(&mut FormUi<'_>, &mut Ui, &mut D) -> R,
+        content: impl FnOnce(&mut FormUi, &mut Ui, &mut D) -> R,
     ) -> FormResponse<R> {
-        let id = self.id(ui);
-        let mut form = FormUi {
-            id,
-            state,
-            submit_on_enter: self.submit_on_enter,
-            errors: HashMap::new(),
-            changed: false,
-            submit_requested: false,
-            reset_requested: false,
-        };
+        let mut form = FormUi::begin(self.id(ui), std::mem::take(state), self.submit_on_enter);
         // Scope auto-generated widget IDs as well as field-state IDs.
-        let inner = ui.push_id(id, |ui| content(&mut form, ui, data)).inner;
-        let valid = form.errors.is_empty();
-        if form.reset_requested {
-            form.state.reset();
-            ui.ctx().request_repaint();
-        } else if form.submit_requested {
-            form.state.submit_attempted = true;
-            // Fields rendered before the submit button show errors next pass.
-            ui.ctx().request_repaint();
-        }
-        FormResponse {
-            data: (),
-            inner,
-            changed: form.changed,
-            valid,
-            submitted: form.submit_requested && valid && !form.reset_requested,
-            submit_requested: form.submit_requested,
-            reset_requested: form.reset_requested,
-            errors: form.errors,
-        }
+        let inner = ui.push_id(form.id, |ui| content(&mut form, ui, data)).inner;
+        let (response, form_state) = form.finish(ui.ctx());
+        *state = form_state;
+        response.with_inner(inner)
     }
 }
 
@@ -206,11 +216,26 @@ impl<R, D> FormResponse<R, D> {
             errors: self.errors,
         }
     }
+
+    fn with_inner<T>(self, inner: T) -> FormResponse<T, D> {
+        FormResponse {
+            data: self.data,
+            inner,
+            changed: self.changed,
+            valid: self.valid,
+            submitted: self.submitted,
+            submit_requested: self.submit_requested,
+            reset_requested: self.reset_requested,
+            errors: self.errors,
+        }
+    }
 }
 
-pub struct FormUi<'a> {
+/// A form's content, passed to `show`'s closure. It holds the interaction state
+/// while the form is drawn.
+pub struct FormUi {
     id: Id,
-    state: &'a mut FormState,
+    state: FormState,
     submit_on_enter: bool,
     errors: HashMap<Id, String>,
     changed: bool,
@@ -218,13 +243,58 @@ pub struct FormUi<'a> {
     reset_requested: bool,
 }
 
-impl FormUi<'_> {
+impl FormUi {
+    /// Starts a pass of the form with this id, taking any request made outside it.
+    pub(crate) fn begin(id: Id, mut state: FormState, submit_on_enter: bool) -> Self {
+        let submit_requested = std::mem::take(&mut state.submit_pending);
+        let reset_requested = std::mem::take(&mut state.reset_pending);
+        // Known before the fields draw, so their errors show on this pass.
+        state.submit_attempted |= submit_requested && !reset_requested;
+        Self {
+            id,
+            state,
+            submit_on_enter,
+            errors: HashMap::new(),
+            changed: false,
+            submit_requested,
+            reset_requested,
+        }
+    }
+
+    /// Ends the pass: records the failed fields, handles submit and reset, and
+    /// returns the result with the state to keep.
+    pub(crate) fn finish(mut self, ctx: &egui::Context) -> (FormResponse<()>, FormState) {
+        let valid = self.errors.is_empty();
+        self.state.failed = self.errors.keys().copied().collect();
+        if self.reset_requested {
+            self.state.reset();
+            ctx.request_repaint();
+        } else if self.submit_requested {
+            self.state.submit_attempted = true;
+            // Fields rendered before the submit button show errors next pass.
+            ctx.request_repaint();
+        }
+        let response = FormResponse {
+            data: (),
+            inner: (),
+            changed: self.changed,
+            valid,
+            submitted: self.submit_requested && valid && !self.reset_requested,
+            submit_requested: self.submit_requested,
+            reset_requested: self.reset_requested,
+            errors: self.errors,
+        };
+        (response, self.state)
+    }
+
     pub fn field_id(&self, key: impl egui::AsIdSalt) -> Id {
         self.id.with(key)
     }
 
     /// Render a field, then validate its updated value. Validation runs each pass;
-    /// messages appear after focus loss or a submit attempt. Pressing Enter in a
+    /// messages appear after focus loss or a submit attempt. `render` receives
+    /// whether the field shows its error, to draw the control invalid, for example
+    /// with `text_edit::Options::is_invalid`. Pressing Enter in a
     /// single-line input requests submission unless disabled with
     /// [`Form::submit_on_enter`]. Keys must be unique
     /// within a form. Hidden/unregistered fields do not participate in validation.
@@ -233,7 +303,7 @@ impl FormUi<'_> {
         ui: &mut Ui,
         key: impl egui::AsIdSalt,
         value: &mut V,
-        render: impl FnOnce(&mut Ui, &mut V) -> Response,
+        render: impl FnOnce(&mut Ui, &mut V, bool) -> Response,
         validate: impl FnOnce(&V) -> Result<(), String>,
     ) -> Response {
         self.field_with_error(ui, key, value, render, validate, |ui, error| {
@@ -247,12 +317,15 @@ impl FormUi<'_> {
         ui: &mut Ui,
         key: impl egui::AsIdSalt,
         value: &mut V,
-        render: impl FnOnce(&mut Ui, &mut V) -> Response,
+        render: impl FnOnce(&mut Ui, &mut V, bool) -> Response,
         validate: impl FnOnce(&V) -> Result<(), String>,
         render_error: impl FnOnce(&mut Ui, &str),
     ) -> Response {
         let id = self.field_id(key);
-        let response = ui.push_id(id, |ui| render(ui, value)).inner;
+        // Validation needs the value `render` writes, so the control is drawn from
+        // the last pass's result; a repaint below settles any change.
+        let invalid = self.shows_error(id, self.state.failed.contains(&id));
+        let response = ui.push_id(id, |ui| render(ui, value, invalid)).inner;
         self.changed |= response.changed();
         if response.lost_focus() {
             self.state.touched.insert(id);
@@ -264,8 +337,12 @@ impl FormUi<'_> {
                 response.request_focus();
             }
         }
-        if let Err(error) = validate(value) {
-            if self.state.submit_attempted || self.state.touched.contains(&id) {
+        let result = validate(value);
+        if self.shows_error(id, result.is_err()) != invalid {
+            ui.ctx().request_repaint();
+        }
+        if let Err(error) = result {
+            if self.shows_error(id, true) {
                 let message = ui.scope(|ui| render_error(ui, &error)).response.id;
                 // Like `aria-invalid` with `aria-describedby`: screen readers
                 // announce the error together with the field.
@@ -277,6 +354,11 @@ impl FormUi<'_> {
             self.errors.insert(id, error);
         }
         response
+    }
+
+    /// Whether a field that `failed` validation displays its error.
+    fn shows_error(&self, id: Id, failed: bool) -> bool {
+        failed && (self.state.submit_attempted || self.state.touched.contains(&id))
     }
 
     /// Register a submit action from any styled button or keyboard shortcut.
@@ -387,6 +469,78 @@ mod tests {
     }
 
     #[test]
+    fn requests_from_outside_the_content_are_handled_on_the_next_show() {
+        let ctx = egui::Context::default();
+        let mut draft = String::new();
+        let mut results = vec![];
+        for stage in 0..4 {
+            ctx.run_ui(Default::default(), |ui| {
+                let id = Form::new("outside").id(ui);
+                let result =
+                    Form::new("outside").show_with_data(ui, &mut draft, |form, ui, draft| {
+                        form.field(
+                            ui,
+                            "name",
+                            draft,
+                            |ui, value, invalid| {
+                                // The last pass's result: stage 0 failed, stage 3 shows stage 2's.
+                                assert_eq!(invalid, stage >= 1);
+                                ui.text_edit_singleline(value)
+                            },
+                            |value| {
+                                if value.is_empty() {
+                                    Err("required".into())
+                                } else {
+                                    Ok(())
+                                }
+                            },
+                        );
+                    });
+                results.push((
+                    result.submit_requested,
+                    result.submitted,
+                    result.reset_requested,
+                ));
+                // Like a button drawn after the form, such as in a dialog's footer.
+                match stage {
+                    0 => Form::request_submit_id(ui.ctx(), id),
+                    2 => {
+                        draft.push_str("Alice");
+                        Form::request_submit_id(ui.ctx(), id);
+                    }
+                    _ => {}
+                }
+                if stage == 3 {
+                    Form::request_reset_id(ui.ctx(), id);
+                }
+            })
+            .textures_delta
+            .clear();
+        }
+        ctx.run_ui(Default::default(), |ui| {
+            let result = Form::new("outside").show_with_data(ui, &mut draft, |_, _, _| {});
+            assert!(result.reset_requested);
+            assert!(!ui.data(|d| {
+                d.get_temp::<FormState>(Form::new("outside").id(ui))
+                    .unwrap()
+                    .submit_attempted()
+            }));
+        })
+        .textures_delta
+        .clear();
+        // The empty draft fails on stage 1 and shows its error; the filled one submits.
+        assert_eq!(
+            results,
+            [
+                (false, false, false),
+                (true, false, false),
+                (false, false, false),
+                (true, true, false)
+            ]
+        );
+    }
+
+    #[test]
     fn borrowed_data_does_not_need_managed_storage_bounds() {
         // Rc<Cell<_>> is neither Send nor Sync.
         let mut data = std::rc::Rc::new(std::cell::Cell::new(7));
@@ -416,7 +570,7 @@ mod tests {
                         ui,
                         "name",
                         draft,
-                        |ui, value| ui.text_edit_singleline(value),
+                        |ui, value, _| ui.text_edit_singleline(value),
                         |_| Err("required".into()),
                     );
                 });
@@ -438,6 +592,58 @@ mod tests {
         })
         .textures_delta
         .clear();
+    }
+
+    #[test]
+    fn render_learns_whether_the_field_shows_its_error() {
+        let ctx = egui::Context::default();
+        let mut state = FormState::default();
+        // Runs one pass and returns the `invalid` that `render` received.
+        let mut pass = |draft: &mut String, submit: bool| {
+            let mut invalid = None;
+            ctx.run_ui(Default::default(), |ui| {
+                Form::new("invalid").show_with_state(ui, draft, &mut state, |form, ui, draft| {
+                    form.field(
+                        ui,
+                        "name",
+                        draft,
+                        |ui, value, is_invalid| {
+                            invalid = Some(is_invalid);
+                            ui.text_edit_singleline(value)
+                        },
+                        |value| {
+                            if value.is_empty() {
+                                Err("required".into())
+                            } else {
+                                Ok(())
+                            }
+                        },
+                    );
+                    if submit {
+                        form.request_submit();
+                    }
+                });
+            })
+            .textures_delta
+            .clear();
+            invalid.unwrap()
+        };
+        let mut draft = String::new();
+        assert!(!pass(&mut draft, false), "untouched, nothing shown");
+        assert!(
+            !pass(&mut draft, true),
+            "the submit shows errors from the next pass"
+        );
+        assert!(pass(&mut draft, false), "with its message");
+        draft.push('a');
+        assert!(
+            pass(&mut draft, false),
+            "the last pass's result until validated"
+        );
+        assert!(!pass(&mut draft, false), "then fixed");
+        draft.clear();
+        assert!(!pass(&mut draft, false));
+        assert!(pass(&mut draft, false), "fails again after submitting once");
     }
 
     #[test]
@@ -510,7 +716,7 @@ mod tests {
                                     ui,
                                     "name",
                                     draft,
-                                    |ui, value| {
+                                    |ui, value, _| {
                                         if multiline {
                                             ui.text_edit_multiline(value)
                                         } else {

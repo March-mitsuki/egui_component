@@ -35,12 +35,15 @@ impl Style {
 /// Supports dragging, track clicks, arrow keys, Home, End.
 /// Behavior of [`render`], separate from visual styling.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Options {
+pub struct Options<'a> {
     pub disabled: bool,
     /// Keyboard increment. None uses one hundredth of the range.
     pub step: Option<f32>,
+    /// Screen-reader name, like `aria-label`; never drawn. `None` (default) leaves the
+    /// name to a [`field`](super::field) label, if any.
+    pub aria_label: Option<&'a str>,
 }
-impl Options {
+impl<'a> Options<'a> {
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -50,6 +53,13 @@ impl Options {
         self.step = Some(step);
         self
     }
+
+    /// Name the slider for screen readers when no visible label names it, e.g.
+    /// "Volume".
+    pub fn aria_label(mut self, label: &'a str) -> Self {
+        self.aria_label = Some(label);
+        self
+    }
 }
 
 pub fn render(
@@ -57,7 +67,7 @@ pub fn render(
     value: &mut f32,
     range: RangeInclusive<f32>,
     style: Style,
-    options: Options,
+    options: Options<'_>,
 ) -> Response {
     let enabled = ui.is_enabled() && !options.disabled;
     let (rect, mut response) = ui.allocate_exact_size(
@@ -119,7 +129,13 @@ pub fn render(
     if *value != before {
         response.mark_changed();
     }
-    response.widget_info(|| WidgetInfo::slider(enabled, *value as f64, ""));
+    response.widget_info(|| {
+        WidgetInfo::slider(
+            enabled,
+            *value as f64,
+            options.aria_label.unwrap_or_default(),
+        )
+    });
     let step = options.step.filter(|s| s.is_finite() && *s > 0.0);
     ui.ctx().accesskit_node_builder(response.id, |node| {
         node.set_min_numeric_value(lo as f64);

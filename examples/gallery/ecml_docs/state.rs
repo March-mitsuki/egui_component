@@ -15,6 +15,21 @@ pub struct State {
     pub show_focus: bool,
     /// The segmented_control demo's choice: "all", "active" or "completed".
     pub filter: String,
+    /// The slider and Rust widget demos' volume, from 0.0 to 1.0.
+    pub volume: f32,
+    /// The multiline text_edit demo's text.
+    pub notes: String,
+    /// The select demo's project, by name; `None` until one is chosen.
+    pub project: Option<String>,
+    /// The dialog and drawer demos' open state.
+    pub dialog_open: bool,
+    pub drawer_open: bool,
+    /// The form demo's drafts and outcome.
+    pub email: String,
+    pub password: String,
+    pub password_again: String,
+    pub form_result: String,
+    pub rename_open: bool,
 }
 pub struct Project {
     pub name: String,
@@ -44,6 +59,94 @@ pub fn builder() -> ecml::Builder<State> {
         )
         // A segmented_control writes the value of the chosen <choice>.
         .model("filter", |s| s.filter.clone(), |s, value| s.filter = value)
+        // A slider writes an f32 model.
+        .model("volume", |s| s.volume, |s, value| s.volume = value)
+        .model("notes", |s| s.notes.clone(), |s, value| s.notes = value)
+        // A select also takes an Option<String> model: None shows the placeholder.
+        .model(
+            "picked_project",
+            |s| s.project.clone(),
+            |s, value| s.project = value,
+        )
+        .bind("has_picked_project", |s| s.project.is_some())
+        // A dialog or drawer opens with a bool model; every way of closing writes false.
+        .model(
+            "dialog_open",
+            |s| s.dialog_open,
+            |s, value| s.dialog_open = value,
+        )
+        .model(
+            "drawer_open",
+            |s| s.drawer_open,
+            |s, value| s.drawer_open = value,
+        )
+        // The form demo: models are the draft, validators return the field's error.
+        .model("email", |s| s.email.clone(), |s, value| s.email = value)
+        .model(
+            "password",
+            |s| s.password.clone(),
+            |s, value| s.password = value,
+        )
+        .model(
+            "password_again",
+            |s| s.password_again.clone(),
+            |s, value| s.password_again = value,
+        )
+        .model(
+            "rename_open",
+            |s| s.rename_open,
+            |s, value| s.rename_open = value,
+        )
+        .bind("form_result", |s| s.form_result.clone())
+        .validator("email_valid", |s| {
+            if s.email.contains('@') {
+                Ok(())
+            } else {
+                Err("Enter an email address".into())
+            }
+        })
+        .validator("password_long", |s| {
+            if s.password.chars().count() >= 8 {
+                Ok(())
+            } else {
+                Err("Use at least 8 characters".into())
+            }
+        })
+        .validator("passwords_match", |s| {
+            if s.password_again == s.password {
+                Ok(())
+            } else {
+                Err("The passwords differ".into())
+            }
+        })
+        .validator("name_required", |s| {
+            if s.name.trim().is_empty() {
+                Err("Name is required".into())
+            } else {
+                Ok(())
+            }
+        })
+        .on("sign_up", |s| {
+            s.form_result = format!("Signed up as {}", s.email)
+        })
+        // The state is the draft, so a reset restores it in Rust.
+        .on("clear_signup", |s| {
+            s.email.clear();
+            s.password.clear();
+            s.password_again.clear();
+            s.form_result.clear();
+        })
+        .on("open_rename", |s| s.rename_open = true)
+        .on("rename", |s| {
+            s.form_result = format!("Renamed to {}", s.name);
+            s.rename_open = false;
+        })
+        .on("open_dialog", |s| s.dialog_open = true)
+        .on("open_drawer", |s| s.drawer_open = true)
+        .on("reset_and_close", |s| {
+            s.count = 0;
+            s.dialog_open = false;
+        })
         // Read-only values and calculations.
         .bind("count", |s| s.count)
         // Icons are values too; templates choose among them by name.
@@ -73,9 +176,15 @@ pub fn builder() -> ecml::Builder<State> {
             let done = s.todos.iter().filter(|t| t.done).count();
             done as f32 / s.todos.len().max(1) as f32
         })
+        // An Option binding: None leaves an optional attribute unset.
+        .bind("next_todo", |s| {
+            s.todos.iter().find(|t| !t.done).map(|t| t.title.clone())
+        })
+        .bind("volume_percent", |s| (s.volume * 100.0).round() as i32)
         // Handlers for @click.
         .on("increment", |s| s.count += 1)
         .on("reset", |s| s.count = 0)
+        .on("clear_picked_project", |s| s.project = None)
         .on("toggle_enabled", |s| s.enabled = !s.enabled)
         // Text input events: one fires per focus loss.
         .on("submitted", |s| {
@@ -93,6 +202,33 @@ pub fn builder() -> ecml::Builder<State> {
                 title,
                 done: false,
             });
+        })
+        // A Rust widget: egui code drawn as <x-volume>. It reads state and queues changes.
+        .widget("volume", |w| {
+            w.show(|ui, cx| {
+                let mut volume = cx.state().volume;
+                let response =
+                    ui.add(eframe::egui::Slider::new(&mut volume, 0.0..=1.0).show_value(false));
+                if response.changed() {
+                    cx.update(move |s| s.volume = volume);
+                }
+                response
+            })
+        })
+        // A container widget: Rust draws the frame and places the template's slot content.
+        .widget("group", |w| {
+            w.prop::<Option<String>>("title")
+                .slots(["default"])
+                .show(|ui, cx| {
+                    eframe::egui::Frame::group(ui.style())
+                        .show(ui, |ui| {
+                            if let Some(title) = cx.prop::<Option<String>>("title") {
+                                ui.strong(title);
+                            }
+                            cx.slot("default", ui);
+                        })
+                        .response
+                })
         })
         // A list for e-for: rows to show, lookup by key, the key, and row registrations.
         .list(

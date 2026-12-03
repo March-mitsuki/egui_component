@@ -1,0 +1,13 @@
+<!-- 2. Temperature Converter: typing a number into either field updates the other.
+     Input that is not a number is marked invalid and leaves the other field alone. -->
+<layout item_spacing.y="12.0">
+    <text size="sm" color="$theme.colors.fg.subtle">Type into either field; the other follows.</text>
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <text_edit id="celsius" e-model="celsius" width="120.0" :is_invalid="celsius_invalid"
+                   aria_label="Celsius" />
+        <text>Celsius =</text>
+        <text_edit id="fahrenheit" e-model="fahrenheit" width="120.0"
+                   :is_invalid="fahrenheit_invalid" aria_label="Fahrenheit" />
+        <text>Fahrenheit</text>
+    </layout>
+</layout>

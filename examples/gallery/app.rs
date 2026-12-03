@@ -438,6 +438,16 @@ impl GalleryApp {
                 self.ecml_docs.show(ui, theme, locale, demo, surface(theme));
             }
         }
+        // Listed from the schema the compiler checks, so the list cannot drift.
+        let fields = topic
+            .tag()
+            .map_or_else(Vec::new, egui_component::ecml::style_attributes);
+        if !fields.is_empty() {
+            self.heading(ui, "style-fields", locale.text("ecml:styleFields"), theme);
+            paragraph(ui, locale.text("ecml:styleFieldsBody"), theme);
+            ui.add_space(16.0);
+            code_block(ui, &fields.join("\n"), "text", theme, "style-fields", 240.0);
+        }
         ui.add_space(32.0);
         let index = EcmlTopic::ALL.iter().position(|t| *t == topic).unwrap();
         ui.horizontal_wrapped(|ui| {
@@ -496,6 +506,12 @@ impl GalleryApp {
                         .iter()
                         .map(|s| (s.id, locale.text(s.title))),
                 );
+                if topic
+                    .tag()
+                    .is_some_and(|tag| !egui_component::ecml::style_attributes(tag).is_empty())
+                {
+                    result.push(("style-fields", locale.text("ecml:styleFields")));
+                }
             }
             _ => {}
         }
@@ -561,7 +577,7 @@ impl GalleryApp {
                                 self.sidebar(ui, theme, &page)
                             })
                         },
-                        scroll_area::Style::new_no_frame()
+                        scroll_area::Style::new(theme)
                             .auto_shrink([false, false])
                             .padding(Margin::same(16)),
                         Default::default(),
@@ -602,7 +618,7 @@ impl GalleryApp {
                                             self.sidebar(ui, theme, &page)
                                         })
                                     },
-                                    scroll_area::Style::new_no_frame().max_height(260.0),
+                                    scroll_area::Style::new(theme).max_height(260.0),
                                     Default::default(),
                                 );
                             }
@@ -726,7 +742,7 @@ impl GalleryApp {
                                                         "demo-viewport",
                                                         scroll_area::ScrollAxes::Both,
                                                         |ui| self.demo(ui, theme, component),
-                                                        scroll_area::Style::new_no_frame()
+                                                        scroll_area::Style::new(theme)
                                                             .min_height(240.0)
                                                             .max_height(360.0),
                                                         Default::default(),
@@ -831,7 +847,7 @@ impl GalleryApp {
                             });
                         });
                     },
-                    scroll_area::Style::new_no_frame()
+                    scroll_area::Style::new(theme)
                         .auto_shrink([false, false])
                         .padding(Margin::same(if sidebar { 32 } else { 18 })),
                 );
@@ -1040,7 +1056,7 @@ impl GalleryApp {
                             });
                         });
                     },
-                    scroll_area::Style::new_no_frame()
+                    scroll_area::Style::new(theme)
                         .auto_shrink([false, false])
                         .padding(Margin::same(24)),
                 );
@@ -1315,6 +1331,174 @@ impl eframe::App for GalleryApp {
     }
 }
 
+/// One stable viewport for all main pages. Page changes reset its offset, rather
+/// than replacing the scrollbar's ID at the same screen location.
+fn main_scroll(
+    ui: &mut egui::Ui,
+    reset: bool,
+    render: impl FnOnce(&mut egui::Ui),
+    style: scroll_area::Style,
+) {
+    let mut options = scroll_area::Options::default();
+    if reset {
+        options = options.scroll_offset(egui::Vec2::ZERO);
+    }
+    ui.scope_builder(
+        egui::UiBuilder::new().scope_id(egui::Id::unique("site-main-viewport")),
+        |ui| {
+            scroll_area::render(
+                ui,
+                "site-main-scroll",
+                scroll_area::ScrollAxes::Vertical,
+                render,
+                style,
+                options,
+            );
+        },
+    );
+}
+
+fn eyebrow(ui: &mut egui::Ui, label: &str, theme: &Theme) {
+    text::render(
+        ui,
+        label,
+        text::Style::new_heading(theme)
+            .size(11.0)
+            .color(theme.colors.primary.l6),
+        Default::default(),
+    );
+}
+fn muted(ui: &mut egui::Ui, label: &str, theme: &Theme) {
+    text::render(
+        ui,
+        label,
+        text::Style::new(theme)
+            .size(13.0)
+            .color(theme.colors.gray.l6),
+        Default::default(),
+    );
+}
+fn paragraph(ui: &mut egui::Ui, label: &str, theme: &Theme) {
+    text::render(
+        ui,
+        label,
+        text::Style::new(theme).size(15.0),
+        Default::default(),
+    );
+}
+pub(crate) fn surface(theme: &Theme) -> card::Style {
+    card::Style::new_md(theme)
+        .shadow(egui::Shadow::NONE)
+        .stroke(Stroke::new(1.0_f32, theme.colors.gray.l1))
+        .corner_radius(egui::CornerRadius::same(12))
+}
+fn code_block(
+    ui: &mut egui::Ui,
+    source: &str,
+    language: &str,
+    theme: &Theme,
+    id: &str,
+    height: f32,
+) {
+    card::render(
+        ui,
+        |ui| {
+            ui.horizontal(|ui| {
+                eyebrow(ui, language, theme);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if button::render(
+                        ui,
+                        "Copy",
+                        button::Style::new_ghost_sm(theme),
+                        Default::default(),
+                    )
+                    .clicked()
+                    {
+                        ui.ctx().copy_text(source.to_owned());
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            scroll_area::render(
+                ui,
+                ("source", id),
+                scroll_area::ScrollAxes::Both,
+                |ui| {
+                    code::render(
+                        ui,
+                        source,
+                        language,
+                        code::Style::new(theme).size(13.0),
+                        Default::default(),
+                    );
+                },
+                scroll_area::Style::new(theme)
+                    .max_height(height)
+                    .min_height((source.lines().count() as f32 * 18.0 + 20.0).min(height))
+                    .auto_shrink([false, true]),
+                Default::default(),
+            );
+        },
+        surface(theme).fill(theme.colors.bg.subtle),
+    );
+}
+fn feature(
+    ui: &mut egui::Ui,
+    icon_source: egui::ImageSource<'static>,
+    number: &str,
+    title: &str,
+    body: &str,
+    theme: &Theme,
+) {
+    card::render(
+        ui,
+        |ui| {
+            ui.set_min_width((ui.available_width() - 2.0).max(0.0));
+            ui.set_min_height(150.0);
+            ui.horizontal(|ui| {
+                icon_tile(ui, icon_source, theme);
+                ui.add_space(4.0);
+                eyebrow(ui, number, theme);
+            });
+            ui.add_space(14.0);
+            text::render(
+                ui,
+                title,
+                text::Style::new_heading(theme).size(20.0),
+                Default::default(),
+            );
+            ui.add_space(8.0);
+            paragraph(ui, body, theme);
+        },
+        surface(theme).inner_margin(Margin::same(20)),
+    );
+}
+/// A primary-tinted icon on a soft rounded tile.
+fn icon_tile(ui: &mut egui::Ui, icon_source: egui::ImageSource<'static>, theme: &Theme) {
+    egui::Frame::new()
+        .fill(theme.colors.primary.l0)
+        .corner_radius(theme.corner_radius.md)
+        .inner_margin(Margin::same(8))
+        .show(ui, |ui| {
+            icon::render(
+                ui,
+                icon_source,
+                icon::Style::new(theme)
+                    .box_size(20.0)
+                    .icon_size(20.0)
+                    .color(theme.colors.primary.l6),
+                Default::default(),
+            );
+        });
+}
+fn arrow_right() -> button::ButtonIcon {
+    button::ButtonIcon::Some(lucide::ARROW_RIGHT)
+}
+/// Ghost button style for links that leave the gallery.
+fn external_link(theme: &Theme) -> button::Style {
+    button::Style::new_ghost_sm(theme).icon_right(button::ButtonIcon::Some(lucide::EXTERNAL_LINK))
+}
+
 #[cfg(test)]
 mod layout_tests {
     use super::*;
@@ -1465,172 +1649,4 @@ mod layout_tests {
             }
         }
     }
-}
-
-/// One stable viewport for all main pages. Page changes reset its offset, rather
-/// than replacing the scrollbar's ID at the same screen location.
-fn main_scroll(
-    ui: &mut egui::Ui,
-    reset: bool,
-    render: impl FnOnce(&mut egui::Ui),
-    style: scroll_area::Style,
-) {
-    let mut options = scroll_area::Options::default();
-    if reset {
-        options = options.scroll_offset(egui::Vec2::ZERO);
-    }
-    ui.scope_builder(
-        egui::UiBuilder::new().scope_id(egui::Id::unique("site-main-viewport")),
-        |ui| {
-            scroll_area::render(
-                ui,
-                "site-main-scroll",
-                scroll_area::ScrollAxes::Vertical,
-                render,
-                style,
-                options,
-            );
-        },
-    );
-}
-
-fn eyebrow(ui: &mut egui::Ui, label: &str, theme: &Theme) {
-    text::render(
-        ui,
-        label,
-        text::Style::new_heading(theme)
-            .size(11.0)
-            .color(theme.colors.primary.l6),
-        Default::default(),
-    );
-}
-fn muted(ui: &mut egui::Ui, label: &str, theme: &Theme) {
-    text::render(
-        ui,
-        label,
-        text::Style::new(theme)
-            .size(13.0)
-            .color(theme.colors.gray.l6),
-        Default::default(),
-    );
-}
-fn paragraph(ui: &mut egui::Ui, label: &str, theme: &Theme) {
-    text::render(
-        ui,
-        label,
-        text::Style::new(theme).size(15.0),
-        Default::default(),
-    );
-}
-pub(crate) fn surface(theme: &Theme) -> card::Style {
-    card::Style::new_md(theme)
-        .shadow(egui::Shadow::NONE)
-        .stroke(Stroke::new(1.0_f32, theme.colors.gray.l1))
-        .corner_radius(egui::CornerRadius::same(12))
-}
-fn code_block(
-    ui: &mut egui::Ui,
-    source: &str,
-    language: &str,
-    theme: &Theme,
-    id: &str,
-    height: f32,
-) {
-    card::render(
-        ui,
-        |ui| {
-            ui.horizontal(|ui| {
-                eyebrow(ui, language, theme);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if button::render(
-                        ui,
-                        "Copy",
-                        button::Style::new_ghost_sm(theme),
-                        Default::default(),
-                    )
-                    .clicked()
-                    {
-                        ui.ctx().copy_text(source.to_owned());
-                    }
-                });
-            });
-            ui.add_space(8.0);
-            scroll_area::render(
-                ui,
-                ("source", id),
-                scroll_area::ScrollAxes::Both,
-                |ui| {
-                    code::render(
-                        ui,
-                        source,
-                        language,
-                        code::Style::new(theme).size(13.0),
-                        Default::default(),
-                    );
-                },
-                scroll_area::Style::new_no_frame()
-                    .max_height(height)
-                    .min_height((source.lines().count() as f32 * 18.0 + 20.0).min(height))
-                    .auto_shrink([false, true]),
-                Default::default(),
-            );
-        },
-        surface(theme).fill(theme.colors.bg.subtle),
-    );
-}
-fn feature(
-    ui: &mut egui::Ui,
-    icon_source: egui::ImageSource<'static>,
-    number: &str,
-    title: &str,
-    body: &str,
-    theme: &Theme,
-) {
-    card::render(
-        ui,
-        |ui| {
-            ui.set_min_width((ui.available_width() - 2.0).max(0.0));
-            ui.set_min_height(150.0);
-            ui.horizontal(|ui| {
-                icon_tile(ui, icon_source, theme);
-                ui.add_space(4.0);
-                eyebrow(ui, number, theme);
-            });
-            ui.add_space(14.0);
-            text::render(
-                ui,
-                title,
-                text::Style::new_heading(theme).size(20.0),
-                Default::default(),
-            );
-            ui.add_space(8.0);
-            paragraph(ui, body, theme);
-        },
-        surface(theme).inner_margin(Margin::same(20)),
-    );
-}
-/// A primary-tinted icon on a soft rounded tile.
-fn icon_tile(ui: &mut egui::Ui, icon_source: egui::ImageSource<'static>, theme: &Theme) {
-    egui::Frame::new()
-        .fill(theme.colors.primary.l0)
-        .corner_radius(theme.corner_radius.md)
-        .inner_margin(Margin::same(8))
-        .show(ui, |ui| {
-            icon::render(
-                ui,
-                icon_source,
-                icon::Style::new(theme)
-                    .box_size(20.0)
-                    .icon_size(20.0)
-                    .color(theme.colors.primary.l6),
-                Default::default(),
-            );
-        });
-}
-fn arrow_right() -> button::ButtonIcon {
-    button::ButtonIcon::Some(lucide::ARROW_RIGHT)
-}
-/// Ghost button style for links that leave the gallery.
-fn external_link(theme: &Theme) -> button::Style {
-    button::Style::new_ghost_sm(theme).icon_right(button::ButtonIcon::Some(lucide::EXTERNAL_LINK))
 }

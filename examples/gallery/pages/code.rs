@@ -45,7 +45,7 @@ fn main() {
                 Default::default(),
             );
         },
-        scroll_area::Style::new_no_frame(),
+        scroll_area::Style::new(theme),
         Default::default(),
     );
 }

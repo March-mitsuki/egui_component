@@ -1,0 +1,8 @@
+<!-- 1. Counter: a read-only field shows the count; the button increments it. -->
+<layout item_spacing.y="12.0">
+    <text size="sm" color="$theme.colors.fg.subtle">Click the button to count.</text>
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <text_edit id="count" e-model="count_text" read_only width="120.0" aria_label="Count" />
+        <button id="increment" @click="increment">Count</button>
+    </layout>
+</layout>

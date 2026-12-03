@@ -1,0 +1,23 @@
+<layout item_spacing.y="12.0">
+    <!-- No frame by default; the bare with_frame adds the card frame. The id keeps the
+         scroll position while you edit, and auto_shrink.x="false" spans the width.
+         Inside another scroll area, such as this page, min_height keeps the height. -->
+    <scroll_area id="todo_scroll" with_frame min_height="120.0" max_height="120.0" auto_shrink.x="false">
+        <layout e-for="todo in todos" id="scrolled_row" main_dir="left_to_right" item_spacing.x="8.0">
+            <checkbox e-model="todo.done" aria_label="{{ todo.title }}" />
+            <text>{{ todo.title }}</text>
+        </layout>
+        <text e-for="n in todos" color="$theme.colors.fg.subtle">{{ n.title }} (again)</text>
+    </scroll_area>
+    <!-- scroll_axes="horizontal" scrolls a long row; inner_frame.inner_margin is the i8
+         margin around the content, and auto_shrink.x="false" fills the width instead of
+         fitting the content. -->
+    <scroll_area scroll_axes="horizontal" inner_frame.inner_margin="4" auto_shrink.x="false">
+        <layout main_dir="left_to_right" item_spacing.x="8.0">
+            <button e-for="todo in todos" size="sm" variant="outline">{{ todo.title }}</button>
+            <button size="sm" variant="outline">One more wide button</button>
+            <button size="sm" variant="outline">And another wide button</button>
+            <button size="sm" variant="outline">Scroll sideways to reach this one</button>
+        </layout>
+    </scroll_area>
+</layout>

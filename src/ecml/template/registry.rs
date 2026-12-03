@@ -1,0 +1,485 @@
+//! Names registered in Rust, and `Registry::compile`, which turns parsed files into a tree.
+use super::*;
+
+/// What templates may write on a registered widget's tag.
+#[derive(Clone)]
+pub(super) struct WidgetNames {
+    pub(super) index: usize,
+    /// Declared props: name, type and whether it is an `Option`.
+    pub(super) props: Vec<(String, ValueKind, bool)>,
+    pub(super) slots: Vec<String>,
+}
+/// Attributes every widget tag takes, which its props cannot be named.
+pub(super) const WIDGET_ATTRS: &[&str] = &["id", "visible", "disabled", "tooltip"];
+pub(super) fn widget_names<S>(
+    widgets: &[Widget<S>],
+    scope: &str,
+) -> Result<HashMap<String, WidgetNames>, String> {
+    let mut result = HashMap::new();
+    for (index, widget) in widgets.iter().enumerate() {
+        if !identifier(&widget.name) {
+            return Err(format!(
+                "invalid widget name '{}'{scope}{}",
+                widget.name,
+                reserved_hint(&widget.name)
+            ));
+        }
+        let mut props = vec![];
+        for prop in &widget.props {
+            if !identifier(&prop.name) || WIDGET_ATTRS.contains(&prop.name.as_str()) {
+                return Err(format!(
+                    "invalid prop name '{}' on widget '{}'; props are identifiers other than {}{}",
+                    prop.name,
+                    widget.name,
+                    WIDGET_ATTRS.join(", "),
+                    reserved_hint(&prop.name)
+                ));
+            }
+            if props.iter().any(|(name, _, _)| *name == prop.name) {
+                return Err(format!(
+                    "prop '{}' is declared twice on widget '{}'",
+                    prop.name, widget.name
+                ));
+            }
+            props.push((prop.name.clone(), prop.kind, prop.optional));
+        }
+        let mut slots: Vec<String> = vec![];
+        for slot in &widget.slots {
+            if !identifier(slot) || slots.contains(slot) {
+                return Err(format!(
+                    "invalid or duplicate slot '{slot}' on widget '{}'",
+                    widget.name
+                ));
+            }
+            slots.push(slot.clone());
+        }
+        let names = WidgetNames {
+            index,
+            props,
+            slots,
+        };
+        if result.insert(widget.name.clone(), names).is_some() {
+            return Err(format!("duplicate widget '{}'{scope}", widget.name));
+        }
+    }
+    Ok(result)
+}
+/// A registered value: its index, type, whether `.model()` made it writable, and whether
+/// it is an `Option`.
+pub(super) type Names = HashMap<String, (usize, ValueKind, bool, bool)>;
+
+pub(super) struct ListNames {
+    pub(super) index: usize,
+    /// `todos`, or `projects.tasks` for a child list, as `Row<...>` and `List<...>` name it.
+    pub(super) path: String,
+    pub(super) bindings: Names,
+    pub(super) actions: HashMap<String, usize>,
+    pub(super) validators: HashMap<String, usize>,
+    pub(super) lists: HashMap<String, ListNames>,
+    pub(super) widgets: HashMap<String, WidgetNames>,
+}
+impl ListNames {
+    pub(super) fn new<S>(index: usize, list: &List<S>, path: String) -> Result<Self, String> {
+        let mut names = Self {
+            index,
+            path,
+            bindings: HashMap::new(),
+            actions: HashMap::new(),
+            validators: HashMap::new(),
+            lists: HashMap::new(),
+            widgets: widget_names(&list.widgets, &format!(" in list '{}'", list.name))?,
+        };
+        for (i, v) in list.validators.iter().enumerate() {
+            if !identifier(&v.name) || names.validators.insert(v.name.clone(), i).is_some() {
+                return Err(format!(
+                    "invalid or duplicate row validator '{}' in list '{}'{}",
+                    v.name,
+                    list.name,
+                    reserved_hint(&v.name)
+                ));
+            }
+        }
+        for (i, b) in list.bindings.iter().enumerate() {
+            if !identifier(&b.name)
+                || names
+                    .bindings
+                    .insert(b.name.clone(), (i, b.kind, b.set.is_some(), b.optional))
+                    .is_some()
+            {
+                return Err(format!(
+                    "invalid or duplicate row binding '{}' in list '{}'{}",
+                    b.name,
+                    list.name,
+                    reserved_hint(&b.name)
+                ));
+            }
+        }
+        for (i, a) in list.actions.iter().enumerate() {
+            if !identifier(&a.name) || names.actions.insert(a.name.clone(), i).is_some() {
+                return Err(format!(
+                    "invalid or duplicate row handler '{}' in list '{}'{}",
+                    a.name,
+                    list.name,
+                    reserved_hint(&a.name)
+                ));
+            }
+        }
+        names.lists = lists(
+            &list.lists,
+            &names.bindings,
+            &names.actions,
+            &format!("{}.", names.path),
+        )?;
+        Ok(names)
+    }
+}
+/// Lists at one level; their names share a namespace with that level's bindings and handlers.
+pub(super) fn lists<S>(
+    lists: &[List<S>],
+    bindings: &Names,
+    actions: &HashMap<String, usize>,
+    prefix: &str,
+) -> Result<HashMap<String, ListNames>, String> {
+    let mut result = HashMap::new();
+    for (index, list) in lists.iter().enumerate() {
+        if !identifier(&list.name) {
+            return Err(format!(
+                "invalid list name '{}'{}",
+                list.name,
+                reserved_hint(&list.name)
+            ));
+        }
+        if bindings.contains_key(&list.name)
+            || actions.contains_key(&list.name)
+            || result.contains_key(&list.name)
+        {
+            return Err(format!(
+                "list '{}' collides with another registration",
+                list.name
+            ));
+        }
+        let path = format!("{prefix}{}", list.name);
+        result.insert(list.name.clone(), ListNames::new(index, list, path)?);
+    }
+    Ok(result)
+}
+/// Built-in tags; imported names may not shadow them.
+pub(super) const BUILT_INS: &[&str] = &[
+    "layout",
+    "frame",
+    "template",
+    "slot",
+    "choice",
+    "card",
+    "scroll_area",
+    "separator",
+    "text",
+    "button",
+    "icon_button",
+    "icon",
+    "progress",
+    "segmented_control",
+    "select",
+    "slider",
+    "text_edit",
+    "switch",
+    "checkbox",
+    "field",
+    "form",
+    "dialog",
+    "drawer",
+];
+/// Deeper instantiation, or more instances in all, is reported as an error.
+pub(super) const MAX_DEPTH: usize = 32;
+pub(super) const MAX_INSTANCES: usize = 4096;
+pub(in crate::ecml) struct Registry {
+    pub(super) bindings: Names,
+    pub(super) actions: HashMap<String, usize>,
+    pub(super) validators: HashMap<String, usize>,
+    pub(super) lists: HashMap<String, ListNames>,
+    pub(super) widgets: HashMap<String, WidgetNames>,
+}
+impl Registry {
+    pub fn new<S>(
+        bindings: &[Binding<S>],
+        actions: &[Action<S>],
+        validators: &[Validator<S>],
+        lists: &[List<S>],
+        widgets: &[Widget<S>],
+    ) -> Result<Self, String> {
+        let mut result = Self {
+            bindings: HashMap::new(),
+            actions: HashMap::new(),
+            validators: HashMap::new(),
+            lists: HashMap::new(),
+            widgets: widget_names(widgets, "")?,
+        };
+        for (i, b) in bindings.iter().enumerate() {
+            if !identifier(&b.name) {
+                return Err(format!(
+                    "invalid binding name '{}'{}",
+                    b.name,
+                    reserved_hint(&b.name)
+                ));
+            }
+            if result
+                .bindings
+                .insert(b.name.clone(), (i, b.kind, b.set.is_some(), b.optional))
+                .is_some()
+            {
+                return Err(format!("duplicate binding '{}'", b.name));
+            }
+        }
+        for (i, a) in actions.iter().enumerate() {
+            if !identifier(&a.name) {
+                return Err(format!(
+                    "invalid handler name '{}'{}",
+                    a.name,
+                    reserved_hint(&a.name)
+                ));
+            }
+            if result.actions.insert(a.name.clone(), i).is_some() {
+                return Err(format!("duplicate handler '{}'", a.name));
+            }
+        }
+        // Validators have their own namespace: only `validate` names them.
+        for (i, v) in validators.iter().enumerate() {
+            if !identifier(&v.name) {
+                return Err(format!(
+                    "invalid validator name '{}'{}",
+                    v.name,
+                    reserved_hint(&v.name)
+                ));
+            }
+            if result.validators.insert(v.name.clone(), i).is_some() {
+                return Err(format!("duplicate validator '{}'", v.name));
+            }
+        }
+        result.lists = self::lists(lists, &result.bindings, &result.actions, "")?;
+        Ok(result)
+    }
+    pub fn compile(&self, bundle: &Bundle) -> Result<Node, Error> {
+        let mut units = vec![];
+        for (i, unit) in bundle.units.iter().enumerate() {
+            units.push(self.unit_info(bundle, i, unit)?);
+        }
+        let mut compiler = Compiler {
+            registry: self,
+            bundle,
+            units,
+            frames: vec![],
+            frame: 0,
+            scopes: vec![],
+            instances: 0,
+            used: HashSet::new(),
+            choices: None,
+            modals: 0,
+            form: None,
+            checking_unused: false,
+        };
+        let root = bundle.units[0].doc.root.clone();
+        compiler.push_frame(
+            0,
+            HashMap::new(),
+            HashMap::new(),
+            None,
+            String::new(),
+            vec![0],
+            None,
+        );
+        let node = compiler.root(root)?;
+        compiler.frames.pop();
+        // Check components that are imported but never drawn, as if drawn once with
+        // placeholder props, so their mistakes surface before they are used.
+        for unit in 1..bundle.units.len() {
+            if !compiler.used.contains(&unit) {
+                compiler.check_unused(unit)?;
+            }
+        }
+        Ok(node)
+    }
+    pub(super) fn unit_info<'r>(
+        &'r self,
+        bundle: &Bundle,
+        index: usize,
+        unit: &crate::ecml::source::Unit,
+    ) -> Result<UnitInfo<'r>, Error> {
+        let at =
+            |offset: usize, message: String| Error::at(&unit.name, &unit.text, offset, message);
+        let mut tags = HashMap::new();
+        for (import, &target) in unit.doc.imports.iter().zip(&unit.imports) {
+            if import.name.starts_with("x-") {
+                return Err(at(
+                    import.offset,
+                    format!(
+                        "'{}' starts with x-, which marks Rust widgets; import the file under another name",
+                        import.name
+                    ),
+                ));
+            }
+            if BUILT_INS.contains(&import.name.as_str()) {
+                return Err(at(
+                    import.offset,
+                    format!(
+                        "'{}' is a built-in tag; import the file under another name",
+                        import.name
+                    ),
+                ));
+            }
+            tags.insert(import.name.clone(), target);
+        }
+        if index == 0 {
+            if let Some((_, offset)) = &unit.doc.props {
+                return Err(at(*offset, "the root file is drawn by View::show, which passes no props; define Props belongs in imported files".into()));
+            }
+            if let Some((_, offset)) = &unit.doc.slots {
+                return Err(at(*offset, "the root file is drawn by View::show, which fills no slots; define Slots belongs in imported files".into()));
+            }
+        }
+        let mut props: Vec<PropDecl> = vec![];
+        for prop in unit.doc.props.iter().flat_map(|(props, _)| props) {
+            if !identifier(&prop.name) {
+                return Err(at(
+                    prop.offset,
+                    format!(
+                        "invalid prop name '{}'{}",
+                        prop.name,
+                        reserved_hint(&prop.name)
+                    ),
+                ));
+            }
+            if props.iter().any(|p| p.name == prop.name) {
+                return Err(at(
+                    prop.offset,
+                    format!("prop '{}' is defined twice", prop.name),
+                ));
+            }
+            let ty = self.prop_type(&prop.ty).map_err(|m| at(prop.offset, m))?;
+            let default = match &prop.default {
+                None => None,
+                Some((raw, offset)) => Some(default_value(ty, raw).map_err(|m| at(*offset, m))?),
+            };
+            props.push(PropDecl {
+                name: prop.name.clone(),
+                ty,
+                default,
+            });
+        }
+        let mut slots: Option<Vec<String>> = None;
+        if let Some((declared, _)) = &unit.doc.slots {
+            let mut names: Vec<String> = vec![];
+            for slot in declared {
+                if names.contains(&slot.name) {
+                    return Err(at(
+                        slot.offset,
+                        format!("slot '{}' is defined twice", slot.name),
+                    ));
+                }
+                names.push(slot.name.clone());
+            }
+            slots = Some(names);
+        }
+        let _ = bundle;
+        Ok(UnitInfo {
+            tags,
+            props,
+            slots,
+            file: unit.name.as_str().into(),
+        })
+    }
+    pub(super) fn prop_type(&self, ty: &PropType) -> Result<PropTy<'_>, String> {
+        let list = |path: &str| -> Result<&ListNames, String> {
+            let mut parts = path.split('.');
+            let first = parts.next().unwrap_or_default();
+            let mut found = self
+                .lists
+                .get(first)
+                .ok_or_else(|| format!("unknown list '{first}'"))?;
+            for part in parts {
+                found = found
+                    .lists
+                    .get(part)
+                    .ok_or_else(|| format!("unknown row list '{part}' in '{path}'"))?;
+            }
+            Ok(found)
+        };
+        let kind = |name: &str| -> Result<PropTy, String> {
+            Ok(match name {
+                "String" => PropTy::Value {
+                    kind: ValueKind::String,
+                    writable: false,
+                },
+                "bool" => PropTy::Value {
+                    kind: ValueKind::Bool,
+                    writable: false,
+                },
+                "i8" => PropTy::Value {
+                    kind: ValueKind::I8,
+                    writable: false,
+                },
+                "u8" => PropTy::Value {
+                    kind: ValueKind::U8,
+                    writable: false,
+                },
+                "i32" => PropTy::Value {
+                    kind: ValueKind::I32,
+                    writable: false,
+                },
+                "i64" => PropTy::Value {
+                    kind: ValueKind::I64,
+                    writable: false,
+                },
+                "f32" => PropTy::Value {
+                    kind: ValueKind::F32,
+                    writable: false,
+                },
+                "icon" => PropTy::Value {
+                    kind: ValueKind::Icon,
+                    writable: false,
+                },
+                "Color" => PropTy::Scale,
+                "Color32" => PropTy::Color,
+                _ => {
+                    return Err(format!(
+                        "unknown type '{name}'; props take String, bool, i8, u8, i32, i64, f32, icon, Color, Color32, &mut T, fn(), Row<list> or List<list>"
+                    ));
+                }
+            })
+        };
+        Ok(match ty {
+            PropType::Plain(name) => kind(name)?,
+            PropType::Mut(name) => match kind(name)? {
+                PropTy::Value { kind, .. } if kind != ValueKind::Icon => PropTy::Value {
+                    kind,
+                    writable: true,
+                },
+                _ => {
+                    return Err(format!(
+                        "'&mut {name}' is not writable; &mut takes String, bool or a number"
+                    ));
+                }
+            },
+            PropType::Fn => PropTy::Handler,
+            PropType::Row(path) => PropTy::Row(list(path)?),
+            PropType::List(path) => PropTy::List(list(path)?),
+        })
+    }
+}
+/// A registered or template name. `true`, `false` and `none` are reserved for literals.
+pub(super) fn identifier(s: &str) -> bool {
+    let mut chars = s.chars();
+    !RESERVED.contains(&s)
+        && chars
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+pub(super) const RESERVED: &[&str] = &["true", "false", "none"];
+/// Why `name` failed [`identifier`], when it is a reserved word.
+pub(super) fn reserved_hint(name: &str) -> &'static str {
+    if RESERVED.contains(&name) {
+        "; true, false and none are reserved for literals"
+    } else {
+        ""
+    }
+}

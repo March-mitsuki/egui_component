@@ -5,7 +5,7 @@
 //! a `bool`, and clicking an indeterminate checkbox checks it.
 use egui::{
     Color32, CornerRadius, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, TextWrapMode, Ui,
-    WidgetInfo, WidgetText, pos2, vec2,
+    WidgetInfo, pos2, vec2,
 };
 
 use super::focus;
@@ -15,10 +15,10 @@ use crate::theme::{Color, Theme};
 #[derive(Clone)]
 pub struct Style {
     /// Side length of the box.
-    pub size: f32,
-    pub corner_radius: f32,
+    pub box_size: f32,
+    pub corner_radius: CornerRadius,
     /// Fill of a checked or indeterminate box.
-    pub checked_bg_color: Color32,
+    pub checked_bg: Color32,
     /// Border of an unchecked box.
     pub border_color: Color32,
     /// Check mark and indeterminate dash.
@@ -30,11 +30,11 @@ pub struct Style {
 }
 
 impl Style {
-    fn sized(theme: &Theme, color: Color, size: f32, radius: f32, text_size: f32) -> Self {
+    fn sized(theme: &Theme, color: Color, box_size: f32, radius: u8, text_size: f32) -> Self {
         Self {
-            size,
-            corner_radius: radius,
-            checked_bg_color: color.l6,
+            box_size,
+            corner_radius: CornerRadius::same(radius),
+            checked_bg: color.l6,
             border_color: theme.colors.fg.base.gamma_multiply(0.35),
             check_color: color.foreground,
             label_style: text::Style::new(theme).size(text_size),
@@ -60,19 +60,19 @@ impl Style {
     }
 
     pub fn new_sm_color(theme: &Theme, color: Color) -> Self {
-        Self::sized(theme, color, 14.0, 3.0, theme.text_size.sm)
+        Self::sized(theme, color, 14.0, 3, theme.text_size.sm)
     }
 
     pub fn new_md_color(theme: &Theme, color: Color) -> Self {
-        Self::sized(theme, color, 16.0, 4.0, theme.text_size.md)
+        Self::sized(theme, color, 16.0, 4, theme.text_size.md)
     }
 
     pub fn new_lg_color(theme: &Theme, color: Color) -> Self {
-        Self::sized(theme, color, 20.0, 5.0, theme.text_size.lg)
+        Self::sized(theme, color, 20.0, 5, theme.text_size.lg)
     }
 
-    pub fn checked_bg_color(mut self, color: Color32) -> Self {
-        self.checked_bg_color = color;
+    pub fn checked_bg(mut self, color: Color32) -> Self {
+        self.checked_bg = color;
         self
     }
 
@@ -156,7 +156,7 @@ fn show(
     // A disabled parent Ui also disables (and dims) the checkbox.
     let disabled = options.disabled || !ui.is_enabled();
     let galley = label.map(|label| {
-        WidgetText::from(text::rich_text(ui, label, &style.label_style)).into_galley(
+        text::rich_text(ui, label, &style.label_style).into_galley(
             ui,
             Some(TextWrapMode::Extend),
             f32::INFINITY,
@@ -164,8 +164,8 @@ fn show(
         )
     });
     let text_size = galley.as_ref().map_or(egui::Vec2::ZERO, |g| g.size());
-    let width = style.size + galley.as_ref().map_or(0.0, |_| style.gap + text_size.x);
-    let height = style.size.max(text_size.y);
+    let width = style.box_size + galley.as_ref().map_or(0.0, |_| style.gap + text_size.x);
+    let height = style.box_size.max(text_size.y);
     let sense = if disabled {
         Sense::hover()
     } else {
@@ -192,8 +192,8 @@ fn show(
     });
 
     let box_rect = Rect::from_min_size(
-        pos2(rect.left(), rect.center().y - style.size / 2.0),
-        vec2(style.size, style.size),
+        pos2(rect.left(), rect.center().y - style.box_size / 2.0),
+        vec2(style.box_size, style.box_size),
     );
     paint_box(
         ui,
@@ -222,7 +222,7 @@ fn show(
         ui,
         &response,
         if label.is_some() { rect } else { box_rect },
-        CornerRadius::same(style.corner_radius.round() as u8),
+        style.corner_radius,
         style.focus_ring,
     );
     if disabled {
@@ -244,15 +244,15 @@ fn paint_box(
     let on = checked || indeterminate;
     let t = ui.ctx().animate_bool_with_time(response.id, on, 0.12);
     let alpha = if disabled { 0.4 } else { 1.0 };
-    let radius = CornerRadius::same(style.corner_radius.round() as u8);
+    let radius = style.corner_radius;
     let painter = ui.painter();
 
-    let fill = style.checked_bg_color.gamma_multiply(t * alpha);
+    let fill = style.checked_bg.gamma_multiply(t * alpha);
     let mut border = style.border_color;
     if response.hovered() && !disabled {
-        border = style.checked_bg_color;
+        border = style.checked_bg;
     }
-    let border = lerp_color(border, style.checked_bg_color, t).gamma_multiply(alpha);
+    let border = lerp_color(border, style.checked_bg, t).gamma_multiply(alpha);
     painter.rect(
         rect,
         radius,
@@ -265,7 +265,7 @@ fn paint_box(
         return;
     }
     let mark = Stroke::new(
-        (style.size / 8.0).max(1.5),
+        (style.box_size / 8.0).max(1.5),
         style.check_color.gamma_multiply(t * alpha),
     );
     let at = |x: f32, y: f32| -> Pos2 { rect.min + vec2(x, y) * rect.width() };

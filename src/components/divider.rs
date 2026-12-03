@@ -6,6 +6,12 @@ pub struct Style {
     pub content_padding: f32,
 }
 
+impl Default for Style {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Style {
     pub fn new() -> Self {
         Self {
@@ -37,7 +43,7 @@ pub fn render(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> egui::Response, styl
         let line_width = total_width * style.ratio;
 
         let response =
-            ui.allocate_ui_with_layout(egui::vec2(total_width, 0.0), ui.layout().clone(), |ui| {
+            ui.allocate_ui_with_layout(egui::vec2(total_width, 0.0), *ui.layout(), |ui| {
                 ui.set_min_width(total_width);
                 ui.allocate_ui_with_layout(
                     egui::vec2(line_width, 0.0),
@@ -77,7 +83,7 @@ pub fn render(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> egui::Response, styl
         let line_height = total_height * style.ratio;
 
         let response =
-            ui.allocate_ui_with_layout(egui::vec2(0.0, total_height), ui.layout().clone(), |ui| {
+            ui.allocate_ui_with_layout(egui::vec2(0.0, total_height), *ui.layout(), |ui| {
                 ui.set_min_height(total_height);
                 ui.allocate_ui_with_layout(
                     egui::vec2(0.0, line_height),

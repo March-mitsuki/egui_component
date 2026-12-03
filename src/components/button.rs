@@ -595,7 +595,7 @@ pub(super) fn render_inner(
             let mut lo = 0usize;
             let mut hi = chars.len();
             while lo < hi {
-                let mid = (lo + hi + 1) / 2;
+                let mid = (lo + hi).div_ceil(2);
                 let candidate: String = chars[..mid].iter().collect();
                 let g = ui
                     .painter()

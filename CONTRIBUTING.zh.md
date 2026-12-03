@@ -1,6 +1,6 @@
 # 贡献指南
 
-[English](CONTRIBUTE.md) | [中文](CONTRIBUTE.zh.md)
+[English](CONTRIBUTING.md) | [中文](CONTRIBUTING.zh.md)
 
 欢迎为 egui_component 提交错误修复、组件、文档、翻译和可复现的问题报告。
 较大的 API 调整或新功能，请先通过 issue 讨论并确认范围。
@@ -44,6 +44,34 @@ git push origin dev
 已有进行中分支的贡献者，应将更新后的 `dev` 合入自己的分支，解决冲突后再更新 PR。
 发布与上传软件包由维护者处理，普通贡献者不需要运行 `publish.py`。
 
+## 发布新版本
+
+发布总是从 `main` 进行，不在 `dev` 上进行。这样发布的提交和版本 tag 是同一个提交，并且属于 `main`：
+
+1. 在 `dev` 上运行 `uv run publish.py bump <版本号>` 和 `uv run publish.py check`，
+   补全该版本的 changelog，然后提交。
+2. 创建 `dev → main` 的 PR，使用 **Squash and merge** 合并。
+3. 更新本地 `main`，在 `main` 上按 `publish.py` 文档字符串中的步骤发布
+   （依次为 router、style_macros、主 crate）：
+
+   ```sh
+   git switch main
+   git pull --ff-only
+   ```
+
+4. 在同一个提交上创建并推送 tag，这也会部署 Gallery（见 Gallery 部署）：
+
+   ```sh
+   git tag v0.4.0
+   git push origin v0.4.0
+   ```
+
+5. 按上文的方法将 `main` 合并回 `dev`。
+
+不要在 `dev` 上发布或打 tag：squash 合并会在 `main` 上生成新的提交，
+crates.io 上的版本（其 `.cargo_vcs_info.json` 记录了提交）和 tag
+都会指向一个不在 `main` 上的提交。
+
 ## 开发环境
 
 安装较新的稳定版 Rust 工具链和 Cargo，需支持 edition 2024。
@@ -69,6 +97,7 @@ git switch -c my-change upstream/dev
 - `router/`：路由库。
 - `examples/gallery/`：原生/Web Gallery、文档与翻译。ECML 语法参考和可交互 demo 也放在这里。
 - `examples/ecml_*/`：ECML 应用示例，目录与 example 名统一以 `ecml_` 开头。只为完整应用场景新增示例（如 `ecml_hello_world`、`ecml_todo_app`），单个语法的演示放到 Gallery。
+- `tools/ecml/` 存放 ECML 编辑器工具。目录设计和贡献流程见 [ECML 编辑器工具](#ecml-编辑器工具)。
 - `examples/theme.json`：示例明暗主题。
 - `tests/`：集成测试与发布工具测试。
 
@@ -108,8 +137,7 @@ UI 修改应检查明暗主题、窄窗口和相关交互状态，并在 PR 中�
 中英文文档应保持一致。修改 Gallery 文案时，更新所有支持的语言并保留占位符，
 详见[翻译指南](examples/gallery/locales/README.md)。
 
-仅在修改 Python 发布工具时需要 Python 环境。使用 Python 3.14+ 和
-[uv](https://docs.astral.sh/uv/)，运行：
+修改 Python 发布工具时，使用 Python 3.14+ 和 [uv](https://docs.astral.sh/uv/)，运行：
 
 ```sh
 uv sync
@@ -118,6 +146,45 @@ uv run python -m unittest discover -s tests -p 'test_*.py'
 
 更新 Lucide 图标时，将生成的图标资源与 Rust 索引一起提交；
 详见下方的 [Lucide 图标维护](#lucide-图标维护)。
+
+## ECML 编辑器工具
+
+编辑器扩展和共用工具统一放在 `tools/ecml/` 下。
+
+- `tree-sitter-ecml/` 存放编辑器用的语法定义（`grammar.js`）、生成的解析器和 Tree-sitter 测试用例。
+- `zed/` 存放 Zed 扩展清单、`.ecml` 文件关联，以及把语法节点映射到 Zed 主题类别的 `highlights.scm`。
+- 以后支持 VS Code 时，把扩展和 TextMate 高亮规则放在 `vscode/`。多个编辑器共用的语言服务器在实现时放到 `lsp/`。
+
+### 编辑器工具依赖
+
+重新生成和测试语法时，需要 Node.js（确保 `PATH` 中有 `node`）、用于原生解析器测试的 C 编译器
+（如 Clang 或 GCC），以及 Tree-sitter CLI 0.25.x。仓库中的解析器使用 CLI 0.25.6 生成，
+可以用开发环境一节中的 Cargo 工具链安装这个版本。
+
+```sh
+cargo install tree-sitter-cli --version 0.25 --locked
+tree-sitter --version
+```
+
+其他安装方式见 [Tree-sitter 安装文档](https://tree-sitter.github.io/tree-sitter/creating-parsers/1-getting-started.html)。
+
+直接用仓库中已生成的解析器试用扩展时，需要 Git、Zed 和 [uv](https://docs.astral.sh/uv/)，
+并使用仓库的 Python 3.14 环境。准备脚本由 `uv` 运行，Zed 使用 WASI SDK 编译解析器。
+这个流程无需安装 Node.js 或 Tree-sitter CLI。参见[本地安装步骤](tools/ecml/README.zh.md#在本地试用-zed-扩展)。
+
+### 修改语法与高亮
+
+ECML 的语法以 [Rust 解析器](src/ecml/parser.rs)和 [ECML 设计指南](ECML_DESIGN.zh.md)为准。
+编辑器的语法规则要能从未写完的标签、属性引号和插值中恢复，让后续代码仍可高亮。
+模板及其语义由 Rust 运行时校验。
+
+1. 改动 ECML 语法时，在同一个 PR 中按影响范围更新运行时解析器、编辑器语法和高亮查询，以及受影响的示例。若有不兼容改动，在 PR 中说明。
+2. 修改编辑器解析规则时，编辑 `grammar.js`，并一起提交重新生成的 `src/` 文件。运行 `tree-sitter test`。如果现有用例没有覆盖改动后的解析或恢复行为，补一个用例。
+3. 修改语法规则或高亮查询后，在 Zed 里加载开发版扩展，打开相关的 `.ecml` 示例试用。修改恢复规则时，检查未写完的语法之后的元素是否仍能正常高亮。参见[本地安装与重新生成命令](tools/ecml/README.zh.md)。
+
+Zed 扩展在 `extension.toml` 中单独管理版本。维护者可以独立于 Rust crate 发布高亮修复。
+发布扩展时，将 `grammars.ecml.rev` 固定到远端已可获取的 grammar 提交的完整 Git SHA，用 Zed 验证该版本，
+并在发布说明中注明支持哪些 ECML 语法。若某种旧写法不再受支持，同时写明迁移方法。
 
 ## 组件 API 约定
 

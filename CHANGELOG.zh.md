@@ -7,27 +7,27 @@
 ### 不兼容变更
 
 - 从 `egui_component` 0.4.0 开始，支持的 egui 版本为 0.37。如果项目直接依赖 `egui`、`eframe` 或 `egui_extras`，请将这些依赖同步升级至 0.37。
+- `scroll_area::Style` 的构造函数按其他组件的规则重新命名：`Style::new(theme)` 现在是没有外框和内边距的普通滚动区域（原来的 `Style::new_no_frame()`），带外框的版本改为 `Style::new_with_frame(theme)`（原来的 `Style::new(theme)`）。原有的 `Style::new(theme)` 调用仍能编译，但会失去外框，所以请先把它们改为 `new_with_frame`，再把 `Style::new_no_frame()` 替换为 `Style::new(theme)`。两者的外框、内边距和尺寸都与以前相同。
 - 表单和滚动区的 ID 参数现在要求 `egui::AsIdSalt`，`drawer::render` 的 ID 参数现在要求 `Hash + Debug`。如果自定义 ID 类型原先只实现了 `Hash`，请添加 `#[derive(Debug)]` 或手动实现 `Debug`。
 - 各组件的 `Style` 现在只包含外观：颜色、尺寸、间距、字体、frame 和对齐。行为、状态、内容和无障碍名称移到 `Options` 结构体中，`render` 在 `style` 之后接收它（`select::render` 中位于末尾的 `menu_render` 闭包之前）。`Options` 实现了 `Default` 并提供构建方法，其中的字符串为借用的 `&str`。传 `Default::default()` 即可保持原来的默认值；`.disabled(true)` 等构建方法需从 style 移到 options，例如 `button::render(ui, "Save", style, button::Options::default().state(ButtonState::Loading))`。逐项列出字段的结构体字面量和穷尽解构需去掉被移走的字段。各组件移走的字段：
   - `text`：`selectable` 和 `sense`。用 `.selectable(false).sense(egui::Sense::click())` 让文字可点击，并从返回的 `Response` 读取 `clicked()` 或 `double_clicked()`；不加 `.selectable(false)` 时，双击还会选中一个词。
   - `code`：`selectable`。
   - `button`：`state`，以及新增的 `aria_label`。
   - `switch`：`disabled`，以及新增的 `aria_label`。
-  - `text_edit`（`render` 和 `render_multiline`）：`placeholder` 和 `input_type`，以及新增的 `disabled`、`read_only` 和 `password_toggle_aria_label`（默认 `"Show password"`）。
-  - `select`：`placeholder`、`disabled`、`is_invalid` 和 `popup_close_behavior`；签名为 `render(ui, id, selected_text, style, options, menu_render)`。
-  - `slider`：`disabled` 和 `step`。
+  - `text_edit`（`render` 和 `render_multiline`）：`placeholder` 和 `input_type`，以及新增的 `disabled`、`read_only`、`password_toggle_aria_label`（默认 `"Show password"`）和 `aria_label`。
+  - `select`：`placeholder`、`disabled`、`is_invalid` 和 `popup_close_behavior`，以及新增的 `aria_label`；签名为 `render(ui, id, selected_text, style, options, menu_render)`。
+  - `slider`：`disabled` 和 `step`，以及新增的 `aria_label`。
   - `segmented_control`：`disabled`。
   - `accordion`：`default_open` 和 `disabled`，以及原来的 `description` 参数，改为 `Options::description`：`render(ui, id, title, open, body, style, options)`。
   - `avatar` 和 `icon`：`sense`（`icon` 的移入已有的 `icon::Options`）。
   - `navigation`：新增的 `current_kind`。
   - `scroll_area`（`render` 和 `render_global`）：`scroll_offset`。
-  - `dialog`：`title`，用于标识模态框。
   - `window`：`init_pos` 和 `collapsible`，移入新增的 `window::Options`。
   - `color_picker`：`alpha` 和 `disabled`，移入已有的 `color_picker::Options`。
   - `icon_menu_button`：`menu.close_behavior`（改为 `close_behavior`），以及新增的 `menu_handle_aria_label`（默认 `"More options"`）。
   - `menu_button` 和 `tooltip`：`close_behavior`；签名为 `menu_button::render(ui, id, button_render, menu_render, style, options)` 和 `tooltip::render(target, content, &style, options)`。
 
-  `aria_label` 选项为控件提供屏幕阅读器读出的名称，相当于 `aria-label`，会替代可见文字：例如在多个 Delete 按钮之一上设置 `.aria_label("删除 买牛奶")`，或为没有文字的 switch 命名。`checkbox`、`drawer`、`calendar` 和 `date_picker` 是本版本新增的组件，同样遵循这种划分。
+  `aria_label` 选项为控件提供屏幕阅读器读出的名称，相当于 `aria-label`，会替代可见文字：例如在多个 Delete 按钮之一上设置 `.aria_label("删除 买牛奶")`，或为没有文字的 switch、没有可见标签的 slider 和输入框命名。`text_edit` 的 placeholder 不能代替名称，因为输入内容后它就不再显示。`checkbox`、`drawer`、`calendar` 和 `date_picker` 是本版本新增的组件，同样遵循这种划分。
 - `color_picker::Style` 将 `size: f32` 拆分为 `width: f32` 和 `height: f32`。要保持正方形，请将两者都设为原来的尺寸。逐项列出字段的结构体字面量还需补上 `border_stroke` 和 `corner_radius`。可用 `Style::new(theme).width(...).height(...)` 保留默认边框和圆角，也可通过同名构建方法覆盖。色块默认仍为 32 × 32，透明度棋盘格在圆角轮廓内保持方格。
 - `icon_button::Style` 的公开字段 `size: f32` 拆分为 `width: f32` 和 `height: f32`。直接读取 `style.size` 的代码应改为读取所需的宽度或高度。使用结构体字面量时，应将 `size` 替换为这两个字段。`.size(value)` 仍可同时设置宽高，`.width(value)` 和 `.height(value)` 可分别设置宽度和高度。
 - `button::Style` 新增公开字段 `content_align: egui::Align`。逐项列出字段的结构体字面量需补上 `content_align: egui::Align::Center` 以保持居中。穷尽解构时需列出该字段或使用 `..`。构造函数默认使用 `Center`。可通过 `.content_align(...)` 选择 `Min`、`Center` 或 `Max`，将整组内容左对齐、居中或右对齐。
@@ -45,7 +45,9 @@
 - `icon_button::render` 新增无障碍名称参数：`render(ui, icon, aria_label, style)`。屏幕阅读器会读出 `aria_label`（相当于 `aria-label`），它不会被绘制。请传入简短、已本地化的操作名称，例如 `"关闭"`。在整个 crate 中，`label` 指显示在界面上的文字，`aria_label` 指只给屏幕阅读器读的名称。
 - `icon::render` 新增参数 `options: icon::Options`：`render(ui, icon, style, options)`。装饰性图标传 `Default::default()`。设置 `Options::aria_label` 可以为图标命名：可交互的图标（例如用 `icon::Options::default().sense(egui::Sense::drag())` 做拖拽把手）会作为按钮，只能悬停的图标会作为图片。可交互但没有设置名称的图标，在 debug 构建下会记录一次警告。
 - 删除 `calendar::render_with_options`、`date_picker::render_with_options` 和 `color_picker::render_with_options`，`render` 改为把原来的 `options` 作为最后一个参数。把 `render_with_options` 调用改名为 `render`，原有的 `render` 调用末尾补上 `Default::default()`。
-- `dialog::render_header` 和 `drawer::render_header` 末尾新增参数 `options: HeaderOptions`，`window::render` 新增 `options: window::Options`。传 `Default::default()` 即可；设置 `close_aria_label`（`window` 还有 `collapse_aria_label`）可以本地化关闭按钮和折叠按钮的屏幕阅读器名称，默认值为 `"Close"` 和 `"Collapse"`。
+- `window::render` 末尾新增参数 `options: window::Options`。传 `Default::default()` 即可；设置 `close_aria_label` 和 `collapse_aria_label` 可以本地化关闭按钮和折叠按钮的屏幕阅读器名称，默认值为 `"Close"` 和 `"Collapse"`。
+- `dialog::render` 改为和 `drawer::render` 相同的用法：`render(ctx, id, open, renderer, style, options) -> DialogResponse<R>`。请每帧传入你的 `open` 状态调用它，而不是只在打开时调用；`open` 为 false 时它什么也不画。`id`（`Hash + Debug`）用于标识模态框，必须稳定且唯一，取代被删除的 `Options::title`。关闭请求不会修改 `open`：读取 `response.close_reason()`（或 `should_close()`）后自己设置 `open = false`，保持打开即可否决这次关闭。新增的 `CloseReason` 区分关闭按钮、Escape、点击遮罩和内容调用 `ui.close()` 四种来源，新增的 `Options::close_on_escape` 和 `close_on_backdrop`（默认 `true`）可以关掉前两种。`dialog::Options` 因新增的 `aria_label` 而带上生命周期参数，见无障碍部分。renderer 改为接收和 `drawer` 共用的 `modal::Slots`，在上面注册 `header`、`body` 和 `footer`，三者都可省略；renderer 可以返回值，从 `response.inner` 读取。只有 body 会滚动：dialog 随内容长高，最高到屏幕高度（设置了 `Style::size.1` 时取该值），header 和 footer 始终可见。把 `if open { dialog::render(ctx, |ui| { ... }, style, Options::default().title("x")); }` 改为 `let r = dialog::render(ctx, "x", open, |slots| slots.body(|ui| { ... }), style, Default::default()); if r.should_close() { open = false; }`，再把 `render_header` 移到 `slots.header` 里，操作按钮移到 `slots.footer` 里。
+- `dialog::render_header` 移到 `drawer` 共用的 `modal::render_header`，末尾新增参数 `options: modal::HeaderOptions`：`render_header(ui, theme, title, options) -> bool`。删除 `on_close` 闭包：关闭按钮通过 `close_reason()` 报告为 `CloseReason::CloseButton`，所以请在 `render` 之后一处处理所有关闭方式；返回值表示本帧是否点击了关闭按钮。options 传 `Default::default()` 即可，设置 `close_aria_label` 可以本地化关闭按钮的屏幕阅读器名称，默认值为 `"Close"`。`dialog::HeaderOptions` 移到 `modal::HeaderOptions`。
 - `toast::custom` 在 `content` 前新增参数 `announcement: Option<&str>`：`custom(ctx, kind, duration, announcement, content)`。内容自己绘制了文字时传 `None`，屏幕阅读器会读出这些文字；内容没有文字（例如只有进度条）时，传 `Some("...")` 作为 toast 的播报名称。
 - `progress::render` 在末尾新增参数 `options: progress::Options`：`render(ui, value, style, options)`。传 `Default::default()` 即可；如需让屏幕阅读器读出进度条的名称，设置 `Options::aria_label`，例如 `progress::Options::default().aria_label("上传")`，名称会和百分比一起读出。
 - `navigation::render` 的第三个参数由 `selected` 改名为 `current`，类型和含义不变。
@@ -54,6 +56,11 @@
 - `FontManager::load_from_file(family, path)` 由 `FontManager::read_file(path) -> Blob` 取代：先读一次文件，再用 `load_from_bytes(family, data.clone(), index)` 登记其中的字形。旧函数只能加载第 0 个字形。
 - `FontFace` 新增公开字段 `weights: Option<(FontWeight, FontWeight)>`。带 `wght` 轴的可变字体现在会绘制轴上的每个字重：可变字体中的 Bold 文字会变粗，不再一律显示字体的默认字重。这类字形仍占用它自己声明的字重槽位（Noto Sans CJK VF 声明为 Thin），`remove_face` 按这个槽位删除。逐项列出字段的结构体字面量请补上 `weights: None`。
 - `text::Style` 新增公开字段 `underline: egui::Stroke` 和 `strikethrough: egui::Stroke`，名称与 egui `TextFormat` 的字段一致。逐项列出字段的结构体字面量需补上 `underline: egui::Stroke::NONE` 和 `strikethrough: egui::Stroke::NONE` 以保持无装饰线。穷尽解构时需列出这两个字段或使用 `..`。构造函数默认两者均为 `Stroke::NONE`；用 `.underline(Stroke::new(1.0, color))` 或 `.strikethrough(...)` 绘制线条，宽度和颜色各自独立。
+- `theme::TextEditPalette` 改名为 `theme::InputPalette`，并同时承载 `select` 触发器的颜色，两个输入类控件共用一套配色。新增 `hover_stroke`（悬停时的边框）和 `invalid_stroke`（`select::Options` 或本版本新增该选项的 `text_edit::Options` 中 `is_invalid` 为 true 时的边框）。`select::Style` 的颜色字段改为 `palette: InputPalette`：`normal_bg`、`hover_bg`、`text_color`、`placeholder_color` 和 `border_stroke` 在 palette 内保持原名；`active_bg` 和 `active_border_stroke` 改为 `focus_bg` 和 `focus_stroke`（弹层打开视为聚焦）；`hover_border_stroke` 改为 `hover_stroke`；`invalid_border_stroke` 改为 `invalid_stroke`。删除 `disabled_bg`、`disabled_text_color`、`disabled_border_stroke`、`invalid_hover_border_stroke` 和 `invalid_active_border_stroke`：禁用的 select 现在像禁用的 `text_edit` 一样按 egui 的禁用透明度变淡；无效状态的 select 悬停时边框颜色不变，打开时使用 `focus_stroke` 的线宽。`arrow_icon_color` 仍在 `select::Style` 上。例如 `style.active_border_stroke = stroke` 改为 `style.palette.focus_stroke = stroke`。
+- `switch::Style` 的 `on_bg_color` 和 `off_bg_color` 改名为 `on_bg` 和 `off_bg`，与 `ButtonPalette`、`InputPalette` 中以 `_bg` 结尾的背景字段一致；同名的 builder 方法也一并改名。
+- `text_edit::Style::icon_button_style` 改名为 `password_toggle_style`，表明它是密码显示/隐藏按钮的样式，与 `Options::password_toggle_aria_label` 的命名一致。
+- `FormUi::field` 和 `field_with_error` 的 `render` 闭包新增第三个参数 `invalid: bool`，字段正在显示校验错误时为 true。把它传给控件即可画出无效状态，例如 `|ui, value, invalid| text_edit::render(ui, value, style, text_edit::Options::default().is_invalid(invalid))`；不需要时写 `|ui, value, _|`。由于控件在新值校验之前绘制，这个值来自上一遍的校验结果；结果变化时表单会请求重绘，边框会在一帧内跟上错误信息。
+- `FormUi` 不再带生命周期参数：表单绘制期间它持有表单的 `FormState`。函数签名中的 `&mut FormUi<'_>` 改为 `&mut FormUi`；传给 `Form::show` 的闭包无需修改。
 
 ### 颜色选择器行为变更
 
@@ -64,9 +71,12 @@
 ### 表单行为变更
 
 - 在通过 `form.field` 或 `form.field_with_error` 注册的单行输入框中按回车，现在会请求提交；表单校验通过时，`submitted` 为 `true`。提交后焦点仍留在该输入框中。多行输入框按回车仍然换行，用输入法确认候选词时按下的回车也不会触发提交。如需保持原有行为，请使用 `Form::new(id).submit_on_enter(false)`。
+- 新增 `Form::request_submit_id(ctx, id)` 和 `Form::request_reset_id(ctx, id)`，可以在表单内容之外请求提交或重置，例如对话框 footer 里的按钮；用 `show_with_state` 显示的表单改用 `FormState::request_submit` 和 `request_reset`。表单下一次显示时，会像 `FormUi::request_submit` 或 `request_reset` 一样处理这个请求；提交时字段的错误会在同一遍中显示。
 
 ### 文本输入框行为变更
 
+- outline 和 flushed 变体的边框现在在悬停时加深，从 `InputPalette::border_stroke` 过渡到新增的 `hover_stroke`，与 `select` 触发器一致；多行输入框同样如此。subtle 变体没有边框，不受影响。
+- 新增 `Options::is_invalid`，绘制方式与无效状态的 `select` 一致：用 `InputPalette::invalid_stroke` 代替常态边框，悬停时不变（subtle 变体会出现红色边框），聚焦环或 flushed 底线改为该颜色、`focus_stroke` 的线宽。可以根据自己的校验结果设置，也可以直接用 `Form::field` 传给闭包的 `invalid`。
 - `render_multiline` 现在最多增长到 `Style::max_rows` 行（默认 `5`），超出后在框内滚动，边框和焦点环保持不动；以前会随内容无限增高。`rows` 仍表示最少显示的行数。设置 `.max_rows(None)` 可恢复无限增高；把 `.max_rows(Some(n))` 的 `n` 设为与 `rows` 相同，可得到类似 HTML textarea 的固定高度。逐项列出字段的 `text_edit::Style` 结构体字面量需补上 `max_rows` 字段。
 - 密码输入框的 Tab 顺序改为先到输入框，再到显示/隐藏按钮，然后到下一个控件；之前是先到按钮。用鼠标点击该按钮时，焦点仍留在输入框中；用键盘切换时，焦点留在按钮上。
 
@@ -94,8 +104,8 @@
 - `select` 以及 `menu_button`/`icon_menu_button` 的弹窗支持键盘操作：回车、空格、↓ 或 ↑ 打开弹窗，并聚焦选中项或第一个选项；↓/↑ 在选项间移动（循环），Home/End 跳到首尾，回车或空格触发选项并关闭弹窗，Tab 或 Esc 关闭弹窗。关闭后焦点回到触发按钮。方向键只在本库的按钮和 select 选项之间移动，其他控件仍可用 Tab 访问。
 - 键盘焦点环现在统一画在控件内侧，不会被裁剪，也不额外占用空间。焦点环与控件填充之间有一条 1px 的黑色或白色细线（取与焦点环对比度更高的一个，见 `FocusRing::separator_color`），因此在实心填充上也清晰可见，例如以前看不到焦点环的 calendar 选中日期。以前大多数焦点环画在控件外侧，并且会压住控件边缘。
 - 按钮、图标按钮、开关、select 的触发按钮与选项、头像、窗口折叠按钮和菜单触发按钮，现在会通过 AccessKit 向屏幕阅读器提供角色、名称和状态（按下、选中、展开）。
-- `field::render` 将标签与控件关联（相当于 `<label for>`），屏幕阅读器会把标签读作控件名称。`Form::field` 和 `field_with_error` 在显示错误时把字段标记为无效，并把错误信息关联为字段的描述（相当于 `aria-invalid` 和 `aria-describedby`）。
-- `dialog::render` 和 `drawer::render` 以模态对话框提供给屏幕阅读器（`role="dialog"`、`aria-modal`）。`dialog::render_header` 和 `drawer::render_header` 用其标题为所在对话框命名（相当于 `aria-labelledby`）。
+- `field::render` 将标签与控件关联（相当于 `<label for>`），屏幕阅读器会把标签读作控件名称。`Form::field` 和 `field_with_error` 在显示错误时把字段标记为无效，并把错误信息关联为字段的描述（相当于 `aria-invalid` 和 `aria-describedby`）。设置了 `Options::is_invalid` 的 `text_edit` 和 `select` 在表单之外也会被标记为无效。
+- `dialog::render` 和 `drawer::render` 以模态对话框提供给屏幕阅读器（`role="dialog"`、`aria-modal`）。`modal::render_header` 用其标题为所在对话框命名（相当于 `aria-labelledby`）。使用自定义 header 时，请在 dialog 或 drawer 的 `Options::aria_label` 中为它命名（相当于 `aria-label`）；两者同时存在时，屏幕阅读器读出标题。
 - `tooltip::render` 把显示中的提示关联为目标控件的描述。`date_picker` 的触发按钮声明弹出对话框，弹出的日历是非模态对话框。日历中的日期会报告是否选中，今天以 `aria-current="date"` 的方式标记。
 - `slider` 会报告最小值、最大值和步长。在聚焦的 slider 上按方向键时，焦点不再同时跳到相邻控件。
 - 颜色选择器的饱和度/亮度平面和色相/透明度滑条现在会显示焦点环，并可用方向键调整（每次 1%，按住 Shift 为 10%）。它们以滑块的角色提供给屏幕阅读器，名称默认为英文，可通过 `color_picker::Options::aria_labels` 本地化。

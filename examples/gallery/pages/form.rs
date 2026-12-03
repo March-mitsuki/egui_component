@@ -177,14 +177,14 @@ Form::new(("edit_user", user_id)).remove::<UserDraft>(ui);"#,
                     card::Style::new_md(theme),
                 );
             },
-            scroll_area::Style::new_no_frame(),
+            scroll_area::Style::new(theme),
             Default::default(),
         );
     }
 }
 
 fn fields(
-    form: &mut FormUi<'_>,
+    form: &mut FormUi,
     ui: &mut egui::Ui,
     draft: &mut UserDraft,
     theme: &Theme,
@@ -199,13 +199,14 @@ fn fields(
                 ui,
                 "name",
                 &mut draft.name,
-                |ui, name| {
+                |ui, name, invalid| {
                     text_edit::render(
                         ui,
                         name,
                         text_edit::Style::new_outline_md(theme),
                         text_edit::Options::default()
-                            .placeholder(locale.text("demo.form:enterName")),
+                            .placeholder(locale.text("demo.form:enterName"))
+                            .is_invalid(invalid),
                     )
                 },
                 |name| {
@@ -236,12 +237,12 @@ fn fields(
                 ui,
                 "age",
                 &mut draft.age,
-                |ui, age| {
+                |ui, age, invalid| {
                     text_edit::render(
                         ui,
                         age.raw_mut(),
                         text_edit::Style::new_outline_md(theme),
-                        Default::default(),
+                        text_edit::Options::default().is_invalid(invalid),
                     )
                 },
                 |age| match age.value() {

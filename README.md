@@ -42,7 +42,7 @@ Add the following dependency to your `Cargo.toml` file:
 
 ```
 [dependencies]
-egui_component = "0.3.0"
+egui_component = "0.4.0"
 ```
 
 ### Development Version (from the dev branch)
@@ -65,7 +65,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 | `full` | All of the above |
 
 ```toml
-egui_component = { version = "0.3.0", features = ["full"] }
+egui_component = { version = "0.4.0", features = ["full"] }
 ```
 
 ### Optional calendar components
@@ -73,7 +73,7 @@ egui_component = { version = "0.3.0", features = ["full"] }
 `calendar` and `date_picker` depend on the [`time`](https://crates.io/crates/time) date library, so they live behind the `calendar` feature:
 
 ```toml
-egui_component = { version = "0.3.0", features = ["calendar"] }
+egui_component = { version = "0.4.0", features = ["calendar"] }
 ```
 
 Without the feature, neither the components nor the `time` dependency are compiled.
@@ -83,7 +83,7 @@ Without the feature, neither the components nor the `time` dependency are compil
 The syntax-highlighted `code` component uses `egui_extras` with [`syntect`](https://crates.io/crates/syntect), which is heavy, so it lives behind the `code` feature:
 
 ```toml
-egui_component = { version = "0.3.0", features = ["code"] }
+egui_component = { version = "0.4.0", features = ["code"] }
 ```
 
 ### Image loaders
@@ -101,7 +101,7 @@ egui_extras = { version = "0.37", features = ["http", "file", "image"] }
 Enable `lucide_icon` for the complete vendored Lucide SVG set:
 
 ```toml
-egui_component = { version = "0.3.0", features = ["lucide_icon"] }
+egui_component = { version = "0.4.0", features = ["lucide_icon"] }
 ```
 
 ```rust
@@ -158,7 +158,7 @@ See `examples/` for more examples. Explore components in the [online gallery](ht
 cargo run --example gallery
 ```
 
-For local browser setup and builds, see the [contribution guide](CONTRIBUTE.md#development-setup).
+For local browser setup and builds, see the [contribution guide](CONTRIBUTING.md#development-setup).
 
 ### Using with Bevy
 
@@ -197,7 +197,7 @@ File and system font loading are native-only; Web applications should supply fon
 
 The gallery's **Text** page demonstrates font switching, fallback, and loading fonts from a URL.
 
-### ECML prototype (optional)
+### ECML (optional)
 
 Enable the `ecml` feature for component-named markup and native Debug template hot reload that preserves Rust state.
 
@@ -205,7 +205,9 @@ Enable the `ecml` feature for component-named markup and native Debug template h
 cargo run --features ecml --example ecml_hello_world
 ```
 
-Edit `examples/ecml_hello_world/counter.ecml` while the app runs. Supported tags are built-in `layout`, `template` and `slot` and components `text`, `button`, `text_edit`, `switch`, and `checkbox`; lists render with `e-for` and conditionals with `e-if`/`e-else-if`/`e-else`, and a file can import other `.ecml` files as components. `cargo run --features ecml --example ecml_todo_app` runs a complete todo list built this way. This is experimental; see the gallery's [ECML page](https://march-mitsuki.github.io/egui_component/en/ecml/set-up-a-view) for the syntax with live demos, and the [ECML example guide](examples/ecml_hello_world/README.md) for integration and hot reload.
+Edit `examples/ecml_hello_world/counter.ecml` while the app runs. 
+
+This is **experimental**; see the gallery's [ECML page](https://march-mitsuki.github.io/egui_component/en/ecml/set-up-a-view) for the syntax with live demos, and the [ECML example guide](examples/ecml_hello_world/README.md) for integration and hot reload.
 
 ## 🌍 Who's using egui_component ?
 
@@ -215,7 +217,7 @@ If you're using egui_component too, feel free to open an issue to get your proje
 
 ## Contributing
 
-Contributions are welcome; see [the contribution guide](CONTRIBUTE.md).
+Contributions are welcome; see [the contribution guide](CONTRIBUTING.md).
 
 ## 📄 LICENSE
 

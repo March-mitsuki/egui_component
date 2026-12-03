@@ -1,6 +1,6 @@
 # Contributing
 
-[English](CONTRIBUTE.md) | [中文](CONTRIBUTE.zh.md)
+[English](CONTRIBUTING.md) | [中文](CONTRIBUTING.zh.md)
 
 Contributions to egui_component are welcome: bug fixes, components, documentation,
 translations, and reproducible bug reports. Discuss substantial API changes or new
@@ -47,6 +47,36 @@ Contributors with ongoing branches should merge the updated `dev` into their
 branch and resolve conflicts before the next PR update. A maintainer handles
 releases and publishing; contributors do not need to run `publish.py`.
 
+## Releasing
+
+Releases are cut from `main`, never from `dev`, so the published commit and the
+release tag are the same commit and that commit belongs to `main`:
+
+1. On `dev`, run `uv run publish.py bump <version>` and `uv run publish.py check`,
+   finish the changelog entries for the version, and commit the result.
+2. Open a `dev → main` PR and **Squash and merge** it.
+3. Update local `main` and publish from it, following the steps in the docstring
+   of `publish.py` (router, then style_macros, then the main crate):
+
+   ```sh
+   git switch main
+   git pull --ff-only
+   ```
+
+4. Tag that same commit and push the tag. This also deploys the gallery (see
+   Gallery deployment):
+
+   ```sh
+   git tag v0.4.0
+   git push origin v0.4.0
+   ```
+
+5. Merge `main` back into `dev` as described above.
+
+Do not publish or tag on `dev`: a squash merge gives `main` a new commit, so the
+crates.io release (its `.cargo_vcs_info.json` records the commit) and the tag would
+point at a commit that is not on `main`.
+
 ## Development setup
 
 Install a current stable Rust toolchain with Cargo (edition 2024 support is
@@ -77,6 +107,8 @@ Useful locations:
 - `examples/ecml_*/`: ECML application examples; directories and example names
   start with `ecml_`. Add one only for a complete application scenario (such as
   `ecml_hello_world` or `ecml_todo_app`); single-syntax demos belong in the gallery.
+- `tools/ecml/`: ECML editor tooling. See [ECML editor tools](#ecml-editor-tools)
+  for the layout and contribution workflow.
 - `examples/theme.json`: example light and dark themes.
 - `tests/`: integration tests and publishing-tool tests.
 
@@ -118,8 +150,8 @@ compatibility breaks in the PR. Keep English and Chinese documentation aligned.
 For gallery strings, update all supported locales and preserve placeholders;
 see the [translation guide](examples/gallery/locales/README.md).
 
-Only changes to Python publishing tools require Python tooling. Use Python 3.14+
-and [uv](https://docs.astral.sh/uv/), then run:
+For changes to Python publishing tools, use Python 3.14+ and
+[uv](https://docs.astral.sh/uv/), then run:
 
 ```sh
 uv sync
@@ -128,6 +160,61 @@ uv run python -m unittest discover -s tests -p 'test_*.py'
 
 Commit generated Lucide assets and their Rust index together when updating icons;
 see [Lucide icon maintenance](#lucide-icon-maintenance) below.
+
+## ECML editor tools
+
+Keep shared tooling and editor extensions under `tools/ecml/`.
+
+- `tree-sitter-ecml/` owns the editing grammar (`grammar.js`), its generated
+  parser, and its Tree-sitter test corpus.
+- `zed/` owns the Zed extension manifest, the `.ecml` file association, and the
+  `highlights.scm` queries that map syntax nodes to Zed theme categories.
+- Put a future VS Code extension and its TextMate grammar in `vscode/`. Put a
+  language server shared by editors in `lsp/` when one is added.
+
+### Editor tooling dependencies
+
+To regenerate and test the grammar, install Node.js (`node` on `PATH`), a C
+compiler such as Clang or GCC for the native parser tests, and Tree-sitter CLI
+0.25.x. The checked-in parser was generated with CLI 0.25.6. Install that
+version with the Cargo toolchain from the development setup above.
+
+```sh
+cargo install tree-sitter-cli --version 0.25.6 --locked
+tree-sitter --version
+```
+
+See the [Tree-sitter installation guide](https://tree-sitter.github.io/tree-sitter/creating-parsers/1-getting-started.html)
+for other installation methods.
+
+To try the extension with the checked-in parser, use Git, Zed, and
+[uv](https://docs.astral.sh/uv/) with the repository's Python 3.14 environment.
+The helper runs through `uv`, and Zed handles compilation with the WASI SDK.
+This workflow needs neither Node.js nor the Tree-sitter CLI. See the
+[local installation steps](tools/ecml/README.md#try-the-zed-extension-locally).
+
+### Grammar and highlighting changes
+
+Use the [Rust parser](src/ecml/parser.rs) and the [ECML design guide](ECML_DESIGN.md)
+as the reference for ECML syntax. The editing grammar should recover from unfinished
+tags, quoted attributes, and interpolation so later code can still be highlighted.
+The Rust runtime is responsible for validating templates and their semantics.
+
+1. When ECML syntax changes, update the runtime parser, editor grammar and queries,
+   and affected examples in the same PR as applicable. Explain any compatibility
+   break in the PR.
+2. Edit `grammar.js` for parser changes and commit the regenerated `src/` files
+   with it. Run `tree-sitter test` and add a corpus case when changing parsing or
+   recovery behavior that the existing cases do not cover.
+3. For grammar or highlight changes, try the dev extension in Zed on a relevant
+   `.ecml` example. For recovery changes, check that the elements following the
+   unfinished syntax still highlight correctly. See the [local setup and regeneration commands](tools/ecml/README.md).
+
+The Zed extension has its own version in `extension.toml`. Maintainers can ship
+highlighting fixes independently of the Rust crate. For an extension release, pin
+`grammars.ecml.rev` to the full Git SHA of the published grammar, verify that revision
+in Zed, and record which ECML syntax the release supports. If the release drops
+support for an older form, include the migration in the release notes.
 
 ## Component API conventions
 

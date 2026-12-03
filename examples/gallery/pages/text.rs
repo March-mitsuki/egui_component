@@ -394,6 +394,33 @@ fn decode_font(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     Ok(decoded)
 }
 
+/// Store semantic messages so a language change also updates existing feedback.
+struct FontStatus {
+    key: &'static str,
+    argument: Option<(&'static str, String)>,
+}
+impl FontStatus {
+    fn new(key: &'static str) -> Self {
+        Self {
+            key,
+            argument: None,
+        }
+    }
+    fn with(key: &'static str, name: &'static str, value: String) -> Self {
+        Self {
+            key,
+            argument: Some((name, value)),
+        }
+    }
+    fn render(&self, locale: Locale) -> String {
+        match &self.argument {
+            Some(("label", key)) => locale.format(self.key, &[("label", locale.text(key))]),
+            Some((name, value)) => locale.format(self.key, &[(name, value)]),
+            None => locale.text(self.key).into(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -457,32 +484,5 @@ mod tests {
         bytes[..4].copy_from_slice(b"wOF2");
         bytes[16..20].copy_from_slice(&((MAX_FONT_BYTES + 1) as u32).to_be_bytes());
         assert!(decode_font(bytes).unwrap_err().contains("size limit"));
-    }
-}
-
-/// Store semantic messages so a language change also updates existing feedback.
-struct FontStatus {
-    key: &'static str,
-    argument: Option<(&'static str, String)>,
-}
-impl FontStatus {
-    fn new(key: &'static str) -> Self {
-        Self {
-            key,
-            argument: None,
-        }
-    }
-    fn with(key: &'static str, name: &'static str, value: String) -> Self {
-        Self {
-            key,
-            argument: Some((name, value)),
-        }
-    }
-    fn render(&self, locale: Locale) -> String {
-        match &self.argument {
-            Some(("label", key)) => locale.format(self.key, &[("label", locale.text(key))]),
-            Some((name, value)) => locale.format(self.key, &[(name, value)]),
-            None => locale.text(self.key).into(),
-        }
     }
 }

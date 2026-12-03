@@ -5,12 +5,14 @@ mod state;
 use crate::{i18n::Locale, routes::EcmlTopic};
 use eframe::egui;
 use egui_component::{
-    components::{button, card, text, text_edit},
+    components::{button, card, scroll_area, text, text_edit},
     ecml,
     theme::Theme,
 };
 
 const STATE_SOURCE: &str = include_str!("state.rs");
+/// The widget registrations, as `state.rs` writes them.
+const WIDGETS_SOURCE: &str = "// A leaf widget: Rust draws an egui Slider and returns its Response.\n.widget(\"volume\", |w| {\n    w.show(|ui, cx| {\n        // State is read-only here; changes are queued with cx.update.\n        let mut volume = cx.state().volume;\n        let response = ui.add(egui::Slider::new(&mut volume, 0.0..=1.0).show_value(false));\n        if response.changed() {\n            cx.update(move |s| s.volume = volume);\n        }\n        response\n    })\n})\n// A container: Rust draws the frame and places the template's slot content.\n.widget(\"group\", |w| {\n    w.prop::<Option<String>>(\"title\")\n        .slots([\"default\"])\n        .show(|ui, cx| {\n            egui::Frame::group(ui.style())\n                .show(ui, |ui| {\n                    if let Some(title) = cx.prop::<Option<String>>(\"title\") {\n                        ui.strong(title);\n                    }\n                    cx.slot(\"default\", ui);\n                })\n                .response\n        })\n})";
 
 /// The code shown on a topic page, as `(language, source)`.
 pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
@@ -38,12 +40,23 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         ),
         // The imported file, beside the editable one that draws it.
         EcmlTopic::Components => ("ecml", include_str!("templates/todo_item.ecml")),
+        EcmlTopic::Optional => (
+            "rs",
+            "// An Option binding: None leaves the attribute unset, like none in a template.\n.bind(\"next_todo\", |s| s.todos.iter().find(|t| !t.done).map(|t| t.title.clone()))",
+        ),
+        EcmlTopic::RustWidgets => ("rs", WIDGETS_SOURCE),
         EcmlTopic::Slot => ("ecml", include_str!("templates/panel.ecml")),
         EcmlTopic::QuickStart
         | EcmlTopic::Text
         | EcmlTopic::Button
         | EcmlTopic::IconButton
         | EcmlTopic::SegmentedControl
+        | EcmlTopic::Select
+        | EcmlTopic::Slider
+        | EcmlTopic::Field
+        | EcmlTopic::Form
+        | EcmlTopic::Dialog
+        | EcmlTopic::Drawer
         | EcmlTopic::Progress
         | EcmlTopic::Icon
         | EcmlTopic::TextEdit
@@ -52,6 +65,7 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         | EcmlTopic::Layout
         | EcmlTopic::Frame
         | EcmlTopic::Card
+        | EcmlTopic::ScrollArea
         | EcmlTopic::Separator
         | EcmlTopic::Conditionals
         | EcmlTopic::Styling
@@ -130,6 +144,12 @@ pub enum Demo {
     Button,
     IconButton,
     SegmentedControl,
+    Select,
+    Slider,
+    Field,
+    Form,
+    Dialog,
+    Drawer,
     Progress,
     Icon,
     TextEdit,
@@ -138,24 +158,29 @@ pub enum Demo {
     Layout,
     Frame,
     Card,
+    ScrollArea,
     Separator,
     Todos,
     Projects,
     Conditionals,
     Styling,
+    Optional,
     Components,
+    RustWidgets,
     Template,
     Slot,
     TextEvents,
 }
 impl Demo {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 31] = [
         Self::Counter,
         Self::Todos,
         Self::Projects,
         Self::Conditionals,
         Self::Styling,
+        Self::Optional,
         Self::Components,
+        Self::RustWidgets,
         Self::Text,
         Self::Button,
         Self::IconButton,
@@ -164,11 +189,18 @@ impl Demo {
         Self::Switch,
         Self::Checkbox,
         Self::SegmentedControl,
+        Self::Select,
+        Self::Slider,
+        Self::Field,
+        Self::Form,
+        Self::Dialog,
+        Self::Drawer,
         Self::Progress,
         Self::Icon,
         Self::Layout,
         Self::Frame,
         Self::Card,
+        Self::ScrollArea,
         Self::Separator,
         Self::Template,
         Self::Slot,
@@ -181,6 +213,12 @@ impl Demo {
             EcmlTopic::Button => Self::Button,
             EcmlTopic::IconButton => Self::IconButton,
             EcmlTopic::SegmentedControl => Self::SegmentedControl,
+            EcmlTopic::Select => Self::Select,
+            EcmlTopic::Slider => Self::Slider,
+            EcmlTopic::Field => Self::Field,
+            EcmlTopic::Form => Self::Form,
+            EcmlTopic::Dialog => Self::Dialog,
+            EcmlTopic::Drawer => Self::Drawer,
             EcmlTopic::Progress => Self::Progress,
             EcmlTopic::Icon => Self::Icon,
             EcmlTopic::TextEdit => Self::TextEdit,
@@ -189,12 +227,15 @@ impl Demo {
             EcmlTopic::Layout => Self::Layout,
             EcmlTopic::Frame => Self::Frame,
             EcmlTopic::Card => Self::Card,
+            EcmlTopic::ScrollArea => Self::ScrollArea,
             EcmlTopic::Separator => Self::Separator,
             EcmlTopic::Loops => Self::Todos,
             EcmlTopic::NestedLoops => Self::Projects,
             EcmlTopic::Conditionals => Self::Conditionals,
             EcmlTopic::Styling => Self::Styling,
+            EcmlTopic::Optional => Self::Optional,
             EcmlTopic::Components => Self::Components,
+            EcmlTopic::RustWidgets => Self::RustWidgets,
             EcmlTopic::Template => Self::Template,
             EcmlTopic::Slot => Self::Slot,
             EcmlTopic::QuickStart
@@ -212,6 +253,12 @@ impl Demo {
             Self::Button => "button.ecml",
             Self::IconButton => "icon_button.ecml",
             Self::SegmentedControl => "segmented_control.ecml",
+            Self::Select => "select.ecml",
+            Self::Slider => "slider.ecml",
+            Self::Field => "field.ecml",
+            Self::Form => "form.ecml",
+            Self::Dialog => "dialog.ecml",
+            Self::Drawer => "drawer.ecml",
             Self::Progress => "progress.ecml",
             Self::Icon => "icon.ecml",
             Self::TextEdit => "text_edit.ecml",
@@ -220,12 +267,15 @@ impl Demo {
             Self::Layout => "layout.ecml",
             Self::Frame => "frame.ecml",
             Self::Card => "card.ecml",
+            Self::ScrollArea => "scroll_area.ecml",
             Self::Separator => "separator.ecml",
             Self::Todos => "todos.ecml",
             Self::Projects => "projects.ecml",
             Self::Conditionals => "conditionals.ecml",
             Self::Styling => "styling.ecml",
+            Self::Optional => "optional.ecml",
             Self::Components => "components.ecml",
+            Self::RustWidgets => "widgets.ecml",
             Self::Template => "template.ecml",
             Self::Slot => "slot.ecml",
             Self::TextEvents => "text_events.ecml",
@@ -238,6 +288,12 @@ impl Demo {
             Self::Button => include_str!("templates/button.ecml"),
             Self::IconButton => include_str!("templates/icon_button.ecml"),
             Self::SegmentedControl => include_str!("templates/segmented_control.ecml"),
+            Self::Select => include_str!("templates/select.ecml"),
+            Self::Slider => include_str!("templates/slider.ecml"),
+            Self::Field => include_str!("templates/field.ecml"),
+            Self::Form => include_str!("templates/form.ecml"),
+            Self::Dialog => include_str!("templates/dialog.ecml"),
+            Self::Drawer => include_str!("templates/drawer.ecml"),
             Self::Progress => include_str!("templates/progress.ecml"),
             Self::Icon => include_str!("templates/icon.ecml"),
             Self::TextEdit => include_str!("templates/text_edit.ecml"),
@@ -246,12 +302,15 @@ impl Demo {
             Self::Layout => include_str!("templates/layout.ecml"),
             Self::Frame => include_str!("templates/frame.ecml"),
             Self::Card => include_str!("templates/card.ecml"),
+            Self::ScrollArea => include_str!("templates/scroll_area.ecml"),
             Self::Separator => include_str!("templates/separator.ecml"),
             Self::Todos => include_str!("templates/todos.ecml"),
             Self::Projects => include_str!("templates/projects.ecml"),
             Self::Conditionals => include_str!("templates/conditionals.ecml"),
             Self::Styling => include_str!("templates/styling.ecml"),
+            Self::Optional => include_str!("templates/optional.ecml"),
             Self::Components => include_str!("templates/components.ecml"),
+            Self::RustWidgets => include_str!("templates/widgets.ecml"),
             Self::Template => include_str!("templates/template.ecml"),
             Self::Slot => include_str!("templates/slot.ecml"),
             Self::TextEvents => include_str!("templates/text_events.ecml"),
@@ -396,7 +455,15 @@ impl EcmlDocs {
                                    state: &mut state::State| {
                         label(ui, locale.text("ecml:preview"), theme);
                         ui.add_space(8.0);
-                        playground.view.show(ui, theme, state);
+                        // A wide row scrolls inside its column instead of widening the page.
+                        scroll_area::render(
+                            ui,
+                            "preview",
+                            scroll_area::ScrollAxes::Horizontal,
+                            |ui| playground.view.show(ui, theme, state),
+                            scroll_area::Style::new(theme).auto_shrink([false, true]),
+                            Default::default(),
+                        );
                         if let Some(error) = playground.view.last_error() {
                             ui.add_space(12.0);
                             text::render(
