@@ -44,6 +44,34 @@ git push origin dev
 已有进行中分支的贡献者，应将更新后的 `dev` 合入自己的分支，解决冲突后再更新 PR。
 发布与上传软件包由维护者处理，普通贡献者不需要运行 `publish.py`。
 
+## 发布新版本
+
+发布总是从 `main` 进行，不在 `dev` 上进行。这样发布的提交和版本 tag 是同一个提交，并且属于 `main`：
+
+1. 在 `dev` 上运行 `uv run publish.py bump <版本号>` 和 `uv run publish.py check`，
+   补全该版本的 changelog，然后提交。
+2. 创建 `dev → main` 的 PR，使用 **Squash and merge** 合并。
+3. 更新本地 `main`，在 `main` 上按 `publish.py` 文档字符串中的步骤发布
+   （依次为 router、style_macros、主 crate）：
+
+   ```sh
+   git switch main
+   git pull --ff-only
+   ```
+
+4. 在同一个提交上创建并推送 tag，这也会部署 Gallery（见 Gallery 部署）：
+
+   ```sh
+   git tag v0.4.0
+   git push origin v0.4.0
+   ```
+
+5. 按上文的方法将 `main` 合并回 `dev`。
+
+不要在 `dev` 上发布或打 tag：squash 合并会在 `main` 上生成新的提交，
+crates.io 上的版本（其 `.cargo_vcs_info.json` 记录了提交）和 tag
+都会指向一个不在 `main` 上的提交。
+
 ## 开发环境
 
 安装较新的稳定版 Rust 工具链和 Cargo，需支持 edition 2024。

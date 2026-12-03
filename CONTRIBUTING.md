@@ -47,6 +47,36 @@ Contributors with ongoing branches should merge the updated `dev` into their
 branch and resolve conflicts before the next PR update. A maintainer handles
 releases and publishing; contributors do not need to run `publish.py`.
 
+## Releasing
+
+Releases are cut from `main`, never from `dev`, so the published commit and the
+release tag are the same commit and that commit belongs to `main`:
+
+1. On `dev`, run `uv run publish.py bump <version>` and `uv run publish.py check`,
+   finish the changelog entries for the version, and commit the result.
+2. Open a `dev → main` PR and **Squash and merge** it.
+3. Update local `main` and publish from it, following the steps in the docstring
+   of `publish.py` (router, then style_macros, then the main crate):
+
+   ```sh
+   git switch main
+   git pull --ff-only
+   ```
+
+4. Tag that same commit and push the tag. This also deploys the gallery (see
+   Gallery deployment):
+
+   ```sh
+   git tag v0.4.0
+   git push origin v0.4.0
+   ```
+
+5. Merge `main` back into `dev` as described above.
+
+Do not publish or tag on `dev`: a squash merge gives `main` a new commit, so the
+crates.io release (its `.cargo_vcs_info.json` records the commit) and the tag would
+point at a commit that is not on `main`.
+
 ## Development setup
 
 Install a current stable Rust toolchain with Cargo (edition 2024 support is
