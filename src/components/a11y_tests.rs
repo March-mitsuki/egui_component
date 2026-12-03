@@ -368,7 +368,7 @@ fn field_label_names_its_control_and_form_errors_describe_it() {
                 ui,
                 "email",
                 email,
-                |ui, value| {
+                |ui, value, _| {
                     super::field::render(
                         ui,
                         "Email",

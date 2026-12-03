@@ -59,6 +59,7 @@
 - `theme::TextEditPalette` 改名为 `theme::InputPalette`，并同时承载 `select` 触发器的颜色，两个输入类控件共用一套配色。新增 `hover_stroke`（悬停时的边框）和 `invalid_stroke`（`select::Options` 或本版本新增该选项的 `text_edit::Options` 中 `is_invalid` 为 true 时的边框）。`select::Style` 的颜色字段改为 `palette: InputPalette`：`normal_bg`、`hover_bg`、`text_color`、`placeholder_color` 和 `border_stroke` 在 palette 内保持原名；`active_bg` 和 `active_border_stroke` 改为 `focus_bg` 和 `focus_stroke`（弹层打开视为聚焦）；`hover_border_stroke` 改为 `hover_stroke`；`invalid_border_stroke` 改为 `invalid_stroke`。删除 `disabled_bg`、`disabled_text_color`、`disabled_border_stroke`、`invalid_hover_border_stroke` 和 `invalid_active_border_stroke`：禁用的 select 现在像禁用的 `text_edit` 一样按 egui 的禁用透明度变淡；无效状态的 select 悬停时边框颜色不变，打开时使用 `focus_stroke` 的线宽。`arrow_icon_color` 仍在 `select::Style` 上。例如 `style.active_border_stroke = stroke` 改为 `style.palette.focus_stroke = stroke`。
 - `switch::Style` 的 `on_bg_color` 和 `off_bg_color` 改名为 `on_bg` 和 `off_bg`，与 `ButtonPalette`、`InputPalette` 中以 `_bg` 结尾的背景字段一致；同名的 builder 方法也一并改名。
 - `text_edit::Style::icon_button_style` 改名为 `password_toggle_style`，表明它是密码显示/隐藏按钮的样式，与 `Options::password_toggle_aria_label` 的命名一致。
+- `FormUi::field` 和 `field_with_error` 的 `render` 闭包新增第三个参数 `invalid: bool`，字段正在显示校验错误时为 true。把它传给控件即可画出无效状态，例如 `|ui, value, invalid| text_edit::render(ui, value, style, text_edit::Options::default().is_invalid(invalid))`；不需要时写 `|ui, value, _|`。由于控件在新值校验之前绘制，这个值来自上一遍的校验结果；结果变化时表单会请求重绘，边框会在一帧内跟上错误信息。
 
 ### 颜色选择器行为变更
 
@@ -73,7 +74,7 @@
 ### 文本输入框行为变更
 
 - outline 和 flushed 变体的边框现在在悬停时加深，从 `InputPalette::border_stroke` 过渡到新增的 `hover_stroke`，与 `select` 触发器一致；多行输入框同样如此。subtle 变体没有边框，不受影响。
-- 新增 `Options::is_invalid`，绘制方式与无效状态的 `select` 一致：用 `InputPalette::invalid_stroke` 代替常态边框，悬停时不变（subtle 变体会出现红色边框），聚焦环或 flushed 底线改为该颜色、`focus_stroke` 的线宽。请根据自己的校验结果设置；`Form::field` 不会自动设置。
+- 新增 `Options::is_invalid`，绘制方式与无效状态的 `select` 一致：用 `InputPalette::invalid_stroke` 代替常态边框，悬停时不变（subtle 变体会出现红色边框），聚焦环或 flushed 底线改为该颜色、`focus_stroke` 的线宽。可以根据自己的校验结果设置，也可以直接用 `Form::field` 传给闭包的 `invalid`。
 - `render_multiline` 现在最多增长到 `Style::max_rows` 行（默认 `5`），超出后在框内滚动，边框和焦点环保持不动；以前会随内容无限增高。`rows` 仍表示最少显示的行数。设置 `.max_rows(None)` 可恢复无限增高；把 `.max_rows(Some(n))` 的 `n` 设为与 `rows` 相同，可得到类似 HTML textarea 的固定高度。逐项列出字段的 `text_edit::Style` 结构体字面量需补上 `max_rows` 字段。
 - 密码输入框的 Tab 顺序改为先到输入框，再到显示/隐藏按钮，然后到下一个控件；之前是先到按钮。用鼠标点击该按钮时，焦点仍留在输入框中；用键盘切换时，焦点留在按钮上。
 
