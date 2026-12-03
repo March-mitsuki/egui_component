@@ -197,7 +197,7 @@ File and system font loading are native-only; Web applications should supply fon
 
 The gallery's **Text** page demonstrates font switching, fallback, and loading fonts from a URL.
 
-### ECML prototype (optional)
+### ECML (optional)
 
 Enable the `ecml` feature for component-named markup and native Debug template hot reload that preserves Rust state.
 
@@ -205,7 +205,9 @@ Enable the `ecml` feature for component-named markup and native Debug template h
 cargo run --features ecml --example ecml_hello_world
 ```
 
-Edit `examples/ecml_hello_world/counter.ecml` while the app runs. Supported tags are built-in `layout`, `template` and `slot` and components `text`, `button`, `text_edit`, `switch`, and `checkbox`; lists render with `e-for` and conditionals with `e-if`/`e-else-if`/`e-else`, and a file can import other `.ecml` files as components. `cargo run --features ecml --example ecml_todo_app` runs a complete todo list built this way. This is experimental; see the gallery's [ECML page](https://march-mitsuki.github.io/egui_component/en/ecml/set-up-a-view) for the syntax with live demos, and the [ECML example guide](examples/ecml_hello_world/README.md) for integration and hot reload.
+Edit `examples/ecml_hello_world/counter.ecml` while the app runs. 
+
+This is **experimental**; see the gallery's [ECML page](https://march-mitsuki.github.io/egui_component/en/ecml/set-up-a-view) for the syntax with live demos, and the [ECML example guide](examples/ecml_hello_world/README.md) for integration and hot reload.
 
 ## 🌍 Who's using egui_component ?
 
