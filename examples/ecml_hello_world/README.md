@@ -222,6 +222,50 @@ builds embed them all. With an inline source, add each imported file with
 splits its list into components; the gallery's Components and slot pages cover
 the details.
 
+## Use component packages
+
+Components can also come from other crates. A package crate is named
+`egcpkg_<name>`; add it to `Cargo.toml`, register it, and import its files with
+the package name in place of `./`:
+
+```rust,ignore
+let view = View::<State>::builder()
+    .package(egcpkg_dnd::package())
+    .model("dropped", |s| s.dropped.clone(), |s, v| s.dropped = v)
+    .on("drop_here", |s| s.move_dropped())
+    .load(ecml::source!("ui/board.ecml"))?;
+```
+
+```html
+import Draggable from "egcpkg_dnd/draggable.ecml"
+import DropZone from "egcpkg_dnd/drop_zone.ecml"
+
+<DropZone :dropped="dropped" :on_drop="drop_here">
+    <Draggable payload="first"><text>Drag me</text></Draggable>
+</DropZone>
+```
+
+A package's files do not see the names you registered: you pass everything in as
+props, as with any component. Its Rust widgets belong to the package, so their
+names never clash with yours. [egcpkg_dnd](../../egcpkg_dnd/README.md) is a
+complete package with a kanban example.
+
+To publish your own, put the `.ecml` files in a folder of the crate and return
+them from a function:
+
+```rust,ignore
+pub fn package<S: 'static>() -> ecml::Package<S> {
+    ecml::package!("ecml") // the crate's ecml/ folder, named after the crate
+        .widget("meter", |w| w.prop::<f32>("value").show(|ui, cx| ...))
+}
+```
+
+Debug builds read the folder and reload it on save; release and WASM builds
+embed every `.ecml` file in it. A package widget declares `.model::<T>(name)`
+and `.handler(name)` props to write the caller's data and run the caller's
+handlers, since it cannot know the application's state type. A package that
+builds on another adds `.depends(other::package())`.
+
 ## Syntax reference
 
 Bindings (`.model`, `.bind`, `.on`), tags, attributes, layout rules and syntax

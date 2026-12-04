@@ -1,0 +1,10 @@
+<!-- Content the user can drag. Dropping it on a <DropZone> hands that zone `payload`. -->
+define Props {
+    payload: String,
+}
+define Slots {
+    default,
+}
+<x-drag_source :payload="payload">
+    <slot />
+</x-drag_source>

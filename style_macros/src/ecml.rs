@@ -1,5 +1,6 @@
 //! `ecml::source!`: the root file in native debug builds, and in release and WASM builds the
-//! root and every file it imports, embedded.
+//! root and every file it imports, embedded. `ecml::package!`: the same for a package's
+//! folder, whose files are all embedded.
 //!
 //! The macro reads only the import lines before each file's root element, enough to find
 //! every file to embed. The runtime parser checks everything else, including those lines,
@@ -40,6 +41,46 @@ pub fn source(input: TokenStream) -> TokenStream {
     .into()
 }
 
+pub fn package(input: TokenStream) -> TokenStream {
+    let dir = parse_macro_input!(input as LitStr);
+    let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
+    let dir_name = normalize(&dir.value());
+    let dir_path = format!("{manifest}/{dir_name}");
+    let mut files = vec![];
+    if let Err(message) = ecml_files(std::path::Path::new(&dir_path), "", &mut files) {
+        let message = format!("ecml::package!: cannot read {dir_name}: {message}");
+        return quote! { compile_error!(#message) }.into();
+    }
+    files.sort();
+    let embedded = files.iter().map(|name| {
+        let path = format!("{dir_path}/{name}");
+        quote! { .with_file(#name, include_str!(#path)) }
+    });
+    quote! {{
+        #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
+        let package = ::egui_component::ecml::Package::dir(env!("CARGO_CRATE_NAME"), #dir_path);
+        #[cfg(any(not(debug_assertions), target_arch = "wasm32"))]
+        let package = ::egui_component::ecml::Package::inline(env!("CARGO_CRATE_NAME"))
+            #(#embedded)*;
+        package
+    }}
+    .into()
+}
+/// Every `.ecml` file under `dir`, as paths relative to the package folder.
+fn ecml_files(dir: &std::path::Path, prefix: &str, found: &mut Vec<String>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = format!("{prefix}{name}");
+        if entry.file_type()?.is_dir() {
+            ecml_files(&entry.path(), &format!("{path}/"), found)?;
+        } else if name.ends_with(".ecml") {
+            found.push(path);
+        }
+    }
+    Ok(())
+}
+
 /// The root and every file it imports, directly or not, each once, root first.
 fn collect(root: &str, absolute: &dyn Fn(&str) -> String) -> Result<Vec<String>, String> {
     let mut files = vec![root.to_owned()];
@@ -50,6 +91,10 @@ fn collect(root: &str, absolute: &dyn Fn(&str) -> String) -> Result<Vec<String>,
         let text = std::fs::read_to_string(absolute(&name))
             .map_err(|e| format!("ecml::source!: cannot read {name}: {e}"))?;
         for spec in imports(&text).map_err(|m| format!("ecml::source!: {name}: {m}"))? {
+            // `package/path` is the package's to embed, through its own `ecml::package!`.
+            if !(spec.starts_with("./") || spec.starts_with("../")) {
+                continue;
+            }
             let found = resolve(&name, &spec);
             if seen.insert(found.clone()) {
                 files.push(found);

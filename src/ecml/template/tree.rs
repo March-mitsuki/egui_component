@@ -32,7 +32,7 @@ impl<'r> Compiler<'r> {
             ));
         }
         let (list, names) = self.list_ref(&e, "e-for", list)?;
-        let registry: &'r Registry = self.registry;
+        let registry: &'r Namespace = self.names();
         if registry.bindings.contains_key(alias)
             || registry.actions.contains_key(alias)
             || registry.lists.contains_key(alias)

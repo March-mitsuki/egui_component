@@ -122,6 +122,8 @@ impl<S: 'static> Backend<S> for WidgetBackend<'_, '_, '_, S> {
             WidgetProp::I64(n) => rt.optional_number(access, n).map(Value::I64),
             WidgetProp::F32(n) => rt.optional_number(access, n).map(Value::F32),
             WidgetProp::Icon(icon) => rt.optional_icon(access, icon).map(Value::Icon),
+            WidgetProp::Model(r) => Some(rt.get(access, *r)),
+            WidgetProp::Handler(_) => unreachable!("Cx::prop reads no handler props"),
         };
         value.unwrap_or(Value::None)
     }
@@ -155,6 +157,20 @@ impl<S: 'static> Backend<S> for WidgetBackend<'_, '_, '_, S> {
     fn update(&mut self, update: Box<dyn FnOnce(&mut S)>) {
         if self.rt.first {
             self.rt.events.push(Event::Update(update));
+        }
+    }
+    fn set(&mut self, index: usize, value: Value) {
+        let Some(WidgetProp::Model(r)) = self.props[index] else {
+            unreachable!("Cx::set writes only model props")
+        };
+        self.rt.write(self.access, r, value);
+    }
+    fn call(&mut self, index: usize) {
+        let Some(WidgetProp::Handler(r)) = self.props[index] else {
+            unreachable!("Cx::call runs only handler props")
+        };
+        if self.rt.first {
+            self.rt.handle(self.access, r);
         }
     }
     fn row(&self) -> (&dyn Any, &dyn Any) {

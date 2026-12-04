@@ -1,3 +1,4 @@
+mod package;
 mod parser;
 mod runtime;
 mod source;
@@ -7,7 +8,8 @@ mod template;
 mod tests;
 mod widget;
 
-pub use egui_component_style_macros::ecml_source as source;
+pub use egui_component_style_macros::{ecml_package as package, ecml_source as source};
+pub use package::Package;
 pub use runtime::{BindingValue, Builder, Error, RowBuilder, Value, ValueKind, View};
 pub use source::Source;
 pub use style::style_attributes;

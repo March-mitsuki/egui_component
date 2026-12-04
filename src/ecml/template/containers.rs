@@ -155,7 +155,7 @@ impl<'r> Compiler<'r> {
                 .get(field)
                 .map(|&index| Ref::Row { depth, index })
         } else {
-            self.registry.validators.get(name).map(|i| Ref::Root(*i))
+            self.names().validators.get(name).map(|i| Ref::Root(*i))
         };
         found
             .map(Some)

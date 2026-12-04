@@ -4202,7 +4202,7 @@ fn rust_widget_tags_are_checked_against_their_declaration() {
 }
 
 #[test]
-#[should_panic(expected = "declares prop 'max' as f32, but it is read as i32")]
+#[should_panic(expected = "declares prop 'max' as f32, but it is used as i32")]
 fn reading_a_prop_with_another_type_panics() {
     let ctx = egui::Context::default();
     let mut v = View::<Gadgets>::builder()
@@ -5773,4 +5773,324 @@ fn a_rust_widget_learns_whether_its_field_shows_an_error() {
         frame(&ctx, &mut v, &mut state, vec![], false);
     }
     assert_eq!(seen.get(), Some(false), "a fixed field is valid again");
+}
+
+#[derive(Default)]
+struct Steps {
+    count: i32,
+    rows: Vec<(u32, i32)>,
+    maxed: Vec<String>,
+}
+/// `<x-stepper>` writes its `&mut` prop and runs its `fn()` prop on reaching 2.
+fn stepper(w: WidgetBuilder<Steps>) -> Widget<Steps> {
+    w.model::<i32>("value").handler("on_max").show(|ui, cx| {
+        let value = cx.prop::<i32>("value");
+        let response = ui.button(format!("Step {value}"));
+        if response.clicked() {
+            cx.set("value", value + 1);
+            if value + 1 == 2 {
+                cx.call("on_max");
+            }
+        }
+        response
+    })
+}
+fn steps() -> Builder<Steps> {
+    View::<Steps>::builder()
+        .model("count", |s| s.count, |s, v| s.count = v)
+        .on("maxed", |s| s.maxed.push("root".into()))
+        .widget("stepper", stepper)
+        .list(
+            "rows",
+            |s| Box::new(s.rows.iter()),
+            |s, id| s.rows.iter_mut().find(|r| r.0 == *id),
+            |r| r.0,
+            |row| {
+                row.model("n", |r| r.1, |r, v| r.1 = v)
+                    .on("maxed", |s, id: &u32| s.maxed.push(format!("row {id}")))
+            },
+        )
+}
+
+#[test]
+fn rust_widgets_write_mut_props_and_run_fn_props() {
+    let ctx = egui::Context::default();
+    let mut v = steps()
+        .load(
+            Source::inline(
+                "steps.ecml",
+                r#"import Wrapped from "./wrapped.ecml"
+                <layout>
+                    <x-stepper id="root" :value="count" :on_max="maxed" />
+                    <Wrapped id="wrapped" :value="count" :on_max="maxed" />
+                    <layout e-for="row in rows">
+                        <x-stepper id="row" :value="row.n" :on_max="row.maxed" />
+                    </layout>
+                </layout>"#,
+            )
+            .with_import(
+                "wrapped.ecml",
+                r#"define Props { value: &mut i32, on_max: fn() }
+                <x-stepper id="inner" :value="value" :on_max="on_max" />"#,
+            ),
+        )
+        .unwrap();
+    let mut state = Steps {
+        rows: vec![(7, 0)],
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let pos = v.response("root").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert_eq!(state.count, 1, "one write despite two passes");
+    assert!(state.maxed.is_empty());
+    let pos = v.response("wrapped").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert_eq!(state.count, 2, "a &mut prop passes the path through");
+    assert_eq!(
+        state.maxed,
+        ["root"],
+        "a fn() prop runs the caller's handler"
+    );
+    let pos = v.row_response("row", &7u32).unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert_eq!(state.rows, [(7, 2)], "row writes reach the row");
+    assert_eq!(state.maxed, ["root", "row 7"]);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn rust_widget_mut_and_fn_props_are_checked_at_load() {
+    let load = |template: &str| {
+        steps()
+            .load(Source::inline("steps.ecml", template))
+            .err()
+            .expect("an error")
+            .message
+    };
+    let message = load(r#"<x-stepper value="count" :on_max="maxed" />"#);
+    assert!(
+        message.contains("needs prop 'value' (&mut i32); pass a name with :value"),
+        "{message}"
+    );
+    let message = load(r#"<x-stepper :value="count" />"#);
+    assert!(message.contains("needs prop 'on_max' (fn())"), "{message}");
+    let message = load(r#"<x-stepper :value="nope" :on_max="maxed" />"#);
+    assert!(message.contains("nope"), "{message}");
+    let message = load(r#"<x-stepper :value="count" :on_max="nope" />"#);
+    assert!(message.contains("unknown handler 'nope'"), "{message}");
+    let error = View::<Steps>::builder()
+        .widget("bad", |w| {
+            w.model::<Option<i32>>("v").show(|ui, _| ui.label(""))
+        })
+        .load(Source::inline("steps.ecml", "<text>x</text>"))
+        .err()
+        .expect("an Option model");
+    assert!(
+        error
+            .message
+            .contains("model prop 'v' on widget 'bad' is an Option"),
+        "{error}"
+    );
+}
+
+/// A widget that draws `label`, so tests see which namespace a tag resolved in.
+fn badge(label: &'static str) -> impl FnOnce(WidgetBuilder<Steps>) -> Widget<Steps> {
+    move |w| w.show(move |ui, _| ui.label(label))
+}
+/// `egcpkg_a`: a card drawing its own `<x-badge>` and a stepper over the caller's model.
+fn package_a() -> Package<Steps> {
+    Package::inline("egcpkg_a")
+        .widget("badge", badge("a badge"))
+        .widget("step", stepper)
+        .with_file(
+            "card.ecml",
+            r#"import Title from "./parts/title.ecml"
+            define Props { value: &mut i32, on_max: fn() }
+            <layout>
+                <Title />
+                <x-badge />
+                <x-step id="step" :value="value" :on_max="on_max" />
+            </layout>"#,
+        )
+        .with_file("parts/title.ecml", "<text>A title</text>")
+}
+fn package_view(packages: Vec<Package<Steps>>, root: &str) -> Result<View<Steps>, Error> {
+    packages
+        .into_iter()
+        .fold(
+            steps().widget("badge", badge("app badge")),
+            Builder::package,
+        )
+        .load(Source::inline("app.ecml", root))
+}
+
+#[test]
+fn package_files_see_their_own_widgets_and_reach_the_app_through_props() {
+    let ctx = egui::Context::default();
+    let mut v = package_view(
+        vec![package_a()],
+        r#"import Card from "egcpkg_a/card.ecml"
+        <layout>
+            <x-badge />
+            <Card id="card" :value="count" :on_max="maxed" />
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Steps::default();
+    let texts = text_shapes(&output(&ctx, &mut v, &mut state, vec![]));
+    for text in ["app badge", "a badge", "A title"] {
+        assert!(texts.contains_key(text), "{text}");
+    }
+    let pos = v.response("card.step").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert_eq!(state.count, 2);
+    assert_eq!(state.maxed, ["root"]);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn package_dependencies_are_shared_once_and_visible_only_where_declared() {
+    let b = || Package::inline("egcpkg_b").with_file("note.ecml", "<text>B note</text>");
+    let a = package_a().depends(b()).with_file(
+        "uses_b.ecml",
+        r#"import Note from "egcpkg_b/note.ecml"
+            <Note />"#,
+    );
+    let ctx = egui::Context::default();
+    // The application registers b too, and imports it directly as well.
+    let mut v = package_view(
+        vec![a, b()],
+        r#"import UsesB from "egcpkg_a/uses_b.ecml"
+        import Note from "egcpkg_b/note.ecml"
+        <layout><UsesB /><Note /></layout>"#,
+    )
+    .unwrap();
+    let mut state = Steps::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(text_shapes(&out).contains_key("B note"));
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn package_mistakes_are_reported_at_load() {
+    let error = |packages: Vec<Package<Steps>>, root: &str| {
+        package_view(packages, root).err().expect("an error")
+    };
+    let card = r#"import Card from "egcpkg_a/card.ecml"
+        <Card :value="count" :on_max="maxed" />"#;
+
+    let e = error(vec![], card);
+    assert!(
+        e.message
+            .contains("package 'egcpkg_a' is not registered; add .package(egcpkg_a::package())"),
+        "{e}"
+    );
+
+    for (file, text, expected) in [
+        ("leak.ecml", "<text>{{ count }}</text>", "count"),
+        (
+            "leak.ecml",
+            "<x-stepper :value=\"v\" :on_max=\"m\" />",
+            "unknown Rust widget 'stepper'",
+        ),
+        (
+            "leak.ecml",
+            "import Out from \"../outside.ecml\"\n<Out />",
+            "'../outside.ecml' leaves package 'egcpkg_a'",
+        ),
+        (
+            "leak.ecml",
+            "import N from \"egcpkg_b/note.ecml\"\n<N />",
+            "package 'egcpkg_a' does not depend on 'egcpkg_b'",
+        ),
+    ] {
+        let a = package_a().with_file(file, text);
+        let b = Package::inline("egcpkg_b").with_file("note.ecml", "<text>B</text>");
+        let e = error(
+            vec![a, b],
+            r#"import Leak from "egcpkg_a/leak.ecml"
+            <Leak />"#,
+        );
+        assert_eq!(e.file, "egcpkg_a/leak.ecml", "{e}");
+        assert!(e.message.contains(expected), "{e}");
+    }
+
+    // A dependency is not the application's to import unless it registers it.
+    let a =
+        package_a().depends(Package::inline("egcpkg_b").with_file("note.ecml", "<text>B</text>"));
+    let e = error(vec![a], "import N from \"egcpkg_b/note.ecml\"\n<N />");
+    assert!(
+        e.message.contains("package 'egcpkg_b' is not registered"),
+        "{e}"
+    );
+
+    let one = Package::inline("egcpkg_b").with_file("note.ecml", "<text>1</text>");
+    let two = Package::inline("egcpkg_b").with_file("note.ecml", "<text>2</text>");
+    let e = error(vec![package_a().depends(one), two], "<text>x</text>");
+    assert!(
+        e.message
+            .contains("two different packages are named 'egcpkg_b'"),
+        "{e}"
+    );
+
+    let e = error(vec![package_a(), package_a()], "<text>x</text>");
+    assert!(
+        e.message.contains("package 'egcpkg_a' is registered twice"),
+        "{e}"
+    );
+
+    let e = error(vec![Package::inline("Bad-Name")], "<text>x</text>");
+    assert!(e.message.contains("invalid package name 'Bad-Name'"), "{e}");
+
+    let e = error(vec![], "import X from \"/abs.ecml\"\n<X />");
+    assert!(e.message.contains("or with a package name"), "{e}");
+}
+
+#[test]
+fn package_files_on_disk_reload_after_saves() {
+    use std::{
+        fs,
+        time::{Duration, Instant},
+    };
+    let dir = std::env::temp_dir().join(format!("ecml-package-test-{}", std::process::id()));
+    let package = dir.join("egcpkg_disk");
+    fs::create_dir_all(&package).unwrap();
+    fs::write(package.join("note.ecml"), "<text>old note</text>").unwrap();
+    let root = dir.join("app.ecml");
+    fs::write(
+        &root,
+        "import Note from \"egcpkg_disk/note.ecml\"\n<Note />",
+    )
+    .unwrap();
+    let mut view = steps()
+        .package(Package::dir("egcpkg_disk", &package))
+        .load(Source::file(&root))
+        .unwrap();
+    let ctx = egui::Context::default();
+    let mut state = Steps::default();
+    let out = output(&ctx, &mut view, &mut state, vec![]);
+    assert!(text_shapes(&out).contains_key("old note"));
+    fs::write(package.join("note.ecml"), "<text>new note</text>").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        std::thread::sleep(Duration::from_millis(50));
+        let out = output(&ctx, &mut view, &mut state, vec![]);
+        if text_shapes(&out).contains_key("new note") {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the package file reloads");
+    }
+    fs::write(package.join("note.ecml"), "<input/>").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while view.last_error().is_none() {
+        std::thread::sleep(Duration::from_millis(50));
+        output(&ctx, &mut view, &mut state, vec![]);
+        assert!(Instant::now() < deadline, "the broken save is reported");
+    }
+    assert_eq!(view.last_error().unwrap().file, "egcpkg_disk/note.ecml");
+    drop(view);
+    fs::remove_dir_all(dir).unwrap();
 }

@@ -2,6 +2,14 @@
 
 Breaking changes and migration instructions are recorded here.
 
+## Unreleased
+
+### ECML behavior changes
+
+- An import path that does not start with `./` or `../` was an error; it now names a file of a registered package, as in `import Draggable from "egcpkg_dnd/draggable.ecml"`. Packages are ECML components and Rust widgets published in their own crate: build one with `ecml::package!("dir")` in the package's crate, and register it with `Builder::package`. Package files see only their own props, their package's widgets, the packages they `.depends` on and `$theme`, never the application's names. Package crates are named `egcpkg_<name>`; see the ECML guide's "Use component packages".
+- The 256 KiB limit now applies to each file, instead of a file and everything it imports together. The limit of 256 files a template imports, packages included, is unchanged.
+- Rust widgets can declare writable and handler props, like an ECML component's `&mut T` and `fn()`: `.model::<T>(name)` is written with `Cx::set` and `.handler(name)` is run with `Cx::call`, and templates pass both as `:name="..."`. A widget can then change the caller's data without knowing its state type. Reading a prop with the wrong type still panics, now saying the prop "is used as" that type.
+
 ## 0.4.0
 
 ### Breaking changes

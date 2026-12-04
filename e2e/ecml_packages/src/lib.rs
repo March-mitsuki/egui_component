@@ -1,0 +1,13 @@
+//! A package built on another package: `<Bin>` is egcpkg_dnd's `<DropZone>` with a label
+//! drawn by this package's own `<x-drop_zone>`, a widget name egcpkg_dnd and the test
+//! application also register, to show that each package sees only its own widgets.
+use egui_component::ecml::{self, Package};
+
+pub fn package<S: 'static>() -> Package<S> {
+    ecml::package!("ecml")
+        .depends(egcpkg_dnd::package())
+        .widget("drop_zone", |w| {
+            w.prop::<String>("label")
+                .show(|ui, cx| ui.label(format!("e2e {}", cx.prop::<String>("label"))))
+        })
+}

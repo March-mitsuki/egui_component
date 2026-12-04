@@ -1,5 +1,5 @@
 use super::{Error, parser};
-use std::collections::HashMap;
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 /// Explicit sources override the platform/build-mode defaults of [`crate::ecml::source!`].
 pub enum Source {
@@ -47,8 +47,13 @@ impl Source {
 
 /// One parsed file of a template.
 pub(super) struct Unit {
-    /// The file's path, as shown in errors and used to resolve its imports.
+    /// The file's name as shown in errors: its path, or `package/path` in a package.
     pub name: String,
+    /// The package the file belongs to (an index into [`Resolver::packages`]), or `None`
+    /// for the application's own files.
+    pub package: Option<usize>,
+    /// The file's path within its loader, from which its relative imports resolve.
+    pub path: String,
     pub text: String,
     pub doc: parser::Document,
     /// The unit each of `doc.imports` names, in order.
@@ -59,34 +64,75 @@ pub(super) struct Unit {
 pub(super) struct Bundle {
     pub units: Vec<Unit>,
 }
-/// Where the files a template imports come from.
+/// Where one set of files comes from: the application's, or one package's.
+#[derive(Clone, PartialEq)]
 pub(super) enum Loader {
+    /// Files held in memory, by path.
     Inline(HashMap<String, String>),
+    /// The application's files on disk; paths are disk paths.
     #[cfg(not(target_arch = "wasm32"))]
     File,
+    /// A package's files on disk, by path within this folder.
+    #[cfg(not(target_arch = "wasm32"))]
+    Dir(PathBuf),
 }
 const MAX_FILES: usize = 256;
 /// Every file read while loading, with what reading it gave, so a watcher can compare.
-pub(super) type Files = Vec<(String, Result<String, String>)>;
+/// Files read from disk carry their disk path; files held in memory never change.
+pub(super) type Files = Vec<(Option<PathBuf>, Result<String, String>)>;
 impl Loader {
-    fn read(&self, name: &str) -> Result<String, String> {
+    /// The file at `path`, and its disk path if it was read from disk.
+    fn read(&self, path: &str) -> (Option<PathBuf>, Result<String, String>) {
         match self {
-            Self::Inline(files) => files.get(name).cloned().ok_or_else(|| {
-                "no such inline file; add it with Source::with_import, or use ecml::source!, which embeds every imported file".into()
-            }),
+            Self::Inline(files) => (
+                None,
+                files.get(path).cloned().ok_or_else(|| {
+                    "no such inline file; add it with Source::with_import or Package::with_file, or use ecml::source! or ecml::package!, which embed every file".into()
+                }),
+            ),
             #[cfg(not(target_arch = "wasm32"))]
-            Self::File => native::read(std::path::Path::new(name)),
+            Self::File => {
+                let disk = PathBuf::from(path);
+                let result = native::read(&disk);
+                (Some(disk), result)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Dir(dir) => {
+                let disk = dir.join(path);
+                let result = native::read(&disk);
+                (Some(disk), result)
+            }
         }
     }
-    /// Parses `text` as the root file `root`, then every file it imports. `read` lists
-    /// every file read, so a watcher can notice changes to any of them.
+}
+/// A package's files, as imports reach them.
+#[derive(Clone)]
+pub(super) struct PackageFiles {
+    pub name: String,
+    pub loader: Loader,
+    /// The packages this one's files may import, as indices into [`Resolver::packages`].
+    pub depends: Vec<usize>,
+}
+/// Finds every file a template imports: the application's through `app`, and each
+/// package's through its own loader.
+#[derive(Clone)]
+pub(super) struct Resolver {
+    pub app: Loader,
+    /// The packages the application's files may import: those registered on the View.
+    pub depends: Vec<usize>,
+    pub packages: Arc<[PackageFiles]>,
+}
+impl Resolver {
+    /// Parses `text` as the application's root file `root`, then every file it imports.
+    /// `read` lists every file read, so a watcher can notice changes to any of them.
     pub fn bundle(&self, root: &str, text: String, read: &mut Files) -> Result<Bundle, Error> {
         let mut units: Vec<Unit> = vec![];
-        let mut index: HashMap<String, usize> = HashMap::new();
-        let mut total = text.len();
-        index.insert(root.to_owned(), 0);
+        let mut index: HashMap<(Option<usize>, String), usize> = HashMap::new();
+        index.insert((None, root.to_owned()), 0);
         units.push(Unit {
             name: root.to_owned(),
+            package: None,
+            path: root.to_owned(),
             doc: parser::parse(&text, root)?,
             text,
             imports: vec![],
@@ -98,29 +144,32 @@ impl Loader {
                 let unit = &units[next];
                 let at =
                     |message: String| Error::at(&unit.name, &unit.text, import.offset, message);
-                let name = resolve(&unit.name, &import.path);
-                if let Some(&i) = index.get(&name) {
+                let (package, path) = self.locate(unit, &import.path).map_err(at)?;
+                if let Some(&i) = index.get(&(package, path.clone())) {
                     resolved.push(i);
                     continue;
                 }
                 if units.len() == MAX_FILES {
                     return Err(at(format!("a template imports at most {MAX_FILES} files")));
                 }
-                let result = self.read(&name);
-                read.push((name.clone(), result.clone()));
+                let (loader, name) = match package {
+                    None => (&self.app, path.clone()),
+                    Some(p) => (
+                        &self.packages[p].loader,
+                        format!("{}/{path}", self.packages[p].name),
+                    ),
+                };
+                let (disk, result) = loader.read(&path);
+                read.push((disk, result.clone()));
                 let text = result
                     .map_err(|m| at(format!("cannot read '{}' ({name}): {m}", import.path)))?;
-                total += text.len();
-                if total > parser::MAX_BYTES {
-                    return Err(at(
-                        "the template and its imports exceed 256 KiB together".into()
-                    ));
-                }
                 let doc = parser::parse(&text, &name)?;
-                index.insert(name.clone(), units.len());
+                index.insert((package, path.clone()), units.len());
                 resolved.push(units.len());
                 units.push(Unit {
                     name,
+                    package,
+                    path,
                     text,
                     doc,
                     imports: vec![],
@@ -130,6 +179,40 @@ impl Loader {
             next += 1;
         }
         Ok(Bundle { units })
+    }
+    /// The package and path an import in `unit` names: a relative path stays in the
+    /// unit's own package (or the application), and `name/path` names a package the
+    /// unit's package depends on (or the application registered).
+    fn locate(&self, unit: &Unit, spec: &str) -> Result<(Option<usize>, String), String> {
+        if spec.starts_with("./") || spec.starts_with("../") {
+            let path = resolve(&unit.path, spec);
+            if let Some(p) = unit.package
+                && (path == ".." || path.starts_with("../") || path.starts_with('/'))
+            {
+                return Err(format!(
+                    "'{spec}' leaves package '{}'; a package imports only its own files and the packages it depends on",
+                    self.packages[p].name
+                ));
+            }
+            return Ok((unit.package, path));
+        }
+        let (name, rest) = spec.split_once('/').expect("the parser checked the path");
+        let visible = match unit.package {
+            None => &self.depends,
+            Some(p) => &self.packages[p].depends,
+        };
+        match visible.iter().find(|&&i| self.packages[i].name == name) {
+            Some(&i) => Ok((Some(i), normalize(rest))),
+            None => Err(match unit.package {
+                None => format!(
+                    "package '{name}' is not registered; add .package({name}::package()) to the View's builder"
+                ),
+                Some(p) => format!(
+                    "package '{}' does not depend on '{name}'; its Package needs .depends({name}::package())",
+                    self.packages[p].name
+                ),
+            }),
+        }
     }
 }
 /// `spec` (`./a.ecml`, `../b/c.ecml`) as seen from the file `base`, normalized.
@@ -176,8 +259,8 @@ mod native {
     use std::{
         fs::File,
         io::Read,
-        path::{Path, PathBuf},
-        sync::{Arc, Mutex, mpsc},
+        path::Path,
+        sync::{Mutex, mpsc},
         thread,
         time::Duration,
     };
@@ -207,18 +290,19 @@ mod native {
         worker: Option<thread::JoinHandle<()>>,
     }
     /// Reads the root and everything it imports, recording every file read.
-    fn snapshot(root: &Path) -> (Files, Result<Bundle, Error>) {
+    fn snapshot(root: &Path, resolver: &Resolver) -> (Files, Result<Bundle, Error>) {
         let name = root.display().to_string();
         let first = read(root);
-        let mut files = vec![(name.clone(), first.clone())];
+        let mut files = vec![(Some(root.to_owned()), first.clone())];
         let bundle = first
             .map_err(|m| Error::at(&name, "", 0, m))
-            .and_then(|text| Loader::File.bundle(&name, text, &mut files));
+            .and_then(|text| resolver.bundle(&name, text, &mut files));
         (files, bundle)
     }
     impl Watcher {
-        /// Watches `root` and the files it imported when loaded (`files`).
-        pub fn start(root: PathBuf, files: Files) -> Self {
+        /// Watches `root` and the files it imported when loaded (`files`), from the
+        /// application or a package read from disk.
+        pub fn start(root: PathBuf, resolver: Resolver, files: Files) -> Self {
             let shared = Arc::new(Mutex::new(Shared::default()));
             let work = shared.clone();
             let (stop, rx) = mpsc::channel();
@@ -229,12 +313,12 @@ mod native {
                 {
                     let unchanged = previous
                         .iter()
-                        .all(|(name, text)| read(Path::new(name)) == *text);
+                        .all(|(disk, text)| disk.as_ref().is_none_or(|disk| read(disk) == *text));
                     if unchanged {
                         continue;
                     }
                     // Any file changed: reread the graph, which may now import other files.
-                    let (files, parsed) = snapshot(&root);
+                    let (files, parsed) = snapshot(&root, &resolver);
                     previous = files;
                     let context = {
                         let mut shared = work.lock().unwrap();

@@ -1,0 +1,27 @@
+<!-- A kanban board: drag a card onto another column to move it there. The drag and drop
+     components come from the egcpkg_dnd package; the columns, cards and the move itself
+     are this application's. -->
+import Draggable from "egcpkg_dnd/draggable.ecml"
+import DropZone from "egcpkg_dnd/drop_zone.ecml"
+<layout item_spacing.y="12.0">
+    <text size="lg" font_weight="semi_bold">Board</text>
+    <layout main_dir="left_to_right" item_spacing.x="12.0">
+        <layout e-for="column in columns" width="200.0" item_spacing.y="8.0">
+            <text font_weight="semi_bold">{{ column.title }} ({{ column.count }})</text>
+            <DropZone :dropped="dropped" :on_drop="column.drop">
+                <layout item_spacing.y="6.0" min_height="160.0">
+                    <Draggable e-for="card in column.cards" :payload="card.payload">
+                        <frame :fill="$theme.colors.bg.subtle" corner_radius="6"
+                               inner_margin.left="8" inner_margin.right="8"
+                               inner_margin.top="6" inner_margin.bottom="6">
+                            <layout main_dir="left_to_right" take_available_width>
+                                <text>{{ card.title }}</text>
+                            </layout>
+                        </frame>
+                    </Draggable>
+                    <text e-if="column.empty" size="sm" color="$theme.colors.fg.subtle">Drop cards here</text>
+                </layout>
+            </DropZone>
+        </layout>
+    </layout>
+</layout>

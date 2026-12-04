@@ -1,0 +1,4 @@
+define Props {
+    name: String,
+}
+<text>{{ name }}</text>

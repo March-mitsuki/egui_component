@@ -22,13 +22,19 @@ impl<'r> Compiler<'r> {
                 names.clone(),
             )
         } else {
-            let Some(names) = self.registry.widgets.get(name) else {
+            let Some(names) = self.names().widgets.get(name) else {
                 return Err(self.error(
                     &e,
                     "",
-                    format!(
-                        "unknown Rust widget '{name}'; register it with .widget(\"{name}\", ...)"
-                    ),
+                    if self.bundle.units[self.current().unit].package.is_some() {
+                        format!(
+                            "unknown Rust widget '{name}'; register it on the Package with .widget(\"{name}\", ...), since {PACKAGE_SCOPE}"
+                        )
+                    } else {
+                        format!(
+                            "unknown Rust widget '{name}'; register it with .widget(\"{name}\", ...)"
+                        )
+                    },
                 ));
             };
             (Ref::Root(names.index), names.clone())
@@ -48,9 +54,10 @@ impl<'r> Compiler<'r> {
         for attr in e.attrs.keys() {
             let prop = attr.strip_prefix(':').unwrap_or(attr);
             if !COMMON.contains(&attr.as_str())
-                && !names.props.iter().any(|(name, _, _)| name == prop)
+                && !names.props.iter().any(|(name, _, _, _)| name == prop)
             {
-                let declared: Vec<&str> = names.props.iter().map(|(n, _, _)| n.as_str()).collect();
+                let declared: Vec<&str> =
+                    names.props.iter().map(|(n, _, _, _)| n.as_str()).collect();
                 let hint = if declared.is_empty() {
                     "it declares no props".to_owned()
                 } else {
@@ -65,14 +72,45 @@ impl<'r> Compiler<'r> {
         }
         self.bare(&e, &|attr| {
             ["visible", "disabled"].contains(&attr)
-                || names
-                    .props
-                    .iter()
-                    .any(|(name, kind, _)| name == attr && *kind == ValueKind::Bool)
+                || names.props.iter().any(|(name, kind, _, access)| {
+                    name == attr && *kind == ValueKind::Bool && *access == PropAccess::Read
+                })
         })?;
         let mut props = vec![];
-        for (name, kind, optional) in &names.props {
+        for (name, kind, optional, access) in &names.props {
             let (name, optional) = (name.as_str(), *optional);
+            if *access != PropAccess::Read {
+                let dynamic = format!(":{name}");
+                let Some(attr) = e.attrs.get(&dynamic) else {
+                    let what = match access {
+                        PropAccess::Write => format!("&mut {kind}"),
+                        _ => "fn()".into(),
+                    };
+                    let hint = if e.attrs.contains_key(name) {
+                        format!("; pass a name with :{name}=\"...\"")
+                    } else {
+                        String::new()
+                    };
+                    return Err(self.error(
+                        &e,
+                        name,
+                        format!("<{}> needs prop '{name}' ({what}){hint}", e.tag),
+                    ));
+                };
+                let value = attr.value.trim();
+                props.push(Some(match access {
+                    PropAccess::Write => WidgetProp::Model(self.binding(
+                        &e,
+                        &dynamic,
+                        value,
+                        Some(*kind),
+                        true,
+                        false,
+                    )?),
+                    _ => WidgetProp::Handler(self.action(&e, &dynamic, value)?),
+                }));
+                continue;
+            }
             if !e.attrs.contains_key(name) && !e.attrs.contains_key(&format!(":{name}")) {
                 if optional {
                     props.push(None);

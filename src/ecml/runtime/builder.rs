@@ -1,5 +1,6 @@
 //! Registrations: bindings, handlers, lists and widgets, and the builders that collect them.
 use super::{BindingValue, Value, ValueKind};
+use crate::ecml::package::Package;
 use crate::ecml::widget::{RowWidgetBuilder, Widget, WidgetBuilder};
 use std::{any::Any, collections::HashSet, fmt, hash::Hash, marker::PhantomData, rc::Rc};
 
@@ -255,6 +256,7 @@ pub struct Builder<S> {
     pub(super) validators: Vec<Validator<S>>,
     pub(super) lists: Vec<List<S>>,
     pub(super) widgets: Vec<Widget<S>>,
+    pub(super) packages: Vec<Package<S>>,
     pub(super) error_window: bool,
 }
 impl<S: 'static> Builder<S> {
@@ -343,6 +345,13 @@ impl<S: 'static> Builder<S> {
     ) -> Self {
         self.widgets
             .push(declare(WidgetBuilder::new()).named(name.into()));
+        self
+    }
+    /// A package whose files the application's templates import as
+    /// `import Name from "package/path.ecml"`, usually `.package(egcpkg_name::package())`.
+    /// Its dependencies come with it, once however many packages need them.
+    pub fn package(mut self, package: Package<S>) -> Self {
+        self.packages.push(package);
         self
     }
     /// Whether `show` draws the built-in floating window for replacement errors (default

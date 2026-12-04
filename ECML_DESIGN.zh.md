@@ -40,8 +40,9 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 | `src/ecml/template/tags.rs` | 内置标签，每个标签一个分支 |
 | `src/ecml/template/containers.rs` | 有专门子元素规则的标签：dialog、drawer、form、field 和 choice |
 | `src/ecml/template/components.rs` | 引入的组件、props 与 slot，以及 Rust 控件（`x-` 标签） |
-| `src/ecml/source.rs` | 来源、把 import 解析成文件集合，以及原生后台轮询每一个文件 |
-| `style_macros/src/ecml.rs` | `ecml::source!`：编译期找到所有被引入的文件，在 release 和 WASM 构建中嵌入 |
+| `src/ecml/source.rs` | 来源、把 import（应用自己的文件和各个包的文件）解析成文件集合，以及原生后台轮询每一个文件 |
+| `src/ecml/package.rs` | `Package`，以及展开已注册的包和它们的依赖 |
+| `style_macros/src/ecml.rs` | `ecml::source!` 和 `ecml::package!`：编译期找到文件，在 release 和 WASM 构建中嵌入 |
 | `src/ecml/tests.rs` | 语法、绑定、布局、交互、身份及热更新回归测试 |
 
 流程为：来源 → 解析文件（根文件及其引入的全部文件）→ 展开组件并做 schema/绑定校验 → 可渲染节点 → 现有组件调用。仅在加载或替换模板时解析，不逐帧解析。校验时将 binding 和 handler 名称解析为索引，绘制时直接使用。重组内部文件时应保留公开的 `egui_component::ecml::*` 路径。
@@ -57,7 +58,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 - 指令使用 `e-`，动态属性使用 `:`，事件使用 `@`。当前表达式仅包含已注册名称、文本插值、条件（`true`、`false`、`!`、`&&`、`||`、`$contains_pointer.<id>`、`$contains_focus.<id>`），以及样式属性中的 `cond ? value : value`（见“动态样式”）；计算放在 Rust getter 中。
 - 未知标签/属性、重复项、非法值、未注册名称和类型/读写能力不匹配必须报错，不得静默忽略未支持语法或进行有损转换。
 
-自定义语法要求一个根节点，属性值必须带引号；不带值的只有 `e-else`、`#name` 和 bool 简写（见下文）。根节点之前只能写注释、`import` 行和 `define` 块（见“组件”）。支持自闭合节点、文本、注释，以及五种具名实体（`amp`、`lt`、`gt`、`quot`、`apos`）。与 HTML 相同，不构成 `&名称;` 的 `&` 按字面处理，所以条件里的 `a && b` 不需要转义。名称段使用 ASCII 字母或下划线开头，后续允许字母、数字、下划线和连字符；属性路径可用点号连接名称段，并可带 `:`/`@`/`#` 前缀；标签名只有 Rust 控件的 `x-alias.name` 可以带点号。`true`、`false` 和 `none` 是保留的字面量：已注册的 binding、handler、list、控件以及 `e-for` 的别名都不能使用这些名字。一个文件及其引入的全部文件合计上限 256 KiB、最多 256 个文件，每个文件最多 64 层节点。错误包含文件、行、列；文本插值错误目前定位到所属节点。
+自定义语法要求一个根节点，属性值必须带引号；不带值的只有 `e-else`、`#name` 和 bool 简写（见下文）。根节点之前只能写注释、`import` 行和 `define` 块（见“组件”）。支持自闭合节点、文本、注释，以及五种具名实体（`amp`、`lt`、`gt`、`quot`、`apos`）。与 HTML 相同，不构成 `&名称;` 的 `&` 按字面处理，所以条件里的 `a && b` 不需要转义。名称段使用 ASCII 字母或下划线开头，后续允许字母、数字、下划线和连字符；属性路径可用点号连接名称段，并可带 `:`/`@`/`#` 前缀；标签名只有 Rust 控件的 `x-alias.name` 可以带点号。`true`、`false` 和 `none` 是保留的字面量：已注册的 binding、handler、list、控件以及 `e-for` 的别名都不能使用这些名字。每个文件上限 256 KiB、最多 64 层节点；一个文件及其引入的全部文件（包括包里的文件）最多 256 个。错误包含文件、行、列；文本插值错误目前定位到所属节点。
 
 ### bool 简写
 
@@ -156,6 +157,8 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 | WASM，无论是否开启 debug assertions | 编译期嵌入，同上 |
 
 `source!` 是 `style_macros` 中的 proc macro。它在编译期读取每个文件的序言，按和运行时相同的字面规则跟随 import，为每个文件生成一次 `Source::with_import`，得到一个 inline source；每个文件都是一个 `include_str!`，因此修改任何一个都会重新编译。它只扫描 import 行，除此之外不重复任何语法；读不到或扫描失败的文件只会在嵌入分支里变成 `compile_error!`，原生 debug 构建则在加载时通过常规的错误路径报告同样的问题。宏负责资源打包，不负责语义校验；`.load()` 仍在运行时解析和校验。首次失败返回 `Error`，目前没有启动错误占位视图。
+
+`ecml::package!("dir")` 为包做同样的事（见“包”）：它在包所在的 crate 里展开，所以 `dir` 相对包 crate 自己的 `CARGO_MANIFEST_DIR` 定位，包名取 `env!("CARGO_CRATE_NAME")`。原生 debug 构建得到 `Package::dir`，从目录读取，和应用自己的文件一样热更新，即使目录在 Cargo 的 registry 里；release 和 WASM 构建得到 `Package::inline`，嵌入 `dir` 下所有 `.ecml` 文件。`source!` 会跳过 `package/path` 形式的 import，每个包自己嵌入自己的文件。
 
 `Source::inline`（加上为它引入的文件调用的 `with_import`）与原生 `Source::file` 可显式覆盖。inline 的名字是规范化后的路径，import 按它解析，和文件一样。
 
@@ -303,7 +306,7 @@ define Slots {
 </layout>
 ```
 
-- `import Name from "./path.ecml"`：一行一个，不加分号。路径相对于写 import 的文件，以 `./` 或 `../` 开头，按字面规范化（不解析符号链接），因此每个文件只有一个名字。名字由作者决定，只要不是内置标签（见 `template/registry.rs` 的 `BUILT_INS`）即可，不做规范化，也不要求和文件名一致。同一个文件里重复导入同一个名字会报错。
+- `import Name from "./path.ecml"`：一行一个，不加分号。路径相对于写 import 的文件，以 `./` 或 `../` 开头，按字面规范化（不解析符号链接），因此每个文件只有一个名字。以包名开头的路径（如 `"egcpkg_dnd/draggable.ecml"`）指向已注册的包里的文件（见“包”）。名字由作者决定，只要不是内置标签（见 `template/registry.rs` 的 `BUILT_INS`）即可，不做规范化，也不要求和文件名一致。同一个文件里重复导入同一个名字会报错。
 - `define Props { ... }` 和 `define Slots { ... }`：每种最多一个，和 import 的先后顺序不限；其他 `define` 名字一律报错，把这个关键字留给以后的块。各项用逗号分隔，结尾逗号可写可不写，块内可以写注释。根文件两者都不能声明，因为 `View::show` 既不传 props 也不填 slot。
 - prop 写成 `name: Type`，可以跟 `= 字面量` 作为默认值；没有默认值的 prop 是必填的。类型必须显式写出，和 Rust 一样：`String`、`bool`、`i8`、`u8`、`i32`、`i64`、`f32`、`icon`、`Color`（`$theme.colors.<scale>` 色阶，和 button 的 `color` 一样，对应 Rust 的 `theme::Color`）、`Color32`（一个 `$theme` 颜色）、`&mut T`（供 `e-model` 写入的值）、`fn()`（handler）、`Row<list>` 和 `List<list>`（已注册列表的一行或整个列表；子列表写成 `Row<projects.tasks>`）。默认值只能是标量和颜色类型的字面量。`:` 留给类型使用，以后加可选的类型标注不需要新语法。
 - 调用方用 `name="..."` 传常量（文本支持插值），其他值用 `:name="..."`。`:` 的值只能是一个名字或字面量：`bool` prop 可以接收条件，其他计算放在 Rust 的 bind 里。实例上写 `@` 属性会报错，handler 通过 `fn()` prop 传入。
@@ -710,16 +713,23 @@ View::<State>::builder()
 
 - 标签写作 `x-<名字>`，名字是注册名（snake_case，如 `x-line_chart`）；行控件写作 `x-<别名>.<名字>`，与 `@click="todo.remove"` 相同。`x-` 是前缀，不属于名字。
 - 内置标签不含 `-`；import 的名字目前允许 `-`，所以新增一条规则：以 `x-` 开头的 import 名字在加载时报错。这样 `x-` 前缀只属于 Rust 控件，不会与内置标签或组件重名。parser 需要允许标签名中出现 `.`（目前只有属性名允许）。
-- 注册名在同一作用域（根或同一个列表的行）内唯一，重复注册会在 `build` 时报错。
+- 注册名在同一作用域（根、同一个列表的行或同一个包）内唯一，重复注册会在 `build` 时报错。
 
 ### Rust 注册
 
-- `.widget(name, |w| w ... .show(f))`：`w` 是一个声明构建器，`.prop::<T>(name)`、`.slots([...])` 声明接口，`.show(f)` 给出绘制函数，返回完成的声明。没有 props 或 slot 时直接写 `|w| w.show(f)`。
+- `.widget(name, |w| w ... .show(f))`：`w` 是一个声明构建器，`.prop::<T>(name)`、`.model::<T>(name)`、`.handler(name)`、`.slots([...])` 声明接口，`.show(f)` 给出绘制函数，返回完成的声明。没有 props 或 slot 时直接写 `|w| w.show(f)`。
+  - `.prop::<T>` 是值，对应 ECML 组件的 `T`。
+  - `.model::<T>` 是可写路径，对应 ECML 组件的 `&mut T`；`T` 是 String、bool 或数字，不能是 `Option`。
+  - `.handler` 是调用方的 handler，对应 ECML 组件的 `fn()`。
+
+  有了 model 和 handler prop，控件不需要知道状态类型也能修改调用方的数据，包里的控件需要这一点（见“包”）。
 - `f: Fn(&mut egui::Ui, &mut Cx<S>) -> egui::Response`。它是 `Fn` 而不是 `FnMut`，所以同一个控件可以嵌套在自己的 slot 里；需要内部可变状态时用 `Cell`/`RefCell`，或存在 egui memory 里。`Cx` 提供：
   - `state() -> &S`：读取状态。循环里的列表迭代器借用着状态，所以任何位置都只能读。
   - `update(impl FnOnce(&mut S) + 'static)`：修改状态。修改排在队列里，和事件 handler 一起在遍历结束后按树顺序、只在每帧第一个 pass 执行，因此多 pass 时不会重复执行。
   - `theme() -> &Theme`：传给 `View::show` 的主题。
-  - `prop::<T>(name) -> T`：读取模板传入的值。`T` 必须与声明完全一致（按 `TypeId` 比较）；名字未声明或类型不符是 Rust 代码的错误，直接 panic 并写明声明的类型。
+  - `prop::<T>(name) -> T`：读取模板为值 prop 或 model prop 传入的值。`T` 必须与声明完全一致（按 `TypeId` 比较）；名字未声明或类型不符是 Rust 代码的错误，直接 panic 并写明声明的类型。
+  - `set::<T>(name, value)`：写入 model prop，和 `e-model` 控件写它的 binding 一样：循环外立即写入，循环内缓冲到循环结束，并且只在每帧第一个 pass 写。
+  - `call(name)`：运行 handler prop，和 `@click` 一样在遍历结束后按树顺序、只在每帧第一个 pass 执行。
   - `slot(name, ui) -> egui::Response`：在 `ui` 中绘制调用方填入的内容；没有填写时什么都不画，返回一个空的 Response。
   - `invalid() -> bool`：控件是 `<field validate="...">` 的控件，且该字段正在显示错误时为 true，相当于 `FormUi::field` 传给闭包的 `invalid`；其他情况为 false。slot 里的控件不会继承它。
 - 行控件的绘制函数收到 `RowCx<S, T, K>`，它可以当作 `Cx<S>` 使用，另外提供 `row() -> &T`（这一行的数据）和 `key() -> &K`（与行的 `.on()` 收到的 key 路径相同）。
@@ -732,7 +742,7 @@ View::<State>::builder()
 - `disabled`/`:disabled`：用 `ui.add_enabled_ui` 包住整个控件，slot 内容也随之禁用。
 - `tooltip`/`:tooltip`：对返回的 Response 调用 `tooltip::render`，规则与 button 相同。
 - 事件：`@click`、`@double_click`、`@secondary_click`，分别对应返回的 Response 的 `clicked()`、`double_clicked()`、`secondary_clicked()`，名字跟随 egui。handler 无参数，可以是根或行 handler，与其他事件一样在遍历结束后按树顺序、只在每帧第一个 pass 执行。
-- props：`name="..."` 是常量，`:name="..."` 是表达式，语法与类型检查同"动态样式"，可选 prop 可以写 `none`。必填 prop 未写、写了未声明的 prop，都在加载时报错。String prop 的常量支持 `{{ }}` 插值。
+- props：`name="..."` 是常量，`:name="..."` 是表达式，语法与类型检查同"动态样式"，可选 prop 可以写 `none`。必填 prop 未写、写了未声明的 prop，都在加载时报错。String prop 的常量支持 `{{ }}` 插值。model 和 handler prop 和 ECML 组件一样，总是写成 `:name="..."` 并传一个名字：可写的 binding、行 binding 或 `&mut` prop，或者 handler、行 handler 或 `fn()` prop。
 - slot：规则与 ECML 组件相同。直接写的子元素填充 `default`，`<template #x>` 填充 `x`；只能填充声明过的 slot。没有声明 slot 的控件不能有子元素。
 - `$contains_pointer.<id>`、`$contains_focus.<id>` 和 `View::response("<id>")` 使用返回的 Response。
 
@@ -743,6 +753,35 @@ View::<State>::builder()
 - 绘制函数在 egui 多 pass 时会执行多次，但它只能读状态；`cx.update` 只在第一个 pass 排队，所以仍然遵守"每帧最多提交一次"。修改在遍历结束后才生效，同一帧里排在后面的元素读到的仍是旧值，下一帧显示新值（有修改时会请求重绘）。
 - slot 内容在调用方的 frame 中编译，使用调用方的名字、别名、id 和循环深度；其中的 `e-model` 写回和 handler 遵守 ECML 的常规约定。每个 slot 每帧最多绘制一次，以保证 id 唯一；重复绘制或绘制未声明的 slot 是 Rust 代码的错误，直接 panic。
 - 热更新只替换模板树，注册的控件和其中的闭包保留。
+
+## 包
+
+包是发布在独立 crate 里的 ECML 组件，连同它们用到的 Rust 控件。应用可以把多个 crate 的包和自己的文件混在一起用，就像 React 和 Vue 应用混用 npm 包。包 crate 统一命名为 `egcpkg_<name>`（如 `egcpkg_dnd`），方便查找；本仓库的 `egcpkg_dnd` 是参考实现，`e2e/ecml_packages` 测试跨 crate 的包。
+
+```rust
+// 包 crate 里：.ecml 文件放在 ecml/ 下。
+pub fn package<S: 'static>() -> Package<S> {
+    ecml::package!("ecml")
+        .widget("drag_source", |w| w.prop::<String>("payload").slots(["default"]).show(...))
+        .depends(other_package::package()) // 它的文件可以 import other_package/...
+}
+
+// 应用里。
+View::<State>::builder()
+    .package(egcpkg_dnd::package())
+    .load(ecml::source!("ui/board.ecml"))
+```
+
+```html
+import Draggable from "egcpkg_dnd/draggable.ecml"
+```
+
+- 解析：查找、版本选择和编译都由 Cargo 完成，`.package(...)` 再把包的文件交给 View，所以运行时从不搜索磁盘。不以 `./` 或 `../` 开头的 import 路径就是 `package/path`：第一段是包名，其余是包内路径。错误信息里包的文件显示为 `package/path`。
+- 包名：取包 crate 的 `CARGO_CRATE_NAME`，也就是 `use` 时的写法（即使 crate 以 `egcpkg-dnd` 发布，包名也是 `egcpkg_dnd`）。
+- 作用域：包里的文件只能看到自己的 props、本包的控件、依赖包的文件和 `$theme`，看不到应用的 binding、handler、validator、list 和控件，名字找不到时报错会说明这一点。数据由调用方通过 props 传入，所以包能用在任何应用里；包的控件对状态类型泛型，通过 model 和 handler prop 访问调用方。控件名按包隔离，两个包，或者包和应用，都可以各自注册 `x-drop_zone`。
+- 可见性：应用的文件可以 import 应用注册的包；包的文件可以 import 包内自己的文件（相对路径不能越出包）和它 `.depends` 的包，就像 Rust 代码只能 `use` 声明过的依赖。
+- 依赖随包一起注册。View 把它们展开，同名的只留一份：文件、控件名和依赖都相同就是同一个包，否则加载时报错，这通常说明 Cargo 编译了它的两个版本。同一个包注册两次也会报错。
+- v1 不支持：包注册 binding、handler、validator 或 list（它们依赖状态类型），以及包组件使用 `Row<list>`、`List<list>` 类型的 prop（它们引用的是应用的 list）。泛型的行 prop 可以以后再加。
 
 ## 扩展 ECML
 

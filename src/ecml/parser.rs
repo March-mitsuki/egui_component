@@ -3,6 +3,21 @@ use super::Error;
 use std::collections::BTreeMap;
 
 pub(super) const MAX_BYTES: usize = 256 * 1024;
+/// `package/path`: a package's crate name (lowercase, digits and `_`), then a path within
+/// the package that does not leave it.
+pub(super) fn package_path(path: &str) -> bool {
+    let Some((name, rest)) = path.split_once('/') else {
+        return false;
+    };
+    name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && !rest.is_empty()
+        && rest
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
 
 #[derive(Clone, Debug)]
 pub(super) struct Attribute {
@@ -264,10 +279,10 @@ impl Parser<'_> {
         self.blank()?;
         let at = self.pos;
         let path = self.string()?;
-        if !(path.starts_with("./") || path.starts_with("../")) {
+        if !(path.starts_with("./") || path.starts_with("../") || package_path(&path)) {
             self.pos = at;
             return Err(self.error(format!(
-                "import paths are relative to this file and start with ./ or ../, as in \"./{path}\""
+                "import paths start with ./ or ../ for a file next to this one, as in \"./{path}\", or with a package name, as in \"egcpkg_dnd/list.ecml\""
             )));
         }
         while let Some(c) = self

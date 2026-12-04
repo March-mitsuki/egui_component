@@ -7,11 +7,22 @@ use std::{
     marker::PhantomData,
 };
 
+/// How a widget uses a prop, which decides what templates may pass for it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum PropAccess {
+    /// `T`: a value, read with [`Cx::prop`].
+    Read,
+    /// `&mut T`: a writable path, read with [`Cx::prop`] and written with [`Cx::set`].
+    Write,
+    /// `fn()`: the caller's handler, run with [`Cx::call`].
+    Handler,
+}
 /// A declared prop: what templates may pass, and the exact Rust type `Cx::prop` reads.
 pub(super) struct PropDecl {
     pub(super) name: String,
     pub(super) kind: ValueKind,
     pub(super) optional: bool,
+    pub(super) access: PropAccess,
     type_id: TypeId,
     type_name: &'static str,
 }
@@ -35,13 +46,25 @@ struct Decl {
     slots: Vec<String>,
 }
 impl Decl {
-    fn prop<T: BindingValue>(&mut self, name: String) {
+    fn prop<T: BindingValue>(&mut self, name: String, access: PropAccess) {
         self.props.push(PropDecl {
             name,
             kind: T::KIND,
             optional: T::OPTIONAL,
+            access,
             type_id: TypeId::of::<T>(),
             type_name: std::any::type_name::<T>(),
+        });
+    }
+    fn handler(&mut self, name: String) {
+        self.props.push(PropDecl {
+            name,
+            // Unused: a handler prop holds no value.
+            kind: ValueKind::Bool,
+            optional: false,
+            access: PropAccess::Handler,
+            type_id: TypeId::of::<fn()>(),
+            type_name: "fn()",
         });
     }
     fn finish<S>(self, show: Show<S>) -> Widget<S> {
@@ -71,7 +94,20 @@ impl<S: 'static> WidgetBuilder<S> {
     /// A prop of type `T`, one of the value types or an `Option` of one. A plain `T` must
     /// be written on every tag; an `Option<T>` may be left out (or set to `none`).
     pub fn prop<T: BindingValue>(mut self, name: impl Into<String>) -> Self {
-        self.decl.prop::<T>(name.into());
+        self.decl.prop::<T>(name.into(), PropAccess::Read);
+        self
+    }
+    /// A writable prop, like an ECML component's `&mut T`: templates pass a writable
+    /// binding, row binding or `&mut` prop as `:name="path"`. Read it with [`Cx::prop`] and
+    /// write it with [`Cx::set`]. `T` is a String, bool or number, never an `Option`.
+    pub fn model<T: BindingValue>(mut self, name: impl Into<String>) -> Self {
+        self.decl.prop::<T>(name.into(), PropAccess::Write);
+        self
+    }
+    /// A handler prop, like an ECML component's `fn()`: templates pass a handler, row
+    /// handler or `fn()` prop as `:name="handler"`. Run it with [`Cx::call`].
+    pub fn handler(mut self, name: impl Into<String>) -> Self {
+        self.decl.handler(name.into());
         self
     }
     /// The slots templates may fill: direct children fill `default`, `<template #x>`
@@ -106,7 +142,17 @@ impl<S: 'static, T: 'static, K: 'static> RowWidgetBuilder<S, T, K> {
     }
     /// See [`WidgetBuilder::prop`].
     pub fn prop<V: BindingValue>(mut self, name: impl Into<String>) -> Self {
-        self.decl.prop::<V>(name.into());
+        self.decl.prop::<V>(name.into(), PropAccess::Read);
+        self
+    }
+    /// See [`WidgetBuilder::model`].
+    pub fn model<V: BindingValue>(mut self, name: impl Into<String>) -> Self {
+        self.decl.prop::<V>(name.into(), PropAccess::Write);
+        self
+    }
+    /// See [`WidgetBuilder::handler`].
+    pub fn handler(mut self, name: impl Into<String>) -> Self {
+        self.decl.handler(name.into());
         self
     }
     /// See [`WidgetBuilder::slots`].
@@ -143,6 +189,10 @@ pub(super) trait Backend<S> {
     fn tag(&self) -> &str;
     fn slot(&mut self, name: &str, ui: &mut egui::Ui) -> egui::Response;
     fn update(&mut self, update: Box<dyn FnOnce(&mut S)>);
+    /// Writes the `&mut` prop at `index`.
+    fn set(&mut self, index: usize, value: Value);
+    /// Runs the `fn()` prop at `index`.
+    fn call(&mut self, index: usize);
     /// The row and its key path, for row widgets.
     fn row(&self) -> (&dyn Any, &dyn Any);
     fn invalid(&self) -> bool;
@@ -160,30 +210,73 @@ impl<S: 'static> Cx<'_, S> {
     pub fn theme(&self) -> &Theme {
         self.inner.theme()
     }
-    /// The value the template passed for prop `name`. `T` must be the declared type.
+    /// The value the template passed for prop `name`, declared with
+    /// [`WidgetBuilder::prop`] or [`WidgetBuilder::model`]. `T` must be the declared type.
     ///
     /// # Panics
-    /// If no prop `name` is declared, or it is declared with another type.
+    /// If no such prop `name` is declared, or it is declared with another type.
     pub fn prop<T: BindingValue>(&self, name: &str) -> T {
+        let index = self.declared::<T>(name, &[PropAccess::Read, PropAccess::Write]);
+        T::from_value(self.inner.prop(index))
+    }
+    /// Writes `value` to the `&mut` prop `name`, declared with [`WidgetBuilder::model`]:
+    /// the caller's binding, as an `e-model` control writes it. Writes take effect like a
+    /// built-in control's, in each frame's first pass only.
+    ///
+    /// # Panics
+    /// If no model prop `name` is declared, or it is declared with another type.
+    pub fn set<T: BindingValue>(&mut self, name: &str, value: T) {
+        let index = self.declared::<T>(name, &[PropAccess::Write]);
+        self.inner.set(index, value.into_value());
+    }
+    /// Runs the caller's handler passed for the `fn()` prop `name`, declared with
+    /// [`WidgetBuilder::handler`]. Like `@click`, it runs after the traversal, in tree
+    /// order, and only in each frame's first pass.
+    ///
+    /// # Panics
+    /// If no handler prop `name` is declared.
+    pub fn call(&mut self, name: &str) {
+        let index = self.find(name, &[PropAccess::Handler]);
+        self.inner.call(index);
+    }
+    /// The index of prop `name`, which must be declared with one of `access`.
+    fn find(&self, name: &str, access: &[PropAccess]) -> usize {
         let props = self.inner.props();
-        let Some(index) = props.iter().position(|p| p.name == name) else {
-            let declared: Vec<&str> = props.iter().map(|p| p.name.as_str()).collect();
+        let Some(index) = props
+            .iter()
+            .position(|p| p.name == name && access.contains(&p.access))
+        else {
+            let declared: Vec<&str> = props
+                .iter()
+                .filter(|p| access.contains(&p.access))
+                .map(|p| p.name.as_str())
+                .collect();
+            let what = match access {
+                [PropAccess::Write] => "model prop",
+                [PropAccess::Handler] => "handler prop",
+                _ => "prop",
+            };
             panic!(
-                "<{}> declares no prop '{name}'; it declares: {}",
+                "<{}> declares no {what} '{name}'; it declares: {}",
                 self.inner.tag(),
                 declared.join(", ")
             );
         };
-        let decl = &props[index];
+        index
+    }
+    /// [`Self::find`], also checking that the prop is declared as `T`.
+    fn declared<T: BindingValue>(&self, name: &str, access: &[PropAccess]) -> usize {
+        let index = self.find(name, access);
+        let decl = &self.inner.props()[index];
         if decl.type_id != TypeId::of::<T>() {
             panic!(
-                "<{}> declares prop '{name}' as {}, but it is read as {}",
+                "<{}> declares prop '{name}' as {}, but it is used as {}",
                 self.inner.tag(),
                 decl.type_name,
                 std::any::type_name::<T>()
             );
         }
-        T::from_value(self.inner.prop(index))
+        index
     }
     /// Draws what the template put in slot `name` inside `ui`; an unfilled slot draws
     /// nothing. Each slot may be drawn once per call of the drawing function.

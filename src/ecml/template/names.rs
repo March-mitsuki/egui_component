@@ -81,9 +81,8 @@ impl<'r> Compiler<'r> {
             };
             (Ref::Row { depth, index }, kind, can_write, is_option)
         } else {
-            let Some(&(index, kind, can_write, is_option)) = self.registry.bindings.get(name)
-            else {
-                return Err(self.error(e, attr, format!("unknown binding '{name}'")));
+            let Some(&(index, kind, can_write, is_option)) = self.names().bindings.get(name) else {
+                return Err(self.error(e, attr, self.unknown(format!("unknown binding '{name}'"))));
             };
             (Ref::Root(index), kind, can_write, is_option)
         };
@@ -229,9 +228,9 @@ impl<'r> Compiler<'r> {
                 .get(field)
                 .map(|&index| Ref::Row { depth, index })
         } else {
-            self.registry.actions.get(name).map(|i| Ref::Root(*i))
+            self.names().actions.get(name).map(|i| Ref::Root(*i))
         };
-        found.ok_or_else(|| self.error(e, attr, format!("unknown handler '{name}'")))
+        found.ok_or_else(|| self.error(e, attr, self.unknown(format!("unknown handler '{name}'"))))
     }
     /// `$submit` or `$reset` for the enclosing form, or `$submit.<id>` or `$reset.<id>`
     /// for the form with that id, which must be the same one wherever this is drawn.
@@ -303,7 +302,7 @@ impl<'r> Compiler<'r> {
         if !identifier(field) || outer.is_some_and(|o| !identifier(o)) {
             return Err(self.error(e, attr, format!("'{list}' is not a list name")));
         }
-        let registry: &'r Registry = self.registry;
+        let registry: &'r Namespace = self.names();
         match outer {
             None => {
                 if let Some((ty, value)) = self.current().props.get(field) {
@@ -317,7 +316,11 @@ impl<'r> Compiler<'r> {
                     };
                 }
                 let Some(names) = registry.lists.get(field) else {
-                    return Err(self.error(e, attr, format!("unknown list '{field}'")));
+                    return Err(self.error(
+                        e,
+                        attr,
+                        self.unknown(format!("unknown list '{field}'")),
+                    ));
                 };
                 Ok((Ref::Root(names.index), names))
             }

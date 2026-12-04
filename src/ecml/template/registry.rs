@@ -5,18 +5,21 @@ use super::*;
 #[derive(Clone)]
 pub(super) struct WidgetNames {
     pub(super) index: usize,
-    /// Declared props: name, type and whether it is an `Option`.
-    pub(super) props: Vec<(String, ValueKind, bool)>,
+    /// Declared props: name, type, whether it is an `Option`, and how the widget uses it.
+    pub(super) props: Vec<(String, ValueKind, bool, PropAccess)>,
     pub(super) slots: Vec<String>,
 }
 /// Attributes every widget tag takes, which its props cannot be named.
 pub(super) const WIDGET_ATTRS: &[&str] = &["id", "visible", "disabled", "tooltip"];
+/// The names of `widgets`, whose indices count from `offset`.
 pub(super) fn widget_names<S>(
     widgets: &[Widget<S>],
+    offset: usize,
     scope: &str,
 ) -> Result<HashMap<String, WidgetNames>, String> {
     let mut result = HashMap::new();
     for (index, widget) in widgets.iter().enumerate() {
+        let index = offset + index;
         if !identifier(&widget.name) {
             return Err(format!(
                 "invalid widget name '{}'{scope}{}",
@@ -35,13 +38,25 @@ pub(super) fn widget_names<S>(
                     reserved_hint(&prop.name)
                 ));
             }
-            if props.iter().any(|(name, _, _)| *name == prop.name) {
+            if prop.access == PropAccess::Write && (prop.optional || prop.kind == ValueKind::Icon) {
+                return Err(format!(
+                    "model prop '{}' on widget '{}' is {}; a model takes String, bool or a number",
+                    prop.name,
+                    widget.name,
+                    if prop.optional {
+                        "an Option"
+                    } else {
+                        "an icon"
+                    }
+                ));
+            }
+            if props.iter().any(|(name, _, _, _)| *name == prop.name) {
                 return Err(format!(
                     "prop '{}' is declared twice on widget '{}'",
                     prop.name, widget.name
                 ));
             }
-            props.push((prop.name.clone(), prop.kind, prop.optional));
+            props.push((prop.name.clone(), prop.kind, prop.optional, prop.access));
         }
         let mut slots: Vec<String> = vec![];
         for slot in &widget.slots {
@@ -87,7 +102,7 @@ impl ListNames {
             actions: HashMap::new(),
             validators: HashMap::new(),
             lists: HashMap::new(),
-            widgets: widget_names(&list.widgets, &format!(" in list '{}'", list.name))?,
+            widgets: widget_names(&list.widgets, 0, &format!(" in list '{}'", list.name))?,
         };
         for (i, v) in list.validators.iter().enumerate() {
             if !identifier(&v.name) || names.validators.insert(v.name.clone(), i).is_some() {
@@ -192,27 +207,39 @@ pub(super) const BUILT_INS: &[&str] = &[
 /// Deeper instantiation, or more instances in all, is reported as an error.
 pub(super) const MAX_DEPTH: usize = 32;
 pub(super) const MAX_INSTANCES: usize = 4096;
-pub(in crate::ecml) struct Registry {
+/// The names one set of files sees: the application's registrations, or a package's
+/// widgets alone.
+#[derive(Default)]
+pub(super) struct Namespace {
     pub(super) bindings: Names,
     pub(super) actions: HashMap<String, usize>,
     pub(super) validators: HashMap<String, usize>,
     pub(super) lists: HashMap<String, ListNames>,
     pub(super) widgets: HashMap<String, WidgetNames>,
 }
+pub(in crate::ecml) struct Registry {
+    pub(super) app: Namespace,
+    /// Each package's namespace, by package index.
+    pub(super) packages: Vec<Namespace>,
+}
 impl Registry {
+    /// `widgets` holds the application's widgets, then each package's, at the ranges
+    /// `packages` gives.
     pub fn new<S>(
         bindings: &[Binding<S>],
         actions: &[Action<S>],
         validators: &[Validator<S>],
         lists: &[List<S>],
         widgets: &[Widget<S>],
+        packages: &[std::ops::Range<usize>],
     ) -> Result<Self, String> {
-        let mut result = Self {
+        let own = packages.first().map_or(widgets.len(), |range| range.start);
+        let mut result = Namespace {
             bindings: HashMap::new(),
             actions: HashMap::new(),
             validators: HashMap::new(),
             lists: HashMap::new(),
-            widgets: widget_names(widgets, "")?,
+            widgets: widget_names(&widgets[..own], 0, "")?,
         };
         for (i, b) in bindings.iter().enumerate() {
             if !identifier(&b.name) {
@@ -256,7 +283,24 @@ impl Registry {
             }
         }
         result.lists = self::lists(lists, &result.bindings, &result.actions, "")?;
-        Ok(result)
+        let mut namespaces = vec![];
+        for range in packages {
+            namespaces.push(Namespace {
+                widgets: widget_names(&widgets[range.clone()], range.start, " in a package")?,
+                ..Namespace::default()
+            });
+        }
+        Ok(Self {
+            app: result,
+            packages: namespaces,
+        })
+    }
+    /// The namespace of the application's files, or of `package`'s.
+    pub(super) fn namespace(&self, package: Option<usize>) -> &Namespace {
+        match package {
+            None => &self.app,
+            Some(p) => &self.packages[p],
+        }
     }
     pub fn compile(&self, bundle: &Bundle) -> Result<Node, Error> {
         let mut units = vec![];
@@ -354,7 +398,15 @@ impl Registry {
                     format!("prop '{}' is defined twice", prop.name),
                 ));
             }
-            let ty = self.prop_type(&prop.ty).map_err(|m| at(prop.offset, m))?;
+            let ty = self
+                .namespace(unit.package)
+                .prop_type(&prop.ty)
+                .map_err(|m| match unit.package {
+                    Some(_) if m.starts_with("unknown list") => {
+                        at(prop.offset, format!("{m}; {PACKAGE_SCOPE}"))
+                    }
+                    _ => at(prop.offset, m),
+                })?;
             let default = match &prop.default {
                 None => None,
                 Some((raw, offset)) => Some(default_value(ty, raw).map_err(|m| at(*offset, m))?),
@@ -387,6 +439,8 @@ impl Registry {
             file: unit.name.as_str().into(),
         })
     }
+}
+impl Namespace {
     pub(super) fn prop_type(&self, ty: &PropType) -> Result<PropTy<'_>, String> {
         let list = |path: &str| -> Result<&ListNames, String> {
             let mut parts = path.split('.');

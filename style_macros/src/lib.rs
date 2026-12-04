@@ -13,6 +13,15 @@ pub fn ecml_source(input: TokenStream) -> TokenStream {
     ecml::source(input)
 }
 
+/// The ECML package in a folder relative to the calling crate's `Cargo.toml`, named after
+/// the crate (`CARGO_CRATE_NAME`): in native debug builds its files are read from the
+/// folder and reloaded after saves; in release and WASM builds every `.ecml` file in it is
+/// embedded. Use it as `egui_component::ecml::package!`.
+#[proc_macro]
+pub fn ecml_package(input: TokenStream) -> TokenStream {
+    ecml::package(input)
+}
+
 #[proc_macro_derive(FrameModifier)]
 pub fn frame_modifier_derive(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);

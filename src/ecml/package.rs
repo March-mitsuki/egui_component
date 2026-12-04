@@ -1,0 +1,156 @@
+//! Packages: ECML components published in their own crate, with the Rust widgets they use.
+use super::source::{Loader, PackageFiles};
+use super::widget::{Widget, WidgetBuilder};
+use std::collections::HashMap;
+
+/// ECML files and Rust widgets from another crate, which templates import as
+/// `import Name from "package/path.ecml"`. Make one with [`crate::ecml::package!`] in the
+/// package's crate, and register it with [`Builder::package`](crate::ecml::Builder::package).
+///
+/// A package's files see only their own props, the package's own widgets, its
+/// dependencies and `$theme`: never the application's bindings, handlers, lists or
+/// widgets. Callers pass everything else in as props, so a package works in any app.
+pub struct Package<S> {
+    pub(super) name: String,
+    pub(super) loader: Loader,
+    pub(super) widgets: Vec<Widget<S>>,
+    pub(super) depends: Vec<Package<S>>,
+}
+impl<S: 'static> Package<S> {
+    /// A package whose files are held in memory; add them with [`Package::with_file`].
+    /// `name` is what imports write before the first `/`: the crate's name, as
+    /// `CARGO_CRATE_NAME` spells it (`egcpkg_dnd`).
+    pub fn inline(name: impl Into<String>) -> Self {
+        Self::new(name.into(), Loader::Inline(HashMap::new()))
+    }
+    /// A package whose files are read from the folder `dir`, and reloaded after saves
+    /// while a View that imports them is shown.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn dir(name: impl Into<String>, dir: impl Into<std::path::PathBuf>) -> Self {
+        Self::new(name.into(), Loader::Dir(dir.into()))
+    }
+    fn new(name: String, loader: Loader) -> Self {
+        Self {
+            name,
+            loader,
+            widgets: vec![],
+            depends: vec![],
+        }
+    }
+    /// Adds a file to an inline package, at `path` within it: imports reach it as
+    /// `"<name>/<path>"`, and the package's own files as a relative path.
+    ///
+    /// # Panics
+    ///
+    /// On a [`Package::dir`], which reads its files from disk.
+    pub fn with_file(mut self, path: impl Into<String>, text: impl Into<String>) -> Self {
+        match &mut self.loader {
+            Loader::Inline(files) => {
+                files.insert(super::source::normalize(&path.into()), text.into());
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            _ => panic!("Package::with_file is for inline packages; Package::dir reads from disk"),
+        }
+        self
+    }
+    /// A Rust widget the package's files draw as `<x-name>`, like
+    /// [`Builder::widget`](crate::ecml::Builder::widget). Only this package's files see it,
+    /// so its name never collides with the application's or another package's widgets.
+    /// It does not know the application's state: it reads and writes through its props.
+    pub fn widget(
+        mut self,
+        name: impl Into<String>,
+        declare: impl FnOnce(WidgetBuilder<S>) -> Widget<S>,
+    ) -> Self {
+        self.widgets
+            .push(declare(WidgetBuilder::new()).named(name.into()));
+        self
+    }
+    /// Another package this one's files import. The View registers it too, once however
+    /// many packages depend on it; the application's own files import it only if the
+    /// application registers it as well.
+    pub fn depends(mut self, package: Package<S>) -> Self {
+        self.depends.push(package);
+        self
+    }
+}
+
+/// Every registered package and its dependencies, each once.
+pub(super) struct Flat {
+    pub files: Vec<PackageFiles>,
+    /// Each package's widgets: where they start in the View's widgets, and how many.
+    pub widgets: Vec<std::ops::Range<usize>>,
+    /// The packages the application registered.
+    pub roots: Vec<usize>,
+}
+/// Flattens `packages` and their dependencies, appending their widgets to `widgets`.
+/// Two packages of one name must be the same package, as Cargo builds it once.
+pub(super) fn flatten<S>(
+    packages: Vec<Package<S>>,
+    widgets: &mut Vec<Widget<S>>,
+) -> Result<Flat, String> {
+    let mut flat = Flat {
+        files: vec![],
+        widgets: vec![],
+        roots: vec![],
+    };
+    for package in packages {
+        let index = add(package, widgets, &mut flat)?;
+        if flat.roots.contains(&index) {
+            return Err(format!(
+                "package '{}' is registered twice",
+                flat.files[index].name
+            ));
+        }
+        flat.roots.push(index);
+    }
+    Ok(flat)
+}
+fn add<S>(
+    package: Package<S>,
+    widgets: &mut Vec<Widget<S>>,
+    flat: &mut Flat,
+) -> Result<usize, String> {
+    let Package {
+        name,
+        loader,
+        widgets: own,
+        depends,
+    } = package;
+    if !super::parser::package_path(&format!("{name}/x")) {
+        return Err(format!(
+            "invalid package name '{name}'; a package is named after its crate, in lowercase letters, digits and _"
+        ));
+    }
+    let mut deps = vec![];
+    for dep in depends {
+        let index = add(dep, widgets, flat)?;
+        if !deps.contains(&index) {
+            deps.push(index);
+        }
+    }
+    let names: Vec<String> = own.iter().map(|w| w.name.clone()).collect();
+    if let Some(index) = flat.files.iter().position(|p| p.name == name) {
+        let same = flat.files[index].loader == loader
+            && flat.files[index].depends == deps
+            && widgets[flat.widgets[index].clone()]
+                .iter()
+                .map(|w| &w.name)
+                .eq(names.iter());
+        if !same {
+            return Err(format!(
+                "two different packages are named '{name}'; is Cargo building two versions of it?"
+            ));
+        }
+        return Ok(index);
+    }
+    let start = widgets.len();
+    widgets.extend(own);
+    flat.widgets.push(start..widgets.len());
+    flat.files.push(PackageFiles {
+        name,
+        loader,
+        depends: deps,
+    });
+    Ok(flat.files.len() - 1)
+}

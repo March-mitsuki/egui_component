@@ -59,8 +59,9 @@ arbitrary fields or callable Rust functions through strings.
 | `src/ecml/template/tags.rs` | Built-in tags, one arm each |
 | `src/ecml/template/containers.rs` | Tags with rules of their own for children: dialog, drawer, form, field and choices |
 | `src/ecml/template/components.rs` | Imported components, props and slots, and Rust widgets (`x-` tags) |
-| `src/ecml/source.rs` | Sources, import resolution into a bundle of files, and native background polling of every file |
-| `style_macros/src/ecml.rs` | `ecml::source!`: finds the imported files at compile time and embeds them in release and WASM builds |
+| `src/ecml/source.rs` | Sources, import resolution (the application's files and each package's) into a bundle of files, and native background polling of every file |
+| `src/ecml/package.rs` | `Package` and flattening the registered packages and their dependencies |
+| `style_macros/src/ecml.rs` | `ecml::source!` and `ecml::package!`: find the files at compile time and embed them in release and WASM builds |
 | `src/ecml/tests.rs` | Grammar, binding, layout, interaction, identity and reload regression tests |
 
 The pipeline is source → parsed files (a bundle: the root and everything it
@@ -111,8 +112,8 @@ or underscore, followed by letters, digits, underscores or hyphens; attribute
 paths may join segments with dots, with optional `:`/`@`/`#` prefixes; among tag
 names only a Rust widget's `x-alias.name` has dots. `true`, `false` and `none` are
 reserved literals: registered bindings, handlers, lists and widgets, and `e-for`
-aliases, cannot use them. A file and everything it imports are
-limited to 256 KiB together, 256 files, and 64 element levels per file. Errors carry file, line and column;
+aliases, cannot use them. A file is limited to 256 KiB and 64 element levels, and
+a file and everything it imports, packages included, to 256 files. Errors carry file, line and column;
 text interpolation errors currently point to the containing element.
 
 ### Bool shorthand
@@ -300,6 +301,14 @@ becomes a `compile_error!` in the embedding branch only, and a native debug buil
 reports the same problem at load through the usual error path. The macro
 packages resources, not semantic validation: `.load()` still parses/validates at
 runtime. Initial errors return `Error`; no startup error placeholder exists.
+
+`ecml::package!("dir")` does the same for a package (see "Packages"): it resolves
+`dir` against the package crate's own `CARGO_MANIFEST_DIR`, since it expands in
+that crate, and names the package `env!("CARGO_CRATE_NAME")`. Native debug builds
+get `Package::dir`, read from the folder and hot reloaded like the application's
+files, even from Cargo's registry; release and WASM builds get `Package::inline`
+with every `.ecml` file under `dir` embedded. `source!` skips `package/path`
+imports: each package embeds its own files.
 
 `Source::inline` (plus `with_import` for the files it imports) and native
 `Source::file` provide explicit overrides. Inline names are normalized paths, and
@@ -553,7 +562,9 @@ define Slots {
 
 - `import Name from "./path.ecml"`: one per line, no semicolon. Paths are relative
   to the importing file and start with `./` or `../`; they are resolved
-  lexically (no symlink resolution), so each file has one name. The name is the
+  lexically (no symlink resolution), so each file has one name. A path that
+  starts with a package name instead, as in `"egcpkg_dnd/draggable.ecml"`, names
+  a file of a registered package (see "Packages"). The name is the
   author's choice, any tag name not built in (`BUILT_INS` in `template/registry.rs`), and
   is not normalized or tied to the file name. A name imported twice in one file is
   an error.
@@ -1396,15 +1407,22 @@ View::<State>::builder()
   belongs to Rust widgets alone and cannot collide with a built-in or a
   component. The parser must accept `.` in tag names (today only attribute names
   allow it).
-- Names are unique within a scope (the root, or the rows of one list); a
-  duplicate registration fails in `build`.
+- Names are unique within a scope (the root, the rows of one list, or one
+  package); a duplicate registration fails in `build`.
 
 ### Rust registration
 
 - `.widget(name, |w| w ... .show(f))`: `w` is a declaration builder.
-  `.prop::<T>(name)` and `.slots([...])` declare the interface and `.show(f)`
-  supplies the drawing function, returning the finished declaration. Without props
-  or slots, write `|w| w.show(f)`.
+  `.prop::<T>(name)`, `.model::<T>(name)`, `.handler(name)` and `.slots([...])`
+  declare the interface and `.show(f)` supplies the drawing function, returning
+  the finished declaration. Without props or slots, write `|w| w.show(f)`.
+  - `.prop::<T>` is a value, an ECML component's `T`.
+  - `.model::<T>` is a writable path, an ECML component's `&mut T`: `T` is a
+    String, bool or number, never an `Option`.
+  - `.handler` is the caller's handler, an ECML component's `fn()`.
+
+  Model and handler props let a widget change the caller's data without knowing
+  the state type, which a package's widgets need (see "Packages").
 - `f: Fn(&mut egui::Ui, &mut Cx<S>) -> egui::Response`. It is `Fn` rather than
   `FnMut`, so one widget may nest inside its own slot; use `Cell`/`RefCell` or egui
   memory for inner mutable state. `Cx` provides:
@@ -1414,9 +1432,15 @@ View::<State>::builder()
     and run with the event handlers after the traversal, in tree order, only in
     each frame's first pass, so a multi-pass frame never repeats them.
   - `theme() -> &Theme`: the theme passed to `View::show`.
-  - `prop::<T>(name) -> T`: the value the template passed. `T` must match the
-    declaration exactly (compared by `TypeId`); an undeclared name or a wrong type
-    is a bug in the Rust code and panics, naming the declared type.
+  - `prop::<T>(name) -> T`: the value the template passed, for a value or model
+    prop. `T` must match the declaration exactly (compared by `TypeId`); an
+    undeclared name or a wrong type is a bug in the Rust code and panics, naming
+    the declared type.
+  - `set::<T>(name, value)`: writes a model prop, as an `e-model` control writes
+    its binding: at once outside loops, buffered until the loop ends inside one,
+    and only in each frame's first pass.
+  - `call(name)`: runs a handler prop, like `@click`: after the traversal, in tree
+    order, only in each frame's first pass.
   - `slot(name, ui) -> egui::Response`: draws the content the caller filled in,
     inside `ui`; an unfilled slot draws nothing and returns an empty Response.
   - `invalid() -> bool`: true while the widget is the control of a
@@ -1448,7 +1472,9 @@ View::<State>::builder()
 - Props: `name="..."` is a constant and `:name="..."` an expression, with the
   grammar and type checks of "Dynamic styling"; optional props accept `none`. A
   missing required prop or an undeclared prop is a load error. Constants of
-  String props support `{{ }}` interpolation.
+  String props support `{{ }}` interpolation. Model and handler props are always
+  written `:name="..."` with a name, as on an ECML component: a writable binding,
+  row binding or `&mut` prop, or a handler, row handler or `fn()` prop.
 - Slots follow the ECML component rules: direct children fill `default` and
   `<template #x>` fills `x`; only declared slots may be filled. A widget that
   declares no slots takes no children.
@@ -1476,6 +1502,60 @@ View::<State>::builder()
   panics.
 - Hot reload replaces only the template tree; registered widgets and their
   closures are kept.
+
+## Packages
+
+A package is ECML components published in a crate of their own, with the Rust
+widgets they use. Applications mix packages from several crates with their own
+files, as React and Vue applications mix npm packages. Package crates are named
+`egcpkg_<name>` (`egcpkg_dnd`) so they are easy to find; `egcpkg_dnd` in this
+repository is the reference package, and `e2e/ecml_packages` tests packages
+across crates.
+
+```rust
+// In the package crate: its .ecml files live in ecml/.
+pub fn package<S: 'static>() -> Package<S> {
+    ecml::package!("ecml")
+        .widget("drag_source", |w| w.prop::<String>("payload").slots(["default"]).show(...))
+        .depends(other_package::package()) // its files may import other_package/...
+}
+
+// In the application.
+View::<State>::builder()
+    .package(egcpkg_dnd::package())
+    .load(ecml::source!("ui/board.ecml"))
+```
+
+```html
+import Draggable from "egcpkg_dnd/draggable.ecml"
+```
+
+- Resolution: Cargo already finds, versions and builds the crate, and
+  `.package(...)` hands its files to the View, so the runtime never searches the
+  disk. An import path that does not start with `./` or `../` is
+  `package/path`: the first segment is a package name, and the rest a path inside
+  it. Error names show package files as `package/path`.
+- Names: a package is named after its crate's `CARGO_CRATE_NAME`, the spelling
+  `use` takes (`egcpkg_dnd`, even when the crate is published as `egcpkg-dnd`).
+- Scope: a package's files see their own props, the package's own widgets, its
+  dependencies' files and `$theme`; never the application's bindings, handlers,
+  validators, lists or widgets, which an unknown-name error points out. Callers
+  pass data in as props, so a package works in any application, and its widgets
+  are generic over the state type and reach the caller through model and handler
+  props. Widget names are per package, so two packages, or a package and the
+  application, may each register `x-drop_zone`.
+- Visibility: the application's files import the packages it registers;
+  a package's files import their own files (relative paths may not leave the
+  package) and the packages it `.depends` on, as Rust code `use`s only declared
+  dependencies.
+- Dependencies come with their package. The View flattens them, keeping one copy
+  of each name: the same files, widget names and dependencies are the same
+  package; anything else is a load error, which usually means Cargo builds two
+  versions of it. Registering one package twice is an error.
+- Not in v1: packages registering bindings, handlers, validators or lists (they
+  depend on the state type), and package component props of type `Row<list>` or
+  `List<list>` (they name the application's lists). Generic row props can come
+  later.
 
 ## Extending ECML
 

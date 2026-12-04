@@ -80,7 +80,7 @@ impl<S: 'static> Builder<S> {
         source: Source,
         mut stage_finished: impl FnMut(&'static str),
     ) -> Result<View<S>, Error> {
-        let (file, content, loader, path) = match source {
+        let (file, content, app, path) = match source {
             Source::Inline {
                 name,
                 text,
@@ -99,23 +99,32 @@ impl<S: 'static> Builder<S> {
                 Some(path),
             ),
         };
-        let mut read = vec![(file.clone(), Ok(content.clone()))];
+        let mut widgets = self.widgets;
+        let flat = super::package::flatten(self.packages, &mut widgets)
+            .map_err(|message| Error::at(&file, "", 0, message))?;
+        let resolver = source::Resolver {
+            app,
+            depends: flat.roots,
+            packages: flat.files.into(),
+        };
+        let mut read = vec![(path.clone(), Ok(content.clone()))];
         stage_finished("source");
-        let bundle = loader.bundle(&file, content, &mut read)?;
+        let bundle = resolver.bundle(&file, content, &mut read)?;
         stage_finished("parse and imports");
         let registry = template::Registry::new(
             &self.bindings,
             &self.actions,
             &self.validators,
             &self.lists,
-            &self.widgets,
+            &widgets,
+            &flat.widgets,
         )
         .map_err(|message| Error::at(&file, "", 0, message))?;
         stage_finished("registry");
         let root = registry.compile(&bundle)?;
         stage_finished("compile");
         #[cfg(not(target_arch = "wasm32"))]
-        let watcher = path.map(|path| source::Watcher::start(path, read));
+        let watcher = path.map(|path| source::Watcher::start(path, resolver.clone(), read));
         #[cfg(target_arch = "wasm32")]
         let _ = read;
         #[cfg(target_arch = "wasm32")]
@@ -127,10 +136,11 @@ impl<S: 'static> Builder<S> {
             actions: self.actions,
             validators: self.validators,
             lists: self.lists,
-            widgets: self.widgets,
+            widgets,
+            package_widgets: flat.widgets,
             error_window: self.error_window,
             file,
-            loader,
+            resolver,
             error: None,
             runtime_error: None,
             autofocused: HashSet::new(),
@@ -163,11 +173,13 @@ pub struct View<S> {
     validators: Vec<Validator<S>>,
     lists: Vec<List<S>>,
     widgets: Vec<Widget<S>>,
+    /// Where each package's widgets are in `widgets`; the application's come first.
+    package_widgets: Vec<std::ops::Range<usize>>,
     error_window: bool,
     instance: egui::Id,
     /// The root file's name; its imports resolve from it.
     file: String,
-    loader: source::Loader,
+    resolver: source::Resolver,
     /// The last invalid template; the previous valid tree stays visible.
     error: Option<Error>,
     /// A problem found while drawing, such as a duplicate list key; recomputed each pass.
@@ -201,6 +213,7 @@ impl<S: 'static> View<S> {
             validators: vec![],
             lists: vec![],
             widgets: vec![],
+            packages: vec![],
             error_window: true,
         }
     }
@@ -226,7 +239,7 @@ impl<S: 'static> View<S> {
     /// again too. Invalid replacements preserve the current tree.
     pub fn replace(&mut self, text: impl Into<String>) {
         self.pending = Some(source::Candidate {
-            parsed: self.loader.bundle(&self.file, text.into(), &mut vec![]),
+            parsed: self.resolver.bundle(&self.file, text.into(), &mut vec![]),
         });
     }
     pub fn show(&mut self, ui: &mut egui::Ui, theme: &Theme, state: &mut S) {
@@ -248,6 +261,7 @@ impl<S: 'static> View<S> {
                         &self.validators,
                         &self.lists,
                         &self.widgets,
+                        &self.package_widgets,
                     )
                     .map_err(|m| Error::at(&self.file, "", 0, m))?
                     .compile(&bundle)

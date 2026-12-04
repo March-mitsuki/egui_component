@@ -6,7 +6,7 @@ use super::{
     runtime::{Action, Binding, List, Validator},
     source::Bundle,
     style::{self, StyleNames, Ty},
-    widget::Widget,
+    widget::{PropAccess, Widget},
 };
 use crate::theme::{
     self, ButtonSize, ButtonVariant, SetColor, TextEditSize, TextEditVariant, Theme,

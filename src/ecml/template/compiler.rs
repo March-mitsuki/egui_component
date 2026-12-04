@@ -163,6 +163,8 @@ pub(super) fn bool_attrs(tag: &str) -> &'static [&'static str] {
         _ => &[],
     }
 }
+/// Why a package's file does not see a name the application registered.
+pub(super) const PACKAGE_SCOPE: &str = "a package's files see only their props, the package's own widgets and $theme, so pass the application's values in as props";
 pub(super) const CONDITIONS: [&str; 3] = ["e-if", "e-else-if", "e-else"];
 pub(super) fn chain((condition, node): (Option<BoolExpr>, Node)) -> Node {
     Node {
@@ -377,6 +379,20 @@ impl<'r> Compiler<'r> {
     }
     pub(super) fn current(&self) -> &Frame<'r> {
         &self.frames[self.frame]
+    }
+    /// `message`, explaining why a name is unknown when the current file is a package's.
+    pub(super) fn unknown(&self, message: String) -> String {
+        if self.bundle.units[self.current().unit].package.is_some() {
+            format!("{message}; {PACKAGE_SCOPE}")
+        } else {
+            message
+        }
+    }
+    /// The names the current frame's file sees: the application's, or its package's.
+    pub(super) fn names(&self) -> &'r Namespace {
+        let registry: &'r Registry = self.registry;
+        let bundle: &'r Bundle = self.bundle;
+        registry.namespace(bundle.units[self.current().unit].package)
     }
     pub(super) fn file(&self) -> Rc<str> {
         self.units[self.current().unit].file.clone()

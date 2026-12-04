@@ -922,6 +922,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ecml_packages_e2e"
+version = "0.0.0"
+dependencies = [
+ "egcpkg_dnd",
+ "egui",
+ "egui_component",
+]
+
+[[package]]
 name = "ecolor"
 version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -968,6 +977,16 @@ dependencies = [
  "wgpu",
  "windows-sys 0.61.2",
  "winit",
+]
+
+[[package]]
+name = "egcpkg_dnd"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui",
+ "egui_component",
+ "egui_extras",
 ]
 
 [[package]]

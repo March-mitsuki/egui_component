@@ -1,0 +1,4 @@
+define Props {
+    text: String,
+}
+<x-drop_zone :label="text" />
