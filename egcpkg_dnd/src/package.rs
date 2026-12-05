@@ -24,8 +24,9 @@ use egui_component::ecml::{self, Cx, Package};
 ///   of the Draggable may hold other Draggables.
 /// - `<Droppable :dropped="..." :on_drop="..." group="" disabled>`: a drop writes the
 ///   payload to the `&mut String` `dropped`, then runs the `fn()` `on_drop`.
-/// - `<Sortable :dropped="..." :index="..." :on_drop="..." group="" disabled>`: its
-///   Draggables of the same group are its items. A drop writes the payload to `dropped`
+/// - `<Sortable :dropped="..." :index="..." :on_drop="..." group="" frame disabled>`:
+///   its Draggables of the same group are its items. It is framed and outlined like a
+///   Droppable unless `frame` is false. A drop writes the payload to `dropped`
 ///   and where it goes to the `&mut i32` `index` (counted without the item, as
 ///   [`sortable::Move::index`]), then runs `on_drop`.
 pub fn package<S: 'static>() -> Package<S> {
@@ -75,9 +76,15 @@ pub fn package<S: 'static>() -> Package<S> {
                 .model::<i32>("index")
                 .handler("on_drop")
                 .prop::<String>("group")
+                .prop::<bool>("frame")
                 .slots(["default"])
                 .show(|ui, cx| {
-                    let (style, group, disabled) = common(ui, cx, sortable::Style::new);
+                    let style = if cx.prop::<bool>("frame") {
+                        sortable::Style::new
+                    } else {
+                        sortable::Style::new_no_frame
+                    };
+                    let (style, group, disabled) = common(ui, cx, style);
                     let options = sortable::Options::default()
                         .group(&group)
                         .disabled(disabled);

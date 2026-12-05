@@ -78,7 +78,8 @@ pub struct Response<R> {
 /// the area receives `payload`.
 ///
 /// The whole content starts a drag, unless it draws a [`handle`]: then only the handle
-/// does, so the content may hold other draggables.
+/// does, so the content may hold other draggables. Its labels cannot be selected, so a
+/// press on text starts a drag instead of a selection.
 pub fn render<P, R>(
     ui: &mut Ui,
     id: Id,
@@ -91,6 +92,14 @@ where
     P: Send + Sync + 'static,
 {
     let ctx = ui.ctx().clone();
+    // Pressing text to drag it must not select it. Every caller below draws the content
+    // in a child Ui, so this does not leak to what comes after.
+    let add_contents = |ui: &mut Ui| {
+        if !options.disabled {
+            ui.style_mut().interaction.selectable_labels = false;
+        }
+        add_contents(ui)
+    };
     let dragged = |payload| crate::Dragged {
         group: options.group.to_owned(),
         value: Arc::new(payload),

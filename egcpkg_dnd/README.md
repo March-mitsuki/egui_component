@@ -57,20 +57,27 @@ if let Some(card) = trash.dropped { state.delete(*card); }
 - `draggable::render` returns the response and `dragging`. While the content is
   dragged it follows the pointer; outside a sortable its place stays empty. The whole
   content starts a drag, unless it draws a `draggable::handle`: then only the handle
-  does, so a column can be dragged by its title while its cards stay draggable.
+  does, so a column can be dragged by its grip while its cards stay draggable.
 - `droppable::render` returns `hovered` and `dropped`. The area is as wide as the
   space available, and is outlined while something it accepts is being dragged.
 - `sortable::render` returns `hovered` and `moved`. It sorts along the `Ui`'s main
-  direction, so put it in a horizontal layout to sort sideways. Draw the items one
-  after another, straight in that `Ui` or in a `Ui` of the same direction, since a
-  gap opens in the `Ui` an item is drawn in. An empty list is only as large as its
-  contents, so give it a minimum size to drop into.
+  direction, so put it in a horizontal layout to sort sideways. `Style::new(theme)`
+  frames it and outlines it like a droppable: thin while an item it accepts is
+  dragged, strong while one is over it. `Style::new_no_frame(theme)` leaves it bare,
+  for a list whose items are framed themselves, such as a row of columns. Running top
+  down it is as wide as the space available, so an emptied list stays easy to hit;
+  give it a minimum height as well. Draw the items one after another, straight in
+  that `Ui` or in a `Ui` of the same direction, since a gap opens in the `Ui` an item
+  is drawn in.
 - `Move::index` counts positions in the list without the dragged item. Remove the
   item from where it was, then insert it at `index`. Within one list,
   `sortable::move_within(&mut items, from, index)` does both.
 
 Without the `ecml` feature (`default-features = false`), the crate is these three
-modules alone. See [examples/rust_list.rs](examples/rust_list.rs):
+modules alone. [examples/rust_list.rs](examples/rust_list.rs) shows them without a
+handle: each item is a card that drags as a whole, and each list is framed so it is
+clear where items can be dropped. The kanban shows the other way, a column dragged by
+its grip.
 
 ```sh
 cargo run -p egcpkg_dnd --example rust_list
@@ -95,7 +102,7 @@ import Sortable from "egcpkg_dnd/sortable.ecml"
 |---|---|
 | `<Draggable>` | `payload: String`, `group: String = ""`, `disabled: bool = false` |
 | `<Droppable>` | `dropped: &mut String`, `on_drop: fn()`, `group`, `disabled` |
-| `<Sortable>` | `dropped: &mut String`, `index: &mut i32`, `on_drop: fn()`, `group`, `disabled` |
+| `<Sortable>` | `dropped: &mut String`, `index: &mut i32`, `on_drop: fn()`, `group`, `frame: bool = true`, `disabled` |
 | `<DragHandle>` | none: inside a `<Draggable>`, only its content starts a drag |
 
 ECML payloads are `String`s. On a drop, the component writes the payload to
@@ -110,7 +117,7 @@ cargo run -p egcpkg_dnd --example kanban
 ```
 
 The [kanban example](examples/kanban/board.ecml) sorts cards within and across
-columns, reorders whole columns by their titles (a `<DragHandle>`), and archives a card dropped on a
+columns, reorders whole columns by a grip icon (lucide's `grip-vertical` in a `<DragHandle>`), and archives a card dropped on a
 `Droppable`. `cargo test -p egcpkg_dnd --examples` drives real drags in both
 examples.
 

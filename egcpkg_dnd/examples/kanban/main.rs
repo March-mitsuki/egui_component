@@ -68,6 +68,7 @@ fn builder() -> ecml::Builder<State> {
         .model("dropped", |s| s.dropped.clone(), |s, v| s.dropped = v)
         .model("index", |s| s.index, |s, v| s.index = v)
         .bind("archived", |s| s.archived.len() as i32)
+        .bind("grip", |_| egui_component::icon::lucide::GRIP_VERTICAL)
         .on("move_column", State::move_column)
         .on("archive", State::archive)
         .list(
@@ -227,6 +228,15 @@ mod tests {
             .1
             .center()
     }
+    /// The grip just left of `text`, which starts the drag of its card or column.
+    fn grip(texts: &[(String, egui::Rect)], text: &str) -> Pos2 {
+        let rect = texts
+            .iter()
+            .find(|(t, _)| t == text)
+            .unwrap_or_else(|| panic!("'{text}' is drawn"))
+            .1;
+        rect.left_center() - egui::vec2(12.0, 0.0)
+    }
     /// Presses at `from`, moves to `to` in steps, and releases there.
     fn drag(
         ctx: &egui::Context,
@@ -283,8 +293,24 @@ mod tests {
     #[test]
     fn a_card_moves_onto_an_empty_column() {
         let (ctx, mut view, mut state, texts) = load();
-        let from = at(&texts, "Write the docs");
+        // The card's text is not a handle: it starts no drag.
         let to = at(&texts, "Drop cards here");
+        drag(
+            &ctx,
+            &mut view,
+            &mut state,
+            at(&texts, "Write the docs"),
+            to,
+        );
+        assert_eq!(titles(&state)[2].len(), 0);
+        let from = grip(&texts, "Write the docs");
+        // Anywhere in the column takes it, far from its only text.
+        let hint = texts
+            .iter()
+            .find(|(t, _)| t == "Drop cards here")
+            .unwrap()
+            .1;
+        let to = hint.right_bottom() + egui::vec2(40.0, 100.0);
         drag(&ctx, &mut view, &mut state, from, to);
         assert_eq!(
             titles(&state),
@@ -301,7 +327,7 @@ mod tests {
     fn a_card_is_sorted_within_its_column_and_into_another() {
         let (ctx, mut view, mut state, texts) = load();
         // Just above the first card's centre: before it.
-        let from = at(&texts, "Design the logo");
+        let from = grip(&texts, "Design the logo");
         let to = at(&texts, "Write the docs") - egui::vec2(0.0, 4.0);
         drag(&ctx, &mut view, &mut state, from, to);
         assert_eq!(
@@ -310,20 +336,34 @@ mod tests {
         );
         // Just below the other column's card: after it.
         let texts = frame(&ctx, &mut view, &mut state, vec![]);
-        let from = at(&texts, "Add tests");
+        let from = grip(&texts, "Add tests");
         let to = at(&texts, "Drag and drop") + egui::vec2(0.0, 4.0);
         drag(&ctx, &mut view, &mut state, from, to);
         assert_eq!(titles(&state)[1], ["Drag and drop", "Add tests"]);
     }
 
     #[test]
-    fn a_column_title_reorders_the_columns() {
+    fn a_column_dragged_by_its_grip_reorders_the_columns() {
         let (ctx, mut view, mut state, texts) = load();
-        let from = at(&texts, "Done (0)");
-        // The title's left end is left of the first column's centre: before it.
-        let title = texts.iter().find(|(t, _)| t == "To do (3)").unwrap().1;
-        let to = title.left_center() + egui::vec2(2.0, 0.0);
-        drag(&ctx, &mut view, &mut state, from, to);
+        let grip = |text| grip(&texts, text);
+        // The title itself is not a handle: it starts no drag.
+        drag(
+            &ctx,
+            &mut view,
+            &mut state,
+            at(&texts, "Done (0)"),
+            grip("To do (3)"),
+        );
+        let order: Vec<&str> = state.columns.iter().map(|c| c.title.as_str()).collect();
+        assert_eq!(order, ["To do", "Doing", "Done"]);
+        // The first column's grip is left of its centre: before it.
+        drag(
+            &ctx,
+            &mut view,
+            &mut state,
+            grip("Done (0)"),
+            grip("To do (3)"),
+        );
         let order: Vec<&str> = state.columns.iter().map(|c| c.title.as_str()).collect();
         assert_eq!(order, ["Done", "To do", "Doing"]);
         assert_eq!(
@@ -336,7 +376,7 @@ mod tests {
     #[test]
     fn a_card_dropped_on_the_archive_leaves_the_board() {
         let (ctx, mut view, mut state, texts) = load();
-        let from = at(&texts, "Drag and drop");
+        let from = grip(&texts, "Drag and drop");
         let to = at(&texts, "Drop a card here to archive it (0 archived)");
         drag(&ctx, &mut view, &mut state, from, to);
         assert_eq!(state.archived, ["Drag and drop"]);
@@ -348,7 +388,7 @@ mod tests {
         let (ctx, mut view, mut state, rest) = load();
         let y = |texts: &[(String, egui::Rect)], text| at(texts, text).y;
         let step = y(&rest, "Add tests") - y(&rest, "Write the docs");
-        let from = at(&rest, "Write the docs");
+        let from = grip(&rest, "Write the docs");
         let to = at(&rest, "Drag and drop") - egui::vec2(0.0, 4.0);
         frame(
             &ctx,
@@ -375,7 +415,7 @@ mod tests {
     #[test]
     fn a_release_outside_every_area_changes_nothing() {
         let (ctx, mut view, mut state, texts) = load();
-        let from = at(&texts, "Write the docs");
+        let from = grip(&texts, "Write the docs");
         drag(&ctx, &mut view, &mut state, from, Pos2::new(650.0, 460.0));
         assert_eq!(titles(&state)[0].len(), 3);
         assert!(state.dropped.is_empty());

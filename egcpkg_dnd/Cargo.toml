@@ -18,6 +18,8 @@ egui_component = { path = ".." }
 egui = "0.37"
 
 [dev-dependencies]
+# The examples draw lucide icons, such as the kanban's grip.
+egui_component = { path = "..", features = ["lucide_icon"] }
 egui_extras = { version = "0.37", features = ["svg"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

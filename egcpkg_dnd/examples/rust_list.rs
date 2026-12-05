@@ -39,18 +39,26 @@ fn show(ui: &mut Ui, theme: &Theme, state: &mut State) {
                 let r = sortable::render::<String, _>(
                     ui,
                     Id::unique(("list", index)),
+                    // Framed, and outlined while an item can be dropped on it.
                     sortable::Style::new(theme),
                     sortable::Options::default().group(group),
                     |ui| {
+                        ui.spacing_mut().item_spacing.y = 6.0;
                         ui.set_min_height(120.0);
                         for name in list {
+                            // The whole card starts a drag: no handle needed.
                             draggable::render(
                                 ui,
                                 Id::unique(("item", name)),
                                 name.clone(),
                                 draggable::Style::new(theme),
                                 draggable::Options::default().group(group),
-                                |ui| ui.label(name),
+                                |ui| {
+                                    item_frame(theme).show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.label(name);
+                                    })
+                                },
                             );
                         }
                     },
@@ -86,6 +94,15 @@ fn show(ui: &mut Ui, theme: &Theme, state: &mut State) {
     }
 }
 
+/// An item: a bar with rounded corners, matching the draggable's shadow.
+fn item_frame(theme: &Theme) -> egui::Frame {
+    egui::Frame::new()
+        .fill(theme.colors.bg.base)
+        .stroke(egui::Stroke::new(1.0, theme.colors.gray.border()))
+        .corner_radius(theme.corner_radius.md as u8)
+        .inner_margin(egui::Margin::symmetric(10, 8))
+}
+
 fn theme() -> UiTheme {
     UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap()
 }
@@ -96,7 +113,7 @@ fn main() -> eframe::Result {
     eframe::run_ui_native(
         "egcpkg_dnd from Rust",
         eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default().with_inner_size([400.0, 260.0]),
+            viewport: egui::ViewportBuilder::default().with_inner_size([420.0, 300.0]),
             ..Default::default()
         },
         move |ui, _frame| {
@@ -128,7 +145,7 @@ mod tests {
                 events,
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,
-                    egui::vec2(400.0, 260.0),
+                    egui::vec2(420.0, 300.0),
                 )),
                 ..Default::default()
             },
@@ -141,6 +158,10 @@ mod tests {
                     text.galley.rect.translate(text.pos.to_vec2()),
                 )),
                 egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, out)),
+                // The strong outline of an area something is dragged over.
+                egui::Shape::Rect(rect) if rect.stroke.width == 2.0 => {
+                    out.push((HOVERED.to_owned(), rect.rect))
+                }
                 _ => {}
             }
         }
@@ -151,6 +172,9 @@ mod tests {
         output.drop_without_applying_deltas();
         texts
     }
+    /// Stands for the outline of the area under a dragged item, among the texts.
+    const HOVERED: &str = "<hovered outline>";
+
     fn at(texts: &[(String, egui::Rect)], text: &str) -> Pos2 {
         texts
             .iter()
@@ -224,7 +248,7 @@ mod tests {
         assert_eq!(y(&held, "Date"), y(&rest, "Date") + step);
 
         // Away from every list: the gap goes back to where the item came from.
-        let away = Pos2::new(390.0, 250.0);
+        let away = Pos2::new(410.0, 290.0);
         for _ in 0..30 {
             frame(&ctx, &mut state, vec![Event::PointerMoved(away)]);
         }
@@ -261,6 +285,34 @@ mod tests {
             .unwrap();
         assert_ne!(at(&landing, "Cherry"), at(&landed, "Cherry"));
         assert_eq!(y(&landed, "Cherry"), y(&rest, "Banana"));
+    }
+
+    #[test]
+    fn an_emptied_list_still_takes_items_and_is_outlined_under_one() {
+        let ctx = egui::Context::default();
+        let mut state = State::default();
+        let rest = frame(&ctx, &mut state, vec![]);
+        let first_list = at(&rest, "Apple");
+        // Empty the first list into the second.
+        for name in ["Apple", "Banana", "Cherry"] {
+            let texts = frame(&ctx, &mut state, vec![]);
+            drag(&ctx, &mut state, at(&texts, name), at(&texts, "Date"));
+        }
+        assert!(state.lists[0].is_empty());
+        let texts = frame(&ctx, &mut state, vec![]);
+        assert!(texts.iter().all(|(t, _)| t != HOVERED));
+
+        // Held over the empty list, it is outlined.
+        let held = hold(&ctx, &mut state, at(&texts, "Date"), first_list);
+        let outline = held
+            .iter()
+            .find(|(t, _)| t == HOVERED)
+            .expect("the list under the item is outlined")
+            .1;
+        assert!(outline.contains(first_list));
+        frame(&ctx, &mut state, vec![button(first_list, false)]);
+        frame(&ctx, &mut state, vec![]);
+        assert_eq!(state.lists[0], ["Date"]);
     }
 
     #[test]
@@ -310,7 +362,7 @@ mod tests {
             &ctx,
             &mut state,
             at(&texts, "Apple"),
-            Pos2::new(390.0, 250.0),
+            Pos2::new(410.0, 290.0),
         );
         assert_eq!(state.lists[0], ["Apple", "Banana", "Cherry"]);
         assert!(state.trashed.is_empty());

@@ -6,7 +6,7 @@
 //! sideways. While an item is dragged, its place closes and the list opens a gap where it
 //! would land, sliding the other items aside. It reports where an item was dropped;
 //! moving the data is the caller's.
-use egui::{Id, Pos2, Rect, Ui, Vec2, emath::easing};
+use egui::{Color32, CornerRadius, Id, Margin, Pos2, Rect, Stroke, Ui, Vec2, emath::easing};
 use egui_component::theme::Theme;
 use std::sync::Arc;
 
@@ -16,11 +16,42 @@ use crate::Lifted;
 pub struct Style {
     /// Seconds a gap takes to open or close. `0.0` moves the items at once.
     pub animation_time: f32,
+    pub inner_margin: Margin,
+    pub corner_radius: CornerRadius,
+    pub fill: Color32,
+    /// The outline while nothing it accepts is dragged.
+    pub stroke: Stroke,
+    /// The outline while something it accepts is dragged elsewhere.
+    pub active_stroke: Stroke,
+    /// The outline while something it accepts is over it.
+    pub hover_stroke: Stroke,
 }
 impl Style {
-    pub fn new(_theme: &Theme) -> Self {
+    /// A framed list, outlined like a [`droppable`](crate::droppable) so the user sees
+    /// where an item can go.
+    pub fn new(theme: &Theme) -> Self {
+        let accent = theme.colors.primary.normal();
         Self {
             animation_time: 0.15,
+            inner_margin: Margin::same(8),
+            corner_radius: CornerRadius::same(theme.corner_radius.md as u8),
+            fill: theme.colors.bg.subtle,
+            stroke: Stroke::new(1.0, theme.colors.gray.border()),
+            active_stroke: Stroke::new(1.0, accent),
+            hover_stroke: Stroke::new(2.0, accent),
+        }
+    }
+    /// A list without a frame or outline, such as a row of columns that are framed
+    /// themselves.
+    pub fn new_no_frame(theme: &Theme) -> Self {
+        Self {
+            inner_margin: Margin::ZERO,
+            corner_radius: CornerRadius::ZERO,
+            fill: Color32::TRANSPARENT,
+            stroke: Stroke::NONE,
+            active_stroke: Stroke::NONE,
+            hover_stroke: Stroke::NONE,
+            ..Self::new(theme)
         }
     }
 }
@@ -66,8 +97,11 @@ pub struct Response<P, R> {
 
 /// Draws `add_contents`, whose draggables of `options.group` are the list's items, and
 /// accepts a `P` of that group. `id` tells nested lists apart; give each list its own.
-/// An empty list is only as large as `add_contents` makes it, so give it room to drop
-/// into, such as a minimum height.
+///
+/// The list is framed by `style` and outlined while an item it accepts is dragged, and
+/// more strongly while one is over it. Running top down, it is as wide as the space
+/// available; its height is what `add_contents` makes it, so give an empty list room
+/// to drop into, such as a minimum height.
 ///
 /// The items should be drawn one after another in the list's direction, each straight
 /// in the list's `Ui` or in a `Ui` of the same direction: a gap opens in the `Ui` the
@@ -97,7 +131,17 @@ where
                 hidden_at: None,
             })
     });
-    let egui::InnerResponse { inner, response } = ui.scope(add_contents);
+    let egui::InnerResponse { inner, response } = egui::Frame::new()
+        .inner_margin(style.inner_margin)
+        .corner_radius(style.corner_radius)
+        .fill(style.fill)
+        .show(ui, |ui| {
+            // As wide as the space available, so even an empty list is easy to drop on.
+            if !axis.horizontal {
+                ui.set_min_width(ui.available_width());
+            }
+            add_contents(ui)
+        });
     let items = ctx
         .data_mut(|d| {
             d.get_temp_mut_or_default::<Vec<Collecting>>(stack_id())
@@ -110,42 +154,50 @@ where
     let dragged = (!options.disabled)
         .then(|| crate::Dragged::<P>::current(&ctx, options.group))
         .flatten();
-    let not_hovered = |inner, response| Response {
-        inner,
-        response,
-        hovered: false,
-        moved: None,
-    };
-    let (Some(dragged), Some(pointer)) = (dragged, ctx.pointer_interact_pos()) else {
-        return not_hovered(inner, response);
-    };
-    let others = items
-        .iter()
-        .filter(|(item, _)| *item != dragged.source)
-        .count();
-    count(&ctx, id, Some(others));
-    if !response.contains_pointer() {
-        return not_hovered(inner, response);
-    }
-    let from = items.iter().position(|(item, _)| *item == dragged.source);
-    // Counted on the items where they rest, without the gaps, so the index does not
-    // change as the items slide.
-    let index = items
-        .iter()
-        .filter(|(item, rect)| *item != dragged.source && axis.before(rect.center(), pointer))
-        .count();
-    targets(&ctx, |t| {
-        t.current.get_or_insert((id, index));
+    let drop = dragged.as_ref().and_then(|dragged| {
+        let pointer = ctx.pointer_interact_pos()?;
+        let others = items
+            .iter()
+            .filter(|(item, _)| *item != dragged.source)
+            .count();
+        count(&ctx, id, Some(others));
+        if !response.contains_pointer() {
+            return None;
+        }
+        // Counted on the items where they rest, without the gaps, so the index does not
+        // change as the items slide.
+        let index = items
+            .iter()
+            .filter(|(item, rect)| *item != dragged.source && axis.before(rect.center(), pointer))
+            .count();
+        targets(&ctx, |t| {
+            t.current.get_or_insert((id, index));
+        });
+        Some(index)
     });
-    let moved = crate::released(&ctx).then(|| Move {
-        payload: dragged.value.clone(),
-        from,
-        index,
-    });
+    let stroke = match (&dragged, drop) {
+        (_, Some(_)) => style.hover_stroke,
+        (Some(_), None) => style.active_stroke,
+        (None, None) => style.stroke,
+    };
+    ui.painter().rect_stroke(
+        response.rect,
+        style.corner_radius,
+        stroke,
+        egui::StrokeKind::Inside,
+    );
+    let moved = dragged
+        .zip(drop)
+        .filter(|_| crate::released(&ctx))
+        .map(|(dragged, index)| Move {
+            payload: dragged.value.clone(),
+            from: items.iter().position(|(item, _)| *item == dragged.source),
+            index,
+        });
     Response {
         inner,
         response,
-        hovered: true,
+        hovered: drop.is_some(),
         moved,
     }
 }
