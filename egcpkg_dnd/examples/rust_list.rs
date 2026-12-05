@@ -181,6 +181,88 @@ mod tests {
         frame(ctx, state, vec![]);
     }
 
+    /// Presses at `from` and moves to `to` without letting go, then waits for the
+    /// gaps to settle. Returns where the texts are drawn.
+    fn hold(
+        ctx: &egui::Context,
+        state: &mut State,
+        from: Pos2,
+        to: Pos2,
+    ) -> Vec<(String, egui::Rect)> {
+        frame(
+            ctx,
+            state,
+            vec![Event::PointerMoved(from), button(from, true)],
+        );
+        for step in 1..=10 {
+            let pos = from + (to - from) * (step as f32 / 10.0);
+            frame(ctx, state, vec![Event::PointerMoved(pos)]);
+        }
+        for _ in 0..30 {
+            frame(ctx, state, vec![]);
+        }
+        frame(ctx, state, vec![])
+    }
+
+    #[test]
+    fn a_dragged_item_closes_its_place_and_opens_a_gap_where_it_would_land() {
+        let ctx = egui::Context::default();
+        let mut state = State::default();
+        let rest = frame(&ctx, &mut state, vec![]);
+        let step = at(&rest, "Banana").y - at(&rest, "Apple").y;
+
+        // Over the other list, above Date: its own list closes up, Date moves down.
+        let held = hold(
+            &ctx,
+            &mut state,
+            at(&rest, "Apple"),
+            at(&rest, "Date") - egui::vec2(0.0, 4.0),
+        );
+        let y = |texts: &[(String, egui::Rect)], name| at(texts, name).y;
+        assert_eq!(y(&held, "Banana"), y(&rest, "Apple"));
+        assert_eq!(y(&held, "Cherry"), y(&rest, "Banana"));
+        assert_eq!(y(&held, "Date"), y(&rest, "Date") + step);
+
+        // Away from every list: the gap goes back to where the item came from.
+        let away = Pos2::new(390.0, 250.0);
+        for _ in 0..30 {
+            frame(&ctx, &mut state, vec![Event::PointerMoved(away)]);
+        }
+        let back = frame(&ctx, &mut state, vec![]);
+        for name in ["Banana", "Cherry", "Date"] {
+            assert_eq!(at(&back, name), at(&rest, name), "{name} is back in place");
+        }
+        frame(&ctx, &mut state, vec![button(away, false)]);
+    }
+
+    #[test]
+    fn a_gap_inside_the_list_slides_the_items_after_it() {
+        let ctx = egui::Context::default();
+        let mut state = State::default();
+        let rest = frame(&ctx, &mut state, vec![]);
+        // Cherry, between Apple and Banana.
+        let held = hold(
+            &ctx,
+            &mut state,
+            at(&rest, "Cherry"),
+            at(&rest, "Banana") - egui::vec2(0.0, 4.0),
+        );
+        let y = |texts: &[(String, egui::Rect)], name| at(texts, name).y;
+        assert_eq!(y(&held, "Apple"), y(&rest, "Apple"));
+        assert_eq!(y(&held, "Banana"), y(&rest, "Cherry"));
+        let to = at(&rest, "Banana") - egui::vec2(0.0, 4.0);
+        frame(&ctx, &mut state, vec![button(to, false)]);
+        let landing = frame(&ctx, &mut state, vec![]);
+        assert_eq!(state.lists[0], ["Apple", "Cherry", "Banana"]);
+        // Cherry glides from where it was let go into its place.
+        let landed = (0..30)
+            .map(|_| frame(&ctx, &mut state, vec![]))
+            .last()
+            .unwrap();
+        assert_ne!(at(&landing, "Cherry"), at(&landed, "Cherry"));
+        assert_eq!(y(&landed, "Cherry"), y(&rest, "Banana"));
+    }
+
     #[test]
     fn items_sort_within_a_list_move_between_lists_and_go_to_the_trash() {
         let ctx = egui::Context::default();

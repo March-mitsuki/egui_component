@@ -9,9 +9,18 @@ for writing packages of your own.
 | Content the user can drag, carrying a payload | `draggable::render` | `<Draggable>` |
 | An area that receives a dropped payload | `droppable::render` | `<Droppable>` |
 | A list whose items can be reordered, or moved in from another list | `sortable::render` | `<Sortable>` |
+| The part of a draggable that starts the drag | `draggable::handle` | `<DragHandle>` |
 
 The package only reports drops: what was dropped, and for a sortable, where it goes.
 Moving the data is your code's job.
+
+Dragging is animated. A lifted item follows the pointer where it was grabbed, slightly
+enlarged over a shadow. In a sortable its place closes, and a gap opens where it would
+land, sliding the other items aside; nothing is drawn in the gap. Away from every list,
+the gap goes back to where the item came from. Let go, the item glides into its place:
+where it was dropped, or back home. `sortable::Style::animation_time` and
+`draggable::Style::{lift_time, landing_time}` set the timing, and `0.0` turns an
+animation off.
 
 A payload has a type and a `group`. An area accepts only payloads of its type and
 group, which defaults to `""`. That is how a board can sort its columns and its cards
@@ -46,13 +55,16 @@ if let Some(card) = trash.dropped { state.delete(*card); }
 ```
 
 - `draggable::render` returns the response and `dragging`. While the content is
-  dragged it follows the pointer, and its place in the layout stays empty.
+  dragged it follows the pointer; outside a sortable its place stays empty. The whole
+  content starts a drag, unless it draws a `draggable::handle`: then only the handle
+  does, so a column can be dragged by its title while its cards stay draggable.
 - `droppable::render` returns `hovered` and `dropped`. The area is as wide as the
   space available, and is outlined while something it accepts is being dragged.
 - `sortable::render` returns `hovered` and `moved`. It sorts along the `Ui`'s main
-  direction, so put it in a horizontal layout to sort sideways. A line marks where the
-  item would land. An empty list is only as large as its contents, so give it a
-  minimum size to drop into.
+  direction, so put it in a horizontal layout to sort sideways. Draw the items one
+  after another, straight in that `Ui` or in a `Ui` of the same direction, since a
+  gap opens in the `Ui` an item is drawn in. An empty list is only as large as its
+  contents, so give it a minimum size to drop into.
 - `Move::index` counts positions in the list without the dragged item. Remove the
   item from where it was, then insert it at `index`. Within one list,
   `sortable::move_within(&mut items, from, index)` does both.
@@ -74,6 +86,7 @@ let view = View::<State>::builder()
 
 ```html
 import Draggable from "egcpkg_dnd/draggable.ecml"
+import DragHandle from "egcpkg_dnd/drag_handle.ecml"
 import Droppable from "egcpkg_dnd/droppable.ecml"
 import Sortable from "egcpkg_dnd/sortable.ecml"
 ```
@@ -83,6 +96,7 @@ import Sortable from "egcpkg_dnd/sortable.ecml"
 | `<Draggable>` | `payload: String`, `group: String = ""`, `disabled: bool = false` |
 | `<Droppable>` | `dropped: &mut String`, `on_drop: fn()`, `group`, `disabled` |
 | `<Sortable>` | `dropped: &mut String`, `index: &mut i32`, `on_drop: fn()`, `group`, `disabled` |
+| `<DragHandle>` | none: inside a `<Draggable>`, only its content starts a drag |
 
 ECML payloads are `String`s. On a drop, the component writes the payload to
 `dropped` (and, for `Sortable`, where the item goes to `index`), then runs `on_drop`.
@@ -96,17 +110,17 @@ cargo run -p egcpkg_dnd --example kanban
 ```
 
 The [kanban example](examples/kanban/board.ecml) sorts cards within and across
-columns, reorders the columns by their titles, and archives a card dropped on a
+columns, reorders whole columns by their titles (a `<DragHandle>`), and archives a card dropped on a
 `Droppable`. `cargo test -p egcpkg_dnd --examples` drives real drags in both
 examples.
 
 ## How the package is built
 
 [src/package.rs](src/package.rs) returns `ecml::package!("ecml")`, the files in
-[ecml/](ecml/), with three Rust widgets that only this package's files can see:
-`x-draggable`, `x-droppable` and `x-sortable`.
+[ecml/](ecml/), with four Rust widgets that only this package's files can see:
+`x-draggable`, `x-drag_handle`, `x-droppable` and `x-sortable`.
 
-- Each widget calls the Rust module of the same name.
+- Each widget calls the Rust function of the same name.
 - A widget writes the caller's data through `.model()` props and runs the caller's
   handler through `.handler()` props, so it never needs to know the state type.
 - Each widget takes its egui id from `Cx::id()`, so two `Draggable`s with the same

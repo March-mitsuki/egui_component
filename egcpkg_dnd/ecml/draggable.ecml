@@ -1,5 +1,6 @@
 <!-- Content the user can drag. Dropped on a <Droppable> or <Sortable> of the same group,
-     it hands that area `payload`. Inside a <Sortable> of its group it is one of its items. -->
+     it hands that area `payload`. Inside a <Sortable> of its group it is one of its items.
+     With a <DragHandle> inside, only the handle starts a drag. -->
 define Props {
     payload: String,
     group: String = "",

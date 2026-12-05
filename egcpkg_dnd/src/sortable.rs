@@ -3,20 +3,24 @@
 //!
 //! The items are the draggables of the same group drawn inside it, in drawing order. The
 //! list runs along the `Ui`'s main direction, so put it in a horizontal layout to sort
-//! sideways. It reports where an item was dropped; moving the data is the caller's.
-use egui::{Id, Pos2, Rect, Stroke, Ui};
+//! sideways. While an item is dragged, its place closes and the list opens a gap where it
+//! would land, sliding the other items aside. It reports where an item was dropped;
+//! moving the data is the caller's.
+use egui::{Id, Pos2, Rect, Ui, Vec2, emath::easing};
 use egui_component::theme::Theme;
 use std::sync::Arc;
 
+use crate::Lifted;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Style {
-    /// The line drawn where a dragged item would land.
-    pub indicator: Stroke,
+    /// Seconds a gap takes to open or close. `0.0` moves the items at once.
+    pub animation_time: f32,
 }
 impl Style {
-    pub fn new(theme: &Theme) -> Self {
+    pub fn new(_theme: &Theme) -> Self {
         Self {
-            indicator: Stroke::new(2.0, theme.colors.primary.normal()),
+            animation_time: 0.15,
         }
     }
 }
@@ -64,6 +68,10 @@ pub struct Response<P, R> {
 /// accepts a `P` of that group. `id` tells nested lists apart; give each list its own.
 /// An empty list is only as large as `add_contents` makes it, so give it room to drop
 /// into, such as a minimum height.
+///
+/// The items should be drawn one after another in the list's direction, each straight
+/// in the list's `Ui` or in a `Ui` of the same direction: a gap opens in the `Ui` the
+/// item is drawn in.
 pub fn render<P, R>(
     ui: &mut Ui,
     id: Id,
@@ -75,12 +83,18 @@ where
     P: Send + Sync + 'static,
 {
     let ctx = ui.ctx().clone();
+    let axis = Axis::of(ui);
     ctx.data_mut(|d| {
         d.get_temp_mut_or_default::<Vec<Collecting>>(stack_id())
             .push(Collecting {
                 id,
                 group: options.group.to_owned(),
+                enabled: !options.disabled,
+                axis,
+                time: style.animation_time,
                 items: vec![],
+                shift: 0.0,
+                hidden_at: None,
             })
     });
     let egui::InnerResponse { inner, response } = ui.scope(add_contents);
@@ -96,37 +110,33 @@ where
     let dragged = (!options.disabled)
         .then(|| crate::Dragged::<P>::current(&ctx, options.group))
         .flatten();
-    let (Some(dragged), Some(pointer)) = (dragged, ctx.pointer_interact_pos()) else {
-        return Response {
-            inner,
-            response,
-            hovered: false,
-            moved: None,
-        };
+    let not_hovered = |inner, response| Response {
+        inner,
+        response,
+        hovered: false,
+        moved: None,
     };
-    if !response.contains_pointer() {
-        return Response {
-            inner,
-            response,
-            hovered: false,
-            moved: None,
-        };
-    }
-    let from = items.iter().position(|(item, _)| *item == dragged.source);
-    let others: Vec<Rect> = items
+    let (Some(dragged), Some(pointer)) = (dragged, ctx.pointer_interact_pos()) else {
+        return not_hovered(inner, response);
+    };
+    let others = items
         .iter()
         .filter(|(item, _)| *item != dragged.source)
-        .map(|(_, rect)| *rect)
-        .collect();
-    let axis = Axis::of(ui);
-    let index = others
-        .iter()
-        .filter(|rect| axis.before(rect.center(), pointer))
         .count();
-    ui.painter().line_segment(
-        axis.indicator(&others, index, response.rect, ui),
-        style.indicator,
-    );
+    count(&ctx, id, Some(others));
+    if !response.contains_pointer() {
+        return not_hovered(inner, response);
+    }
+    let from = items.iter().position(|(item, _)| *item == dragged.source);
+    // Counted on the items where they rest, without the gaps, so the index does not
+    // change as the items slide.
+    let index = items
+        .iter()
+        .filter(|(item, rect)| *item != dragged.source && axis.before(rect.center(), pointer))
+        .count();
+    targets(&ctx, |t| {
+        t.current.get_or_insert((id, index));
+    });
     let moved = crate::released(&ctx).then(|| Move {
         payload: dragged.value.clone(),
         from,
@@ -152,26 +162,205 @@ pub fn move_within<T>(items: &mut Vec<T>, from: usize, index: usize) {
 struct Collecting {
     id: Id,
     group: String,
+    enabled: bool,
+    axis: Axis,
+    time: f32,
+    /// Each item's id and where it rests, without the gaps.
     items: Vec<(Id, Rect)>,
+    /// How far the items drawn so far have moved from where they rest, along the list.
+    shift: f32,
+    /// Where the lifted item's place is, when it was the last item drawn.
+    hidden_at: Option<f32>,
 }
 fn stack_id() -> Id {
     Id::unique("egcpkg_dnd::sortables")
 }
-/// Called by each draggable once it is drawn.
-pub(crate) fn report(ctx: &egui::Context, group: &str, id: Id, rect: Rect) {
+
+/// Where the lifted item lands: the list under the pointer last frame, else its home.
+#[derive(Clone, Default)]
+struct Targets {
+    pass: u64,
+    current: Option<(Id, usize)>,
+    previous: Option<(Id, usize)>,
+}
+fn targets<T>(ctx: &egui::Context, f: impl FnOnce(&mut Targets) -> T) -> T {
+    let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|d| {
-        if let Some(list) = d
-            .get_temp_mut_or_default::<Vec<Collecting>>(stack_id())
+        let t = d.get_temp_mut_or_default::<Targets>(Id::unique("egcpkg_dnd::targets"));
+        if t.pass != pass {
+            t.previous = if t.pass + 1 == pass { t.current } else { None };
+            t.current = None;
+            t.pass = pass;
+        }
+        f(t)
+    })
+}
+/// The number of items a list had last frame without the dragged one; sets it when
+/// `set` is given.
+fn count(ctx: &egui::Context, list: Id, set: Option<usize>) -> usize {
+    let id = list.with("egcpkg_dnd::count");
+    match set {
+        Some(n) => {
+            ctx.data_mut(|d| d.insert_temp(id, n));
+            n
+        }
+        None => ctx.data(|d| d.get_temp(id)).unwrap_or(0),
+    }
+}
+
+/// An item of a list being drawn, between [`item_start`] and [`item_end`].
+pub(crate) struct Item {
+    pub(crate) list: Id,
+    /// Its index, counted without the lifted item.
+    pub(crate) index: usize,
+    /// The lifted item it makes room for, if it belongs in this list.
+    lifted: Option<(Lifted, Option<(Id, usize)>)>,
+}
+
+/// The innermost list of `group` being drawn.
+fn innermost<T>(
+    ctx: &egui::Context,
+    group: &str,
+    f: impl FnOnce(&mut Collecting) -> T,
+) -> Option<T> {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<Collecting>>(stack_id())
             .iter_mut()
             .rev()
             .find(|list| list.group == group)
-        {
-            list.items.push((id, rect));
+            .map(f)
+    })
+}
+fn list_mut<T>(ctx: &egui::Context, id: Id, f: impl FnOnce(&mut Collecting) -> T) -> Option<T> {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<Collecting>>(stack_id())
+            .iter_mut()
+            .rev()
+            .find(|list| list.id == id)
+            .map(f)
+    })
+}
+
+/// The gap a lifted item takes in `ui`: its length and the spacing after it.
+fn gap(ui: &Ui, axis: &Axis, lifted: &Lifted) -> f32 {
+    axis.length(lifted.size) + axis.length(ui.spacing().item_spacing)
+}
+/// Animates a gap of `lifted` at `key` toward open or closed.
+fn animate(ui: &Ui, key: Id, open: bool, time: f32, size: f32) -> f32 {
+    ui.ctx()
+        .animate_bool_with_time_and_easing(key, open, time, easing::cubic_out)
+        * size
+}
+
+/// Called by a draggable before it draws: opens the gap before it, if the lifted item
+/// lands there.
+pub(crate) fn item_start(ui: &mut Ui, group: &str, id: Id) -> Option<Item> {
+    let ctx = ui.ctx().clone();
+    // Not in the frame it is lifted in: its place has not closed yet.
+    let lifted = Lifted::current(&ctx)
+        .filter(|l| l.group == group && l.id != id && l.since < ctx.cumulative_pass_nr());
+    let skip = lifted.as_ref().map(|l| l.id);
+    let (list, index, enabled, axis, time, hidden_at) = innermost(&ctx, group, |list| {
+        let index = list
+            .items
+            .iter()
+            .filter(|(item, _)| Some(*item) != skip)
+            .count();
+        let hidden_at = list.hidden_at.take();
+        (
+            list.id,
+            index,
+            list.enabled,
+            list.axis,
+            list.time,
+            hidden_at,
+        )
+    })?;
+    let Some(lifted) = lifted.filter(|_| enabled) else {
+        return Some(Item {
+            list,
+            index,
+            lifted: None,
+        });
+    };
+    if let Some(at) = hidden_at {
+        // The lifted item's place may keep its spacing, when it sits in a Ui of its own:
+        // step back over it, so the place closes all the way. This only undoes what the
+        // place left, so the items stay where `shift` says.
+        let leftover = axis.forward(ui.cursor()) - at;
+        if leftover != 0.0 {
+            ui.add_space(-leftover);
         }
+    }
+    let target = targets(&ctx, |t| t.previous).or(lifted.home);
+    let open = target == Some((list, index));
+    let key = id.with(("egcpkg_dnd::gap", lifted.generation));
+    let space = animate(ui, key, open, time, gap(ui, &axis, &lifted));
+    if space > 0.0 {
+        ui.add_space(space);
+    }
+    list_mut(&ctx, list, |l| l.shift += space);
+    Some(Item {
+        list,
+        index,
+        lifted: Some((lifted, target)),
+    })
+}
+/// Called by a draggable once it is drawn: records where it rests, and opens the gap
+/// after it if the lifted item lands at the end of the list.
+pub(crate) fn item_end(ui: &mut Ui, item: Item, id: Id, rect: Rect) {
+    let ctx = ui.ctx().clone();
+    let Some((axis, shift)) = list_mut(&ctx, item.list, |l| (l.axis, l.shift)) else {
+        return;
+    };
+    let rest = rect.translate(-axis.vector(shift));
+    list_mut(&ctx, item.list, |l| l.items.push((id, rest)));
+    let Some((lifted, target)) = item.lifted else {
+        return;
+    };
+    let time = list_mut(&ctx, item.list, |l| l.time).unwrap_or(0.0);
+    let last = item.index + 1 == count(&ctx, item.list, None);
+    let open = last && target == Some((item.list, item.index + 1));
+    let key = id.with(("egcpkg_dnd::gap_after", lifted.generation));
+    let space = animate(ui, key, open, time, gap(ui, &axis, &lifted));
+    if space > 0.0 {
+        // The cursor is already past the spacing after the item: the gap ends where the
+        // lifted item would, so the list grows by exactly the gap.
+        ui.add_space(space - axis.length(ui.spacing().item_spacing));
+    }
+    list_mut(&ctx, item.list, |l| l.shift += space);
+}
+
+/// Called by the lifted draggable instead of drawing in place. Closes its place in its
+/// list, and tells whether it is in one.
+pub(crate) fn hidden(ui: &mut Ui, group: &str, id: Id, lifted: &Lifted) -> bool {
+    let ctx = ui.ctx().clone();
+    let found = innermost(&ctx, group, |list| {
+        let index = list.items.iter().filter(|(item, _)| *item != id).count();
+        let axis = list.axis;
+        let rest = Rect::from_min_size(
+            axis.start(ui.cursor()) - axis.vector(list.shift),
+            lifted.size,
+        );
+        list.items.push((id, rest));
+        list.hidden_at = Some(axis.forward(ui.cursor()));
+        (list.id, index, axis)
     });
+    let Some((list, index, axis)) = found else {
+        return false;
+    };
+    let closed = gap(ui, &axis, lifted);
+    list_mut(&ctx, list, |l| l.shift -= closed);
+    Lifted {
+        home: Some((list, index)),
+        ..lifted.clone()
+    }
+    .store(&ctx);
+    true
 }
 
 /// The direction items run in: the layout's main direction.
+#[derive(Clone, Copy)]
 struct Axis {
     horizontal: bool,
     /// Right to left, or bottom up: later items come first on screen.
@@ -194,39 +383,30 @@ impl Axis {
         let (c, p) = (self.along(center), self.along(pointer));
         if self.reversed { c > p } else { c < p }
     }
-    /// Where an item's span starts and ends, in list order along the axis.
-    fn span(&self, rect: &Rect) -> (f32, f32) {
-        let (min, max) = if self.horizontal {
-            (rect.min.x, rect.max.x)
+    /// A length along the list.
+    fn length(&self, size: Vec2) -> f32 {
+        if self.horizontal { size.x } else { size.y }
+    }
+    /// A distance along the list, in screen space.
+    fn vector(&self, distance: f32) -> Vec2 {
+        let d = if self.reversed { -distance } else { distance };
+        if self.horizontal {
+            Vec2::new(d, 0.0)
         } else {
-            (rect.min.y, rect.max.y)
-        };
-        if self.reversed {
-            (max, min)
-        } else {
-            (min, max)
+            Vec2::new(0.0, d)
         }
     }
-    /// The line marking a drop before item `index` of `items`.
-    fn indicator(&self, items: &[Rect], index: usize, area: Rect, ui: &Ui) -> [Pos2; 2] {
-        let gap = if self.horizontal {
-            ui.spacing().item_spacing.x
-        } else {
-            ui.spacing().item_spacing.y
-        } / 2.0;
-        let step = if self.reversed { -gap } else { gap };
-        let at = match (index.checked_sub(1).map(|i| &items[i]), items.get(index)) {
-            (Some(before), Some(after)) => (self.span(before).1 + self.span(after).0) / 2.0,
-            (Some(before), None) => self.span(before).1 + step,
-            (None, Some(after)) => self.span(after).0 - step,
-            (None, None) => self.span(&area).0,
-        };
-        let cross = items.iter().fold(Rect::NOTHING, |all, r| all.union(*r));
-        let cross = if items.is_empty() { area } else { cross };
-        if self.horizontal {
-            [Pos2::new(at, cross.min.y), Pos2::new(at, cross.max.y)]
-        } else {
-            [Pos2::new(cross.min.x, at), Pos2::new(cross.max.x, at)]
+    /// Where a `Ui`'s cursor is, as a distance along the list.
+    fn forward(&self, cursor: Rect) -> f32 {
+        let at = self.along(self.start(cursor));
+        if self.reversed { -at } else { at }
+    }
+    /// The corner of a `Ui`'s cursor that the next item starts from.
+    fn start(&self, cursor: Rect) -> Pos2 {
+        match (self.horizontal, self.reversed) {
+            (true, true) => Pos2::new(cursor.max.x, cursor.min.y),
+            (false, true) => Pos2::new(cursor.min.x, cursor.max.y),
+            _ => cursor.min,
         }
     }
 }

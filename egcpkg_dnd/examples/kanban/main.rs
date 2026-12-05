@@ -344,6 +344,35 @@ mod tests {
     }
 
     #[test]
+    fn a_held_card_closes_its_column_and_opens_a_gap_in_the_other() {
+        let (ctx, mut view, mut state, rest) = load();
+        let y = |texts: &[(String, egui::Rect)], text| at(texts, text).y;
+        let step = y(&rest, "Add tests") - y(&rest, "Write the docs");
+        let from = at(&rest, "Write the docs");
+        let to = at(&rest, "Drag and drop") - egui::vec2(0.0, 4.0);
+        frame(
+            &ctx,
+            &mut view,
+            &mut state,
+            vec![Event::PointerMoved(from), button(from, true)],
+        );
+        for step in 1..=10 {
+            let pos = from + (to - from) * (step as f32 / 10.0);
+            frame(&ctx, &mut view, &mut state, vec![Event::PointerMoved(pos)]);
+        }
+        for _ in 0..30 {
+            frame(&ctx, &mut view, &mut state, vec![]);
+        }
+        let held = frame(&ctx, &mut view, &mut state, vec![]);
+        assert_eq!(y(&held, "Add tests"), y(&rest, "Write the docs"));
+        assert_eq!(y(&held, "Design the logo"), y(&rest, "Add tests"));
+        assert_eq!(y(&held, "Drag and drop"), y(&rest, "Drag and drop") + step);
+        frame(&ctx, &mut view, &mut state, vec![button(to, false)]);
+        frame(&ctx, &mut view, &mut state, vec![]);
+        assert_eq!(titles(&state)[1], ["Write the docs", "Drag and drop"]);
+    }
+
+    #[test]
     fn a_release_outside_every_area_changes_nothing() {
         let (ctx, mut view, mut state, texts) = load();
         let from = at(&texts, "Write the docs");

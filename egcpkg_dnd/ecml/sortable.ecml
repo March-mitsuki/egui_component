@@ -1,7 +1,8 @@
 <!-- A list whose <Draggable>s of its group are its items, in the direction of the layout
      around it. On a drop it writes the payload to `dropped` and where the item goes to
      `index`, counted without the item, then runs `on_drop`, which moves the data: remove
-     the item, then insert it at `index`. A line marks where a dragged item would land. -->
+     the item, then insert it at `index`. While an item is dragged, a gap opens where it
+     would land. -->
 define Props {
     dropped: &mut String,
     index: &mut i32,

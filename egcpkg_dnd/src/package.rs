@@ -13,12 +13,15 @@ use egui_component::ecml::{self, Cx, Package};
 ///
 /// ```html
 /// import Draggable from "egcpkg_dnd/draggable.ecml"
+/// import DragHandle from "egcpkg_dnd/drag_handle.ecml"
 /// import Droppable from "egcpkg_dnd/droppable.ecml"
 /// import Sortable from "egcpkg_dnd/sortable.ecml"
 /// ```
 ///
 /// - `<Draggable payload="..." group="" disabled>`: its content can be dragged, carrying
 ///   the String `payload`.
+/// - `<DragHandle>`: inside a Draggable, only its content starts a drag, so the rest
+///   of the Draggable may hold other Draggables.
 /// - `<Droppable :dropped="..." :on_drop="..." group="" disabled>`: a drop writes the
 ///   payload to the `&mut String` `dropped`, then runs the `fn()` `on_drop`.
 /// - `<Sortable :dropped="..." :index="..." :on_drop="..." group="" disabled>`: its
@@ -42,6 +45,10 @@ pub fn package<S: 'static>() -> Package<S> {
                     })
                     .response
                 })
+        })
+        .widget("drag_handle", |w| {
+            w.slots(["default"])
+                .show(|ui, cx| draggable::handle(ui, |ui| cx.slot("default", ui)).response)
         })
         .widget("droppable", |w| {
             w.model::<String>("dropped")
