@@ -5506,6 +5506,9 @@ struct Signup {
     rows: Vec<Todo>,
 }
 fn signup(template: &str) -> Result<View<Signup>, Error> {
+    signup_builder().load(Source::inline("form.ecml", template))
+}
+fn signup_builder() -> Builder<Signup> {
     View::<Signup>::builder()
         .model("name", |s| s.name.clone(), |s, v| s.name = v)
         .model("confirm", |s| s.confirm.clone(), |s, v| s.confirm = v)
@@ -5545,7 +5548,6 @@ fn signup(template: &str) -> Result<View<Signup>, Error> {
                     })
             },
         )
-        .load(Source::inline("form.ecml", template))
 }
 /// Whether the last frame drew an invalid border and an error message.
 fn shows_error(ctx: &egui::Context, v: &mut View<Signup>, state: &mut Signup) -> bool {
@@ -5773,6 +5775,301 @@ fn a_rust_widget_learns_whether_its_field_shows_an_error() {
         frame(&ctx, &mut v, &mut state, vec![], false);
     }
     assert_eq!(seen.get(), Some(false), "a fixed field is valid again");
+}
+
+/// A component wrapping a validated field: the caller chooses the rule.
+const CHECKED: &str = r#"define Props {
+    label: String,
+    value: &mut String,
+    rule: Validator,
+}
+<field :label="label" validate="rule"><text_edit e-model="value" /></field>"#;
+
+#[test]
+fn validator_props_check_fields_inside_components() {
+    let ctx = egui::Context::default();
+    let mut v = files(
+        signup_builder(),
+        &[
+            (
+                "form.ecml",
+                r#"import Checked from "./checked.ecml"
+import Relay from "./relay.ecml"
+<form id="f" @submit="save">
+    <Checked label="Name" :value="name" :rule="required" />
+    <layout e-for="row in rows">
+        <Relay :value="row.title" :rule="row.titled" />
+    </layout>
+    <button id="submit" @click="$submit">Save</button>
+</form>"#,
+            ),
+            ("checked.ecml", CHECKED),
+            (
+                "relay.ecml",
+                r#"import Checked from "./checked.ecml"
+define Props {
+    value: &mut String,
+    rule: Validator,
+}
+<Checked label="Title" :value="value" :rule="rule" />"#,
+            ),
+        ],
+    )
+    .unwrap();
+    let mut state = Signup {
+        rows: vec![todo(1, "One"), todo(2, "")],
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let submit = v.response("submit").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, submit);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(state.saved, 0);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let shown = texts(&out);
+    assert!(shown.iter().any(|t| t == "Name is required"), "{shown:?}");
+    assert_eq!(
+        shown.iter().filter(|t| *t == "Title is required").count(),
+        1,
+        "a row validator passed down two components checks its own row"
+    );
+    state.name = "Alice".into();
+    state.rows[1].title = "Two".into();
+    let submit = v.response("submit").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, submit);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(state.saved, 1);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn option_props_are_none_when_left_out_and_some_when_passed() {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let record = seen.clone();
+    let builder = signup_builder()
+        .bind("nick", |s: &Signup| {
+            (!s.confirm.is_empty()).then(|| s.confirm.clone())
+        })
+        .widget("probe", move |w| {
+            let record = record.clone();
+            w.prop::<Option<String>>("label").show(move |ui, cx| {
+                record.borrow_mut().push(cx.prop::<Option<String>>("label"));
+                ui.label("probe")
+            })
+        });
+    let ctx = egui::Context::default();
+    let mut v = files(
+        builder,
+        &[
+            (
+                "form.ecml",
+                r#"import Opt from "./opt.ecml"
+<layout>
+    <Opt id="a" />
+    <Opt id="b" label="Hi {{ name }}" :width="200.0" :on_click="save" />
+    <Opt id="c" :label="nick" :on_click="none" :rule="none" />
+    <form><Opt id="d" :rule="required" /></form>
+</layout>"#,
+            ),
+            (
+                "opt.ecml",
+                r#"define Props {
+    label: Option<String>,
+    width: Option<f32>,
+    on_click: Option<fn()>,
+    rule: Option<Validator>,
+}
+<layout>
+    <x-probe :label="label" />
+    <button id="button" :width="width" :tooltip="label" @click="on_click">B</button>
+    <field label="Name" validate="rule"><text_edit e-model="name" /></field>
+</layout>"#,
+            ),
+        ],
+    )
+    .unwrap();
+    let mut state = Signup {
+        name: "Ann".into(),
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(
+        seen.borrow()[..4],
+        [None, Some("Hi Ann".into()), None, None],
+        "left out or none is None; text is Some; an empty Option binding is None"
+    );
+    let width =
+        |v: &View<Signup>, id: &str| v.response(&format!("{id}.button")).unwrap().rect.width();
+    assert_eq!(width(&v, "b"), 200.0);
+    assert!(
+        width(&v, "a") < 200.0,
+        "an unset width sizes the button by its text"
+    );
+    for id in ["a", "c", "b"] {
+        let at = v.response(&format!("{id}.button")).unwrap().rect.center();
+        click_at(&ctx, &mut v, &mut state, at);
+    }
+    assert_eq!(state.saved, 1, "only the instance given a handler runs one");
+
+    state.confirm = "Nan".into();
+    seen.borrow_mut().clear();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(
+        seen.borrow()[2],
+        Some("Nan".into()),
+        "an Option binding passes through"
+    );
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn validator_and_option_prop_mistakes_are_load_errors() {
+    let load = |props: &str, body: &str, root: &str| {
+        files(
+            signup_builder().widget("act", |w| w.handler("on").show(|ui, _| ui.label("act"))),
+            &[
+                (
+                    "form.ecml",
+                    &format!("import C from \"./c.ecml\"\n<form>\n{root}\n</form>"),
+                ),
+                ("c.ecml", &format!("define Props {{ {props} }}\n{body}")),
+            ],
+        )
+        .err()
+        .map(|e| e.message)
+        .unwrap_or_default()
+    };
+    let field = r#"<field label="N" validate="rule"><text_edit e-model="name" /></field>"#;
+    for (props, body, root, message) in [
+        (
+            "rule: Validator",
+            field,
+            r#"<C rule="required" />"#,
+            "pass a validator with :rule",
+        ),
+        (
+            "rule: Validator",
+            field,
+            r#"<C :rule="save" />"#,
+            "unknown validator 'save'",
+        ),
+        (
+            "rule: Validator",
+            field,
+            r#"<C :rule="none" />"#,
+            "declare it as Option<Validator>",
+        ),
+        (
+            "rule: Validator",
+            field,
+            r#"<C />"#,
+            "needs prop 'rule' (Validator)",
+        ),
+        (
+            "on: fn()",
+            r#"<button @click="on">B</button>"#,
+            r#"<C :on="required" />"#,
+            "unknown handler 'required'",
+        ),
+        (
+            "rule: Validator",
+            r#"<button @click="rule">B</button>"#,
+            r#"<C :rule="required" />"#,
+            "prop 'rule' is Validator, not fn()",
+        ),
+        (
+            "on: fn()",
+            r#"<field label="N" validate="on"><text_edit e-model="name" /></field>"#,
+            r#"<C :on="save" />"#,
+            "prop 'on' is fn(), not Validator",
+        ),
+        (
+            "label: Option<String>",
+            r#"<text>{{ label }}</text>"#,
+            "<C />",
+            "only optional attributes and Option props accept",
+        ),
+        (
+            "label: Option<String>",
+            r#"<button :aria_label="label">B</button>"#,
+            r#"<C :label="1" />"#,
+            "not text",
+        ),
+        (
+            "label: Option<i32>",
+            r#"<button :width="label">B</button>"#,
+            "<C />",
+            "has type i32",
+        ),
+        (
+            "on: Option<fn()>",
+            r#"<x-act :on="on" />"#,
+            r#"<C :on="save" />"#,
+            "Option<fn()>, which may be none",
+        ),
+        (
+            "rule: Option<Validator>",
+            r#"<button @click="rule">B</button>"#,
+            "<C />",
+            "prop 'rule' is Option<Validator>, not fn()",
+        ),
+        (
+            "flag: Option<bool>",
+            "<layout />",
+            "<C />",
+            "Option<bool> is not a prop type",
+        ),
+        (
+            "tint: Option<Color>",
+            "<layout />",
+            "<C />",
+            "Option<Color> is not a prop type",
+        ),
+        (
+            "n: Option<&mut i32>",
+            "<layout />",
+            "<C />",
+            "Option<&mut i32> is not a prop type",
+        ),
+        (
+            "n: Option<i32> = 4",
+            "<layout />",
+            "<C />",
+            "left out, it is none",
+        ),
+        ("n: Option<i32", "<layout />", "<C />", "expected '>'"),
+    ] {
+        let got = load(props, body, root);
+        assert!(got.contains(message), "{props} / {body} / {root}: {got}");
+    }
+    // An unset Option<Validator> leaves the field unvalidated, so no form is needed.
+    let ok = files(
+        signup_builder(),
+        &[
+            ("form.ecml", "import C from \"./c.ecml\"\n<C />"),
+            (
+                "c.ecml",
+                &format!("define Props {{ rule: Option<Validator> }}\n{field}"),
+            ),
+        ],
+    );
+    assert!(ok.is_ok(), "{:?}", ok.err());
+    let error = files(
+        signup_builder(),
+        &[
+            (
+                "form.ecml",
+                "import C from \"./c.ecml\"\n<C :rule=\"required\" />",
+            ),
+            (
+                "c.ecml",
+                &format!("define Props {{ rule: Option<Validator> }}\n{field}"),
+            ),
+        ],
+    )
+    .err()
+    .unwrap();
+    assert!(error.message.contains("belongs inside <form>"), "{error}");
 }
 
 #[derive(Default)]

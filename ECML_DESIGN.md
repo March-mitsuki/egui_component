@@ -577,9 +577,10 @@ define Slots {
   are required. Types are explicit, as in Rust: `String`, `bool`, `i8`, `u8`,
   `i32`, `i64`, `f32`, `icon`, `Color` (a `$theme.colors.<scale>`, as button's
   `color` takes; `theme::Color` in Rust), `Color32` (one `$theme` color), `&mut T`
-  (a writable value for `e-model`), `fn()` (a handler), `Row<list>` and
-  `List<list>` (a row of, or a whole, registered list; child lists are written
-  `Row<projects.tasks>`). Defaults are literals of scalar and color types only.
+  (a writable value for `e-model`), `fn()` (a handler), `Validator` (a validator,
+  for `<field validate>`), `Row<list>` and `List<list>` (a row of, or a whole,
+  registered list; child lists are written `Row<projects.tasks>`), and `Option<T>`
+  (see below). Defaults are literals of scalar and color types only.
   `:` is reserved for types; a later optional annotation form needs no new syntax.
 - Callers pass a constant with `name="..."` (text interpolates) and anything else
   with `:name="..."`. A `:` value is one name or literal: conditions are accepted
@@ -593,6 +594,42 @@ define Slots {
   is passed (against the caller's registrations) and where it is used (against the
   declared type). `Row`/`List` types compare by the registered list, so a row of
   `projects.tasks` is not a `Row<todos>`.
+- A `Validator` prop is the caller's validator: a registered one, a row's
+  (`:rule="todo.title_ok"`, checked against the caller's row) or another
+  `Validator` prop, always passed by name with `:rule="..."`. The component uses
+  it only in `<field validate="rule">` or passes it on. Its signature is fixed,
+  `Result<(), String>` as `.validator` and `FormUi::field` take, so the type is a
+  name rather than a function type the author could vary.
+- `Option<T>` props follow "Optional values and none": the prop is an optional
+  target for its caller and an `Option` value inside the component. `T` is
+  `String`, a number type, `icon`, `fn()` or `Validator`; `Option<bool>` is
+  rejected (a bool prop is a condition, so pass `false`), as are colors (use a
+  default), `&mut`, `Row` and `List`.
+  - The caller may leave it out or pass `:name="none"`; it takes no `= default`,
+    since left out it is none. A `T` value, literal or binding is wrapped in
+    `Some`, and an `Option<T>` binding passes as it is.
+  - Inside, it goes only where an `Option` binding may: optional attributes, Rust
+    widget `Option<T>` props and other `Option` props. An `Option<fn()>` goes on
+    events (`@click="on_click"`; none draws no handler) and an `Option<Validator>`
+    on `validate` (none leaves the field unvalidated, so it need not be inside a
+    `<form>`). Interpolation, conditions, required attributes, Rust widget
+    handlers and `Validator` props reject them; to test whether one was passed,
+    pass a `bool` too.
+  - Unset props are known at compile time, so they cost nothing at runtime: the
+    attribute, event or `validate` is simply absent. Only an `Option` binding is
+    decided per pass, as on any optional attribute.
+
+```html
+define Props {
+    label: String,
+    value: &mut String,
+    rule: Option<Validator>,
+    placeholder: Option<String>,
+}
+<field :label="label" validate="rule">
+    <text_edit e-model="value" :placeholder="placeholder" />
+</field>
+```
 - Scope: a frame (the root file, or one instance) sees its own props, then the
   View's registrations. Props shadow registrations; loop aliases may not collide
   with either. Loop aliases and `$contains_*` ids resolve only in the frame that
@@ -1178,8 +1215,8 @@ segmented_control and select share these rules for their choices:
   traversal.
 - Validators are registered with `.validator(name, |s| -> Result<(), String>)`, and
   a row's with `RowBuilder::validator(name, |s, row| ...)`. They have their own
-  namespace, are used only by `validate`, and cannot be passed as props. Like
-  getters, they run every pass and must not have side effects.
+  namespace, are used only by `validate`, and reach components as `Validator`
+  props. Like getters, they run every pass and must not have side effects.
 - `<field validate="...">` must be inside a `<form>` (component expansions and slot
   contents count), or loading fails. The field goes through
   `FormUi::field_with_error`: the control is drawn, then the state is validated on
@@ -1336,8 +1373,8 @@ View::<State>::builder()
     getter; ECML defines no implicit rule such as "none is false".
 - `.model()` may register an `Option<T>` too, but for now only select's
   `e-model` takes an `Option<String>` model (see Select); any other `e-model` or
-  `&mut` prop rejects an Option model. `Option<T>` in an ECML component's
-  `define Props` is left for later and will follow the same rules.
+  `&mut` prop rejects an Option model. ECML components declare `Option<T>` props
+  under the same rules (see "Components").
 
 ## Rust widgets (x- tags)
 
@@ -1540,7 +1577,9 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
 - Scope: a package's files see their own props, the package's own widgets, its
   dependencies' files and `$theme`; never the application's bindings, handlers,
   validators, lists or widgets, which an unknown-name error points out. Callers
-  pass data in as props, so a package works in any application, and its widgets
+  pass data in as props, validators included (`Validator` props, so a package's
+  inputs take part in the application's forms), so a package works in any
+  application, and its widgets
   are generic over the state type and reach the caller through model and handler
   props. Widget names are per package, so two packages, or a package and the
   application, may each register `x-drop_zone`.

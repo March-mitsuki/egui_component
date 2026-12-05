@@ -308,9 +308,26 @@ define Slots {
 
 - `import Name from "./path.ecml"`：一行一个，不加分号。路径相对于写 import 的文件，以 `./` 或 `../` 开头，按字面规范化（不解析符号链接），因此每个文件只有一个名字。以包名开头的路径（如 `"egcpkg_dnd/draggable.ecml"`）指向已注册的包里的文件（见“包”）。名字由作者决定，只要不是内置标签（见 `template/registry.rs` 的 `BUILT_INS`）即可，不做规范化，也不要求和文件名一致。同一个文件里重复导入同一个名字会报错。
 - `define Props { ... }` 和 `define Slots { ... }`：每种最多一个，和 import 的先后顺序不限；其他 `define` 名字一律报错，把这个关键字留给以后的块。各项用逗号分隔，结尾逗号可写可不写，块内可以写注释。根文件两者都不能声明，因为 `View::show` 既不传 props 也不填 slot。
-- prop 写成 `name: Type`，可以跟 `= 字面量` 作为默认值；没有默认值的 prop 是必填的。类型必须显式写出，和 Rust 一样：`String`、`bool`、`i8`、`u8`、`i32`、`i64`、`f32`、`icon`、`Color`（`$theme.colors.<scale>` 色阶，和 button 的 `color` 一样，对应 Rust 的 `theme::Color`）、`Color32`（一个 `$theme` 颜色）、`&mut T`（供 `e-model` 写入的值）、`fn()`（handler）、`Row<list>` 和 `List<list>`（已注册列表的一行或整个列表；子列表写成 `Row<projects.tasks>`）。默认值只能是标量和颜色类型的字面量。`:` 留给类型使用，以后加可选的类型标注不需要新语法。
+- prop 写成 `name: Type`，可以跟 `= 字面量` 作为默认值；没有默认值的 prop 是必填的。类型必须显式写出，和 Rust 一样：`String`、`bool`、`i8`、`u8`、`i32`、`i64`、`f32`、`icon`、`Color`（`$theme.colors.<scale>` 色阶，和 button 的 `color` 一样，对应 Rust 的 `theme::Color`）、`Color32`（一个 `$theme` 颜色）、`&mut T`（供 `e-model` 写入的值）、`fn()`（handler）、`Validator`（校验函数，供 `<field validate>` 使用）、`Row<list>` 和 `List<list>`（已注册列表的一行或整个列表；子列表写成 `Row<projects.tasks>`），以及 `Option<T>`（见下文）。默认值只能是标量和颜色类型的字面量。`:` 留给类型使用，以后加可选的类型标注不需要新语法。
 - 调用方用 `name="..."` 传常量（文本支持插值），其他值用 `:name="..."`。`:` 的值只能是一个名字或字面量：`bool` prop 可以接收条件，其他计算放在 Rust 的 bind 里。实例上写 `@` 属性会报错，handler 通过 `fn()` prop 传入。
 - prop 是编译期解析的别名，而不是副本。`&mut` prop 就是调用方的可写路径，`fn()` prop 是调用方的 handler，`Row` prop 是调用方的循环行（它的 `Ref::Row` 深度），`bool` prop 是调用方的条件。可写路径可以传给 `T` prop，就像 `&mut` 可以当 `&` 用；传给 `&mut T` 的必须是可写路径。类型在传入处（按调用方的注册）和使用处（按声明的类型）都严格检查。`Row`/`List` 类型按注册的列表比较，所以 `projects.tasks` 的行不是 `Row<todos>`。
+- `Validator` prop 是调用方的校验函数：注册的校验函数、行校验函数（`:rule="todo.title_ok"`，按调用方的行校验），或者另一个 `Validator` prop，总是用 `:rule="..."` 传名字。组件里只能用在 `<field validate="rule">` 上，或者继续往下传。它的签名是固定的，和 `.validator`、`FormUi::field` 一样是 `Result<(), String>`，所以类型写成一个名字，而不是作者可以随意改写的函数类型。
+- `Option<T>` prop 沿用“可选值与 none”：对调用方它是可选目标，在组件里它是 `Option` 值。`T` 可以是 `String`、数字类型、`icon`、`fn()` 或 `Validator`。`Option<bool>` 会报错（bool prop 是条件，没有值时传 `false`），颜色（用默认值）、`&mut`、`Row` 和 `List` 也不行。
+  - 调用方可以不写，也可以写 `:name="none"`；它不能写 `= 默认值`，因为不写就是 none。传 `T` 的值、字面量或 binding 时自动包成 `Some`，`Option<T>` 的 binding 原样传入。
+  - 组件里，它只能用在 `Option` binding 能用的地方：可选属性、Rust 控件的 `Option<T>` prop 和其他 `Option` prop。`Option<fn()>` 用在事件上（`@click="on_click"`，none 时没有 handler），`Option<Validator>` 用在 `validate` 上（none 时字段不校验，所以也不必放在 `<form>` 里）。插值、条件、必填属性、Rust 控件的 handler 和 `Validator` prop 都不接受。要判断有没有传，就再传一个 `bool`。
+  - 没有传的 prop 在编译期就已确定，运行时没有开销：对应的属性、事件或 `validate` 直接不存在。只有 `Option` binding 要每个 pass 判断，和其他可选属性一样。
+
+```html
+define Props {
+    label: String,
+    value: &mut String,
+    rule: Option<Validator>,
+    placeholder: Option<String>,
+}
+<field :label="label" validate="rule">
+    <text_edit e-model="value" :placeholder="placeholder" />
+</field>
+```
 - 作用域：一个 frame（根文件或一个实例）先看自己的 props，再看 View 的注册项。prop 会遮蔽同名注册项；循环别名不能和两者重名。循环别名和 `$contains_*` 的 id 只在写它们的 frame 中解析；组件看不到调用方的循环变量，只能通过 props 拿到。
 - 身份：每个实例都会给它内部写的 id 加前缀，所以实例之间不会冲突。标签上写了 id 时，前缀是 `<id>.`，而且组件的根元素使用标签上的 id，因此调用方的 `$contains_pointer.<id>` 和 `View::response("<id>")` 看到的是根元素，`View::response("<id>.<inner>")` 看到的是其中的元素。没有 id 时，前缀是实例的结构路径。结构路径在实例路径之下延伸，所以自动 ID 和其他元素一样跟随它。根元素是 template、slot、循环或这类组件的组件，没有自己的区域。
 - slot：`<slot />` 绘制默认 slot，`<slot name="x">` 绘制 slot `x`，都必须在 `define Slots` 中声明。调用方直接写的子元素填充 `default`；标签里直接写的 `<template #x>` 填充 `x`，并且不能带其他属性。填充未声明的 slot、同一个 slot 填两次、零散内容和 `<template #default>` 混用，都会报错。slot 的内容在调用方的 frame 中编译，使用调用方的名字、别名和 id，循环深度也是调用方的；`<slot>` 的子元素是后备内容，在组件的 frame 中编译。每个 slot 最多绘制一次，且不能在组件的 `e-for` 里，这样调用方的 id 保持唯一，slot 内容也不会按行重复。作用域 slot（组件把数据传给内容）留作未来工作，届时给 `define Slots` 的条目加参数即可。
@@ -578,7 +595,7 @@ segmented_control 和 select 的选项使用同一套规则：
 ```
 
 - 映射到 `crate::form`，相当于 `Form::show_with_data`：状态本身就是草稿，控件照常通过 `e-model` 写入，View 不另存一份草稿。重置后恢复草稿是 Rust 的事，所以 `@reset` 交给应用处理。`FormState` 存在 egui memory 里，key 是表单的 ECML 身份（循环里再加上行 key）加上 `"ecml_form"`。`FormUi` 持有自己的 `FormState`，所以运行时在遍历期间把正在绘制的表单放在一个栈上。
-- 校验函数用 `.validator(name, |s| -> Result<(), String>)` 注册，行的校验函数用 `RowBuilder::validator(name, |s, row| ...)` 注册。它们有自己的命名空间，只有 `validate` 会用到，不能作为 prop 传递。和 getter 一样，校验函数每个 pass 都会执行，不应有副作用。
+- 校验函数用 `.validator(name, |s| -> Result<(), String>)` 注册，行的校验函数用 `RowBuilder::validator(name, |s, row| ...)` 注册。它们有自己的命名空间，只有 `validate` 会用到，通过 `Validator` prop 传给组件。和 getter 一样，校验函数每个 pass 都会执行，不应有副作用。
 - `<field validate="...">` 必须写在 `<form>` 里（组件展开和 slot 内容都算），否则加载报错。字段按 `FormUi::field_with_error` 处理：先画出控件，再在同一个 pass 校验状态。key 是 field 的 ECML 身份，所以循环里的每一行各自校验。field 显示错误时，错误文字画在 field 下方；字段里的 text_edit 或 select 会和模板里写的 `is_invalid` 取「或」后标红，Rust 控件则通过 `cx.invalid()` 得知。被 `e-if` 隐藏的字段不参与校验。
 - `$submit` 和 `$reset` 是内置处理函数，用法与 `$close` 相同。直接写在 `@` 属性上时，不带 id 的写法必须在 `<form>` 里，作用于所在的表单；带 id 的写法 `$submit.<id>` 和 `$reset.<id>` 可以写在任何地方，但 id 必须指向同一帧（同一文件）里的 `<form>`，规则与 `$contains_pointer.<id>` 相同，循环里只能指向同一行。处理函数在遍历时执行：如果目标表单正在绘制（按钮在表单里），这一 pass 就生效；否则写入 memory 中的 `FormState`，等表单下一次显示时生效。
 - 只有帧的第一个 pass 会把 `FormState` 写回 memory，`@submit` 和 `@reset` 也只在第一个 pass 排队。这样，第一个 pass 末尾才发出的请求会留到下一帧的第一个 pass 处理，不会被不执行 handler 的后续 pass 消耗掉。`submit_on_enter` 映射到 `Form::submit_on_enter`，默认 `true`。表单不能嵌套。
@@ -651,7 +668,7 @@ View::<State>::builder()
   - `T` 的 binding 或字面量可以用在可选目标上，自动包成 `Some`，就像可写路径可以传给 `T` prop。
   - `Option<T>` 的 binding 只能用在可选目标上，不会自动解包；用在必填目标上会报错。
   - `{{ }}` 插值、`e-if` 和条件中的 term 不接受 `Option`：没有值时显示什么、条件算真还是假，在 Rust getter 里决定，ECML 不定义"空值为假"之类的隐式规则。
-- `.model()` 也可以注册 `Option<T>`，但目前只有 select 的 `e-model` 接受 `Option<String>` model（见“Select”）；其他 `e-model` 和 `&mut` prop 使用 Option model 会报错。ECML 组件的 `define Props` 支持 `Option<T>` 留作以后，届时沿用同样的规则。
+- `.model()` 也可以注册 `Option<T>`，但目前只有 select 的 `e-model` 接受 `Option<String>` model（见“Select”）；其他 `e-model` 和 `&mut` prop 使用 Option model 会报错。ECML 组件的 `define Props` 按同样的规则声明 `Option<T>` prop（见“组件”）。
 
 ## Rust 控件（x- 标签）
 
@@ -778,7 +795,7 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
 
 - 解析：查找、版本选择和编译都由 Cargo 完成，`.package(...)` 再把包的文件交给 View，所以运行时从不搜索磁盘。不以 `./` 或 `../` 开头的 import 路径就是 `package/path`：第一段是包名，其余是包内路径。错误信息里包的文件显示为 `package/path`。
 - 包名：取包 crate 的 `CARGO_CRATE_NAME`，也就是 `use` 时的写法（即使 crate 以 `egcpkg-dnd` 发布，包名也是 `egcpkg_dnd`）。
-- 作用域：包里的文件只能看到自己的 props、本包的控件、依赖包的文件和 `$theme`，看不到应用的 binding、handler、validator、list 和控件，名字找不到时报错会说明这一点。数据由调用方通过 props 传入，所以包能用在任何应用里；包的控件对状态类型泛型，通过 model 和 handler prop 访问调用方。控件名按包隔离，两个包，或者包和应用，都可以各自注册 `x-drop_zone`。
+- 作用域：包里的文件只能看到自己的 props、本包的控件、依赖包的文件和 `$theme`，看不到应用的 binding、handler、validator、list 和控件，名字找不到时报错会说明这一点。数据由调用方通过 props 传入，校验函数也一样（`Validator` prop，所以包里的输入控件能参与应用的表单），所以包能用在任何应用里；包的控件对状态类型泛型，通过 model 和 handler prop 访问调用方。控件名按包隔离，两个包，或者包和应用，都可以各自注册 `x-drop_zone`。
 - 可见性：应用的文件可以 import 应用注册的包；包的文件可以 import 包内自己的文件（相对路径不能越出包）和它 `.depends` 的包，就像 Rust 代码只能 `use` 声明过的依赖。
 - 依赖随包一起注册。View 把它们展开，同名的只留一份：文件、控件名和依赖都相同就是同一个包，否则加载时报错，这通常说明 Cargo 编译了它的两个版本。同一个包注册两次也会报错。
 - v1 不支持：包注册 binding、handler、validator 或 list（它们依赖状态类型），以及包组件使用 `Row<list>`、`List<list>` 类型的 prop（它们引用的是应用的 list）。泛型的行 prop 可以以后再加。

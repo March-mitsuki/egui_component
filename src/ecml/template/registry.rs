@@ -493,9 +493,10 @@ impl Namespace {
                 },
                 "Color" => PropTy::Scale,
                 "Color32" => PropTy::Color,
+                "Validator" => PropTy::Validator,
                 _ => {
                     return Err(format!(
-                        "unknown type '{name}'; props take String, bool, i8, u8, i32, i64, f32, icon, Color, Color32, &mut T, fn(), Row<list> or List<list>"
+                        "unknown type '{name}'; props take String, bool, i8, u8, i32, i64, f32, icon, Color, Color32, &mut T, fn(), Validator, Row<list>, List<list> or Option<T>"
                     ));
                 }
             })
@@ -516,6 +517,26 @@ impl Namespace {
             PropType::Fn => PropTy::Handler,
             PropType::Row(path) => PropTy::Row(list(path)?),
             PropType::List(path) => PropTy::List(list(path)?),
+            PropType::Option(inner) => PropTy::Option(match self.prop_type(inner)? {
+                PropTy::Value {
+                    kind,
+                    writable: false,
+                } if kind != ValueKind::Bool => Opt::Value(kind),
+                PropTy::Handler => Opt::Handler,
+                PropTy::Validator => Opt::Validator,
+                PropTy::Value {
+                    kind: ValueKind::Bool,
+                    writable: false,
+                } => {
+                    return Err("Option<bool> is not a prop type: a bool prop is a condition, so write bool and pass false when unset".into());
+                }
+                other => {
+                    return Err(format!(
+                        "Option<{}> is not a prop type; Option takes String, a number, icon, fn() or Validator",
+                        other.describe()
+                    ));
+                }
+            }),
         })
     }
 }

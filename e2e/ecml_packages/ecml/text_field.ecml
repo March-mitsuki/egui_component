@@ -1,0 +1,11 @@
+<!-- A labelled text input. Inside a form, pass a validator to check it; leave `rule` out
+     anywhere else. -->
+define Props {
+    label: String,
+    value: &mut String,
+    rule: Option<Validator>,
+    placeholder: Option<String>,
+}
+<field :label="label" validate="rule">
+    <text_edit e-model="value" :placeholder="placeholder" />
+</field>

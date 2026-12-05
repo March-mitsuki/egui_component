@@ -33,8 +33,20 @@ pub(super) enum PropTy<'r> {
     /// `Color32`: one color such as `$theme.colors.gray.l7`.
     Color,
     Handler,
+    /// `Validator`: a validator for `<field validate>`.
+    Validator,
     Row(&'r ListNames),
     List(&'r ListNames),
+    /// `Option<T>`: left out or `none`, it is unset.
+    Option(Opt),
+}
+/// What an `Option` prop holds when it is set.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Opt {
+    /// A value other than bool: the caller's binding (`Option` too), literal or text.
+    Value(ValueKind),
+    Handler,
+    Validator,
 }
 impl PropTy<'_> {
     pub(super) fn describe(&self) -> String {
@@ -45,8 +57,12 @@ impl PropTy<'_> {
             Self::Scale => "Color".into(),
             Self::Color => "Color32".into(),
             Self::Handler => "fn()".into(),
+            Self::Validator => "Validator".into(),
             Self::Row(list) => format!("Row<{}>", list.path),
             Self::List(list) => format!("List<{}>", list.path),
+            Self::Option(Opt::Value(kind)) => format!("Option<{kind}>"),
+            Self::Option(Opt::Handler) => "Option<fn()>".into(),
+            Self::Option(Opt::Validator) => "Option<Validator>".into(),
         }
     }
 }
@@ -65,6 +81,9 @@ pub(super) enum PropValue<'r> {
     Scale(ThemeScale),
     Color(ThemeColor),
     Handler(Ref),
+    Validator(Ref),
+    /// An `Option` prop left unset.
+    None,
     Row {
         depth: usize,
         names: &'r ListNames,
@@ -207,6 +226,10 @@ pub(super) fn default_value<'r>(ty: PropTy<'r>, raw: &str) -> Result<PropValue<'
         } if kind != ValueKind::Icon => number_value(kind, raw).map(PropValue::Lit),
         PropTy::Scale => theme_scale(raw).map(PropValue::Scale),
         PropTy::Color => theme_color(raw).map(PropValue::Color),
+        PropTy::Option(_) => Err(format!(
+            "an {} prop takes no default; left out, it is none",
+            ty.describe()
+        )),
         ty => Err(format!(
             "a {} prop takes no default; the caller always passes it",
             ty.describe()
@@ -250,6 +273,8 @@ pub(super) enum Scalar {
     Lit(Value),
     Text(Vec<TextPart>),
     Bool(BoolExpr),
+    /// An `Option` prop left unset, which only optional attributes accept.
+    None,
 }
 pub(super) struct Compiler<'r> {
     pub(super) registry: &'r Registry,

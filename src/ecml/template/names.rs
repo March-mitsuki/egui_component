@@ -40,6 +40,30 @@ impl<'r> Compiler<'r> {
             ));
         }
         if let Some((ty, value)) = self.current().props.get(name) {
+            if let PropTy::Option(Opt::Value(actual)) = *ty {
+                self.check(e, attr, &format!("prop '{name}'"), actual, kind)?;
+                if writable {
+                    return Err(self.error(
+                        e,
+                        attr,
+                        format!("prop '{name}' is {}, which e-model cannot write; declare it as &mut {actual}", ty.describe()),
+                    ));
+                }
+                if !optional {
+                    return Err(self.error(
+                        e,
+                        attr,
+                        format!("prop '{name}' is {}, which only optional attributes and Option props accept; declare it as {actual}, with a default if callers may leave it out", ty.describe()),
+                    ));
+                }
+                return Ok(match value {
+                    PropValue::Ref(r) => Scalar::Ref(*r),
+                    PropValue::Lit(v) => Scalar::Lit(v.clone()),
+                    PropValue::Text(t) => Scalar::Text(t.clone()),
+                    PropValue::None => Scalar::None,
+                    _ => unreachable!("Option value props hold values"),
+                });
+            }
             let PropTy::Value {
                 kind: actual,
                 writable: can_write,
@@ -134,29 +158,32 @@ impl<'r> Compiler<'r> {
         Ok(())
     }
     /// A name shown as text: `{{ name }}`, or `:aria_label="name"`, where an `optional`
-    /// attribute also takes an `Option` binding.
+    /// attribute also takes an `Option` binding or prop; `None` is an unset `Option` prop.
     pub(super) fn text_parts(
         &self,
         e: &Element,
         attr: &str,
         name: &str,
         optional: bool,
-    ) -> Result<Vec<TextPart>, Error> {
-        Ok(match self.scalar(e, attr, name, None, false, optional)? {
-            Scalar::Ref(r) | Scalar::Bool(BoolExpr::Binding(r, false)) => {
-                vec![TextPart::Binding(r)]
-            }
-            Scalar::Lit(v) => vec![TextPart::Literal(v.to_string())],
-            Scalar::Text(t) => t,
-            Scalar::Bool(BoolExpr::Literal(b)) => vec![TextPart::Literal(b.to_string())],
-            Scalar::Bool(_) => {
-                return Err(self.error(
+    ) -> Result<Option<Vec<TextPart>>, Error> {
+        Ok(Some(
+            match self.scalar(e, attr, name, None, false, optional)? {
+                Scalar::None => return Ok(None),
+                Scalar::Ref(r) | Scalar::Bool(BoolExpr::Binding(r, false)) => {
+                    vec![TextPart::Binding(r)]
+                }
+                Scalar::Lit(v) => vec![TextPart::Literal(v.to_string())],
+                Scalar::Text(t) => t,
+                Scalar::Bool(BoolExpr::Literal(b)) => vec![TextPart::Literal(b.to_string())],
+                Scalar::Bool(_) => {
+                    return Err(self.error(
                     e,
                     attr,
                     format!("prop '{name}' is given a condition, which can be tested but not shown as text"),
                 ));
-            }
-        })
+                }
+            },
+        ))
     }
     /// The depth and list of the loop whose alias is `alias`, or of a `Row` prop. Aliases
     /// exist only inside their loop, including inside loops nested in it, and only in the
@@ -199,7 +226,74 @@ impl<'r> Compiler<'r> {
                 "$close closes the dialog or drawer it is drawn in, so it belongs inside <dialog> or <drawer>",
             ));
         }
-        self.action(e, attr, name).map(Some)
+        self.optional_action(e, attr, name, false)
+    }
+    /// A handler for an optional place: an event, or an `Option<fn()>` prop. `None` is an
+    /// unset `Option<fn()>` prop, or with `literal` the word `none`.
+    pub(super) fn optional_action(
+        &self,
+        e: &Element,
+        attr: &str,
+        name: &str,
+        literal: bool,
+    ) -> Result<Option<Ref>, Error> {
+        if literal && name == "none" {
+            return Ok(None);
+        }
+        match self.current().props.get(name) {
+            Some((PropTy::Option(Opt::Handler), PropValue::Handler(r))) => Ok(Some(*r)),
+            Some((PropTy::Option(Opt::Handler), _)) => Ok(None),
+            _ => self.action(e, attr, name).map(Some),
+        }
+    }
+    /// A validator: a prop, `alias.name` for a row's, or a registered one. `None` is an
+    /// unset `Option<Validator>` prop, or the word `none`; only an `optional` place takes them.
+    pub(super) fn validator_ref(
+        &self,
+        e: &Element,
+        attr: &str,
+        name: &str,
+        optional: bool,
+    ) -> Result<Option<Ref>, Error> {
+        if name == "none" {
+            return if optional {
+                Ok(None)
+            } else {
+                Err(self.error(
+                    e,
+                    attr,
+                    "this prop is Validator, so it cannot be none; declare it as Option<Validator>",
+                ))
+            };
+        }
+        if let Some((ty, value)) = self.current().props.get(name) {
+            return match (ty, value) {
+                (PropTy::Validator, PropValue::Validator(r)) => Ok(Some(*r)),
+                (PropTy::Option(Opt::Validator), _) if !optional => Err(self.error(
+                    e,
+                    attr,
+                    format!("prop '{name}' is Option<Validator>, which may be none; pass it to an Option<Validator> prop or use it in validate"),
+                )),
+                (PropTy::Option(Opt::Validator), PropValue::Validator(r)) => Ok(Some(*r)),
+                (PropTy::Option(Opt::Validator), _) => Ok(None),
+                _ => Err(self.error(
+                    e,
+                    attr,
+                    format!("prop '{name}' is {}, not Validator", ty.describe()),
+                )),
+            };
+        }
+        let found = if let Some((alias, field)) = name.split_once('.') {
+            let (depth, list) = self.row_list(e, attr, alias)?;
+            list.validators
+                .get(field)
+                .map(|&index| Ref::Row { depth, index })
+        } else {
+            self.names().validators.get(name).map(|i| Ref::Root(*i))
+        };
+        found
+            .map(Some)
+            .ok_or_else(|| self.error(e, attr, self.unknown(format!("unknown validator '{name}'"))))
     }
     pub(super) fn action(&self, e: &Element, attr: &str, name: &str) -> Result<Ref, Error> {
         if name == "$close" {
@@ -213,8 +307,13 @@ impl<'r> Compiler<'r> {
             return self.form_handler(e, attr, name, rest);
         }
         if let Some((ty, value)) = self.current().props.get(name) {
-            return match value {
-                PropValue::Handler(r) => Ok(*r),
+            return match (ty, value) {
+                (PropTy::Handler, PropValue::Handler(r)) => Ok(*r),
+                (PropTy::Option(Opt::Handler), _) => Err(self.error(
+                    e,
+                    attr,
+                    format!("prop '{name}' is Option<fn()>, which may be none; use it in an event such as @click, or pass it to an Option<fn()> prop"),
+                )),
                 _ => Err(self.error(
                     e,
                     attr,

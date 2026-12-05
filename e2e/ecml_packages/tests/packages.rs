@@ -10,6 +10,9 @@ struct State {
     items: Vec<String>,
     dropped: String,
     discarded: Vec<String>,
+    name: String,
+    note: String,
+    saved: usize,
 }
 fn builder() -> ecml::Builder<State> {
     View::<State>::builder()
@@ -150,4 +153,60 @@ fn a_dependency_is_importable_only_when_the_app_registers_it() {
             "import Draggable from \"egcpkg_dnd/draggable.ecml\"\n<Draggable payload=\"x\"><text>x</text></Draggable>",
         ))
         .unwrap();
+}
+
+#[test]
+fn a_package_input_is_checked_by_the_apps_validator() {
+    let ctx = egui::Context::default();
+    let mut view = View::<State>::builder()
+        .package(ecml_packages_e2e::package())
+        .model("name", |s| s.name.clone(), |s, v| s.name = v)
+        .model("note", |s| s.note.clone(), |s, v| s.note = v)
+        .validator("required", |s| {
+            if s.name.is_empty() {
+                Err("Name is required".into())
+            } else {
+                Ok(())
+            }
+        })
+        .on("save", |s| s.saved += 1)
+        .load(Source::inline(
+            "app.ecml",
+            r#"import TextField from "ecml_packages_e2e/text_field.ecml"
+<layout>
+    <form @submit="save">
+        <TextField label="Name" :value="name" :rule="required" placeholder="Your name" />
+        <button @click="$submit">Save</button>
+    </form>
+    <TextField label="Note" :value="note" />
+</layout>"#,
+        ))
+        .unwrap();
+    let mut state = State::default();
+    let texts = frame(&ctx, &mut view, &mut state, vec![]);
+    assert!(view.last_error().is_none(), "{:?}", view.last_error());
+    at(&texts, "Your name");
+    let save = at(&texts, "Save");
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![Event::PointerMoved(save), button(save, true)],
+    );
+    frame(&ctx, &mut view, &mut state, vec![button(save, false)]);
+    let texts = frame(&ctx, &mut view, &mut state, vec![]);
+    assert_eq!(state.saved, 0);
+    at(&texts, "Name is required");
+
+    state.name = "Ann".into();
+    let save = at(&texts, "Save");
+    frame(
+        &ctx,
+        &mut view,
+        &mut state,
+        vec![Event::PointerMoved(save), button(save, true)],
+    );
+    frame(&ctx, &mut view, &mut state, vec![button(save, false)]);
+    frame(&ctx, &mut view, &mut state, vec![]);
+    assert_eq!(state.saved, 1);
 }

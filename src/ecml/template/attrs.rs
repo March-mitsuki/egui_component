@@ -22,6 +22,7 @@ impl<'r> Compiler<'r> {
             Leaf::Name(n) => match self.scalar(e, &dynamic, n, Some(T::KIND), false, optional) {
                 Ok(Scalar::Ref(r)) => Ok(Num::Bind(r)),
                 Ok(Scalar::Lit(v)) => Ok(Num::Lit(T::from_value(&v).expect("checked type"))),
+                Ok(Scalar::None) => Ok(Num::None),
                 Ok(_) => unreachable!("numeric props hold numbers"),
                 Err(error) => Err(error.message),
             },
@@ -140,7 +141,9 @@ impl<'r> Compiler<'r> {
                 Scalar::Ref(r) => BoolExpr::Binding(r, negate),
                 Scalar::Bool(expr) if negate => self::negate(expr),
                 Scalar::Bool(expr) => expr,
-                Scalar::Lit(_) | Scalar::Text(_) => unreachable!("bool props hold conditions"),
+                Scalar::Lit(_) | Scalar::Text(_) | Scalar::None => {
+                    unreachable!("bool props hold conditions")
+                }
             },
         )
     }
@@ -319,10 +322,14 @@ impl<'r> Compiler<'r> {
         let dynamic = format!(":{name}");
         self.optional(e, name, &|leaf| match leaf {
             Leaf::Name("none") if optional => Ok(None),
-            Leaf::Name(n) => self
-                .binding(e, &dynamic, n, Some(ValueKind::Icon), false, optional)
-                .map(Some)
-                .map_err(|error| error.message),
+            Leaf::Name(n) => {
+                match self.scalar(e, &dynamic, n, Some(ValueKind::Icon), false, optional) {
+                    Ok(Scalar::Ref(r)) => Ok(Some(r)),
+                    Ok(Scalar::None) => Ok(None),
+                    Ok(_) => unreachable!("icon props hold bindings"),
+                    Err(error) => Err(error.message),
+                }
+            }
             Leaf::Word(w) | Leaf::Theme(w) | Leaf::Number(w) => Err(format!(
                 "'{w}' is not an icon; write {dynamic}=\"my_icon\" with an icon registered by .bind"
             )),
@@ -353,7 +360,6 @@ impl<'r> Compiler<'r> {
                     Leaf::Name("none") if optional => Ok(None),
                     Leaf::Name(n) => self
                         .text_parts(e, &dynamic, n, optional)
-                        .map(Some)
                         .map_err(|error| error.message),
                     Leaf::Theme(w) | Leaf::Number(w) => {
                         Err(format!("'{w}' is not text; quote it: '{w}'"))
@@ -373,7 +379,10 @@ impl<'r> Compiler<'r> {
                 return Err(self.error(e, attr, "unclosed text interpolation"));
             };
             let name = remaining[..end].trim();
-            parts.extend(self.text_parts(e, attr, name, false)?);
+            parts.extend(
+                self.text_parts(e, attr, name, false)?
+                    .expect("required text is never none"),
+            );
             remaining = &remaining[end + 2..];
         }
         parts.push(TextPart::Literal(remaining.into()));

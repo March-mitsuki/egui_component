@@ -275,6 +275,7 @@ impl<'r> Compiler<'r> {
         for (name, ty, default) in decls {
             let value = match self.prop_arg(&e, &name, ty)? {
                 Some(value) => value,
+                None if matches!(ty, PropTy::Option(_)) => PropValue::None,
                 None => default.ok_or_else(|| {
                     self.error(
                         &e,
@@ -385,6 +386,7 @@ impl<'r> Compiler<'r> {
             Scalar::Lit(v) => PropValue::Lit(v),
             Scalar::Text(t) => PropValue::Text(t),
             Scalar::Bool(b) => PropValue::Bool(b),
+            Scalar::None => PropValue::None,
         };
         Ok(Some(match ty {
             PropTy::Value {
@@ -497,6 +499,59 @@ impl<'r> Compiler<'r> {
                     return needs_name("a handler");
                 }
                 PropValue::Handler(self.action(e, &attr, &value)?)
+            }
+            PropTy::Validator => {
+                if !is_dynamic {
+                    return needs_name("a validator");
+                }
+                match self.validator_ref(e, &attr, &value, false)? {
+                    Some(r) => PropValue::Validator(r),
+                    None => unreachable!("a required validator is never none"),
+                }
+            }
+            PropTy::Option(Opt::Handler) => {
+                if !is_dynamic {
+                    return needs_name("a handler or none");
+                }
+                match self.optional_action(e, &attr, &value, true)? {
+                    Some(r) => PropValue::Handler(r),
+                    None => PropValue::None,
+                }
+            }
+            PropTy::Option(Opt::Validator) => {
+                if !is_dynamic {
+                    return needs_name("a validator or none");
+                }
+                match self.validator_ref(e, &attr, &value, true)? {
+                    Some(r) => PropValue::Validator(r),
+                    None => PropValue::None,
+                }
+            }
+            PropTy::Option(Opt::Value(kind)) => {
+                // A name may be none, an Option binding or prop; anything else is passed
+                // as the T it would be.
+                if is_dynamic && let Leaf::Name(n) = single(&value)? {
+                    if n == "none" {
+                        return Ok(Some(PropValue::None));
+                    }
+                    let writable = false;
+                    return Ok(Some(from_scalar(self.scalar(
+                        e,
+                        &attr,
+                        n,
+                        Some(kind),
+                        writable,
+                        true,
+                    )?)));
+                }
+                return self.prop_arg(
+                    e,
+                    name,
+                    PropTy::Value {
+                        kind,
+                        writable: false,
+                    },
+                );
             }
             PropTy::Row(want) => {
                 if !is_dynamic {
@@ -709,6 +764,8 @@ impl<'r> Compiler<'r> {
                     PropTy::Scale => PropValue::Scale(ThemeScale(gray)),
                     PropTy::Color => PropValue::Color(ThemeColor::Scale(gray, |c| c.l0)),
                     PropTy::Handler => PropValue::Handler(Ref::Root(0)),
+                    PropTy::Validator => PropValue::Validator(Ref::Root(0)),
+                    PropTy::Option(_) => PropValue::None,
                     PropTy::Row(names) => PropValue::Row { depth: 0, names },
                     PropTy::List(names) => PropValue::List {
                         list: Ref::Root(names.index),

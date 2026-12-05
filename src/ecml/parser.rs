@@ -57,6 +57,8 @@ pub(super) enum PropType {
     Row(String),
     /// `List<todos>`: a whole registered list, for e-for.
     List(String),
+    /// `Option<T>`: a prop the caller may leave out or set to `none`.
+    Option(Box<PropType>),
 }
 #[derive(Clone, Debug)]
 pub(super) struct Prop {
@@ -399,6 +401,19 @@ impl Parser<'_> {
                 } else {
                     PropType::List(path)
                 })
+            }
+            "Option" => {
+                self.space();
+                if !self.take("<") {
+                    return Err(self.error("expected Option<T>, such as Option<String>"));
+                }
+                self.space();
+                let inner = self.prop_type()?;
+                self.space();
+                if !self.take(">") {
+                    return Err(self.error("expected '>'"));
+                }
+                Ok(PropType::Option(Box::new(inner)))
             }
             _ => {
                 if self.rest().starts_with('<') {
