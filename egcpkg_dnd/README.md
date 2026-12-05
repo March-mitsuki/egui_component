@@ -66,9 +66,11 @@ if let Some(card) = trash.dropped { state.delete(*card); }
   dragged, strong while one is over it. `Style::new_no_frame(theme)` leaves it bare,
   for a list whose items are framed themselves, such as a row of columns. Running top
   down it is as wide as the space available, so an emptied list stays easy to hit;
-  give it a minimum height as well. Draw the items one after another, straight in
-  that `Ui` or in a `Ui` of the same direction, since a gap opens in the `Ui` an item
-  is drawn in.
+  give it a minimum height as well. In a scroll area, an item held near the edge of
+  the view, or just past it, scrolls the list toward it (`Style::auto_scroll_edge`
+  and `auto_scroll_speed`; a speed of `0.0` turns it off). Draw the items one after
+  another, straight in that `Ui` or in a `Ui` of the same direction, since a gap
+  opens in the `Ui` an item is drawn in.
 - `Move::index` counts positions in the list without the dragged item. Remove the
   item from where it was, then insert it at `index`. Within one list,
   `sortable::move_within(&mut items, from, index)` does both.
@@ -81,6 +83,13 @@ its grip.
 
 ```sh
 cargo run -p egcpkg_dnd --example rust_list
+```
+
+[examples/long_list.rs](examples/long_list.rs) is a list of 60 tasks in a scroll
+area, to try dragging past the edge of the view:
+
+```sh
+cargo run -p egcpkg_dnd --example long_list
 ```
 
 ## From ECML
@@ -118,8 +127,8 @@ cargo run -p egcpkg_dnd --example kanban
 
 The [kanban example](examples/kanban/board.ecml) sorts cards within and across
 columns, reorders whole columns by a grip icon (lucide's `grip-vertical` in a `<DragHandle>`), and archives a card dropped on a
-`Droppable`. `cargo test -p egcpkg_dnd --examples` drives real drags in both
-examples.
+`Droppable`. `cargo test -p egcpkg_dnd --examples` drives real drags in every
+example.
 
 ## How the package is built
 

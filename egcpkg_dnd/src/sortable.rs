@@ -25,6 +25,12 @@ pub struct Style {
     pub active_stroke: Stroke,
     /// The outline while something it accepts is over it.
     pub hover_stroke: Stroke,
+    /// In a scroll area, how near the edge of the view an item must be held for the
+    /// list to scroll toward it.
+    pub auto_scroll_edge: f32,
+    /// How fast the list scrolls, in points per second, with the item at the edge.
+    /// `0.0` never scrolls.
+    pub auto_scroll_speed: f32,
 }
 impl Style {
     /// A framed list, outlined like a [`droppable`](crate::droppable) so the user sees
@@ -39,6 +45,8 @@ impl Style {
             stroke: Stroke::new(1.0, theme.colors.gray.border()),
             active_stroke: Stroke::new(1.0, accent),
             hover_stroke: Stroke::new(2.0, accent),
+            auto_scroll_edge: 48.0,
+            auto_scroll_speed: 800.0,
         }
     }
     /// A list without a frame or outline, such as a row of columns that are framed
@@ -99,7 +107,8 @@ pub struct Response<P, R> {
 /// accepts a `P` of that group. `id` tells nested lists apart; give each list its own.
 ///
 /// The list is framed by `style` and outlined while an item it accepts is dragged, and
-/// more strongly while one is over it. Running top down, it is as wide as the space
+/// more strongly while one is over it. Inside a scroll area, an item held near the edge
+/// of the view scrolls the list toward it. Running top down, it is as wide as the space
 /// available; its height is what `add_contents` makes it, so give an empty list room
 /// to drop into, such as a minimum height.
 ///
@@ -175,6 +184,9 @@ where
         });
         Some(index)
     });
+    if dragged.is_some() {
+        auto_scroll(ui, &axis, response.rect, &style);
+    }
     let stroke = match (&dragged, drop) {
         (_, Some(_)) => style.hover_stroke,
         (Some(_), None) => style.active_stroke,
@@ -200,6 +212,56 @@ where
         hovered: drop.is_some(),
         moved,
     }
+}
+
+/// Scrolls the scroll area around the list while an item is held near the edge of its
+/// view, or just past it, toward the part of the list that is hidden there.
+fn auto_scroll(ui: &Ui, axis: &Axis, list: Rect, style: &Style) {
+    let Some(pointer) = ui.ctx().pointer_interact_pos() else {
+        return;
+    };
+    let view = list.intersect(ui.clip_rect());
+    if style.auto_scroll_speed <= 0.0 || !view.is_positive() {
+        return;
+    }
+    // Across the list, the item must be over it.
+    let (across, along) = if axis.horizontal {
+        (view.y_range(), view.x_range())
+    } else {
+        (view.x_range(), view.y_range())
+    };
+    let (list_start, list_end) = if axis.horizontal {
+        (list.min.x, list.max.x)
+    } else {
+        (list.min.y, list.max.y)
+    };
+    let (p_across, p) = if axis.horizontal {
+        (pointer.y, pointer.x)
+    } else {
+        (pointer.x, pointer.y)
+    };
+    if !across.contains(p_across) {
+        return;
+    }
+    let edge = style.auto_scroll_edge.min(along.span() / 3.0);
+    // How far into the edge zone, 0 to 1, and which way: up or left is positive.
+    let depth = |into: f32| (into / edge).clamp(0.0, 1.0);
+    let toward = if p < along.min + edge && p > along.min - edge && list_start < along.min {
+        depth(along.min + edge - p)
+    } else if p > along.max - edge && p < along.max + edge && list_end > along.max {
+        -depth(p - (along.max - edge))
+    } else {
+        return;
+    };
+    let dt = ui.ctx().input(|i| i.stable_dt).min(0.1);
+    let delta = toward * style.auto_scroll_speed * dt;
+    let delta = if axis.horizontal {
+        Vec2::new(delta, 0.0)
+    } else {
+        Vec2::new(0.0, delta)
+    };
+    ui.scroll_with_delta_animation(delta, egui::style::ScrollAnimation::none());
+    ui.ctx().request_repaint();
 }
 
 /// Moves the item at `from` so that it ends up at `index`, as [`Move::index`] counts.

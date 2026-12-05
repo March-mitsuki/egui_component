@@ -33,3 +33,7 @@ required-features = ["ecml"]
 [[example]]
 name = "rust_list"
 path = "examples/rust_list.rs"
+
+[[example]]
+name = "long_list"
+path = "examples/long_list.rs"
