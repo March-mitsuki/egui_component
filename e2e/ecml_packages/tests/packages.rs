@@ -24,7 +24,7 @@ fn builder() -> ecml::Builder<State> {
             s.items.retain(|item| *item != dropped);
             s.discarded.push(dropped);
         })
-        .widget("drop_zone", |w| w.show(|ui, _| ui.label("app drop_zone")))
+        .widget("droppable", |w| w.show(|ui, _| ui.label("app droppable")))
         .list(
             "items",
             |s| Box::new(s.items.iter()),
@@ -104,7 +104,7 @@ fn an_app_mixes_its_files_with_packages_from_other_crates() {
     let texts = frame(&ctx, &mut view, &mut state, vec![]);
     assert!(view.last_error().is_none(), "{:?}", view.last_error());
     // One widget name, three namespaces: each file drew its own.
-    at(&texts, "app drop_zone");
+    at(&texts, "app droppable");
     at(&texts, "e2e Trash");
 
     let from = at(&texts, "pear");

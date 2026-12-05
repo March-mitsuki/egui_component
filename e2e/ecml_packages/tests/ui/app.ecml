@@ -4,7 +4,7 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
 import Bin from "ecml_packages_e2e/bin.ecml"
 import Item from "./item.ecml"
 <layout item_spacing.y="12.0">
-    <x-drop_zone />
+    <x-droppable />
     <layout item_spacing.y="4.0">
         <Draggable e-for="item in items" :payload="item.payload">
             <Item :name="item.name" />

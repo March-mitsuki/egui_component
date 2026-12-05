@@ -196,6 +196,7 @@ pub(super) trait Backend<S> {
     /// The row and its key path, for row widgets.
     fn row(&self) -> (&dyn Any, &dyn Any);
     fn invalid(&self) -> bool;
+    fn id(&self) -> egui::Id;
 }
 /// Passed to a widget's drawing function: state, theme, props and slots.
 pub struct Cx<'c, S> {
@@ -286,8 +287,6 @@ impl<S: 'static> Cx<'_, S> {
     pub fn slot(&mut self, name: &str, ui: &mut egui::Ui) -> egui::Response {
         self.inner.slot(name, ui)
     }
-    /// Queues a change to the state. It runs after the traversal with the event handlers,
-    /// in tree order, and only in each frame's first pass.
     /// Whether the widget is the control of a `<field validate="...">` that shows its
     /// error, like the `invalid` that [`FormUi::field`](crate::form::FormUi::field)
     /// passes to its closure: draw the control invalid, as `text_edit` does with
@@ -295,6 +294,14 @@ impl<S: 'static> Cx<'_, S> {
     pub fn invalid(&self) -> bool {
         self.inner.invalid()
     }
+    /// A stable id for this tag: the same every frame, unique within the View, and per row
+    /// inside `e-for`, like the ids ECML gives its built-in controls. Use it, or ids
+    /// derived from it, for the egui state the widget keeps.
+    pub fn id(&self) -> egui::Id {
+        self.inner.id()
+    }
+    /// Queues a change to the state. It runs after the traversal with the event handlers,
+    /// in tree order, and only in each frame's first pass.
     pub fn update(&mut self, update: impl FnOnce(&mut S) + 'static) {
         self.inner.update(Box::new(update));
     }

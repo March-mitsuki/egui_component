@@ -1,0 +1,15 @@
+<!-- An area that accepts a <Draggable> of its group: on a drop it writes the payload to
+     `dropped`, then runs `on_drop`. It is outlined while such a payload is dragged, and
+     highlighted while one is over it. -->
+define Props {
+    dropped: &mut String,
+    on_drop: fn(),
+    group: String = "",
+    disabled: bool = false,
+}
+define Slots {
+    default,
+}
+<x-droppable :dropped="dropped" :on_drop="on_drop" :group="group" :disabled="disabled">
+    <slot />
+</x-droppable>

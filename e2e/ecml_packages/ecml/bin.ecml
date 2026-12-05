@@ -1,13 +1,13 @@
-<!-- A drop target labelled by this package's own <x-drop_zone>, over egcpkg_dnd's DropZone. -->
-import DropZone from "egcpkg_dnd/drop_zone.ecml"
+<!-- A drop target labelled by this package's own <x-droppable>, over egcpkg_dnd's Droppable. -->
+import Droppable from "egcpkg_dnd/droppable.ecml"
 import Label from "./parts/label.ecml"
 define Props {
     dropped: &mut String,
     on_drop: fn(),
     title: String = "Bin",
 }
-<DropZone :dropped="dropped" :on_drop="on_drop">
+<Droppable :dropped="dropped" :on_drop="on_drop">
     <layout min_height="80.0">
         <Label :text="title" />
     </layout>
-</DropZone>
+</Droppable>

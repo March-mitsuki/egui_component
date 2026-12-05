@@ -1,5 +1,6 @@
 //! A kanban board built from the egcpkg_dnd package: the application owns the columns and
-//! cards and moves a card when a column's drop zone reports a drop.
+//! cards, and moves them when a Sortable or Droppable reports a drop.
+use egcpkg_dnd::sortable::move_within;
 use egui_component::{ecml, theme::UiTheme};
 
 struct Card {
@@ -14,23 +15,49 @@ struct Column {
 #[derive(Default)]
 struct State {
     columns: Vec<Column>,
-    /// The payload of the last drop: the dragged card's id.
+    archived: Vec<String>,
+    /// The payload of the last drop: the dragged card's or column's id.
     dropped: String,
+    /// Where a Sortable placed it, counted without it.
+    index: i32,
 }
 impl State {
-    /// Moves the card named by `dropped` to the end of column `to`.
-    fn drop_on(&mut self, to: u32) {
-        let Ok(card) = self.dropped.parse::<u32>() else {
-            return;
-        };
-        let Some(card) = self.columns.iter_mut().find_map(|column| {
+    /// Takes the card named by `dropped` out of its column.
+    fn take_dropped_card(&mut self) -> Option<Card> {
+        let card = self.dropped.parse::<u32>().ok()?;
+        self.columns.iter_mut().find_map(|column| {
             let at = column.cards.iter().position(|c| c.id == card)?;
             Some(column.cards.remove(at))
-        }) else {
+        })
+    }
+    /// Moves the dropped card into column `to`, at `index`.
+    fn move_card(&mut self, to: u32) {
+        let Some(card) = self.take_dropped_card() else {
             return;
         };
         if let Some(column) = self.columns.iter_mut().find(|c| c.id == to) {
-            column.cards.push(card);
+            let at = usize::try_from(self.index)
+                .unwrap_or(0)
+                .min(column.cards.len());
+            column.cards.insert(at, card);
+        }
+    }
+    /// Moves the dropped column to `index`.
+    fn move_column(&mut self) {
+        let Ok(id) = self.dropped.parse::<u32>() else {
+            return;
+        };
+        if let Some(from) = self.columns.iter().position(|c| c.id == id) {
+            move_within(
+                &mut self.columns,
+                from,
+                usize::try_from(self.index).unwrap_or(0),
+            );
+        }
+    }
+    fn archive(&mut self) {
+        if let Some(card) = self.take_dropped_card() {
+            self.archived.push(card.title);
         }
     }
 }
@@ -39,6 +66,10 @@ fn builder() -> ecml::Builder<State> {
     ecml::View::<State>::builder()
         .package(egcpkg_dnd::package())
         .model("dropped", |s| s.dropped.clone(), |s, v| s.dropped = v)
+        .model("index", |s| s.index, |s, v| s.index = v)
+        .bind("archived", |s| s.archived.len() as i32)
+        .on("move_column", State::move_column)
+        .on("archive", State::archive)
         .list(
             "columns",
             |s| Box::new(s.columns.iter()),
@@ -47,9 +78,10 @@ fn builder() -> ecml::Builder<State> {
             |column| {
                 column
                     .bind("title", |_, c| c.title.clone())
+                    .bind("payload", |_, c| c.id.to_string())
                     .bind("count", |_, c| c.cards.len() as i32)
                     .bind("empty", |_, c| c.cards.is_empty())
-                    .on("drop", |s, id: &u32| s.drop_on(*id))
+                    .on("move_card", |s, id: &u32| s.move_card(*id))
                     .list(
                         "cards",
                         |_, c| Box::new(c.cards.iter()),
@@ -90,12 +122,24 @@ fn initial_state() -> State {
             column(2, "Doing", &["Drag and drop"]),
             column(3, "Done", &[]),
         ],
-        dropped: String::new(),
+        ..Default::default()
     }
 }
 
 fn theme() -> UiTheme {
-    UiTheme::from_json_bytes(include_bytes!("../../../examples/theme.json")).unwrap()
+    UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap()
+}
+
+/// The theme matching egui's light or dark mode, which follows the system; the panel
+/// takes the theme's background so the two never disagree.
+fn pick<'t>(ui_theme: &'t UiTheme, ctx: &egui::Context) -> &'t egui_component::theme::Theme {
+    let theme = if ctx.global_style().visuals.dark_mode {
+        &ui_theme.dark
+    } else {
+        &ui_theme.light
+    };
+    ctx.global_style_mut(|style| style.visuals.panel_fill = theme.colors.bg.base);
+    theme
 }
 
 struct App {
@@ -105,7 +149,7 @@ struct App {
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let theme = &self.ui_theme.dark;
+        let theme = pick(&self.ui_theme, ui.ctx());
         egui::CentralPanel::default().show(ui, |ui| {
             self.view.show(ui, theme, &mut self.state);
         });
@@ -124,7 +168,7 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "egcpkg_dnd kanban — edit examples/kanban/board.ecml or ecml/*.ecml",
         eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default().with_inner_size([700.0, 420.0]),
+            viewport: egui::ViewportBuilder::default().with_inner_size([700.0, 480.0]),
             ..Default::default()
         },
         Box::new(move |cc| {
@@ -152,7 +196,7 @@ mod tests {
                 events,
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,
-                    egui::vec2(700.0, 420.0),
+                    egui::vec2(700.0, 480.0),
                 )),
                 ..Default::default()
             },
@@ -220,8 +264,12 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn dragging_a_card_onto_another_column_moves_it() {
+    fn load() -> (
+        egui::Context,
+        ecml::View<State>,
+        State,
+        Vec<(String, egui::Rect)>,
+    ) {
         let ctx = egui::Context::default();
         let mut view = builder()
             .load(ecml::source!("examples/kanban/board.ecml"))
@@ -229,6 +277,12 @@ mod tests {
         let mut state = initial_state();
         let texts = frame(&ctx, &mut view, &mut state, vec![]);
         assert!(view.last_error().is_none(), "{:?}", view.last_error());
+        (ctx, view, state, texts)
+    }
+
+    #[test]
+    fn a_card_moves_onto_an_empty_column() {
+        let (ctx, mut view, mut state, texts) = load();
         let from = at(&texts, "Write the docs");
         let to = at(&texts, "Drop cards here");
         drag(&ctx, &mut view, &mut state, from, to);
@@ -240,19 +294,60 @@ mod tests {
                 vec!["Write the docs"],
             ]
         );
-        assert_eq!(state.dropped, "1");
+        assert_eq!((state.dropped.as_str(), state.index), ("1", 0));
     }
 
     #[test]
-    fn a_release_outside_every_zone_changes_nothing() {
-        let ctx = egui::Context::default();
-        let mut view = builder()
-            .load(ecml::source!("examples/kanban/board.ecml"))
-            .unwrap();
-        let mut state = initial_state();
+    fn a_card_is_sorted_within_its_column_and_into_another() {
+        let (ctx, mut view, mut state, texts) = load();
+        // Just above the first card's centre: before it.
+        let from = at(&texts, "Design the logo");
+        let to = at(&texts, "Write the docs") - egui::vec2(0.0, 4.0);
+        drag(&ctx, &mut view, &mut state, from, to);
+        assert_eq!(
+            titles(&state)[0],
+            ["Design the logo", "Write the docs", "Add tests"]
+        );
+        // Just below the other column's card: after it.
         let texts = frame(&ctx, &mut view, &mut state, vec![]);
+        let from = at(&texts, "Add tests");
+        let to = at(&texts, "Drag and drop") + egui::vec2(0.0, 4.0);
+        drag(&ctx, &mut view, &mut state, from, to);
+        assert_eq!(titles(&state)[1], ["Drag and drop", "Add tests"]);
+    }
+
+    #[test]
+    fn a_column_title_reorders_the_columns() {
+        let (ctx, mut view, mut state, texts) = load();
+        let from = at(&texts, "Done (0)");
+        // The title's left end is left of the first column's centre: before it.
+        let title = texts.iter().find(|(t, _)| t == "To do (3)").unwrap().1;
+        let to = title.left_center() + egui::vec2(2.0, 0.0);
+        drag(&ctx, &mut view, &mut state, from, to);
+        let order: Vec<&str> = state.columns.iter().map(|c| c.title.as_str()).collect();
+        assert_eq!(order, ["Done", "To do", "Doing"]);
+        assert_eq!(
+            titles(&state)[1].len(),
+            3,
+            "the cards moved with their column"
+        );
+    }
+
+    #[test]
+    fn a_card_dropped_on_the_archive_leaves_the_board() {
+        let (ctx, mut view, mut state, texts) = load();
+        let from = at(&texts, "Drag and drop");
+        let to = at(&texts, "Drop a card here to archive it (0 archived)");
+        drag(&ctx, &mut view, &mut state, from, to);
+        assert_eq!(state.archived, ["Drag and drop"]);
+        assert!(titles(&state)[1].is_empty());
+    }
+
+    #[test]
+    fn a_release_outside_every_area_changes_nothing() {
+        let (ctx, mut view, mut state, texts) = load();
         let from = at(&texts, "Write the docs");
-        drag(&ctx, &mut view, &mut state, from, Pos2::new(650.0, 400.0));
+        drag(&ctx, &mut view, &mut state, from, Pos2::new(650.0, 460.0));
         assert_eq!(titles(&state)[0].len(), 3);
         assert!(state.dropped.is_empty());
     }

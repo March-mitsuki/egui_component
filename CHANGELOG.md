@@ -10,6 +10,7 @@ Breaking changes and migration instructions are recorded here.
 - The 256 KiB limit now applies to each file, instead of a file and everything it imports together. The limit of 256 files a template imports, packages included, is unchanged.
 - Rust widgets can declare writable and handler props, like an ECML component's `&mut T` and `fn()`: `.model::<T>(name)` is written with `Cx::set` and `.handler(name)` is run with `Cx::call`, and templates pass both as `:name="..."`. A widget can then change the caller's data without knowing its state type. Reading a prop with the wrong type still panics, now saying the prop "is used as" that type.
 - `Validator` and `Option<T>` in `define Props` were errors and are now prop types. A `Validator` prop takes the caller's validator, registered or a row's, as `:rule="name"`, and the component uses it in `<field validate="rule">`, so an input component, including one from a package, takes part in the caller's form. An `Option<T>` prop (`T` is `String`, a number type, `icon`, `fn()` or `Validator`) may be left out or passed `none`, and goes only where an optional attribute would: an unset `Option<fn()>` on an event draws no handler, and an unset `Option<Validator>` leaves its field unvalidated, so it can be used outside a form.
+- Rust widgets get `Cx::id()`: an id for the tag that is stable across frames, unique within the View and per row inside `e-for`. Use it for egui state the widget keeps, such as a drag source, instead of deriving one from prop values, which two tags may share.
 
 ## 0.4.0
 

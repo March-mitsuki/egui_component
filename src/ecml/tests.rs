@@ -6110,6 +6110,41 @@ fn steps() -> Builder<Steps> {
 }
 
 #[test]
+fn rust_widgets_get_a_stable_id_per_tag_and_per_row() {
+    let ids = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let record = ids.clone();
+    let mut v = steps()
+        .widget("probe", move |w| {
+            let record = record.clone();
+            w.show(move |ui, cx| {
+                record.borrow_mut().push(cx.id());
+                ui.label("probe")
+            })
+        })
+        .load(Source::inline(
+            "ids.ecml",
+            r#"<layout>
+                <x-probe />
+                <x-probe />
+                <layout e-for="row in rows"><x-probe /></layout>
+            </layout>"#,
+        ))
+        .unwrap();
+    let ctx = egui::Context::default();
+    let mut state = Steps {
+        rows: vec![(1, 0), (2, 0)],
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let first: Vec<_> = ids.borrow_mut().drain(..).collect();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(first.len(), 4);
+    assert_eq!(*ids.borrow(), first, "the same every frame");
+    let unique: std::collections::HashSet<_> = first.iter().collect();
+    assert_eq!(unique.len(), 4, "one per tag and per row");
+}
+
+#[test]
 fn rust_widgets_write_mut_props_and_run_fn_props() {
     let ctx = egui::Context::default();
     let mut v = steps()

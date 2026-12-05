@@ -42,6 +42,8 @@ pub(super) fn render<S: 'static>(
     let disabled = rt.boolean(access, disabled);
     // Taken, so controls in the widget's slots are not drawn invalid too.
     let invalid = std::mem::take(&mut rt.invalid);
+    // The element's own id names the Ui the widget is drawn in, so the widget's differs.
+    let id = rt.instance.with(&node.key).with("ecml_widget");
     let response = ui
         .add_enabled_ui(!disabled, |ui| {
             let mut backend = WidgetBackend {
@@ -55,6 +57,7 @@ pub(super) fn render<S: 'static>(
                 drawn: vec![],
                 row,
                 invalid,
+                id,
             };
             (decl.show)(
                 ui,
@@ -94,6 +97,7 @@ struct WidgetBackend<'c, 'r, 's, S> {
     row: Option<usize>,
     /// The widget is a validated field's control showing its error.
     invalid: bool,
+    id: egui::Id,
 }
 impl<S: 'static> Backend<S> for WidgetBackend<'_, '_, '_, S> {
     fn state(&self) -> &S {
@@ -178,6 +182,9 @@ impl<S: 'static> Backend<S> for WidgetBackend<'_, '_, '_, S> {
             .access
             .frame(self.row.expect("row widgets are drawn in loops"));
         (frame.item, &*frame.key.path)
+    }
+    fn id(&self) -> egui::Id {
+        self.id
     }
     fn invalid(&self) -> bool {
         self.invalid

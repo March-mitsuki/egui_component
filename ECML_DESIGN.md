@@ -1484,6 +1484,10 @@ View::<State>::builder()
     `<field validate="...">` that shows its error, like the `invalid` that
     `FormUi::field` passes to its closure; false otherwise. Controls in its slots
     do not inherit it.
+  - `id() -> egui::Id`: an id for the tag, the same every frame, unique within
+    the View and per row inside `e-for`, for egui state the widget keeps (a drag
+    source, a popup). It is derived from the element's ECML identity but differs
+    from the id of the `Ui` the widget is drawn in.
 - A row widget's drawing function receives a `RowCx<S, T, K>`, which works as a
   `Cx<S>` and adds `row() -> &T` (the row's data) and `key() -> &K` (the same key
   path the row `.on()` receives).
@@ -1553,7 +1557,7 @@ across crates.
 // In the package crate: its .ecml files live in ecml/.
 pub fn package<S: 'static>() -> Package<S> {
     ecml::package!("ecml")
-        .widget("drag_source", |w| w.prop::<String>("payload").slots(["default"]).show(...))
+        .widget("draggable", |w| w.prop::<String>("payload").slots(["default"]).show(...))
         .depends(other_package::package()) // its files may import other_package/...
 }
 
@@ -1582,7 +1586,7 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
   application, and its widgets
   are generic over the state type and reach the caller through model and handler
   props. Widget names are per package, so two packages, or a package and the
-  application, may each register `x-drop_zone`.
+  application, may each register `x-droppable`.
 - Visibility: the application's files import the packages it registers;
   a package's files import their own files (relative paths may not leave the
   package) and the packages it `.depends` on, as Rust code `use`s only declared

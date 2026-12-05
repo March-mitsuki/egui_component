@@ -1,10 +1,13 @@
-<!-- Content the user can drag. Dropping it on a <DropZone> hands that zone `payload`. -->
+<!-- Content the user can drag. Dropped on a <Droppable> or <Sortable> of the same group,
+     it hands that area `payload`. Inside a <Sortable> of its group it is one of its items. -->
 define Props {
     payload: String,
+    group: String = "",
+    disabled: bool = false,
 }
 define Slots {
     default,
 }
-<x-drag_source :payload="payload">
+<x-draggable :payload="payload" :group="group" :disabled="disabled">
     <slot />
-</x-drag_source>
+</x-draggable>

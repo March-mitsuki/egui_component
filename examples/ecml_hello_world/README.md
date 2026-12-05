@@ -238,11 +238,11 @@ let view = View::<State>::builder()
 
 ```html
 import Draggable from "egcpkg_dnd/draggable.ecml"
-import DropZone from "egcpkg_dnd/drop_zone.ecml"
+import Droppable from "egcpkg_dnd/droppable.ecml"
 
-<DropZone :dropped="dropped" :on_drop="drop_here">
+<Droppable :dropped="dropped" :on_drop="drop_here">
     <Draggable payload="first"><text>Drag me</text></Draggable>
-</DropZone>
+</Droppable>
 ```
 
 A package's files do not see the names you registered: you pass everything in as

@@ -10,6 +10,7 @@
 - 256 KiB 的上限改为按单个文件计算，不再按文件及其引入的全部文件合计。一个模板最多引入 256 个文件（包括包里的文件）的上限不变。
 - Rust 控件可以声明可写 prop 和 handler prop，对应 ECML 组件的 `&mut T` 和 `fn()`：`.model::<T>(name)` 用 `Cx::set` 写入，`.handler(name)` 用 `Cx::call` 运行，模板都写成 `:name="..."`。这样控件不需要知道状态类型，也能修改调用方的数据。用错误的类型读取 prop 仍会 panic，提示语改为该 prop “is used as” 这个类型。
 - `define Props` 里的 `Validator` 和 `Option<T>` 原先会报错，现在是 prop 类型。`Validator` prop 用 `:rule="name"` 接收调用方的校验函数（注册的或行的），组件里写在 `<field validate="rule">` 上，所以输入组件（包括包里的）能参与调用方的表单。`Option<T>` prop（`T` 为 `String`、数字类型、`icon`、`fn()` 或 `Validator`）可以不写或传 `none`，只能用在可选属性能用的地方：没有传的 `Option<fn()>` 用在事件上时不绑定 handler，没有传的 `Option<Validator>` 让字段不做校验，所以可以在表单外使用。
+- Rust 控件新增 `Cx::id()`：这个标签的 id，跨帧不变，在 View 内唯一，`e-for` 里每行各不相同。控件自己保存的 egui 状态（比如拖动源）请用它，不要用 prop 的值来生成 id，因为两个标签可能传入相同的值。
 
 ## 0.4.0
 
