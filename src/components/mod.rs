@@ -32,6 +32,7 @@ pub mod text;
 pub mod text_edit;
 pub mod tooltip;
 pub mod utils;
+pub mod virtual_list;
 pub mod window;
 
 #[cfg(feature = "calendar")]

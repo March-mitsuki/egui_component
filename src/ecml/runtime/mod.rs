@@ -311,6 +311,8 @@ impl<S: 'static> View<S> {
             validators: &self.validators,
             forms: vec![],
             invalid: false,
+            windows: vec![],
+            window_open: false,
         };
         render::render(
             &self.root,

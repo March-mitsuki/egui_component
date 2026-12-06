@@ -4,6 +4,8 @@
 //! `-- --profile-todo <rust|scoped|ecml> <rows> <seconds>` and attach a sampler
 //! to the printed PID.
 //!
+//! Pass `-- --scrolled` to run only the long lists in a scroll area.
+//!
 //! Use `--features ecml-bench` and pass `-- --alloc-todo` or `-- --load-stages`
 //! for the instrumented measurements. Use the plain `ecml` feature for CPU
 //! timing and sampling so the counting allocator is absent.
@@ -34,6 +36,10 @@ fn main() {
         .filter(|arg| arg != "--bench")
         .collect();
     match args.first().map(String::as_str) {
+        Some("--scrolled") => {
+            todo::run_scrolled(&theme.light);
+            return;
+        }
         Some("--profile-todo") => {
             todo::profile(&theme.light, &args[1..]);
             return;
@@ -54,6 +60,7 @@ fn main() {
     base::run(&theme.light);
     hello_world::run(&theme);
     todo::run(&theme.light);
+    todo::run_scrolled(&theme.light);
     interaction::run(&theme.light);
 }
 

@@ -185,6 +185,14 @@ pub(in crate::ecml) enum Kind {
         auto_shrink: [BoolExpr; 2],
         children: Vec<Node>,
     },
+    /// Children whose `e-for` loops draw only the rows near the view of the enclosing
+    /// scroll area, like the Rust `virtual_list` component.
+    VirtualList {
+        overscan: Option<Float>,
+        estimated_height: Option<Float>,
+        anchor: BoolExpr,
+        children: Vec<Node>,
+    },
     /// A line across the parent's main axis, like the Rust `separator` component.
     Separator {
         ratio: Option<Float>,

@@ -2516,7 +2516,7 @@ fn layout_card_and_separator_errors_have_source_locations() {
         ("<separator ratio=\"2.0\" />", "must be from 0.0 to 1.0"),
         (
             "<separator><text /></separator>",
-            "only layout, frame, template, slot, card, scroll_area, form, dialog, drawer and components",
+            "only layout, frame, template, slot, card, scroll_area, virtual_list, form, dialog, drawer and components",
         ),
         (
             "<layout direction=\"left_to_right\" />",
@@ -6425,4 +6425,186 @@ fn package_files_on_disk_reload_after_saves() {
     assert_eq!(view.last_error().unwrap().file, "egcpkg_disk/note.ecml");
     drop(view);
     fs::remove_dir_all(dir).unwrap();
+}
+
+fn many_todos(n: u32) -> Todos {
+    Todos {
+        todos: (0..n).map(|i| todo(i, &format!("t{i}"))).collect(),
+        ..Default::default()
+    }
+}
+const VIRTUAL: &str = r#"<scroll_area id="list" max_height="200.0">
+    <text>Above</text>
+    <virtual_list>
+        <layout e-for="todo in todos" id="row" main_dir="left_to_right">
+            <text>{{ todo.probe }}</text>
+            <button id="select" @click="todo.select">{{ todo.label }}</button>
+        </layout>
+    </virtual_list>
+</scroll_area>"#;
+fn drawn_rows(view: &View<Todos>, n: u32) -> Vec<u32> {
+    (0..n)
+        .filter(|k| view.row_response("select", k).is_some())
+        .collect()
+}
+/// A trackpad scroll of `dy` points over the list, which moves the content up for `dy` < 0.
+fn scroll(ctx: &egui::Context, view: &mut View<Todos>, state: &mut Todos, dy: f32) {
+    let over = view.response("list").unwrap().rect.center();
+    for _ in 0..10 {
+        frame(
+            ctx,
+            view,
+            state,
+            vec![
+                Event::PointerMoved(over),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, dy / 10.0),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Trackpad,
+                    modifiers: Default::default(),
+                },
+            ],
+            false,
+        );
+    }
+    for _ in 0..30 {
+        frame(ctx, view, state, vec![], false);
+    }
+}
+
+#[test]
+fn virtual_list_loops_draw_only_the_rows_near_the_view() {
+    let ctx = egui::Context::default();
+    let mut view = todo_view(VIRTUAL);
+    let mut state = many_todos(1000);
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    state.seen.borrow_mut().clear();
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    let rows = drawn_rows(&view, 1000);
+    assert!(rows.len() < 30, "drew {} rows", rows.len());
+    assert_eq!(rows[0], 0);
+    // The rows out of view were not drawn, so their bindings were not read.
+    assert_eq!(state.seen.borrow().len(), rows.len());
+    // Drawn rows handle events.
+    row_click(&ctx, &mut view, &mut state, "select", 3);
+    assert_eq!(state.selected, Some(3));
+    assert!(view.last_error().is_none());
+}
+
+#[test]
+fn virtual_list_rows_follow_the_scroll() {
+    let ctx = egui::Context::default();
+    let mut view = todo_view(VIRTUAL);
+    let mut state = many_todos(1000);
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    let list = view.response("list").unwrap().rect;
+    scroll(&ctx, &mut view, &mut state, -3000.0);
+    let rows = drawn_rows(&view, 1000);
+    assert!(!rows.contains(&0) && rows.len() < 30, "{rows:?}");
+    // The rows drawn are those in view, in order and in place.
+    let tops: Vec<_> = rows
+        .iter()
+        .map(|k| view.row_response("select", k).unwrap().rect.top())
+        .collect();
+    assert!(tops.windows(2).all(|t| t[0] < t[1]), "{tops:?}");
+    assert!(rows.iter().any(|k| {
+        let rect = view.row_response("select", k).unwrap().rect;
+        list.y_range().contains(rect.top()) && list.y_range().contains(rect.bottom())
+    }));
+    row_click(&ctx, &mut view, &mut state, "select", rows[rows.len() / 2]);
+    assert_eq!(state.selected, Some(rows[rows.len() / 2]));
+}
+
+#[test]
+fn virtual_list_reaches_loops_through_templates_but_not_into_elements() {
+    let ctx = egui::Context::default();
+    let mut view = groups()
+        .load(Source::inline(
+            "groups.ecml",
+            r#"<scroll_area max_height="200.0">
+                <virtual_list>
+                    <template e-for="group in groups">
+                        <text>{{ group.name }}</text>
+                        <layout e-for="item in group.items" id="item">
+                            <button id="remove" @click="item.remove">{{ item.label }}</button>
+                        </layout>
+                    </template>
+                </virtual_list>
+            </scroll_area>"#,
+        ))
+        .unwrap();
+    // A first group taller than the view, then many short ones.
+    let mut groups = vec![("big".to_owned(), (0..40).map(|i| item(i, "big")).collect())];
+    groups.extend((1..300).map(|g| (format!("g{g}"), vec![item(1000 + g, "small")])));
+    let mut state = Groups {
+        groups,
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    // The groups loop is the list's: groups far below are not drawn.
+    assert!(view.row_response("remove", &1299).is_none());
+    // A group's own loop is in an element, so it draws all its rows.
+    assert!((0..40).all(|i| view.row_response("remove", &i).is_some()));
+    assert!(view.last_error().is_none());
+}
+
+#[test]
+fn virtual_list_in_a_package_component_reaches_the_loop_in_its_slot() {
+    let ctx = egui::Context::default();
+    let package = Package::inline("egcpkg_v").with_file(
+        "list.ecml",
+        "define Slots { default, }\n<virtual_list><slot /></virtual_list>",
+    );
+    let mut view = todos()
+        .package(package)
+        .load(Source::inline(
+            "todos.ecml",
+            r#"import List from "egcpkg_v/list.ecml"
+            <scroll_area max_height="200.0">
+                <List>
+                    <layout e-for="todo in todos" id="row" main_dir="left_to_right">
+                        <button id="select" @click="todo.select">{{ todo.label }}</button>
+                    </layout>
+                </List>
+            </scroll_area>"#,
+        ))
+        .unwrap();
+    let mut state = many_todos(1000);
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    let rows = drawn_rows(&view, 1000);
+    assert!(rows.len() < 30 && rows[0] == 0, "{rows:?}");
+}
+
+#[test]
+fn virtual_list_attributes_are_checked() {
+    let fails = |template: &str, needs: &str| {
+        let error = todos()
+            .load(Source::inline("v.ecml", template))
+            .err()
+            .unwrap_or_else(|| panic!("{template} loads"));
+        assert!(error.message.contains(needs), "{error}");
+    };
+    fails(
+        r#"<virtual_list overscan="-1.0" />"#,
+        "'overscan' must be at least 0.0",
+    );
+    fails(
+        r#"<virtual_list anchor="maybe" />"#,
+        "'anchor' must be one of true, false",
+    );
+    fails(
+        r#"<virtual_list size="2" />"#,
+        "unknown attribute 'size' on <virtual_list>",
+    );
+    assert!(
+        todos()
+            .load(Source::inline(
+                "v.ecml",
+                r#"<virtual_list overscan="40.0" estimated_height="32.0" anchor="false" />"#,
+            ))
+            .is_ok()
+    );
 }

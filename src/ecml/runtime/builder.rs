@@ -35,16 +35,20 @@ pub(in crate::ecml) struct RowValidator<S> {
 pub(super) struct RowKey {
     pub(super) own: Rc<dyn Any>,
     pub(super) path: Rc<dyn Any>,
+    /// The row's identity; tests use it to find a row's responses.
+    #[cfg(test)]
     pub(super) id: egui::Id,
 }
 /// Rows of a list for one parent (the state for root lists, else the parent row and its
 /// key path): calls back once per unique key and returns the first duplicate key, if any.
+/// Each call gets the row's identity and makes its full key only if asked, so a row a
+/// `<virtual_list>` skips costs no allocation.
 type Rows<S> = Box<
     dyn for<'s> Fn(
         &'s S,
         &'s dyn Any,
         Option<&dyn Any>,
-        &mut dyn FnMut(&'s dyn Any, RowKey),
+        &mut dyn FnMut(&'s dyn Any, egui::Id, &dyn Fn() -> RowKey),
     ) -> Option<String>,
 >;
 /// Locates a row by its own key in its parent (the state, or the parent row).
@@ -102,13 +106,15 @@ impl<S: 'static> List<S> {
                         duplicate.get_or_insert_with(|| format!("{k:?}"));
                         continue;
                     }
-                    let row = RowKey {
-                        id: egui::Id::unique(&k),
+                    let id = egui::Id::unique(&k);
+                    let row = || RowKey {
+                        #[cfg(test)]
+                        id,
                         path: Rc::new(path(parent_path, &k)),
                         own: Rc::new(k.clone()),
                     };
+                    each(item, id, &row);
                     seen.insert(k);
-                    each(item, row);
                 }
                 duplicate
             }),

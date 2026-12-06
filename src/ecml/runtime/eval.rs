@@ -113,6 +113,11 @@ pub(super) struct Runtime<'a, S> {
     pub(super) forms: Vec<(egui::Id, crate::form::FormUi)>,
     /// Whether the control being drawn is in a field showing its error.
     pub(super) invalid: bool,
+    /// The `<virtual_list>`s being drawn, innermost last.
+    pub(super) windows: Vec<crate::components::virtual_list::Window>,
+    /// The loop being reached belongs to the innermost `<virtual_list>`: nothing but
+    /// transparent nodes (chains, fragments, slots) stands between them.
+    pub(super) window_open: bool,
 }
 impl<S: 'static> Runtime<'_, S> {
     pub(super) fn get(&self, access: &Access<'_, S>, r: Ref) -> Value {
@@ -488,11 +493,11 @@ impl<S: 'static> Runtime<'_, S> {
                         None => (state, None),
                     };
                     // Duplicate keys only repeat rows; the loop shows the first anyway.
-                    let _ = (target.rows)(state, parent_item, parent_path, &mut |item, key| {
+                    let _ = (target.rows)(state, parent_item, parent_path, &mut |item, _, key| {
                         let mut frames = frames.to_vec();
                         frames.push(Frame {
                             item,
-                            key,
+                            key: key(),
                             lists: path.clone(),
                             parent,
                         });

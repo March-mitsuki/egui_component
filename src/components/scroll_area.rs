@@ -1,4 +1,4 @@
-use egui::{Context, CornerRadius, Frame, Ui};
+use egui::{Context, CornerRadius, Frame, Id, Ui};
 
 use crate::{components::utils::CardFrame, theme::Theme};
 
@@ -96,32 +96,7 @@ pub fn render_global(
     style: Style,
     options: Options,
 ) {
-    style.outer_frame.show(ui, |ui| {
-        let scroll_axes = match scroll_axes {
-            ScrollAxes::Vertical => [false, true],
-            ScrollAxes::Horizontal => [true, false],
-            ScrollAxes::Both => [true, true],
-        };
-        let mut scroll = egui::ScrollArea::new(scroll_axes)
-            .id_salt(id_salt)
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
-            .max_height(style.max_height.unwrap_or_else(|| ui.available_height()))
-            .min_scrolled_height(
-                style
-                    .min_height
-                    .unwrap_or(64.0)
-                    .min(style.max_height.unwrap_or(f32::INFINITY)),
-            )
-            .auto_shrink(style.auto_shrink);
-        if let Some(offset) = options.scroll_offset {
-            scroll = scroll.scroll_offset(offset);
-        }
-        scroll.show(ui, |ui| {
-            style.inner_frame.show(ui, |ui| {
-                renderer(ui);
-            });
-        });
-    });
+    show(ui, id_salt, scroll_axes, renderer, style, options, false);
 }
 
 /// Render a scroll area with this crate's scrollbar style.
@@ -139,15 +114,30 @@ pub fn render(
     style: Style,
     options: Options,
 ) {
+    show(ui, id_salt, scroll_axes, renderer, style, options, true);
+}
+
+fn show(
+    ui: &mut Ui,
+    id_salt: impl egui::AsIdSalt,
+    scroll_axes: ScrollAxes,
+    renderer: impl FnOnce(&mut Ui),
+    style: Style,
+    options: Options,
+    own_style: bool,
+) {
     style.outer_frame.show(ui, |ui| {
-        // `Frame::show` gives us a child `Ui`, so this style change stays
-        // inside the frame and never leaks to the caller's `ui`.
-        set_style(ui.style_mut());
+        if own_style {
+            // `Frame::show` gives us a child `Ui`, so this style change stays
+            // inside the frame and never leaks to the caller's `ui`.
+            set_style(ui.style_mut());
+        }
         let scroll_axes = match scroll_axes {
             ScrollAxes::Vertical => [false, true],
             ScrollAxes::Horizontal => [true, false],
             ScrollAxes::Both => [true, true],
         };
+        let adjusted = ui.make_persistent_id(("egui_component_scroll_adjust", &id_salt));
         let mut scroll = egui::ScrollArea::new(scroll_axes)
             .id_salt(id_salt)
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
@@ -159,15 +149,82 @@ pub fn render(
                     .min(style.max_height.unwrap_or(f32::INFINITY)),
             )
             .auto_shrink(style.auto_shrink);
+        // An explicit offset wins over a correction asked for on the last pass.
+        let correction = ui.data_mut(|d| d.remove_temp::<f32>(adjusted));
         if let Some(offset) = options.scroll_offset {
             scroll = scroll.scroll_offset(offset);
+        } else if let Some(y) = correction {
+            scroll = scroll.vertical_scroll_offset(y);
         }
-        scroll.show(ui, |ui| {
+        let output = scroll.show(ui, |ui| {
+            let content = scroll_frame(ui);
+            ui.data_mut(|d| {
+                d.get_temp_mut_or_default::<Adjusting>(Id::NULL)
+                    .0
+                    .push((content, 0.0))
+            });
             style.inner_frame.show(ui, |ui| {
                 renderer(ui);
             });
         });
+        let (_, dy) = ui
+            .data_mut(|d| d.get_temp_mut_or_default::<Adjusting>(Id::NULL).0.pop())
+            .expect("pushed above");
+        if dy != 0.0 {
+            let y = output.state.unclamped_offset().y + dy;
+            ui.data_mut(|d| d.insert_temp(adjusted, y));
+        }
     });
+}
+
+/// The innermost egui scroll area `ui` is in: the unique id of its content `Ui`.
+fn scroll_frame(ui: &Ui) -> Option<Id> {
+    ui.stack()
+        .iter()
+        .find(|frame| frame.kind() == Some(egui::UiKind::ScrollArea))
+        .map(|frame| frame.unique_id)
+}
+
+/// The scroll areas of this crate being drawn, innermost last: the unique id of each
+/// one's content `Ui`, and the change of its offset that its content asked for.
+#[derive(Clone, Default)]
+struct Adjusting(Vec<(Option<Id>, f32)>);
+
+/// Whether `ui` is directly in one of this crate's scroll areas, which [`adjust`] moves.
+pub(crate) fn adjustable(ui: &Ui) -> bool {
+    let content = scroll_frame(ui);
+    content.is_some()
+        && ui.data_mut(|d| {
+            d.get_temp_mut_or_default::<Adjusting>(Id::NULL)
+                .0
+                .last()
+                .is_some_and(|(id, _)| *id == content)
+        })
+}
+
+/// Moves the scroll area `ui` is in by `dy` before the next pass draws, so a pass drawn
+/// again already shows it; `virtual_list` keeps the rows in view still with it. egui's own
+/// `scroll_with_delta` shows a pass or two later.
+///
+/// Works only directly in this crate's scroll areas (see [`adjustable`]); returns `false`
+/// in any other, or none.
+pub(crate) fn adjust(ui: &Ui, dy: f32) -> bool {
+    let Some(content) = scroll_frame(ui) else {
+        return false;
+    };
+    ui.data_mut(|d| {
+        match d
+            .get_temp_mut_or_default::<Adjusting>(Id::NULL)
+            .0
+            .last_mut()
+        {
+            Some((id, total)) if *id == Some(content) => {
+                *total += dy;
+                true
+            }
+            _ => false,
+        }
+    })
 }
 
 /// mutate style for global context

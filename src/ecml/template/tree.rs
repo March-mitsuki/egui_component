@@ -245,6 +245,7 @@ impl<'r> Compiler<'r> {
                 "with_frame", "scroll_axes", "max_height", ":max_height", "min_height", ":min_height",
                 "auto_shrink", ":auto_shrink", "auto_shrink.x", ":auto_shrink.x", "auto_shrink.y", ":auto_shrink.y",
             ],
+            "virtual_list" => &["overscan", ":overscan", "estimated_height", ":estimated_height", "anchor", ":anchor"],
             "separator" => &["ratio", ":ratio"],
             "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "font_family", ":font_family", "selectable", ":selectable", "@click", "@double_click"],
             "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
@@ -291,7 +292,7 @@ impl<'r> Compiler<'r> {
                 "backdrop_color", ":backdrop_color", "side", ":side", "width", ":width",
                 "animation_duration", ":animation_duration",
             ],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, select, slider, text_edit, switch, checkbox, field, form, dialog, drawer (no aliases), and the names this file imports", e.tag))),
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, virtual_list, separator, text, button, icon_button, icon, progress, segmented_control, select, slider, text_edit, switch, checkbox, field, form, dialog, drawer (no aliases), and the names this file imports", e.tag))),
         };
         if matches!(e.tag.as_str(), "dialog" | "drawer")
             && let Some(attr) = ["visible", ":visible"]
@@ -359,6 +360,7 @@ impl<'r> Compiler<'r> {
                     | "template"
                     | "card"
                     | "scroll_area"
+                    | "virtual_list"
                     | "segmented_control"
                     | "select"
                     | "field"
@@ -371,7 +373,7 @@ impl<'r> Compiler<'r> {
             return Err(self.error(
                 &e,
                 "",
-                "only layout, frame, template, slot, card, scroll_area, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, and field accepts one control",
+                "only layout, frame, template, slot, card, scroll_area, virtual_list, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, and field accepts one control",
             ));
         }
         if !matches!(e.tag.as_str(), "text" | "button" | "checkbox" | "choice")

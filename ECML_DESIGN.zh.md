@@ -213,7 +213,7 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 - 因此同一 pass 中，写回之后、同一循环内的节点仍读到旧值。写回会请求重绘，下一 pass 显示新值；这是已接受的取舍，用于避免可变借用冲突和逐行重新查找。
 - 点击仍在整棵树遍历结束后按组件树顺序执行，行事件携带克隆的 key。原有"每帧最多一次提交"和后续 pass 只读的约定不变。
 - 重复 key 无法在编译期发现。运行时只渲染首个出现的行，跳过其后重复行，并通过错误窗口和 `last_error()` 报告列表名与重复 key，不得静默。该运行时错误每个 pass 重新计算，key 恢复唯一后自动清除；`last_error()` 优先返回模板错误。内部以 `dyn Any` 擦除行类型，缓冲写回和行事件中的 key 克隆进 `Rc`。
-- 不做虚拟化；长列表的滚动由独立约定的 `scroll_area` 负责。
+- 放在 `<virtual_list>` 里的循环只绘制视口附近的行，见“Virtual list”。
 
 ### 身份
 
@@ -648,6 +648,25 @@ segmented_control 和 select 的选项使用同一套规则：
 - 返回整个滚动区域（含外框）的 Response，供 `View::response`、`$contains_pointer` 和 `visible` 使用。没有事件。
 - 程序控制滚动（`Options::scroll_offset`）和 egui 的 `stick_to_bottom` 暂不支持：作为绑定值时每帧都会强制设置位置，需要设计成一次性的命令。需要时可以用 Rust 控件。
 
+## Virtual list
+
+```html
+<scroll_area id="messages" max_height="480.0">
+    <virtual_list overscan="200.0" estimated_height="40.0">
+        <x-message e-for="message in messages" :text="message.text" />
+    </virtual_list>
+</scroll_area>
+```
+
+- 映射到 `virtual_list::render` 的 `Window`：列表从 clip rect 读取视口，只绘制视口附近的行；视口外的行用一次 `add_space` 占位，所以滚动条覆盖所有行。只支持纵向，行从上往下排列。
+- 它虚拟化子元素中的 `e-for` 循环，可以直接放置，也可以经过透明节点：`template`、`slot`（所以组件可以包住调用方的循环）和 `e-if`。列表和循环之间的其他元素会拿走窗口，那个循环会全部绘制；不是循环的子元素也照常绘制。
+- 行由循环的身份加行 key 区分。每行绘制时测量高度（光标前进量，包括 item spacing），按这个 id 保存；从未绘制的行按已测量行的平均值估算，还没有任何测量时用 `estimated_height`。离开列表的行会从缓存中移除。
+- `overscan`（f32，默认 120.0，至少 0.0）表示视口上下各多绘制多远；`estimated_height`（f32，默认 24.0）。两者都只接受常量。
+- `anchor`（默认 true，可以写 `:` 条件）在视口上方的行高度变化时保持视口内容不动，与 CSS 的 scroll anchoring 相同：比如某行第一次被测量，或在顶部插入行。帧内的修正移动后面的行；其余部分以整像素滚动外层 `scroll_area`，由它在下一次 pass 开始时应用。只有本库的滚动区域能在帧内移动，所以在其他滚动区域里列表不做锚定。如果前面的行已经画进了视口，本次 pass 会被丢弃，带着修正重新绘制。
+- 持有键盘焦点的行即使在视口外也会绘制，以保留焦点。
+- 跳过的行只花费 key 的身份哈希和一次缓存查找，不构造 key、scope 或控件。没有返回的 Response，也没有事件。
+- 暂不支持：横向列表、`stick_to_bottom`，以及需要绘制全部条目的 `egcpkg_dnd` sortable。
+
 ## 可选值与 none
 
 ```rust
@@ -805,7 +824,7 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。组件的 `Style` 字段加到 `src/ecml/style.rs` 中该组件的 schema 里，编译器、运行时和 `style_attributes` 共用这份 schema。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、frame、template、slot、card、scroll_area、separator、text、button、icon_button、icon、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、template、slot、card、scroll_area、virtual_list、separator、text、button、icon_button、icon、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 

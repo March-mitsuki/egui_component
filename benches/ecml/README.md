@@ -10,7 +10,8 @@ cargo bench --locked --features ecml-bench --bench ecml -- --alloc-todo
 cargo bench --locked --features ecml-bench --bench ecml -- --load-stages
 ```
 
-The first command runs the Base, Hello World, Todo, and Interaction groups. It
+The first command runs the Base, Hello World, Todo, Todo in a scroll area, and
+Interaction groups; `-- --scrolled` runs only the scroll area group. It
 reports medians and the middle 50% of samples. Frame timings sum CPU time inside
 the egui UI callback across all passes of a frame. Host input delivery,
 tessellation, GPU work, and window submission are outside the timed region.
@@ -61,6 +62,25 @@ several operations, including node dispatch, expression evaluation, string
 construction, and response tracking. Their individual costs have yet to be
 isolated.
 
+### Long lists in a scroll area
+
+Measured on 2026-12-06 on the same machine. The Todo rows sit in this crate's
+`scroll_area`, 640 × 600 points, with about 20 rows in view and the view at
+rest. "Virtual" puts the rows in `virtual_list` (Rust) or `<virtual_list>`
+(ECML), which draw only the rows near the view.
+
+| Rows | Rust | Rust virtual | ECML | ECML virtual |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 2.58 ms | **78 µs** | 4.14 ms | **164 µs** |
+| 10,000 | 30.4 ms | **204 µs** | 49.9 ms | **718 µs** |
+
+Virtual lists still grow slowly with the
+row count because rows out of view are still visited: the list hashes each
+row's key and looks up its measured height, and in ECML the `e-for` also
+evaluates the loop and checks keys for duplicates. Building a row's full key
+only when the row is drawn brought ECML virtual at 10,000 rows from 1.25 ms to
+0.72 ms.
+
 ### Initial template loading
 
 | Phase | Hello World | Full Todo example, with three imports |
@@ -98,7 +118,9 @@ that tree would still incur the per-pass scope and traversal work.
 3. **Reduce per-row allocations.** Use a single insertion to detect duplicate
    keys, then measure changes that avoid copying the enclosing row frames and
    defer owned key data where possible. Preserve duplicate handling, nested
-   row identity, model writes, and queued handlers.
+   row identity, model writes, and queued handlers. Rows a `<virtual_list>`
+   skips already build no key; the remaining per-row cost there is the
+   duplicate-key set and the list's row iteration.
    [List registration](../../src/ecml/runtime/builder.rs) ·
    [Loop rendering](../../src/ecml/runtime/render.rs)
 4. **Evaluate build-time compilation separately for load latency.** Use the
@@ -109,5 +131,5 @@ that tree would still incur the per-pass scope and traversal work.
    [Gallery template editor](../../examples/gallery/ecml_docs/mod.rs)
 
 Measure each change independently against the same workloads. For long lists in
-an application, record how many rows are actually built per frame when comparing
-with this all-rows baseline.
+an application, use `<virtual_list>` and compare with the scroll area group
+rather than the all-rows Todo baseline.

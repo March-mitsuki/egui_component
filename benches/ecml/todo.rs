@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use egui::{Align, Context, FullOutput, Id, Layout, Ui, UiBuilder, vec2};
 use egui_component::{
-    components::{button, checkbox, text},
+    components::{button, checkbox, scroll_area, text, virtual_list},
     ecml::{Source, View},
     theme::Theme,
 };
@@ -76,36 +76,46 @@ fn draw_rows<const SCOPED: bool>(ui: &mut Ui, theme: &Theme, state: &mut State) 
     {
         let row_id = list_id.with(todo.id);
         ui.scope_builder(UiBuilder::new().scope_id(row_id), |ui| {
-            ui.horizontal(|ui| {
-                node_scope::<SCOPED>(ui, row_id.with("checkbox"), |ui| {
-                    checkbox::render(
-                        ui,
-                        &mut todo.done,
-                        checkbox::Style::new_md(theme),
-                        checkbox::Options::default().aria_label("Completed"),
-                    );
-                });
-                node_scope::<SCOPED>(ui, row_id.with("title"), |ui| {
-                    text::render(ui, &todo.title, text::Style::new(theme), Default::default());
-                });
-                node_scope::<SCOPED>(ui, row_id.with("delete"), |ui| {
-                    if button::render(
-                        ui,
-                        "Delete",
-                        button::Style::new_ghost_md(theme),
-                        Default::default(),
-                    )
-                    .clicked()
-                    {
-                        remove = Some(todo.id);
-                    }
-                });
-            });
+            draw_row::<SCOPED>(ui, theme, todo, row_id, &mut remove);
         });
     }
     if let Some(id) = remove {
         state.remove(id);
     }
+}
+
+fn draw_row<const SCOPED: bool>(
+    ui: &mut Ui,
+    theme: &Theme,
+    todo: &mut Todo,
+    row_id: Id,
+    remove: &mut Option<usize>,
+) {
+    ui.horizontal(|ui| {
+        node_scope::<SCOPED>(ui, row_id.with("checkbox"), |ui| {
+            checkbox::render(
+                ui,
+                &mut todo.done,
+                checkbox::Style::new_md(theme),
+                checkbox::Options::default().aria_label("Completed"),
+            );
+        });
+        node_scope::<SCOPED>(ui, row_id.with("title"), |ui| {
+            text::render(ui, &todo.title, text::Style::new(theme), Default::default());
+        });
+        node_scope::<SCOPED>(ui, row_id.with("delete"), |ui| {
+            if button::render(
+                ui,
+                "Delete",
+                button::Style::new_ghost_md(theme),
+                Default::default(),
+            )
+            .clicked()
+            {
+                *remove = Some(todo.id);
+            }
+        });
+    });
 }
 
 fn draw_rust<const SCOPED: bool>(ui: &mut Ui, theme: &Theme, state: &mut State) {
@@ -333,5 +343,132 @@ pub fn allocations(theme: &Theme) {
                 totals.bytes as f64 / FRAMES as f64,
             );
         }
+    }
+}
+
+const SCROLLED: &str = r#"
+<scroll_area>
+    <layout item_spacing.y="2.0">
+        <layout e-for="todo in todos" id="row" main_dir="left_to_right" cross_align="center">
+            <checkbox e-model="todo.done" aria_label="Completed" />
+            <text>{{ todo.title }}</text>
+            <button variant="ghost" @click="todo.remove">Delete</button>
+        </layout>
+    </layout>
+</scroll_area>
+"#;
+const VIRTUAL: &str = r#"
+<scroll_area>
+    <layout item_spacing.y="2.0">
+        <virtual_list>
+            <layout e-for="todo in todos" id="row" main_dir="left_to_right" cross_align="center">
+                <checkbox e-model="todo.done" aria_label="Completed" />
+                <text>{{ todo.title }}</text>
+                <button variant="ghost" @click="todo.remove">Delete</button>
+            </layout>
+        </virtual_list>
+    </layout>
+</scroll_area>
+"#;
+
+/// A long list in a scroll area of one window's height, drawn whole or virtualized.
+struct Scrolled {
+    context: Context,
+    state: State,
+    view: Option<View<State>>,
+    virtualized: bool,
+}
+
+impl Scrolled {
+    const LABELS: [&str; 4] = ["Rust", "Rust virtual", "ECML", "ECML virtual"];
+
+    fn new(rows: usize, ecml: bool, virtualized: bool) -> Self {
+        let template = if virtualized { VIRTUAL } else { SCROLLED };
+        Self {
+            context: Context::default(),
+            state: List::new(rows, Mode::Rust).state,
+            view: ecml.then(|| {
+                View::<State>::builder()
+                    .list(
+                        "todos",
+                        |state| Box::new(state.visible()),
+                        |state, id| state.todos.iter_mut().find(|todo| todo.id == *id),
+                        |todo| todo.id,
+                        |row| {
+                            row.model("done", |todo| todo.done, |todo, value| todo.done = value)
+                                .bind("title", |_, todo| todo.title.clone())
+                                .on("remove", |state, id| state.remove(*id))
+                        },
+                    )
+                    .load(Source::inline("scrolled.ecml", template))
+                    .unwrap()
+            }),
+            virtualized,
+        }
+    }
+
+    fn redraw(&mut self, theme: &Theme) -> Duration {
+        let (time, output) = crate::frame(&self.context, vec2(640.0, 600.0), Vec::new(), |ui| {
+            if let Some(view) = &mut self.view {
+                view.show(ui, theme, &mut self.state);
+                return;
+            }
+            let (state, virtualized) = (&mut self.state, self.virtualized);
+            scroll_area::render(
+                ui,
+                "todo",
+                scroll_area::ScrollAxes::Vertical,
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    if !virtualized {
+                        draw_rows::<false>(ui, theme, state);
+                        return;
+                    }
+                    let mut remove = None;
+                    virtual_list::render(
+                        ui,
+                        "rows",
+                        virtual_list::Options::default(),
+                        state.todos.iter_mut(),
+                        |todo| todo.id,
+                        |ui, todo| {
+                            let row_id = ui.scope_id();
+                            draw_row::<false>(ui, theme, todo, row_id, &mut remove);
+                        },
+                    );
+                    if let Some(id) = remove {
+                        state.remove(id);
+                    }
+                },
+                scroll_area::Style::new(theme),
+                Default::default(),
+            );
+        });
+        output.drop_without_applying_deltas();
+        time
+    }
+}
+
+pub fn run_scrolled(theme: &Theme) {
+    println!("\nECML Todo in a scroll area");
+    for (rows, frames_per_sample) in [(1_000, 10), (10_000, 3)] {
+        let mut modes = [
+            Scrolled::new(rows, false, false),
+            Scrolled::new(rows, false, true),
+            Scrolled::new(rows, true, false),
+            Scrolled::new(rows, true, true),
+        ];
+        let [a, b, c, d] = &mut modes;
+        crate::compare_modes(
+            &format!("{rows} rows, about 20 in view, idle"),
+            frames_per_sample,
+            Scrolled::LABELS,
+            [
+                &mut || a.redraw(theme),
+                &mut || b.redraw(theme),
+                &mut || c.redraw(theme),
+                &mut || d.redraw(theme),
+            ],
+        );
     }
 }

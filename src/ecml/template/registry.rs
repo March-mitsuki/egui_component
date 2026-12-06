@@ -187,6 +187,7 @@ pub(super) const BUILT_INS: &[&str] = &[
     "choice",
     "card",
     "scroll_area",
+    "virtual_list",
     "separator",
     "text",
     "button",

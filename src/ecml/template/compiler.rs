@@ -173,6 +173,7 @@ pub(super) fn bool_attrs(tag: &str) -> &'static [&'static str] {
         ],
         "dialog" | "drawer" => &["close_on_escape", "close_on_backdrop"],
         "form" => &["submit_on_enter"],
+        "virtual_list" => &["anchor"],
         "scroll_area" => &[
             "with_frame",
             "auto_shrink",

@@ -30,6 +30,8 @@ pub struct State {
     pub password_again: String,
     pub form_result: String,
     pub rename_open: bool,
+    /// The virtual_list demo's rows: many more than fit in view.
+    pub rows: Vec<u32>,
 }
 pub struct Project {
     pub name: String,
@@ -240,6 +242,17 @@ pub fn builder() -> ecml::Builder<State> {
                 row.model("done", |t| t.done, |t, value| t.done = value)
                     .model("title", |t| t.title.clone(), |t, value| t.title = value)
                     .on("remove", |s, id| s.todos.retain(|t| t.id != *id))
+            },
+        )
+        // Ten thousand rows for the virtual_list demo; only those in view are drawn.
+        .list(
+            "rows",
+            |s| Box::new(s.rows.iter()),
+            |s, n| s.rows.iter_mut().find(|r| **r == *n),
+            |n| *n,
+            |row| {
+                row.bind("number", |_, n| *n as i64)
+                    .bind("detailed", |_, n| n % 4 == 0)
             },
         )
         // Nested lists: each project row registers a child list of its tasks.

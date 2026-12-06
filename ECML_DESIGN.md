@@ -407,7 +407,7 @@ this document first.
   a template error takes precedence in `last_error()`. Rows are type-erased
   internally (`dyn Any`), and keys are cloned into an `Rc` for buffered writes and
   row events.
-- No virtualization; scrolling long lists belongs to a separately specified `scroll_area`.
+- A loop inside `<virtual_list>` draws only the rows near the view; see Virtual list.
 
 ### Identity
 
@@ -1337,6 +1337,47 @@ segmented_control and select share these rules for their choices:
   position every frame, so they need one-shot commands. A Rust widget covers
   them meanwhile.
 
+## Virtual list
+
+```html
+<scroll_area id="messages" max_height="480.0">
+    <virtual_list overscan="200.0" estimated_height="40.0">
+        <x-message e-for="message in messages" :text="message.text" />
+    </virtual_list>
+</scroll_area>
+```
+
+- It maps to `virtual_list::render`'s `Window`: the list reads the view from the
+  clip rect and draws only the rows near it; the rows out of view take their
+  space in one `add_space`, so the scrollbar spans them all. It is vertical only
+  and stacks rows top-down.
+- It virtualizes the `e-for` loops among its children, reached directly or
+  through transparent nodes: `template`, `slot` (so a component can wrap the
+  caller's loop) and `e-if`. Any other element between the list and a loop
+  takes the window, and that loop is drawn in full, as are children that are
+  not loops.
+- Rows are told apart by the loop's identity plus the row key. Each row's
+  height (cursor advance, item spacing included) is measured when drawn and
+  kept by that id; a row never drawn is estimated from the average of measured
+  rows, or `estimated_height` before any. Rows that leave the list are dropped
+  from the cache.
+- `overscan` (f32, default 120.0, at least 0.0) is how far past each edge of the
+  view rows are still drawn; `estimated_height` (f32, default 24.0). Both take
+  only constants.
+- `anchor` (default true, takes `:` conditions) keeps what is in view still when
+  rows above it change height, as CSS scroll anchoring does: a row measured for
+  the first time, or rows inserted at the top. Corrections inside the frame
+  move later rows; the rest scroll the surrounding `scroll_area` by whole
+  pixels, which applies it at the start of its next pass. Only this crate's
+  scroll area can be moved within a frame, so inside other scroll areas the
+  list does not anchor. When earlier rows were already drawn over the view, the
+  pass is discarded and redrawn with the correction.
+- The row holding keyboard focus is drawn even out of view, so it keeps focus.
+- A skipped row costs its key's identity hash and a cache lookup; it builds no
+  key, scope or widgets. It returns no Response and has no events.
+- Not supported: horizontal lists, `stick_to_bottom`, and `egcpkg_dnd`
+  sortables, which need every item drawn.
+
 ## Optional values and none
 
 ```rust
@@ -1614,10 +1655,10 @@ designed here first and moves to the gallery once implemented; runtime contracts
 and invariants stay here. New ECML examples are only for complete application
 scenarios and are named `ecml_*`.
 
-Current adapters are layout, frame, template, slot, card, scroll_area, separator,
-text, button, icon_button, icon, progress, segmented_control, select, slider,
-text_edit (single-line and multiline), switch, checkbox, field, form, dialog and
-drawer,
+Current adapters are layout, frame, template, slot, card, scroll_area,
+virtual_list, separator, text, button, icon_button, icon, progress,
+segmented_control, select, slider, text_edit (single-line and multiline),
+switch, checkbox, field, form, dialog and drawer,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported
 components and Rust widgets as `x-` tags. Events are `@click`, the text_edit
 events, the text click events, and `@click`, `@double_click` and

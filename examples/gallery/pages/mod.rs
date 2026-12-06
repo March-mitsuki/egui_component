@@ -23,6 +23,7 @@ pub mod text_edit;
 pub mod theme_generator;
 pub mod toast;
 pub mod tooltip;
+pub mod virtual_list;
 
 pub mod color_picker;
 pub mod segmented_control;

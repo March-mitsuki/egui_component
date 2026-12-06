@@ -11,6 +11,7 @@
 - Rust 控件可以声明可写 prop 和 handler prop，对应 ECML 组件的 `&mut T` 和 `fn()`：`.model::<T>(name)` 用 `Cx::set` 写入，`.handler(name)` 用 `Cx::call` 运行，模板都写成 `:name="..."`。这样控件不需要知道状态类型，也能修改调用方的数据。用错误的类型读取 prop 仍会 panic，提示语改为该 prop “is used as” 这个类型。
 - `define Props` 里的 `Validator` 和 `Option<T>` 原先会报错，现在是 prop 类型。`Validator` prop 用 `:rule="name"` 接收调用方的校验函数（注册的或行的），组件里写在 `<field validate="rule">` 上，所以输入组件（包括包里的）能参与调用方的表单。`Option<T>` prop（`T` 为 `String`、数字类型、`icon`、`fn()` 或 `Validator`）可以不写或传 `none`，只能用在可选属性能用的地方：没有传的 `Option<fn()>` 用在事件上时不绑定 handler，没有传的 `Option<Validator>` 让字段不做校验，所以可以在表单外使用。
 - Rust 控件新增 `Cx::id()`：这个标签的 id，跨帧不变，在 View 内唯一，`e-for` 里每行各不相同。控件自己保存的 egui 状态（比如拖动源）请用它，不要用 prop 的值来生成 id，因为两个标签可能传入相同的值。
+- `<virtual_list>` 原先是未知标签，现在是元素：只绘制它里面的 `e-for` 循环（直接放置，或经过 `template`、`slot`、`e-if`）中位于外层滚动区域视口附近的行。放在其他元素里的循环会全部绘制。行高可以各不相同：每行绘制时测量，测量前按估算值。`overscan` 和 `estimated_height` 是 `f32`；`anchor`（默认 `true`）在 `<scroll_area>` 里、视口上方的行高度变化时保持视口内容不动。对应的 Rust 组件是新增的 `components::virtual_list`，在 `scroll_area::render` 里传入列表、key 闭包和行闭包使用。锚定需要本库的 `scroll_area`；在 `egui::ScrollArea` 里列表仍然虚拟化，但不做锚定。
 
 ## 0.4.0
 

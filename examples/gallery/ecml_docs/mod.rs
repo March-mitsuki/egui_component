@@ -66,6 +66,7 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         | EcmlTopic::Frame
         | EcmlTopic::Card
         | EcmlTopic::ScrollArea
+        | EcmlTopic::VirtualList
         | EcmlTopic::Separator
         | EcmlTopic::Conditionals
         | EcmlTopic::Styling
@@ -159,6 +160,7 @@ pub enum Demo {
     Frame,
     Card,
     ScrollArea,
+    VirtualList,
     Separator,
     Todos,
     Projects,
@@ -172,7 +174,7 @@ pub enum Demo {
     TextEvents,
 }
 impl Demo {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::Counter,
         Self::Todos,
         Self::Projects,
@@ -201,6 +203,7 @@ impl Demo {
         Self::Frame,
         Self::Card,
         Self::ScrollArea,
+        Self::VirtualList,
         Self::Separator,
         Self::Template,
         Self::Slot,
@@ -228,6 +231,7 @@ impl Demo {
             EcmlTopic::Frame => Self::Frame,
             EcmlTopic::Card => Self::Card,
             EcmlTopic::ScrollArea => Self::ScrollArea,
+            EcmlTopic::VirtualList => Self::VirtualList,
             EcmlTopic::Separator => Self::Separator,
             EcmlTopic::Loops => Self::Todos,
             EcmlTopic::NestedLoops => Self::Projects,
@@ -268,6 +272,7 @@ impl Demo {
             Self::Frame => "frame.ecml",
             Self::Card => "card.ecml",
             Self::ScrollArea => "scroll_area.ecml",
+            Self::VirtualList => "virtual_list.ecml",
             Self::Separator => "separator.ecml",
             Self::Todos => "todos.ecml",
             Self::Projects => "projects.ecml",
@@ -303,6 +308,7 @@ impl Demo {
             Self::Frame => include_str!("templates/frame.ecml"),
             Self::Card => include_str!("templates/card.ecml"),
             Self::ScrollArea => include_str!("templates/scroll_area.ecml"),
+            Self::VirtualList => include_str!("templates/virtual_list.ecml"),
             Self::Separator => include_str!("templates/separator.ecml"),
             Self::Todos => include_str!("templates/todos.ecml"),
             Self::Projects => include_str!("templates/projects.ecml"),
@@ -380,6 +386,7 @@ impl EcmlDocs {
                         .collect(),
                 })
                 .collect(),
+                rows: (1..=10_000).collect(),
                 next_id: 200,
                 filter: "all".into(),
                 ..Default::default()

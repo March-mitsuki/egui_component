@@ -138,6 +138,16 @@ impl<'r> Compiler<'r> {
                     children: self.children(e.children, &path)?,
                 }
             }
+            "virtual_list" => Kind::VirtualList {
+                overscan: self.optional_length(&e, "overscan")?,
+                estimated_height: self.optional_length(&e, "estimated_height")?,
+                anchor: if e.attrs.contains_key("anchor") || e.attrs.contains_key(":anchor") {
+                    self.flag(&e, "anchor")?
+                } else {
+                    BoolExpr::Literal(true)
+                },
+                children: self.children(e.children, &path)?,
+            },
             "card" => Kind::Card {
                 size: self.value(
                     &e,
