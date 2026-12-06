@@ -112,7 +112,7 @@ fn compare_modes<const N: usize>(
     mut draw: [&mut dyn FnMut() -> Duration; N],
 ) -> [f64; N] {
     println!("  {label}");
-    let mut samples = [[0.0; ROUNDS]; N];
+    let mut samples: [Vec<f64>; N] = std::array::from_fn(|_| Vec::with_capacity(ROUNDS));
     for draw in &mut draw {
         for _ in 0..frames_per_sample.min(100) {
             draw();
@@ -123,7 +123,7 @@ fn compare_modes<const N: usize>(
         for offset in 0..N {
             let index = (round + offset) % N;
             let elapsed: Duration = (0..frames_per_sample).map(|_| draw[index]()).sum();
-            samples[index][round] = elapsed.as_secs_f64() * 1e6 / f64::from(frames_per_sample);
+            samples[index].push(elapsed.as_secs_f64() * 1e6 / f64::from(frames_per_sample));
         }
     }
     std::array::from_fn(|index| report(labels[index], &mut samples[index], "us/frame"))
