@@ -134,21 +134,19 @@ mod tests {
         let mut view = view();
         let mut state = State::default();
         frame(&ctx, &mut view, &mut state, vec![]);
-        // Focus the composer with Tab, past the header's button.
-        for _ in 0..2 {
-            frame(
-                &ctx,
-                &mut view,
-                &mut state,
-                vec![Event::Key {
-                    key: Key::Tab,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: Modifiers::NONE,
-                }],
-            );
-        }
+        // Focus the composer with Tab: drawn first, it comes first.
+        frame(
+            &ctx,
+            &mut view,
+            &mut state,
+            vec![Event::Key {
+                key: Key::Tab,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+        );
         frame(
             &ctx,
             &mut view,

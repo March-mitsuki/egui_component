@@ -78,6 +78,38 @@ fn enter_sends_and_shift_enter_starts_a_new_line() {
 }
 
 #[test]
+fn tab_goes_straight_to_the_editor() {
+    let ctx = Context::default();
+    let theme = theme();
+    let mut text = String::new();
+    let mut editor = None;
+    for events in [
+        vec![],
+        vec![],
+        vec![Event::Key {
+            key: Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+    ] {
+        frame(&ctx, events, |ui| {
+            let r = composer::render(
+                ui,
+                "composer",
+                &mut text,
+                composer::Style::new(&theme),
+                Default::default(),
+                |_| {},
+            );
+            editor = Some(r.response.id);
+        });
+    }
+    assert_eq!(ctx.memory(|m| m.focused()), editor);
+}
+
+#[test]
 fn enter_that_ends_an_ime_composition_does_not_send() {
     let ctx = Context::default();
     let mut text = String::new();

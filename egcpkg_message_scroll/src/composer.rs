@@ -138,12 +138,13 @@ pub fn render(
     let focused = ui.memory(|m| m.has_focus(editor_id));
     let mut send_clicked = false;
     // Clicks on the frame around the text focus it, as on a textarea. Registered before
-    // what is drawn in the frame, so that stays on top.
+    // what is drawn in the frame, so that stays on top. Not focusable itself: Tab goes
+    // straight to the editor.
     let last_rect = ui.data(|d| d.get_temp::<egui::Rect>(id.with("rect")));
     let background = ui.interact(
         last_rect.unwrap_or(egui::Rect::NOTHING),
         id.with("background"),
-        egui::Sense::click(),
+        egui::Sense::CLICK,
     );
     let framed = Frame::new()
         .fill(style.fill)

@@ -25,6 +25,15 @@ egui_extras = { version = "0.37", features = ["svg"] }
 eframe = "0.37"
 
 [[example]]
+name = "hello_world"
+path = "examples/hello_world.rs"
+
+[[example]]
+name = "ecml_hello_world"
+path = "examples/ecml_hello_world/main.rs"
+required-features = ["ecml"]
+
+[[example]]
 name = "chat"
 path = "examples/chat/main.rs"
 required-features = ["ecml"]

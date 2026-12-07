@@ -32,6 +32,13 @@ yourself, or replace the button back to the latest message.
 
 ## From Rust
 
+[examples/hello_world.rs](examples/hello_world.rs) is the smallest chat, from the
+parts as they come: a list of bubbles and a composer.
+
+```sh
+cargo run -p egcpkg_message_scroll --example hello_world --no-default-features
+```
+
 The parts follow `egui_component`'s convention: `render(ui, id_salt, style, options,
 draw)`, where `Style::new(theme)` builds the appearance. A part with several places to
 draw into calls `draw(ui, part)` once for each, so a single closure can borrow your
@@ -89,6 +96,13 @@ cargo run -p egcpkg_message_scroll --example rust_chat --no-default-features
 ```
 
 ## From ECML
+
+[examples/ecml_hello_world/](examples/ecml_hello_world/hello.ecml) is the same smallest
+chat in a template of a dozen lines.
+
+```sh
+cargo run -p egcpkg_message_scroll --example ecml_hello_world
+```
 
 ```rust,ignore
 let view = View::<State>::builder()
