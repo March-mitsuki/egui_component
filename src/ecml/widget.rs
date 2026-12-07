@@ -327,7 +327,8 @@ impl<S: 'static> Cx<'_, S> {
         self.inner.slot(name, ui)
     }
     /// Whether the template filled slot `name`, so the widget can leave out the room
-    /// around an empty one, such as the gap beside an avatar.
+    /// around an empty one, such as the gap beside an avatar. Content under `e-if`
+    /// counts only while its branch for the current values draws something.
     ///
     /// # Panics
     /// If the slot is not declared.

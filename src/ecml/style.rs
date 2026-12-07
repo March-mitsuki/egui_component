@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 use egui::{Align, Color32, CornerRadius, Frame, Margin, Stroke};
 
 use crate::components::{
-    button, card, checkbox, dialog, drawer, field, icon_button, progress, scroll_area,
+    avatar, button, card, checkbox, dialog, drawer, field, icon_button, progress, scroll_area,
     segmented_control, select, slider, switch, text_edit,
 };
 use crate::theme::{ButtonPalette, InputPalette};
@@ -292,6 +292,11 @@ pub(super) static SELECT: LazyLock<Schema<select::Style>> = LazyLock::new(|| {
         .length("popup_gap", |s| &mut s.popup_gap)
         .nested("popup_frame", |s| &mut s.popup_frame, &FRAME)
 });
+pub(super) static AVATAR: LazyLock<Schema<avatar::Style>> = LazyLock::new(|| {
+    Schema::<avatar::Style>::new()
+        .color("bg_color", |s| &mut s.bg_color)
+        .color("text_color", |s| &mut s.text_color)
+});
 pub(super) static PROGRESS: LazyLock<Schema<progress::Style>> = LazyLock::new(|| {
     Schema::<progress::Style>::new()
         .color("track_color", |s| &mut s.track_color)
@@ -338,6 +343,7 @@ pub(super) fn for_tag(tag: &str) -> Option<&'static dyn StyleNames> {
         "segmented_control" => &*SEGMENTED_CONTROL,
         "text_edit" => &*TEXT_EDIT,
         "select" => &*SELECT,
+        "avatar" => &*AVATAR,
         "progress" => &*PROGRESS,
         "slider" => &*SLIDER,
         "switch" => &*SWITCH,

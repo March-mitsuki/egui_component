@@ -3151,6 +3151,55 @@ fn icon_buttons_take_icon_bindings_name_themselves_and_click() {
 }
 
 #[test]
+fn avatars_draw_the_first_letter_name_themselves_and_click_when_handled() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = board_view(
+        r#"<layout main_dir="left_to_right">
+            <avatar id="ann" name="ann {{ total }}" size="lg" />
+            <avatar id="bob" :name="dark ? 'Bob' : 'Bea'" :url="none" bg_color="$theme.colors.primary.l3" @click="toggle" />
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Board {
+        total: 3,
+        ..Default::default()
+    };
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let lg = theme().avatar.lg.size;
+    assert_eq!(v.response("ann").unwrap().rect.size(), egui::vec2(lg, lg));
+    let md = theme().avatar.md.size;
+    assert_eq!(v.response("bob").unwrap().rect.size(), egui::vec2(md, md));
+    let shapes = text_shapes(&out);
+    assert!(
+        shapes.contains_key("A") && shapes.contains_key("B"),
+        "{:?}",
+        shapes.keys()
+    );
+    let nodes = access_nodes(&out);
+    let named = |role: Role, name: &str| {
+        nodes
+            .iter()
+            .any(|n| n.role() == role && n.label() == Some(name))
+    };
+    assert!(
+        named(Role::Image, "ann 3"),
+        "an avatar is an image named after the person"
+    );
+    assert!(
+        named(Role::Button, "Bea"),
+        "a button once @click handles it"
+    );
+    let pos = v.response("bob").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert!(state.dark);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(access_nodes(&out).iter().any(|n| n.label() == Some("Bob")));
+    assert!(v.last_error().is_none());
+}
+
+#[test]
 fn tooltips_show_their_text_while_the_target_has_keyboard_focus() {
     let ctx = egui::Context::default();
     let mut v = board_view(
@@ -3306,6 +3355,9 @@ fn new_component_errors_have_source_locations() {
             "<icon_button :icon=\"on\" aria_label=\"x\" disabled=\"true\" />",
             "unknown attribute",
         ),
+        ("<avatar />", "needs name"),
+        ("<avatar name=\"a\" size=\"xl\" />", "must be one of"),
+        ("<avatar name=\"a\" bg_color=\"red\" />", "is not a color"),
         ("<icon />", "needs :icon"),
         ("<icon :icon=\"on\" color=\"red\" />", "is not a color"),
         ("<progress value=\"1.5\" />", "must be from 0.0 to 1.0"),
@@ -6709,6 +6761,35 @@ fn virtual_list_attributes_are_checked() {
             ))
             .is_ok()
     );
+}
+
+#[test]
+fn a_slot_whose_e_if_draws_nothing_this_frame_is_not_filled() {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let record = seen.clone();
+    let mut v = files(
+        steps()
+            .bind("big", |s| s.count > 1)
+            .widget("opt", move |w| {
+                let record = record.clone();
+                w.slots(["jump"]).show(move |ui, cx| {
+                    record.borrow_mut().push(cx.has_slot("jump"));
+                    cx.slot("jump", ui);
+                    ui.label("x")
+                })
+            }),
+        &[(
+            "opt.ecml",
+            r#"<x-opt><template #jump><text e-if="big">j</text></template></x-opt>"#,
+        )],
+    )
+    .unwrap();
+    let ctx = egui::Context::default();
+    let mut state = Steps::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    state.count = 2;
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(*seen.borrow(), [false, true]);
 }
 
 #[test]

@@ -59,6 +59,7 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         | EcmlTopic::Drawer
         | EcmlTopic::Progress
         | EcmlTopic::Icon
+        | EcmlTopic::Avatar
         | EcmlTopic::TextEdit
         | EcmlTopic::Switch
         | EcmlTopic::Checkbox
@@ -153,6 +154,7 @@ pub enum Demo {
     Drawer,
     Progress,
     Icon,
+    Avatar,
     TextEdit,
     Switch,
     Checkbox,
@@ -174,7 +176,7 @@ pub enum Demo {
     TextEvents,
 }
 impl Demo {
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 33] = [
         Self::Counter,
         Self::Todos,
         Self::Projects,
@@ -199,6 +201,7 @@ impl Demo {
         Self::Drawer,
         Self::Progress,
         Self::Icon,
+        Self::Avatar,
         Self::Layout,
         Self::Frame,
         Self::Card,
@@ -224,6 +227,7 @@ impl Demo {
             EcmlTopic::Drawer => Self::Drawer,
             EcmlTopic::Progress => Self::Progress,
             EcmlTopic::Icon => Self::Icon,
+            EcmlTopic::Avatar => Self::Avatar,
             EcmlTopic::TextEdit => Self::TextEdit,
             EcmlTopic::Switch => Self::Switch,
             EcmlTopic::Checkbox => Self::Checkbox,
@@ -265,6 +269,7 @@ impl Demo {
             Self::Drawer => "drawer.ecml",
             Self::Progress => "progress.ecml",
             Self::Icon => "icon.ecml",
+            Self::Avatar => "avatar.ecml",
             Self::TextEdit => "text_edit.ecml",
             Self::Switch => "switch.ecml",
             Self::Checkbox => "checkbox.ecml",
@@ -301,6 +306,7 @@ impl Demo {
             Self::Drawer => include_str!("templates/drawer.ecml"),
             Self::Progress => include_str!("templates/progress.ecml"),
             Self::Icon => include_str!("templates/icon.ecml"),
+            Self::Avatar => include_str!("templates/avatar.ecml"),
             Self::TextEdit => include_str!("templates/text_edit.ecml"),
             Self::Switch => include_str!("templates/switch.ecml"),
             Self::Checkbox => include_str!("templates/checkbox.ecml"),

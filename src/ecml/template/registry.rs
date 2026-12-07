@@ -193,6 +193,7 @@ pub(super) const BUILT_INS: &[&str] = &[
     "button",
     "icon_button",
     "icon",
+    "avatar",
     "progress",
     "segmented_control",
     "select",

@@ -1628,6 +1628,7 @@ mod layout_tests {
             Page::Ecml(EcmlTopic::SegmentedControl),
             Page::Ecml(EcmlTopic::Progress),
             Page::Ecml(EcmlTopic::Icon),
+            Page::Ecml(EcmlTopic::Avatar),
             Page::ThemeGenerator,
             Page::Home,
         ] {

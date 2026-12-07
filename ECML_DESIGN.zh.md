@@ -359,9 +359,10 @@ define Props {
   - field 的 `direction`、`label_width`，以及 `label_style.` 加与 checkbox 相同的属性和 `truncate`；
   - dialog 和 drawer 的 `close_on_escape`、`close_on_backdrop`、`backdrop_color`，以及 `frame.` 加 frame 的属性；dialog 的 `width`、`height`；drawer 的 `side`、`width`、`animation_duration`；
   - icon 的 `color`，与 text 一样是主题颜色；
+  - avatar 的 `size`（`sm`、`md`、`lg`，默认 `md`）；
   - layout 的 `main_wrap`、`main_justify`、`cross_justify`、`take_available_width`、`take_available_height` 和 `disabled`；
   - 数值属性：layout 的尺寸、`item_spacing.x`、`item_spacing.y` 和 `opacity`；frame 的边距、`corner_radius` 和 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size`；select 的 `width`、`popup_max_height`；slider 的 `min`、`max`、`step`、`width`；field 的 `label_width`；
-  - 文字属性 `placeholder`、`aria_label`、`tooltip`、`password_toggle_aria_label`、field 的 `label`，以及 text 的 `font_family`（也可写 `label_style.font_family`）；
+  - 文字属性 `placeholder`、`aria_label`、`tooltip`、`password_toggle_aria_label`、field 的 `label`、avatar 的 `name` 和 `url`，以及 text 的 `font_family`（也可写 `label_style.font_family`）；
   - 所有 `Style` 字段属性（见“Style 字段”）。
 
   button、icon_button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。`label_style.size` 为 `heading` 时与 text 一样，取 heading 预设的字号和字重。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。`font_family` 是在 `FontManager` 中注册的字体族名；与 Rust 一样，未注册的字体族用默认字体绘制，因为字体可能在模板加载之后才注册。
@@ -385,7 +386,7 @@ define Props {
   - frame：`Frame` 的全部字段，基于 `Frame::new()`；card、field、dialog 和 drawer：`frame.*`；scroll_area：`outer_frame.*` 和 `inner_frame.*`（内容的边距是 `inner_frame.inner_margin`）；
   - button：`padding_x`、`height`、`corner_radius`、`text_size`、`icon_size`、`gap`、`content_align` 和 `palette.*`（`normal_bg`、`hover_bg`、`active_bg`、`text_color`、`stroke`）；icon_button：`width`、`height`、`icon_size`、`corner_radius`、`palette.*`；segmented_control：`selected.*` 和 `unselected.*`，各是一套 button 的字段；
   - text_edit：`padding_x`、`height`、`corner_radius`、`text_size`、`palette.*`（`InputPalette`：`normal_bg`、`hover_bg`、`focus_bg`、`text_color`、`placeholder_color`、`border_stroke`、`hover_stroke`、`focus_stroke`、`invalid_stroke`）和 `password_toggle_style.*`（一套 icon_button 的字段）；select：`height`、`padding_x`、`corner_radius`、`text_size`、`icon_size`、`gap`、`palette.*`（`InputPalette`，弹层打开视为聚焦）、`arrow_icon_size`、`arrow_icon_color`、`popup_gap` 和 `popup_frame.*`；
-  - progress：`track_color`、`fill_color`；slider：`height`、`track_height`、`thumb_radius`、`track_color`、`fill_color`、`thumb_color`；switch：`height`、`width`、`on_bg`、`off_bg`、`knob_color`；checkbox：`box_size`、`corner_radius`、`checked_bg`、`border_color`、`check_color`、`gap`。
+  - avatar：`bg_color`、`text_color`；progress：`track_color`、`fill_color`；slider：`height`、`track_height`、`thumb_radius`、`track_color`、`fill_color`、`thumb_color`；switch：`height`、`width`、`on_bg`、`off_bg`、`knob_color`；checkbox：`box_size`、`corner_radius`、`checked_bg`、`border_color`、`check_color`、`gap`。
 - Style 字段不是样式表，只作用于所写的元素。复用请封装成组件（见“动态样式”），应用级的默认值放在 `Theme` 里。
 
 ## 数值
@@ -497,6 +498,11 @@ View::<State>::builder()
 - button、checkbox、switch、icon、progress、select、slider 和 text_edit 上的 `aria_label` 映射到组件的 `Options::aria_label`，icon_button 上的映射到 `icon_button::render` 的 `aria_label` 参数，所以在 icon_button 上必填。它是读屏器读出的名称，替代可见文字，与 HTML 的 `aria-label` 相同，不会被绘制。可见文字不够明确（很多行都是“Delete”）或没有可见文字（没有内容的 checkbox、switch、没有可见标签的输入框）时使用。text_edit 的 `placeholder` 不是名称：它作为占位文字提供给读屏器，输入内容后就不再显示。select 的名称会和当前选中的文字一起读出，选中的文字仍是它的值。
 - 它与 `placeholder` 一样支持插值，`:aria_label` 可以按条件在几段文字之间选择（见“动态样式”）。
 - 没有 `aria_label` 的 icon 是装饰性的，读屏器会跳过；有名称时作为图像读出。进度条的名称会和百分比一起读出。
+- avatar 用必填的 `name` 作为名称，映射到 `avatar::render` 的 `name` 参数：作为图像读出，有 `@click` 处理时作为按钮读出。可选的 `url` 可以是 egui 加载器支持的任意图片 URI；加载完成之前，或图片加载失败时，显示名字的首字母：
+
+  ```html
+  <avatar :url="m.avatar" name="{{ m.sender }}" size="sm" @click="m.open_profile" />
+  ```
 - 其他元素不接受它：text 本身就会被读出，layout 和 template 不绘制控件。可见标签通过 `<field>` 为控件命名（见“Field”），也能为 segmented_control 整组命名；不在 field 里时整组没有名称，每个选项按自己的文字读出。其他 ARIA 属性留作未来工作。
 
 ## Tooltip
@@ -772,7 +778,7 @@ View::<State>::builder()
   - `call(name)`：运行 handler prop，和 `@click` 一样在遍历结束后按树顺序、只在每帧第一个 pass 执行。没有传的 `Option<fn()>` 什么也不做。
   - `has_handler(name) -> bool`：标签是否传了 handler；`fn()` 总是 true。控件可以据此省掉只有 handler 才需要的工作。
   - `slot(name, ui) -> egui::Response`：在 `ui` 中绘制调用方填入的内容；没有填写时什么都不画，返回一个空的 Response。
-  - `has_slot(name) -> bool`：调用方是否填了这个 slot，控件可以据此省掉空 slot 周围的空间。组件把自己的 `<slot>` 转交给控件时，只有组件自己的调用方填了，才算填了。名字未声明时和 `slot` 一样 panic。
+  - `has_slot(name) -> bool`：调用方是否填了这个 slot，控件可以据此省掉空 slot 周围的空间。组件把自己的 `<slot>` 转交给控件时，只有组件自己的调用方填了，才算填了；`e-if` 下的内容，只有按当前的值选中的分支画了东西时才算填了。名字未声明时和 `slot` 一样 panic。
   - `invalid() -> bool`：控件是 `<field validate="...">` 的控件，且该字段正在显示错误时为 true，相当于 `FormUi::field` 传给闭包的 `invalid`；其他情况为 false。slot 里的控件不会继承它。
   - `id() -> egui::Id`：这个标签的 id，每帧相同，在 View 内唯一，`e-for` 里每行各不相同，用于控件自己保存的 egui 状态（拖动源、弹出层等）。它由元素的 ECML 身份派生，但和绘制控件所用 `Ui` 的 id 不同。
 - 行控件的绘制函数收到 `RowCx<S, T, K>`，它可以当作 `Cx<S>` 使用，另外提供 `row() -> &T`（这一行的数据）和 `key() -> &K`（与行的 `.on()` 收到的 key 路径相同）。
@@ -830,7 +836,7 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。组件的 `Style` 字段加到 `src/ecml/style.rs` 中该组件的 schema 里，编译器、运行时和 `style_attributes` 共用这份 schema。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、frame、template、slot、card、scroll_area、virtual_list、separator、text、button、icon_button、icon、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、template、slot、card、scroll_area、virtual_list、separator、text、button、icon_button、icon、avatar、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 

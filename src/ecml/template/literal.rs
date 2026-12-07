@@ -290,6 +290,11 @@ pub(super) const BUTTON_SIZES: &[(&str, ButtonSize)] = &[
     ("md", ButtonSize::Md),
     ("lg", ButtonSize::Lg),
 ];
+pub(super) const AVATAR_SIZES: &[(&str, AvatarSize)] = &[
+    ("sm", AvatarSize::Sm),
+    ("md", AvatarSize::Md),
+    ("lg", AvatarSize::Lg),
+];
 pub(super) const BUTTON_VARIANTS: &[(&str, ButtonVariant)] = &[
     ("solid", ButtonVariant::Solid),
     ("surface", ButtonVariant::Surface),

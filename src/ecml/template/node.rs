@@ -242,6 +242,14 @@ pub(in crate::ecml) enum Kind {
         color: Option<Expr<ThemeColor>>,
         aria_label: Option<OptText>,
     },
+    /// A round image of a person, like the Rust `avatar` component: the first letter of
+    /// `name` until `url` loads, or without one. `name` is what screen readers announce.
+    Avatar {
+        name: TextExpr,
+        url: Option<OptText>,
+        size: Expr<AvatarSize>,
+        click: Option<Ref>,
+    },
     /// A progress bar, like the Rust `progress` component; no `value` is indeterminate.
     Progress {
         value: Option<Float>,

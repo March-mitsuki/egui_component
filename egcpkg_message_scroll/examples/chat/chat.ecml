@@ -20,7 +20,8 @@ import MessageComposer from "egcpkg_message_scroll/message_composer.ecml"
             <separator />
         </template>
 
-        <!-- The empty state, then the messages: mine in a bubble, replies as plain text. -->
+        <!-- The empty state, then the messages: mine in a bubble, replies as plain text
+             beside an avatar. Mine leave the avatar slot empty, and take no column for it. -->
         <layout e-if="empty" cross_align="center" item_spacing.y="12.0">
             <layout height="72.0" />
             <icon :icon="dashed" box_size="48.0" icon_size="28.0" />
@@ -29,6 +30,7 @@ import MessageComposer from "egcpkg_message_scroll/message_composer.ecml"
             <button variant="ghost" @click="load_long">Or open a chat with 10,000 messages</button>
         </layout>
         <Message e-for="m in messages" :mine="m.mine" :continued="m.continued">
+            <template #avatar><avatar e-if="!m.mine" name="Assistant" /></template>
             <Bubble e-if="m.mine" mine>
                 <text>{{ m.text }}</text>
             </Bubble>

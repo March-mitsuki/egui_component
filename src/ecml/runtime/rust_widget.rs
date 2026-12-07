@@ -93,12 +93,22 @@ impl<S> WidgetBackend<'_, '_, '_, S> {
         }
     }
 }
-/// Whether slot content draws nothing at all: no nodes, or only fragments that hold
-/// nothing, such as a component's `<slot>` its own caller left unfilled.
-fn unfilled(nodes: &[Node]) -> bool {
-    nodes
-        .iter()
-        .all(|n| matches!(&n.kind, Kind::Fragment { children } if unfilled(children)))
+/// Whether slot content draws nothing this frame: no nodes, or only fragments that
+/// hold nothing, such as a component's `<slot>` its own caller left unfilled, and
+/// `e-if` chains whose branch for the current values, if any, holds nothing.
+fn unfilled<S: 'static>(nodes: &[Node], rt: &Runtime<'_, S>, access: &Access<'_, S>) -> bool {
+    nodes.iter().all(|n| match &n.kind {
+        Kind::Fragment { children } => unfilled(children, rt, access),
+        Kind::If { branches } => branches
+            .iter()
+            .find(|(condition, _)| {
+                condition
+                    .as_ref()
+                    .is_none_or(|condition| rt.boolean(access, condition))
+            })
+            .is_none_or(|(_, branch)| unfilled(std::slice::from_ref(branch), rt, access)),
+        _ => false,
+    })
 }
 /// What a Rust widget's drawing function reaches through [`Cx`] while it is drawn.
 struct WidgetBackend<'c, 'r, 's, S> {
@@ -153,7 +163,7 @@ impl<S: 'static> Backend<S> for WidgetBackend<'_, '_, '_, S> {
         self.declared_slot(name);
         self.slots
             .iter()
-            .any(|(slot, nodes)| slot == name && !unfilled(nodes))
+            .any(|(slot, nodes)| slot == name && !unfilled(nodes, self.rt, self.access))
     }
     fn passed(&self, index: usize) -> bool {
         self.props[index].is_some()

@@ -9,7 +9,7 @@ mod state;
 use egcpkg_message_scroll::{composer, message, message_scroll};
 use egui::Ui;
 use egui_component::{
-    components::{button, icon_button, text, virtual_list},
+    components::{avatar, button, icon_button, text, virtual_list},
     icon::lucide,
     theme::{Theme, UiTheme},
 };
@@ -125,8 +125,13 @@ fn messages(ui: &mut Ui, theme: &Theme, state: &State) {
         |ui, m| {
             let options = message::Options::default()
                 .mine(m.mine)
-                .continued(m.continued);
+                .continued(m.continued)
+                .avatar(!m.mine);
             message::render(ui, m.id, message::Style::new(theme), options, |ui, part| {
+                if part == message::Part::Avatar {
+                    let style = avatar::Style::new_md(theme);
+                    avatar::render(ui, "", "Assistant", style, Default::default());
+                }
                 if part != message::Part::Content {
                     return;
                 }

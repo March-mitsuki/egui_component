@@ -7,8 +7,8 @@ use crate::ecml::style;
 use crate::ecml::template::{Kind, Node, OptIcon, OptText};
 use crate::{
     components::{
-        button, checkbox, field, icon, icon_button, progress, segmented_control, select, slider,
-        switch, text, text_edit, tooltip,
+        avatar, button, checkbox, field, icon, icon_button, progress, segmented_control, select,
+        slider, switch, text, text_edit, tooltip,
     },
     theme::Theme,
 };
@@ -187,6 +187,38 @@ pub(super) fn icon<S: 'static>(
         options = options.aria_label(label);
     }
     Some(icon::render(ui, rt.icon(access, icon), style, options))
+}
+pub(super) fn avatar<S: 'static>(
+    node: &Node,
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    rt: &mut Runtime<'_, S>,
+    access: &mut Access<'_, S>,
+) -> Option<egui::Response> {
+    let Kind::Avatar {
+        name,
+        url,
+        size,
+        click,
+    } = &node.kind
+    else {
+        unreachable!()
+    };
+    let style = avatar::Style::new(theme, rt.value(access, size));
+    let style = rt.style(access, theme, style, &style::AVATAR, &node.style);
+    let url = rt.optional_text(access, url.as_ref()).unwrap_or_default();
+    let mut options = avatar::Options::default();
+    if click.is_some() {
+        options = options.sense(egui::Sense::click());
+    }
+    let response = avatar::render(ui, url, rt.text_expr(access, name), style, options);
+    if rt.first
+        && response.clicked()
+        && let Some(click) = click
+    {
+        rt.handle(access, *click);
+    }
+    Some(response)
 }
 pub(super) fn progress<S: 'static>(
     node: &Node,

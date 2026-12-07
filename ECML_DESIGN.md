@@ -724,6 +724,7 @@ define Props {
     `frame.` with frame's attributes; dialog `width`, `height`; drawer `side`,
     `width`, `animation_duration`;
   - icon `color`, a theme color like text's;
+  - avatar `size` (`sm`, `md`, `lg`, default `md`);
   - layout `main_wrap`, `main_justify`, `cross_justify`,
     `take_available_width`, `take_available_height` and `disabled`;
   - the numeric attributes: layout sizes, `item_spacing.x`, `item_spacing.y` and
@@ -732,7 +733,8 @@ define Props {
     icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider
     `min`, `max`, `step`, `width`;
   - the text attributes `placeholder`, `aria_label`, `tooltip`,
-    `password_toggle_aria_label`, field's `label`, and text's `font_family`
+    `password_toggle_aria_label`, field's `label`, avatar's `name` and `url`, and
+    text's `font_family`
     (also `label_style.font_family`);
   - every `Style` field attribute (see Style fields).
 
@@ -801,7 +803,7 @@ define Props {
     `height`, `padding_x`, `corner_radius`, `text_size`, `icon_size`, `gap`,
     `palette.*` (an `InputPalette`, where focus is the open popup),
     `arrow_icon_size`, `arrow_icon_color`, `popup_gap` and `popup_frame.*`;
-  - progress: `track_color`, `fill_color`; slider: `height`, `track_height`,
+  - avatar: `bg_color`, `text_color`; progress: `track_color`, `fill_color`; slider: `height`, `track_height`,
     `thumb_radius`, `track_color`, `fill_color`, `thumb_color`; switch: `height`,
     `width`, `on_bg`, `off_bg`, `knob_color`; checkbox: `box_size`,
     `corner_radius`, `checked_bg`, `border_color`, `check_color`, `gap`.
@@ -1041,6 +1043,14 @@ View::<State>::builder()
   condition (see Dynamic styling).
 - An icon without `aria_label` is decorative and skipped by screen readers; with
   one it is read as an image. A progress bar's name is read with its percentage.
+- An avatar names itself with its required `name`, which maps to the `name`
+  parameter of `avatar::render`: read as an image, or as a button when `@click`
+  handles it. Its first letter is drawn until the optional `url`, any image URI
+  egui's loaders take, loads, or in place of an image that does not:
+
+  ```html
+  <avatar :url="m.avatar" name="{{ m.sender }}" size="sm" @click="m.open_profile" />
+  ```
 - Other elements reject it: text is read as itself, and layouts and templates
   draw no control. A visible label names its control through `<field>` (see Field),
   which also names a segmented_control's group; outside a field the group has no
@@ -1544,8 +1554,9 @@ View::<State>::builder()
     inside `ui`; an unfilled slot draws nothing and returns an empty Response.
   - `has_slot(name) -> bool`: whether the caller filled the slot, so the widget
     can leave out the room around an empty one. A component's `<slot>` passed on
-    to the widget counts as filled only if the component's own caller filled it.
-    Undeclared names panic, as in `slot`.
+    to the widget counts as filled only if the component's own caller filled it,
+    and content under `e-if` only while its branch for the current values draws
+    something. Undeclared names panic, as in `slot`.
   - `invalid() -> bool`: true while the widget is the control of a
     `<field validate="...">` that shows its error, like the `invalid` that
     `FormUi::field` passes to its closure; false otherwise. Controls in its slots
@@ -1681,7 +1692,7 @@ and invariants stay here. New ECML examples are only for complete application
 scenarios and are named `ecml_*`.
 
 Current adapters are layout, frame, template, slot, card, scroll_area,
-virtual_list, separator, text, button, icon_button, icon, progress,
+virtual_list, separator, text, button, icon_button, icon, avatar, progress,
 segmented_control, select, slider, text_edit (single-line and multiline),
 switch, checkbox, field, form, dialog and drawer,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported

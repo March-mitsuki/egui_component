@@ -364,6 +364,7 @@ pub enum EcmlTopic {
     Drawer,
     Progress,
     Icon,
+    Avatar,
     Layout,
     Frame,
     Card,
@@ -403,6 +404,7 @@ impl EcmlTopic {
         Self::Drawer,
         Self::Progress,
         Self::Icon,
+        Self::Avatar,
         Self::Layout,
         Self::Frame,
         Self::Card,
@@ -431,6 +433,7 @@ impl EcmlTopic {
             Self::Drawer => "drawer",
             Self::Progress => "progress",
             Self::Icon => "icon",
+            Self::Avatar => "avatar",
             Self::TextEdit => "text-edit",
             Self::Switch => "switch",
             Self::Checkbox => "checkbox",
@@ -477,6 +480,7 @@ impl EcmlTopic {
             | Self::Drawer
             | Self::Progress
             | Self::Icon
+            | Self::Avatar
             | Self::TextEdit
             | Self::Switch
             | Self::Checkbox
@@ -506,6 +510,7 @@ impl EcmlTopic {
             Self::Drawer => "drawer",
             Self::Progress => "progress",
             Self::Icon => "icon",
+            Self::Avatar => "avatar",
             Self::TextEdit => "text_edit",
             Self::Switch => "switch",
             Self::Checkbox => "checkbox",
@@ -557,6 +562,7 @@ impl EcmlTopic {
             Self::Drawer => "ecml.drawer:body",
             Self::Progress => "ecml.progress:body",
             Self::Icon => "ecml.icon:body",
+            Self::Avatar => "ecml.avatar:body",
             Self::TextEdit => "ecml.textEdit:body",
             Self::Switch => "ecml.switch:body",
             Self::Checkbox => "ecml.checkbox:body",

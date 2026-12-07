@@ -282,6 +282,21 @@ impl<'r> Compiler<'r> {
                     aria_label: self.text_attr(&e, "aria_label", true)?,
                 }
             }
+            "avatar" => {
+                let Some(name) = self.text_attr(&e, "name", false)?.map(required) else {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "<avatar> needs name, its first letter drawn without an image and read by screen readers",
+                    ));
+                };
+                Kind::Avatar {
+                    name,
+                    url: self.text_attr(&e, "url", true)?,
+                    size: self.value(&e, "size", AvatarSize::Md, &words("size", AVATAR_SIZES))?,
+                    click: self.event(&e, "@click")?,
+                }
+            }
             "progress" => Kind::Progress {
                 value: self.float(&e, "value", 0.0, 1.0, true)?,
                 width: self.length(&e, "width")?,

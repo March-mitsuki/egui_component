@@ -92,6 +92,7 @@ pub(super) fn render<S: 'static>(
                 Kind::Button { .. } => controls::button(node, ui, theme, rt, access),
                 Kind::IconButton { .. } => controls::icon_button(node, ui, theme, rt, access),
                 Kind::Icon { .. } => controls::icon(node, ui, theme, rt, access),
+                Kind::Avatar { .. } => controls::avatar(node, ui, theme, rt, access),
                 Kind::Progress { .. } => controls::progress(node, ui, theme, rt, access),
                 Kind::SegmentedControl { .. } => {
                     controls::segmented_control(node, ui, theme, rt, access)

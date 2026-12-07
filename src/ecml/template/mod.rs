@@ -9,7 +9,7 @@ use super::{
     widget::{PropAccess, Widget},
 };
 use crate::theme::{
-    self, ButtonSize, ButtonVariant, SetColor, TextEditSize, TextEditVariant, Theme,
+    self, AvatarSize, ButtonSize, ButtonVariant, SetColor, TextEditSize, TextEditVariant, Theme,
 };
 use crate::{
     components::{drawer::Side, field::FieldDirection, select::SelectSize, text_edit::InputType},

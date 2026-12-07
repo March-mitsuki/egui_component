@@ -81,7 +81,8 @@ if r.reached_top { state.load_older(); }
   `Part::Jump(id)`: drawn over the list's bottom edge, centered, and only while the
   list is not at the bottom. Draw any button there, and call `scroll_to_bottom` when
   it is clicked.
-- `message::Options::avatar(true)` keeps a column for the avatar; a `continued`
+- `message::Options::avatar(true)` keeps a column for the avatar, `Part::Avatar`:
+  draw `egui_component`'s `avatar::render` there, or anything else. A `continued`
   message, one of several from the same sender, leaves it empty so its content lines
   up. Parts that draw nothing take no room.
 - `bubble::Options::mine` only picks the colors and the side reactions hang on: the
@@ -141,7 +142,9 @@ import MessageComposer from "egcpkg_message_scroll/message_composer.ecml"
   the list is not at the bottom. Its `@click` handler runs in Rust: there, call
   `message_scroll::scroll_to_bottom(ctx, view.response("chat").unwrap().id)`.
   `message_scroll::at_bottom` takes the same id.
-- `#avatar` left out, a `Message` keeps no avatar column.
+- `#avatar` takes the built-in `<avatar :url="m.avatar" name="{{ m.sender }}" />`, or
+  anything else. Left out, or drawing nothing for a message, as under
+  `<avatar e-if="!m.mine" ... />`, it keeps no avatar column.
 
 ```sh
 cargo run -p egcpkg_message_scroll --example chat
