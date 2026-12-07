@@ -647,6 +647,7 @@ segmented_control 和 select 的选项使用同一套规则：
 - 身份：滚动位置保存在 egui memory 中，`id_salt` 是元素的 ECML 身份（显式 id 或结构路径，循环中再加行 key），所以滚动位置跟随元素。修改模板结构时，显式 id 能保留滚动位置。
 - 返回整个滚动区域（含外框）的 Response，供 `View::response`、`$contains_pointer` 和 `visible` 使用。没有事件。
 - `stick_to_bottom` 映射 `Options::stick_to_bottom`，默认 false，可以写 `:` 条件。视口在底部时，内容变高后在同一帧里继续停在底部；往上滚动就不再跟随，滚回底部又恢复跟随。跟随时，里面的 `<virtual_list>` 不做锚定，而是保持底部在视口内。
+- 滚动区域自己设置偏移时（跟随底部、请求、锚定修正、`Options::scroll_offset`），会先停掉 egui 的惯性滚动；否则快速滑动之后，惯性会把视口从这个位置带走。
 - 它的 Response 每帧保持同一个 id，所以 Rust 可以通过 `View::response(id)` 给它发一次性请求：`scroll_area::scroll_to_bottom(ctx, response.id)` 在它下一次绘制时滚到底部。模板里的按钮运行 handler，由 Rust 的 handler 代码发出请求；ECML 没有对应的属性。请求（`components::request`）按 id 和请求类型保存，同一种请求以最后一次为准，到下一帧结束还没被取走就丢弃。
 - 滚到指定位置（`Options::scroll_offset`）不是属性：作为绑定值时每帧都会强制设置位置。需要时和滚到底部一样做成请求。
 
@@ -771,7 +772,7 @@ View::<State>::builder()
   - `call(name)`：运行 handler prop，和 `@click` 一样在遍历结束后按树顺序、只在每帧第一个 pass 执行。没有传的 `Option<fn()>` 什么也不做。
   - `has_handler(name) -> bool`：标签是否传了 handler；`fn()` 总是 true。控件可以据此省掉只有 handler 才需要的工作。
   - `slot(name, ui) -> egui::Response`：在 `ui` 中绘制调用方填入的内容；没有填写时什么都不画，返回一个空的 Response。
-  - `has_slot(name) -> bool`：调用方是否填了这个 slot，控件可以据此省掉空 slot 周围的空间。名字未声明时和 `slot` 一样 panic。
+  - `has_slot(name) -> bool`：调用方是否填了这个 slot，控件可以据此省掉空 slot 周围的空间。组件把自己的 `<slot>` 转交给控件时，只有组件自己的调用方填了，才算填了。名字未声明时和 `slot` 一样 panic。
   - `invalid() -> bool`：控件是 `<field validate="...">` 的控件，且该字段正在显示错误时为 true，相当于 `FormUi::field` 传给闭包的 `invalid`；其他情况为 false。slot 里的控件不会继承它。
   - `id() -> egui::Id`：这个标签的 id，每帧相同，在 View 内唯一，`e-for` 里每行各不相同，用于控件自己保存的 egui 状态（拖动源、弹出层等）。它由元素的 ECML 身份派生，但和绘制控件所用 `Ui` 的 id 不同。
 - 行控件的绘制函数收到 `RowCx<S, T, K>`，它可以当作 `Cx<S>` 使用，另外提供 `row() -> &T`（这一行的数据）和 `key() -> &K`（与行的 `.on()` 收到的 key 路径相同）。

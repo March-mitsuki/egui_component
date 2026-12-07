@@ -208,6 +208,13 @@ fn show(
         {
             scroll = scroll.vertical_scroll_offset(y);
         }
+        // egui keeps the momentum of a wheel or a drag going after an offset is set, which
+        // would carry the view away from it again: an offset set here starts at rest.
+        if set.is_some()
+            && let Some(last) = last
+        {
+            stop_momentum(ui.ctx(), last.egui_id);
+        }
         let start = set.or(last.map(|l| l.offset)).unwrap_or(0.0);
         let output = scroll.show(ui, |ui| {
             let content = scroll_frame(ui);
@@ -259,11 +266,29 @@ fn show(
                     following,
                     correction: (entry.dy != 0.0)
                         .then(|| output.state.unclamped_offset().y + entry.dy),
+                    egui_id: output.id,
                 },
             )
         });
     });
     ui.interact(frame.response.rect, id, Sense::hover())
+}
+
+/// Stops the kinetic scrolling of the egui scroll area `id`, keeping the rest of its state.
+/// egui offers no way to set the velocity; it is the one field, with the bounce of the
+/// same fling, that its state does not serialize.
+fn stop_momentum(ctx: &Context, id: Id) {
+    let Some(state) = egui::scroll_area::State::load(ctx, id) else {
+        return;
+    };
+    if state.velocity() == egui::Vec2::ZERO {
+        return;
+    }
+    let at_rest =
+        serde_json::to_value(state).and_then(serde_json::from_value::<egui::scroll_area::State>);
+    if let Ok(at_rest) = at_rest {
+        at_rest.store(ctx, id);
+    }
 }
 
 /// What one pass of a scroll area leaves for the next.
@@ -277,6 +302,8 @@ struct Last {
     following: bool,
     /// The offset its content asked for, through [`adjust`].
     correction: Option<f32>,
+    /// The id of its `egui::ScrollArea`, whose state holds the momentum.
+    egui_id: Id,
 }
 
 /// The innermost egui scroll area `ui` is in: the unique id of its content `Ui`.

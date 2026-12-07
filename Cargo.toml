@@ -35,7 +35,7 @@ include = [
 ]
 
 [workspace]
-members = ["style_macros", "examples/gallery/web", "router", "examples/router", "egcpkg_dnd", "e2e/ecml_packages"]
+members = ["style_macros", "examples/gallery/web", "router", "examples/router", "egcpkg_dnd", "egcpkg_message_scroll", "e2e/ecml_packages"]
 resolver = "3"
 
 [features]

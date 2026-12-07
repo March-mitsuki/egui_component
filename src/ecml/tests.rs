@@ -6710,3 +6710,38 @@ fn virtual_list_attributes_are_checked() {
             .is_ok()
     );
 }
+
+#[test]
+fn a_slot_a_component_forwards_unfilled_is_not_filled() {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let record = seen.clone();
+    let mut v = files(
+        steps().widget("opt", move |w| {
+            let record = record.clone();
+            w.slots(["jump"]).show(move |ui, cx| {
+                record.borrow_mut().push(cx.has_slot("jump"));
+                cx.slot("jump", ui);
+                ui.label("x")
+            })
+        }),
+        &[
+            (
+                "opt.ecml",
+                r#"import C from "./c.ecml"
+<layout>
+    <C />
+    <C><template #jump><text>j</text></template></C>
+</layout>"#,
+            ),
+            (
+                "c.ecml",
+                "define Slots {\n    jump,\n}\n<x-opt><template #jump><slot name=\"jump\" /></template></x-opt>",
+            ),
+        ],
+    )
+    .unwrap();
+    let ctx = egui::Context::default();
+    let mut state = Steps::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(seen.borrow()[..2], [false, true]);
+}

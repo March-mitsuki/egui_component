@@ -1,0 +1,19 @@
+<!-- One message: #avatar, the content (default slot), #aside beside it and #footer
+     below it. `mine` mirrors it to the right. `continued`, for a message following one
+     from the same sender, sets it closer and leaves the avatar's column empty. -->
+define Props {
+    mine: bool = false,
+    continued: bool = false,
+}
+define Slots {
+    default,
+    avatar,
+    aside,
+    footer,
+}
+<x-message :mine="mine" :continued="continued">
+    <template #avatar><slot name="avatar" /></template>
+    <slot />
+    <template #aside><slot name="aside" /></template>
+    <template #footer><slot name="footer" /></template>
+</x-message>

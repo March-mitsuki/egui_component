@@ -7,13 +7,13 @@
 ### 不兼容变更
 
 - `scroll_area::render` 和 `render_global` 现在返回 `egui::Response`（整个滚动区域的 response，包括外框），不再返回 `()`。它的 id 每帧相同，所以可以接收一次性请求：`scroll_area::scroll_to_bottom(ctx, response.id)` 在滚动区域下一次绘制时滚到底部。写成语句的调用不需要修改；当作 `()` 表达式使用的地方（比如 match 分支）需要在末尾加 `;`。
-- `scroll_area::Options` 新增 `stick_to_bottom: bool`（默认 `false`）。完整的结构体字面量需要加上它，或写 `..Default::default()`。开启后，内容变高时滚动区域在同一帧内跟随底部，直到用户往上滚动；里面的 `virtual_list` 会保持底部在视口内，不做锚定。
+- `scroll_area::Options` 新增 `stick_to_bottom: bool`（默认 `false`）。完整的结构体字面量需要加上它，或写 `..Default::default()`。开启后，内容变高时滚动区域在同一帧内跟随底部，直到用户往上滚动；里面的 `virtual_list` 会保持底部在视口内，不做锚定。滚动区域自己设置的偏移（包括 `Options::scroll_offset`）现在也会停掉 egui 的惯性滚动；以前快速滑动之后，惯性会把视口从这个位置带走。
 
 ### ECML 行为变更
 
 - 不以 `./` 或 `../` 开头的 import 路径原先会报错，现在指向已注册的包里的文件，例如 `import Draggable from "egcpkg_dnd/draggable.ecml"`。包是发布在独立 crate 里的 ECML 组件和 Rust 控件：在包的 crate 里用 `ecml::package!("dir")` 构建，用 `Builder::package` 注册。包里的文件只能看到自己的 props、本包的控件、它 `.depends` 的包和 `$theme`，看不到应用注册的名字。包 crate 统一命名为 `egcpkg_<name>`，详见 ECML 指南的“Use component packages”。
 - 256 KiB 的上限改为按单个文件计算，不再按文件及其引入的全部文件合计。一个模板最多引入 256 个文件（包括包里的文件）的上限不变。
-- Rust 控件可以声明可写 prop 和 handler prop，对应 ECML 组件的 `&mut T`、`fn()` 和 `Option<fn()>`：`.model::<T>(name)` 用 `Cx::set` 写入，`.handler::<fn()>(name)` 或 `.handler::<Option<fn()>>(name)` 用 `Cx::call` 运行，模板都写成 `:name="..."`。`Option<fn()>` handler 可以不写或传 `none`，这时 `Cx::call` 什么也不做，`Cx::has_handler` 可以判断有没有传。`Cx::has_slot` 判断模板有没有填某个 slot。这样控件不需要知道状态类型，也能修改调用方的数据。用错误的类型读取 prop 仍会 panic，提示语改为该 prop “is used as” 这个类型。
+- Rust 控件可以声明可写 prop 和 handler prop，对应 ECML 组件的 `&mut T`、`fn()` 和 `Option<fn()>`：`.model::<T>(name)` 用 `Cx::set` 写入，`.handler::<fn()>(name)` 或 `.handler::<Option<fn()>>(name)` 用 `Cx::call` 运行，模板都写成 `:name="..."`。`Option<fn()>` handler 可以不写或传 `none`，这时 `Cx::call` 什么也不做，`Cx::has_handler` 可以判断有没有传。`Cx::has_slot` 判断模板有没有填某个 slot；组件转交给控件的 `<slot>`，只有组件自己的调用方填了才算。这样控件不需要知道状态类型，也能修改调用方的数据。用错误的类型读取 prop 仍会 panic，提示语改为该 prop “is used as” 这个类型。
 - `define Props` 里的 `Validator` 和 `Option<T>` 原先会报错，现在是 prop 类型。`Validator` prop 用 `:rule="name"` 接收调用方的校验函数（注册的或行的），组件里写在 `<field validate="rule">` 上，所以输入组件（包括包里的）能参与调用方的表单。`Option<T>` prop（`T` 为 `String`、数字类型、`icon`、`fn()` 或 `Validator`）可以不写或传 `none`，只能用在可选属性能用的地方：没有传的 `Option<fn()>` 用在事件上时不绑定 handler，没有传的 `Option<Validator>` 让字段不做校验，所以可以在表单外使用。
 - Rust 控件新增 `Cx::id()`：这个标签的 id，跨帧不变，在 View 内唯一，`e-for` 里每行各不相同。控件自己保存的 egui 状态（比如拖动源）请用它，不要用 prop 的值来生成 id，因为两个标签可能传入相同的值。
 - `<scroll_area>` 接受 `stick_to_bottom`（原先是未知属性），映射 `Options::stick_to_bottom`。它的 `View::response` 每帧保持同一个 id，所以 Rust 代码（比如按钮的 handler）可以用 `scroll_area::scroll_to_bottom` 让它滚到底部。

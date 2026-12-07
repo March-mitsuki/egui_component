@@ -1337,6 +1337,9 @@ segmented_control and select share these rules for their choices:
   content grows, in the same frame; scrolling up stops following and scrolling
   back to the bottom resumes it. While following, a `<virtual_list>` inside does
   not anchor: the bottom stays in view instead.
+- Wherever the area sets its offset itself (following, a request, a correction,
+  `Options::scroll_offset`), it stops egui's kinetic scrolling first, which would
+  otherwise carry the view away from that offset after a fling.
 - Its Response keeps one id every frame, so Rust can send it one-time requests
   through `View::response(id)`: `scroll_area::scroll_to_bottom(ctx, response.id)`
   scrolls it to the bottom the next time it is drawn. A template button runs a
@@ -1540,8 +1543,9 @@ View::<State>::builder()
   - `slot(name, ui) -> egui::Response`: draws the content the caller filled in,
     inside `ui`; an unfilled slot draws nothing and returns an empty Response.
   - `has_slot(name) -> bool`: whether the caller filled the slot, so the widget
-    can leave out the room around an empty one. Undeclared names panic, as in
-    `slot`.
+    can leave out the room around an empty one. A component's `<slot>` passed on
+    to the widget counts as filled only if the component's own caller filled it.
+    Undeclared names panic, as in `slot`.
   - `invalid() -> bool`: true while the widget is the control of a
     `<field validate="...">` that shows its error, like the `invalid` that
     `FormUi::field` passes to its closure; false otherwise. Controls in its slots

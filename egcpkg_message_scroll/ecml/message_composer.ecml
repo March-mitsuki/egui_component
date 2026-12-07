@@ -1,0 +1,17 @@
+<!-- A text field editing `model`: Enter runs `on_send`, Shift+Enter starts a new line,
+     and Enter that ends an IME composition only ends it. Blank text is not sent. The
+     text is left as it is: clear it in `on_send`. #actions sit left of the send
+     button. -->
+define Props {
+    model: &mut String,
+    on_send: fn(),
+    placeholder: String = "",
+    send_label: String = "Send",
+    disabled: bool = false,
+}
+define Slots {
+    actions,
+}
+<x-message_composer :model="model" :on_send="on_send" :placeholder="placeholder" :send_label="send_label" :disabled="disabled">
+    <template #actions><slot name="actions" /></template>
+</x-message_composer>
