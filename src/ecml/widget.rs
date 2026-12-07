@@ -26,6 +26,23 @@ pub(super) struct PropDecl {
     type_id: TypeId,
     type_name: &'static str,
 }
+/// The type of a handler prop, as in an ECML component's `define Props`: `fn()`, which
+/// every tag must pass, or `Option<fn()>`, which a tag may leave out or set to `none`.
+pub trait HandlerProp: sealed::Sealed {
+    #[doc(hidden)]
+    const OPTIONAL: bool;
+}
+impl HandlerProp for fn() {
+    const OPTIONAL: bool = false;
+}
+impl HandlerProp for Option<fn()> {
+    const OPTIONAL: bool = true;
+}
+mod sealed {
+    pub trait Sealed {}
+    impl Sealed for fn() {}
+    impl Sealed for Option<fn()> {}
+}
 type Show<S> = Box<dyn Fn(&mut egui::Ui, &mut Cx<'_, S>) -> egui::Response>;
 /// A finished widget declaration, returned by [`WidgetBuilder::show`].
 pub struct Widget<S> {
@@ -56,15 +73,15 @@ impl Decl {
             type_name: std::any::type_name::<T>(),
         });
     }
-    fn handler(&mut self, name: String) {
+    fn handler<H: HandlerProp + 'static>(&mut self, name: String) {
         self.props.push(PropDecl {
             name,
             // Unused: a handler prop holds no value.
             kind: ValueKind::Bool,
-            optional: false,
+            optional: H::OPTIONAL,
             access: PropAccess::Handler,
-            type_id: TypeId::of::<fn()>(),
-            type_name: "fn()",
+            type_id: TypeId::of::<H>(),
+            type_name: std::any::type_name::<H>(),
         });
     }
     fn finish<S>(self, show: Show<S>) -> Widget<S> {
@@ -104,10 +121,16 @@ impl<S: 'static> WidgetBuilder<S> {
         self.decl.prop::<T>(name.into(), PropAccess::Write);
         self
     }
-    /// A handler prop, like an ECML component's `fn()`: templates pass a handler, row
-    /// handler or `fn()` prop as `:name="handler"`. Run it with [`Cx::call`].
-    pub fn handler(mut self, name: impl Into<String>) -> Self {
-        self.decl.handler(name.into());
+    /// A handler prop, like an ECML component's `fn()` or `Option<fn()>`: `H` is one of
+    /// the two. Templates pass a handler, row handler or handler prop as
+    /// `:name="handler"`; an `Option<fn()>` may be left out or passed `none`. Run it with
+    /// [`Cx::call`], and ask whether an `Option<fn()>` is set with [`Cx::has_handler`].
+    ///
+    /// ```ignore
+    /// w.handler::<fn()>("on_send").handler::<Option<fn()>>("on_reach_top")
+    /// ```
+    pub fn handler<H: HandlerProp + 'static>(mut self, name: impl Into<String>) -> Self {
+        self.decl.handler::<H>(name.into());
         self
     }
     /// The slots templates may fill: direct children fill `default`, `<template #x>`
@@ -151,8 +174,8 @@ impl<S: 'static, T: 'static, K: 'static> RowWidgetBuilder<S, T, K> {
         self
     }
     /// See [`WidgetBuilder::handler`].
-    pub fn handler(mut self, name: impl Into<String>) -> Self {
-        self.decl.handler(name.into());
+    pub fn handler<H: HandlerProp + 'static>(mut self, name: impl Into<String>) -> Self {
+        self.decl.handler::<H>(name.into());
         self
     }
     /// See [`WidgetBuilder::slots`].
@@ -188,6 +211,10 @@ pub(super) trait Backend<S> {
     fn props(&self) -> &[PropDecl];
     fn tag(&self) -> &str;
     fn slot(&mut self, name: &str, ui: &mut egui::Ui) -> egui::Response;
+    /// Whether the template filled the declared slot `name`.
+    fn has_slot(&self, name: &str) -> bool;
+    /// Whether the template passed the prop at `index`.
+    fn passed(&self, index: usize) -> bool;
     fn update(&mut self, update: Box<dyn FnOnce(&mut S)>);
     /// Writes the `&mut` prop at `index`.
     fn set(&mut self, index: usize, value: Value);
@@ -230,15 +257,27 @@ impl<S: 'static> Cx<'_, S> {
         let index = self.declared::<T>(name, &[PropAccess::Write]);
         self.inner.set(index, value.into_value());
     }
-    /// Runs the caller's handler passed for the `fn()` prop `name`, declared with
-    /// [`WidgetBuilder::handler`]. Like `@click`, it runs after the traversal, in tree
-    /// order, and only in each frame's first pass.
+    /// Runs the caller's handler passed for the handler prop `name`, declared with
+    /// [`WidgetBuilder::handler`]; an unset `Option<fn()>` runs nothing. Like `@click`, it
+    /// runs after the traversal, in tree order, and only in each frame's first pass.
     ///
     /// # Panics
     /// If no handler prop `name` is declared.
     pub fn call(&mut self, name: &str) {
         let index = self.find(name, &[PropAccess::Handler]);
-        self.inner.call(index);
+        if self.inner.passed(index) {
+            self.inner.call(index);
+        }
+    }
+    /// Whether the template passed a handler for the handler prop `name`: always for a
+    /// `fn()`, and for an `Option<fn()>` unless it is left out or `none`. Use it to leave
+    /// out what only the handler needs, such as watching for the top of a list.
+    ///
+    /// # Panics
+    /// If no handler prop `name` is declared.
+    pub fn has_handler(&self, name: &str) -> bool {
+        let index = self.find(name, &[PropAccess::Handler]);
+        self.inner.passed(index)
     }
     /// The index of prop `name`, which must be declared with one of `access`.
     fn find(&self, name: &str, access: &[PropAccess]) -> usize {
@@ -286,6 +325,14 @@ impl<S: 'static> Cx<'_, S> {
     /// If the slot is not declared, or is drawn twice.
     pub fn slot(&mut self, name: &str, ui: &mut egui::Ui) -> egui::Response {
         self.inner.slot(name, ui)
+    }
+    /// Whether the template filled slot `name`, so the widget can leave out the room
+    /// around an empty one, such as the gap beside an avatar.
+    ///
+    /// # Panics
+    /// If the slot is not declared.
+    pub fn has_slot(&self, name: &str) -> bool {
+        self.inner.has_slot(name)
     }
     /// Whether the widget is the control of a `<field validate="...">` that shows its
     /// error, like the `invalid` that [`FormUi::field`](crate::form::FormUi::field)

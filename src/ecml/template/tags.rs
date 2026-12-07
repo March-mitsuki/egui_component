@@ -135,6 +135,7 @@ impl<'r> Compiler<'r> {
                         flag_or("auto_shrink.x", shrink.clone())?,
                         flag_or("auto_shrink.y", shrink)?,
                     ],
+                    stick_to_bottom: flag_or("stick_to_bottom", BoolExpr::Literal(false))?,
                     children: self.children(e.children, &path)?,
                 }
             }

@@ -262,7 +262,7 @@ pub fn package<S: 'static>() -> ecml::Package<S> {
 
 Debug builds read the folder and reload it on save; release and WASM builds
 embed every `.ecml` file in it. A package widget declares `.model::<T>(name)`
-and `.handler(name)` props to write the caller's data and run the caller's
+and `.handler::<fn()>(name)` props to write the caller's data and run the caller's
 handlers, since it cannot know the application's state type. A package that
 builds on another adds `.depends(other::package())`.
 

@@ -1332,10 +1332,20 @@ segmented_control and select share these rules for their choices:
   template's structure changes.
 - It returns the Response of the whole area, frame included, for
   `View::response`, `$contains_pointer` and `visible`. It has no events.
-- Programmatic scrolling (`Options::scroll_offset`) and egui's
-  `stick_to_bottom` are not supported yet: as bound values they would force the
-  position every frame, so they need one-shot commands. A Rust widget covers
-  them meanwhile.
+- `stick_to_bottom` maps to `Options::stick_to_bottom` and defaults to false;
+  it takes `:` conditions. While the view is at the bottom it stays there as the
+  content grows, in the same frame; scrolling up stops following and scrolling
+  back to the bottom resumes it. While following, a `<virtual_list>` inside does
+  not anchor: the bottom stays in view instead.
+- Its Response keeps one id every frame, so Rust can send it one-time requests
+  through `View::response(id)`: `scroll_area::scroll_to_bottom(ctx, response.id)`
+  scrolls it to the bottom the next time it is drawn. A template button runs a
+  handler, and the Rust handler code sends the request; ECML has no attribute
+  for it. Requests (`components::request`) are kept per id and request type, the
+  last one sent wins, and one not taken by the end of the next frame is dropped.
+- Scrolling to an offset (`Options::scroll_offset`) is not an attribute: as a
+  bound value it would force the position every frame. Like scrolling to the
+  bottom, it belongs in a request when it is needed.
 
 ## Virtual list
 
@@ -1375,7 +1385,10 @@ segmented_control and select share these rules for their choices:
 - The row holding keyboard focus is drawn even out of view, so it keeps focus.
 - A skipped row costs its key's identity hash and a cache lookup; it builds no
   key, scope or widgets. It returns no Response and has no events.
-- Not supported: horizontal lists, `stick_to_bottom`, and `egcpkg_dnd`
+- Inside a `<scroll_area stick_to_bottom>` that follows the bottom, the list does
+  not anchor; while following it keeps the average of measured rows, so the
+  bottom the scroll area goes to stays where this pass found it.
+- Not supported: horizontal lists and `egcpkg_dnd`
   sortables, which need every item drawn.
 
 ## Optional values and none
@@ -1491,13 +1504,16 @@ View::<State>::builder()
 ### Rust registration
 
 - `.widget(name, |w| w ... .show(f))`: `w` is a declaration builder.
-  `.prop::<T>(name)`, `.model::<T>(name)`, `.handler(name)` and `.slots([...])`
+  `.prop::<T>(name)`, `.model::<T>(name)`, `.handler::<H>(name)` and `.slots([...])`
   declare the interface and `.show(f)` supplies the drawing function, returning
   the finished declaration. Without props or slots, write `|w| w.show(f)`.
   - `.prop::<T>` is a value, an ECML component's `T`.
   - `.model::<T>` is a writable path, an ECML component's `&mut T`: `T` is a
     String, bool or number, never an `Option`.
-  - `.handler` is the caller's handler, an ECML component's `fn()`.
+  - `.handler::<H>` is the caller's handler: `H` is `fn()` or `Option<fn()>`, as
+    in an ECML component's `define Props`. A tag must pass a `fn()` and may leave
+    out an `Option<fn()>` or pass it `none`; a component's `Option<fn()>` prop
+    passes through, set or not.
 
   Model and handler props let a widget change the caller's data without knowing
   the state type, which a package's widgets need (see "Packages").
@@ -1518,9 +1534,14 @@ View::<State>::builder()
     its binding: at once outside loops, buffered until the loop ends inside one,
     and only in each frame's first pass.
   - `call(name)`: runs a handler prop, like `@click`: after the traversal, in tree
-    order, only in each frame's first pass.
+    order, only in each frame's first pass. An unset `Option<fn()>` runs nothing.
+  - `has_handler(name) -> bool`: whether the tag passed a handler; always true for
+    a `fn()`. A widget leaves out work only the handler needs.
   - `slot(name, ui) -> egui::Response`: draws the content the caller filled in,
     inside `ui`; an unfilled slot draws nothing and returns an empty Response.
+  - `has_slot(name) -> bool`: whether the caller filled the slot, so the widget
+    can leave out the room around an empty one. Undeclared names panic, as in
+    `slot`.
   - `invalid() -> bool`: true while the widget is the control of a
     `<field validate="...">` that shows its error, like the `invalid` that
     `FormUi::field` passes to its closure; false otherwise. Controls in its slots

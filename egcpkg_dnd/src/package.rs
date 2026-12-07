@@ -53,7 +53,7 @@ pub fn package<S: 'static>() -> Package<S> {
         })
         .widget("droppable", |w| {
             w.model::<String>("dropped")
-                .handler("on_drop")
+                .handler::<fn()>("on_drop")
                 .prop::<String>("group")
                 .slots(["default"])
                 .show(|ui, cx| {
@@ -74,7 +74,7 @@ pub fn package<S: 'static>() -> Package<S> {
         .widget("sortable", |w| {
             w.model::<String>("dropped")
                 .model::<i32>("index")
-                .handler("on_drop")
+                .handler::<fn()>("on_drop")
                 .prop::<String>("group")
                 .prop::<bool>("frame")
                 .slots(["default"])

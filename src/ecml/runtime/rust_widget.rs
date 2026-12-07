@@ -82,6 +82,17 @@ pub(super) fn render<S: 'static>(
     Some(response)
 }
 
+impl<S> WidgetBackend<'_, '_, '_, S> {
+    fn declared_slot(&self, name: &str) {
+        if !self.widget.slots.iter().any(|s| s == name) {
+            panic!(
+                "<{}> declares no slot '{name}'; it declares: {}",
+                self.tag,
+                self.widget.slots.join(", ")
+            );
+        }
+    }
+}
 /// What a Rust widget's drawing function reaches through [`Cx`] while it is drawn.
 struct WidgetBackend<'c, 'r, 's, S> {
     rt: &'c mut Runtime<'r, S>,
@@ -131,14 +142,17 @@ impl<S: 'static> Backend<S> for WidgetBackend<'_, '_, '_, S> {
         };
         value.unwrap_or(Value::None)
     }
+    fn has_slot(&self, name: &str) -> bool {
+        self.declared_slot(name);
+        self.slots
+            .iter()
+            .any(|(slot, nodes)| slot == name && !nodes.is_empty())
+    }
+    fn passed(&self, index: usize) -> bool {
+        self.props[index].is_some()
+    }
     fn slot(&mut self, name: &str, ui: &mut egui::Ui) -> egui::Response {
-        if !self.widget.slots.iter().any(|s| s == name) {
-            panic!(
-                "<{}> declares no slot '{name}'; it declares: {}",
-                self.tag,
-                self.widget.slots.join(", ")
-            );
-        }
+        self.declared_slot(name);
         if self.drawn.iter().any(|s| s == name) {
             panic!(
                 "<{}> draws slot '{name}' twice; each slot is drawn at most once",

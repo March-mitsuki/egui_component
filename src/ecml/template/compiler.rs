@@ -179,6 +179,7 @@ pub(super) fn bool_attrs(tag: &str) -> &'static [&'static str] {
             "auto_shrink",
             "auto_shrink.x",
             "auto_shrink.y",
+            "stick_to_bottom",
         ],
         _ => &[],
     }

@@ -183,6 +183,8 @@ pub(in crate::ecml) enum Kind {
         max_height: Option<Float>,
         min_height: Option<Float>,
         auto_shrink: [BoolExpr; 2],
+        /// `Options::stick_to_bottom`.
+        stick_to_bottom: BoolExpr,
         children: Vec<Node>,
     },
     /// Children whose `e-for` loops draw only the rows near the view of the enclosing

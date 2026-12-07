@@ -82,6 +82,10 @@ impl<'r> Compiler<'r> {
             if *access != PropAccess::Read {
                 let dynamic = format!(":{name}");
                 let Some(attr) = e.attrs.get(&dynamic) else {
+                    if optional && !e.attrs.contains_key(name) {
+                        props.push(None);
+                        continue;
+                    }
                     let what = match access {
                         PropAccess::Write => format!("&mut {kind}"),
                         _ => "fn()".into(),
@@ -98,17 +102,20 @@ impl<'r> Compiler<'r> {
                     ));
                 };
                 let value = attr.value.trim();
-                props.push(Some(match access {
-                    PropAccess::Write => WidgetProp::Model(self.binding(
+                props.push(match access {
+                    PropAccess::Write => Some(WidgetProp::Model(self.binding(
                         &e,
                         &dynamic,
                         value,
                         Some(*kind),
                         true,
                         false,
-                    )?),
-                    _ => WidgetProp::Handler(self.action(&e, &dynamic, value)?),
-                }));
+                    )?)),
+                    _ if optional => self
+                        .optional_action(&e, &dynamic, value, true)?
+                        .map(WidgetProp::Handler),
+                    _ => Some(WidgetProp::Handler(self.action(&e, &dynamic, value)?)),
+                });
                 continue;
             }
             if !e.attrs.contains_key(name) && !e.attrs.contains_key(&format!(":{name}")) {

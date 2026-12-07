@@ -438,11 +438,14 @@ pub(super) fn scroll_area<S: 'static>(
         max_height,
         min_height,
         auto_shrink,
+        stick_to_bottom,
         children,
     } = &node.kind
     else {
         unreachable!()
     };
+    let options =
+        scroll_area::Options::default().stick_to_bottom(rt.boolean(access, stick_to_bottom));
     let mut style = if *with_frame {
         scroll_area::Style::new_with_frame(theme)
     } else {
@@ -469,21 +472,20 @@ pub(super) fn scroll_area<S: 'static>(
     };
     // The element's identity keeps the scroll position with the element.
     let id = rt.instance.with(&node.key).with("ecml_scroll_area");
-    let inner = ui.scope(|ui| {
-        scroll_area::render(
-            ui,
-            id,
-            axes,
-            |ui| {
-                for child in children {
-                    render(child, ui, theme, rt, access);
-                }
-            },
-            style,
-            Default::default(),
-        )
-    });
-    Some(inner.response)
+    // Its response keeps one id, so Rust can send it requests such as
+    // `scroll_area::scroll_to_bottom`.
+    Some(scroll_area::render(
+        ui,
+        id,
+        axes,
+        |ui| {
+            for child in children {
+                render(child, ui, theme, rt, access);
+            }
+        },
+        style,
+        options,
+    ))
 }
 /// The innermost `<virtual_list>` being drawn.
 fn window<'a, S>(rt: &'a mut Runtime<'_, S>) -> &'a mut virtual_list::Window {

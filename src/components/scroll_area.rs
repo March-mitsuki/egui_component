@@ -1,6 +1,9 @@
-use egui::{Context, CornerRadius, Frame, Id, Ui};
+use egui::{Context, CornerRadius, Frame, Id, Response, Sense, Ui};
 
-use crate::{components::utils::CardFrame, theme::Theme};
+use crate::{
+    components::{request, utils::CardFrame},
+    theme::Theme,
+};
 
 #[derive(Clone)]
 pub struct Style {
@@ -74,12 +77,40 @@ pub enum ScrollAxes {
 pub struct Options {
     /// Apply an explicit offset for this frame, e.g. when switching pages.
     pub scroll_offset: Option<egui::Vec2>,
+    /// Follow the bottom, like egui's `ScrollArea::stick_to_bottom`: while the view is at
+    /// the bottom, or the content fits, it stays there as the content grows, in the same
+    /// frame. Scrolling up stops following; scrolling back to the bottom, or
+    /// [`scroll_to_bottom`], resumes it. An area starts out following. Pass it every
+    /// frame. A `virtual_list` whose rows are measured for the first time may land on the
+    /// bottom a frame later. While following, a `virtual_list` inside keeps the bottom in view instead of
+    /// the rows near the top.
+    pub stick_to_bottom: bool,
 }
 impl Options {
     pub fn scroll_offset(mut self, offset: egui::Vec2) -> Self {
         self.scroll_offset = Some(offset);
         self
     }
+
+    pub fn stick_to_bottom(mut self, stick: bool) -> Self {
+        self.stick_to_bottom = stick;
+        self
+    }
+}
+
+/// A request to [`scroll_to_bottom`]: how many passes have tried it.
+#[derive(Clone, Copy)]
+struct ScrollToBottom(u8);
+
+/// Scrolls the scroll area whose `Response` has `id` to the bottom, the next time it is
+/// drawn. Use the `Response` that [`render`] returned, or `View::response` for an ECML
+/// `<scroll_area>`. See [`request`](super::request) for how requests are kept.
+///
+/// Content that changes height as it is drawn there, such as a `virtual_list` measuring
+/// rows for the first time, moves the bottom; the area tries again for a few passes
+/// until it lands on it. With [`Options::stick_to_bottom`] it then follows the bottom.
+pub fn scroll_to_bottom(ctx: &Context, id: Id) {
+    request::send(ctx, id, ScrollToBottom(0));
 }
 
 /// Render a scroll area that keeps the scrollbar style of the surrounding `Ui`, which
@@ -95,11 +126,14 @@ pub fn render_global(
     renderer: impl FnOnce(&mut Ui),
     style: Style,
     options: Options,
-) {
-    show(ui, id_salt, scroll_axes, renderer, style, options, false);
+) -> Response {
+    show(ui, id_salt, scroll_axes, renderer, style, options, false)
 }
 
 /// Render a scroll area with this crate's scrollbar style.
+///
+/// Returns the response of the whole area, frame included. Its id is the same every
+/// frame, so it can be sent requests such as [`scroll_to_bottom`].
 ///
 /// The scrollbar style is applied to the `Ui` that hosts the content, so any
 /// native `egui::ScrollArea` nested inside `renderer` inherits it as well
@@ -113,8 +147,8 @@ pub fn render(
     renderer: impl FnOnce(&mut Ui),
     style: Style,
     options: Options,
-) {
-    show(ui, id_salt, scroll_axes, renderer, style, options, true);
+) -> Response {
+    show(ui, id_salt, scroll_axes, renderer, style, options, true)
 }
 
 fn show(
@@ -125,8 +159,11 @@ fn show(
     style: Style,
     options: Options,
     own_style: bool,
-) {
-    style.outer_frame.show(ui, |ui| {
+) -> Response {
+    // The id of the returned response, the same every frame: requests are sent to it,
+    // and it keys what one pass leaves for the next.
+    let id = ui.make_persistent_id(("egui_component_scroll_area", &id_salt));
+    let frame = style.outer_frame.show(ui, |ui| {
         if own_style {
             // `Frame::show` gives us a child `Ui`, so this style change stays
             // inside the frame and never leaks to the caller's `ui`.
@@ -137,7 +174,6 @@ fn show(
             ScrollAxes::Horizontal => [true, false],
             ScrollAxes::Both => [true, true],
         };
-        let adjusted = ui.make_persistent_id(("egui_component_scroll_adjust", &id_salt));
         let mut scroll = egui::ScrollArea::new(scroll_axes)
             .id_salt(id_salt)
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
@@ -149,32 +185,98 @@ fn show(
                     .min(style.max_height.unwrap_or(f32::INFINITY)),
             )
             .auto_shrink(style.auto_shrink);
-        // An explicit offset wins over a correction asked for on the last pass.
-        let correction = ui.data_mut(|d| d.remove_temp::<f32>(adjusted));
-        if let Some(offset) = options.scroll_offset {
+        let last = ui.data(|d| d.get_temp::<Last>(id));
+        let to_bottom = request::take::<ScrollToBottom>(ui.ctx(), id);
+        // Following the bottom as of the last pass; a new area starts out following.
+        let following =
+            options.stick_to_bottom && (to_bottom.is_some() || last.is_none_or(|l| l.following));
+        // Where this pass is drawn from, when it is set rather than kept. An explicit
+        // offset wins over the bottom, and both over a correction asked for on the last
+        // pass.
+        let set = if let Some(offset) = options.scroll_offset {
             scroll = scroll.scroll_offset(offset);
-        } else if let Some(y) = correction {
+            Some(offset.y)
+        } else if let Some(last) = last
+            && (to_bottom.is_some() || following && last.offset < last.bottom)
+        {
+            Some(last.bottom)
+        } else {
+            last.and_then(|l| l.correction)
+        };
+        if options.scroll_offset.is_none()
+            && let Some(y) = set
+        {
             scroll = scroll.vertical_scroll_offset(y);
         }
+        let start = set.or(last.map(|l| l.offset)).unwrap_or(0.0);
         let output = scroll.show(ui, |ui| {
             let content = scroll_frame(ui);
             ui.data_mut(|d| {
                 d.get_temp_mut_or_default::<Adjusting>(Id::NULL)
                     .0
-                    .push((content, 0.0))
+                    .push(Entry {
+                        content,
+                        following,
+                        dy: 0.0,
+                    })
             });
             style.inner_frame.show(ui, |ui| {
                 renderer(ui);
             });
         });
-        let (_, dy) = ui
+        let entry = ui
             .data_mut(|d| d.get_temp_mut_or_default::<Adjusting>(Id::NULL).0.pop())
             .expect("pushed above");
-        if dy != 0.0 {
-            let y = output.state.unclamped_offset().y + dy;
-            ui.data_mut(|d| d.insert_temp(adjusted, y));
+        let bottom = (output.content_size.y - output.inner_rect.height()).max(0.0);
+        // The offset input left, before content that changed height moves it.
+        let offset = output.state.clamped_offset().y;
+        let at_bottom = offset >= bottom - 0.5;
+        // Scrolling up stops following; reaching the bottom starts it again. Content that
+        // grows below leaves the offset where it was, and keeps following.
+        let following = options.stick_to_bottom
+            && (at_bottom || following && options.scroll_offset.is_none() && offset >= start - 0.5);
+        let mut again = following && !at_bottom;
+        // A request without following: try again, a few times, while the content still
+        // changes height on the way.
+        if let Some(ScrollToBottom(tries)) = to_bottom
+            && !following
+            && !at_bottom
+            && tries < 4
+        {
+            again |= tries == 0;
+            request::send(ui.ctx(), id, ScrollToBottom(tries + 1));
         }
+        // Drawn away from the bottom it is to show: draw the frame again from there.
+        if again {
+            ui.ctx().request_discard("scroll_area: the bottom moved");
+        }
+        ui.data_mut(|d| {
+            d.insert_temp(
+                id,
+                Last {
+                    bottom,
+                    offset,
+                    following,
+                    correction: (entry.dy != 0.0)
+                        .then(|| output.state.unclamped_offset().y + entry.dy),
+                },
+            )
+        });
     });
+    ui.interact(frame.response.rect, id, Sense::hover())
+}
+
+/// What one pass of a scroll area leaves for the next.
+#[derive(Clone, Copy)]
+struct Last {
+    /// The largest vertical offset.
+    bottom: f32,
+    /// The vertical offset.
+    offset: f32,
+    /// Whether it follows the bottom (see [`Options::stick_to_bottom`]).
+    following: bool,
+    /// The offset its content asked for, through [`adjust`].
+    correction: Option<f32>,
 }
 
 /// The innermost egui scroll area `ui` is in: the unique id of its content `Ui`.
@@ -185,12 +287,21 @@ fn scroll_frame(ui: &Ui) -> Option<Id> {
         .map(|frame| frame.unique_id)
 }
 
-/// The scroll areas of this crate being drawn, innermost last: the unique id of each
-/// one's content `Ui`, and the change of its offset that its content asked for.
+/// The scroll areas of this crate being drawn, innermost last.
 #[derive(Clone, Default)]
-struct Adjusting(Vec<(Option<Id>, f32)>);
+struct Adjusting(Vec<Entry>);
+#[derive(Clone)]
+struct Entry {
+    /// The unique id of its content `Ui`.
+    content: Option<Id>,
+    /// Whether it follows the bottom (see [`Options::stick_to_bottom`]).
+    following: bool,
+    /// The change of its offset that its content asked for.
+    dy: f32,
+}
 
-/// Whether `ui` is directly in one of this crate's scroll areas, which [`adjust`] moves.
+/// Whether `ui` is directly in one of this crate's scroll areas, which [`adjust`] moves,
+/// and it is not following the bottom, which egui keeps in view itself.
 pub(crate) fn adjustable(ui: &Ui) -> bool {
     let content = scroll_frame(ui);
     content.is_some()
@@ -198,7 +309,20 @@ pub(crate) fn adjustable(ui: &Ui) -> bool {
             d.get_temp_mut_or_default::<Adjusting>(Id::NULL)
                 .0
                 .last()
-                .is_some_and(|(id, _)| *id == content)
+                .is_some_and(|e| e.content == content && !e.following)
+        })
+}
+
+/// Whether `ui` is directly in one of this crate's scroll areas that follows the bottom
+/// (see [`Options::stick_to_bottom`]).
+pub(crate) fn following(ui: &Ui) -> bool {
+    let content = scroll_frame(ui);
+    content.is_some()
+        && ui.data_mut(|d| {
+            d.get_temp_mut_or_default::<Adjusting>(Id::NULL)
+                .0
+                .last()
+                .is_some_and(|e| e.content == content && e.following)
         })
 }
 
@@ -206,8 +330,7 @@ pub(crate) fn adjustable(ui: &Ui) -> bool {
 /// again already shows it; `virtual_list` keeps the rows in view still with it. egui's own
 /// `scroll_with_delta` shows a pass or two later.
 ///
-/// Works only directly in this crate's scroll areas (see [`adjustable`]); returns `false`
-/// in any other, or none.
+/// Works only where [`adjustable`] is true; returns `false` elsewhere.
 pub(crate) fn adjust(ui: &Ui, dy: f32) -> bool {
     let Some(content) = scroll_frame(ui) else {
         return false;
@@ -218,8 +341,8 @@ pub(crate) fn adjust(ui: &Ui, dy: f32) -> bool {
             .0
             .last_mut()
         {
-            Some((id, total)) if *id == Some(content) => {
-                *total += dy;
+            Some(e) if e.content == Some(content) && !e.following => {
+                e.dy += dy;
                 true
             }
             _ => false,
@@ -294,6 +417,71 @@ mod tests {
         )
         .textures_delta
         .clear();
+    }
+
+    /// Draws `rows` rows 30 high in a scroll area 200 high that follows the bottom, and
+    /// returns where the first and the last row are, from the top of the view.
+    fn rows_in_view(ctx: &Context, frame: u32, rows: u32) -> (f32, f32) {
+        let mut ends = (0.0, 0.0);
+        ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(300.0, 200.0),
+                )),
+                time: Some(f64::from(frame) / 60.0),
+                ..Default::default()
+            },
+            |ui| {
+                let mut drawn = Vec::new();
+                let response = render(
+                    ui,
+                    "following",
+                    ScrollAxes::Vertical,
+                    |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for _ in 0..rows {
+                            let (rect, _) =
+                                ui.allocate_exact_size(egui::vec2(100.0, 30.0), Sense::hover());
+                            drawn.push(rect);
+                        }
+                    },
+                    Style::new(&test_theme())
+                        .max_height(200.0)
+                        .auto_shrink([false, false]),
+                    Options::default().stick_to_bottom(true),
+                );
+                let top = response.rect.top();
+                ends = (
+                    drawn.first().unwrap().top() - top,
+                    drawn.last().unwrap().bottom() - top,
+                );
+            },
+        )
+        .drop_without_applying_deltas();
+        ends
+    }
+
+    #[test]
+    fn plain_content_is_followed_from_the_first_frame_as_it_grows() {
+        let ctx = Context::default();
+        for (frame, rows) in (20..40).enumerate() {
+            let (_, last) = rows_in_view(&ctx, frame as u32, rows);
+            assert_eq!(last, 200.0, "{rows} rows on frame {frame}");
+        }
+    }
+
+    #[test]
+    fn content_shorter_than_the_view_is_followed_once_it_grows_past_it() {
+        let ctx = Context::default();
+        for (frame, rows) in (1..20).enumerate() {
+            let (first, last) = rows_in_view(&ctx, frame as u32, rows);
+            if rows * 30 <= 200 {
+                assert_eq!((first, last), (0.0, rows as f32 * 30.0), "{rows} rows fit");
+            } else {
+                assert_eq!(last, 200.0, "{rows} rows on frame {frame}");
+            }
+        }
     }
 
     #[test]

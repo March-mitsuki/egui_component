@@ -646,7 +646,9 @@ segmented_control 和 select 的选项使用同一套规则：
 - 子元素绘制在滚动内容中，按 egui 默认从上往下排列；需要其他方向时在里面写 `<layout>`。
 - 身份：滚动位置保存在 egui memory 中，`id_salt` 是元素的 ECML 身份（显式 id 或结构路径，循环中再加行 key），所以滚动位置跟随元素。修改模板结构时，显式 id 能保留滚动位置。
 - 返回整个滚动区域（含外框）的 Response，供 `View::response`、`$contains_pointer` 和 `visible` 使用。没有事件。
-- 程序控制滚动（`Options::scroll_offset`）和 egui 的 `stick_to_bottom` 暂不支持：作为绑定值时每帧都会强制设置位置，需要设计成一次性的命令。需要时可以用 Rust 控件。
+- `stick_to_bottom` 映射 `Options::stick_to_bottom`，默认 false，可以写 `:` 条件。视口在底部时，内容变高后在同一帧里继续停在底部；往上滚动就不再跟随，滚回底部又恢复跟随。跟随时，里面的 `<virtual_list>` 不做锚定，而是保持底部在视口内。
+- 它的 Response 每帧保持同一个 id，所以 Rust 可以通过 `View::response(id)` 给它发一次性请求：`scroll_area::scroll_to_bottom(ctx, response.id)` 在它下一次绘制时滚到底部。模板里的按钮运行 handler，由 Rust 的 handler 代码发出请求；ECML 没有对应的属性。请求（`components::request`）按 id 和请求类型保存，同一种请求以最后一次为准，到下一帧结束还没被取走就丢弃。
+- 滚到指定位置（`Options::scroll_offset`）不是属性：作为绑定值时每帧都会强制设置位置。需要时和滚到底部一样做成请求。
 
 ## Virtual list
 
@@ -665,7 +667,8 @@ segmented_control 和 select 的选项使用同一套规则：
 - `anchor`（默认 true，可以写 `:` 条件）在视口上方的行高度变化时保持视口内容不动，与 CSS 的 scroll anchoring 相同：比如某行第一次被测量，或在顶部插入行。帧内的修正移动后面的行；其余部分以整像素滚动外层 `scroll_area`，由它在下一次 pass 开始时应用。只有本库的滚动区域能在帧内移动，所以在其他滚动区域里列表不做锚定。如果前面的行已经画进了视口，本次 pass 会被丢弃，带着修正重新绘制。
 - 持有键盘焦点的行即使在视口外也会绘制，以保留焦点。
 - 跳过的行只花费 key 的身份哈希和一次缓存查找，不构造 key、scope 或控件。没有返回的 Response，也没有事件。
-- 暂不支持：横向列表、`stick_to_bottom`，以及需要绘制全部条目的 `egcpkg_dnd` sortable。
+- 在跟随底部的 `<scroll_area stick_to_bottom>` 里，列表不做锚定；跟随期间保持已测量行的平均高度不变，这样滚动区域要去的底部就是本次 pass 算出的位置。
+- 暂不支持：横向列表，以及需要绘制全部条目的 `egcpkg_dnd` sortable。
 
 ## 可选值与 none
 
@@ -753,10 +756,10 @@ View::<State>::builder()
 
 ### Rust 注册
 
-- `.widget(name, |w| w ... .show(f))`：`w` 是一个声明构建器，`.prop::<T>(name)`、`.model::<T>(name)`、`.handler(name)`、`.slots([...])` 声明接口，`.show(f)` 给出绘制函数，返回完成的声明。没有 props 或 slot 时直接写 `|w| w.show(f)`。
+- `.widget(name, |w| w ... .show(f))`：`w` 是一个声明构建器，`.prop::<T>(name)`、`.model::<T>(name)`、`.handler::<H>(name)`、`.slots([...])` 声明接口，`.show(f)` 给出绘制函数，返回完成的声明。没有 props 或 slot 时直接写 `|w| w.show(f)`。
   - `.prop::<T>` 是值，对应 ECML 组件的 `T`。
   - `.model::<T>` 是可写路径，对应 ECML 组件的 `&mut T`；`T` 是 String、bool 或数字，不能是 `Option`。
-  - `.handler` 是调用方的 handler，对应 ECML 组件的 `fn()`。
+  - `.handler::<H>` 是调用方的 handler：`H` 是 `fn()` 或 `Option<fn()>`，与 ECML 组件 `define Props` 的写法相同。标签必须传 `fn()`；`Option<fn()>` 可以不写或传 `none`；组件的 `Option<fn()>` prop 无论有没有传都可以直接传下去。
 
   有了 model 和 handler prop，控件不需要知道状态类型也能修改调用方的数据，包里的控件需要这一点（见“包”）。
 - `f: Fn(&mut egui::Ui, &mut Cx<S>) -> egui::Response`。它是 `Fn` 而不是 `FnMut`，所以同一个控件可以嵌套在自己的 slot 里；需要内部可变状态时用 `Cell`/`RefCell`，或存在 egui memory 里。`Cx` 提供：
@@ -765,8 +768,10 @@ View::<State>::builder()
   - `theme() -> &Theme`：传给 `View::show` 的主题。
   - `prop::<T>(name) -> T`：读取模板为值 prop 或 model prop 传入的值。`T` 必须与声明完全一致（按 `TypeId` 比较）；名字未声明或类型不符是 Rust 代码的错误，直接 panic 并写明声明的类型。
   - `set::<T>(name, value)`：写入 model prop，和 `e-model` 控件写它的 binding 一样：循环外立即写入，循环内缓冲到循环结束，并且只在每帧第一个 pass 写。
-  - `call(name)`：运行 handler prop，和 `@click` 一样在遍历结束后按树顺序、只在每帧第一个 pass 执行。
+  - `call(name)`：运行 handler prop，和 `@click` 一样在遍历结束后按树顺序、只在每帧第一个 pass 执行。没有传的 `Option<fn()>` 什么也不做。
+  - `has_handler(name) -> bool`：标签是否传了 handler；`fn()` 总是 true。控件可以据此省掉只有 handler 才需要的工作。
   - `slot(name, ui) -> egui::Response`：在 `ui` 中绘制调用方填入的内容；没有填写时什么都不画，返回一个空的 Response。
+  - `has_slot(name) -> bool`：调用方是否填了这个 slot，控件可以据此省掉空 slot 周围的空间。名字未声明时和 `slot` 一样 panic。
   - `invalid() -> bool`：控件是 `<field validate="...">` 的控件，且该字段正在显示错误时为 true，相当于 `FormUi::field` 传给闭包的 `invalid`；其他情况为 false。slot 里的控件不会继承它。
   - `id() -> egui::Id`：这个标签的 id，每帧相同，在 View 内唯一，`e-for` 里每行各不相同，用于控件自己保存的 egui 状态（拖动源、弹出层等）。它由元素的 ECML 身份派生，但和绘制控件所用 `Ui` 的 id 不同。
 - 行控件的绘制函数收到 `RowCx<S, T, K>`，它可以当作 `Cx<S>` 使用，另外提供 `row() -> &T`（这一行的数据）和 `key() -> &K`（与行的 `.on()` 收到的 key 路径相同）。

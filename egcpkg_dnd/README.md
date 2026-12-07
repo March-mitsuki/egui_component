@@ -138,7 +138,7 @@ example.
 
 - Each widget calls the Rust function of the same name.
 - A widget writes the caller's data through `.model()` props and runs the caller's
-  handler through `.handler()` props, so it never needs to know the state type.
+  handler through `.handler::<fn()>()` props, so it never needs to know the state type.
 - Each widget takes its egui id from `Cx::id()`, so two `Draggable`s with the same
   payload never clash.
 - `disabled` is the attribute every `x-` tag takes: it disables the widget's `Ui`,

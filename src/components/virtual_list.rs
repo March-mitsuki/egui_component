@@ -12,7 +12,8 @@
 //! time or rows are inserted at the top, the list scrolls by the change so what is in view
 //! does not move. This is CSS's scroll anchoring. It needs this crate's `scroll_area` (or
 //! ECML's `<scroll_area>`), which can be moved within a frame; in other scroll areas the
-//! list does not anchor.
+//! list does not anchor. While that scroll area follows the bottom
+//! (`Options::stick_to_bottom`), the list keeps the bottom in view instead.
 //!
 //! The row holding keyboard focus is drawn even out of view, so it keeps its focus.
 //!
@@ -163,6 +164,8 @@ pub(crate) struct Window {
     shown_before_anchor: bool,
     /// The pass is drawn again; this one changes nothing the next one anchors to.
     discarding: bool,
+    /// The scroll area follows the bottom, from where the content ended last pass.
+    following: bool,
     /// How far the rows from here on are drawn above their place in the list's layout.
     correction: f32,
     drawn: HashMap<Id, f32>,
@@ -193,6 +196,7 @@ impl Window {
             anchoring,
             shown_before_anchor: false,
             discarding: false,
+            following: super::scroll_area::following(ui),
             correction: bias,
             drawn: HashMap::new(),
         }
@@ -319,7 +323,10 @@ impl Window {
             self.cache.rows.retain(|_, e| e.generation == generation);
         }
         // A changed average moves every row never drawn, so the pass drawn again keeps it.
-        if self.measured.1 > 0 && !self.discarding {
+        // While following the bottom those rows are all above the view, and a changed
+        // average would move the bottom the scroll area goes to next.
+        let keep = self.discarding || self.following && self.cache.average.is_some();
+        if self.measured.1 > 0 && !keep {
             self.cache.average = Some(self.measured.0 / self.measured.1 as f32);
         }
         ui.data_mut(|d| d.insert_temp(self.id, self.cache));
@@ -367,6 +374,12 @@ mod tests {
         /// Input for the next frame.
         events: RefCell<Vec<egui::Event>>,
         frames: std::cell::Cell<u32>,
+        /// `scroll_area::Options::stick_to_bottom`.
+        stick: std::cell::Cell<bool>,
+        /// Send `scroll_area::scroll_to_bottom` on the next frame.
+        to_bottom: std::cell::Cell<bool>,
+        /// The scroll area's response id.
+        area: std::cell::Cell<Option<egui::Id>>,
     }
     impl Run {
         fn new() -> Self {
@@ -374,6 +387,9 @@ mod tests {
                 egui: false,
                 events: RefCell::default(),
                 frames: Default::default(),
+                stick: Default::default(),
+                to_bottom: Default::default(),
+                area: Default::default(),
                 ctx: Context::default(),
                 drawn: RefCell::default(),
                 content: RefCell::default(),
@@ -425,13 +441,18 @@ mod tests {
                             }
                             area.show(ui, draw);
                         } else {
-                            let mut options = scroll_area::Options::default();
+                            let mut options =
+                                scroll_area::Options::default().stick_to_bottom(self.stick.get());
+                            if self.to_bottom.take() {
+                                let id = self.area.get().expect("drawn before");
+                                scroll_area::scroll_to_bottom(ui.ctx(), id);
+                            }
                             if let Some(offset) = jump {
                                 options = options.scroll_offset(egui::vec2(0.0, offset));
                             }
                             let mut style = scroll_area::Style::new(&theme());
                             style.auto_shrink = [false, false];
-                            scroll_area::render(
+                            let response = scroll_area::render(
                                 ui,
                                 "scroll",
                                 scroll_area::ScrollAxes::Vertical,
@@ -439,6 +460,10 @@ mod tests {
                                 style,
                                 options,
                             );
+                            if let Some(id) = self.area.get() {
+                                assert_eq!(id, response.id, "the response id is stable");
+                            }
+                            self.area.set(Some(response.id));
                         }
                     },
                 )
@@ -468,6 +493,14 @@ mod tests {
         }
         fn keys(&self) -> Vec<u32> {
             self.drawn.borrow().iter().map(|(k, _)| *k).collect()
+        }
+        /// Where the bottom of row `key` is, if drawn.
+        fn bottom_of(&self, key: u32) -> Option<f32> {
+            self.drawn
+                .borrow()
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, r)| r.bottom())
         }
         fn top_of(&self, key: u32) -> Option<f32> {
             self.drawn
@@ -708,6 +741,111 @@ mod tests {
                 (now - before).abs() < 1.0,
                 "row {key} moved from {before} to {now}"
             );
+        }
+    }
+
+    /// Rows of mixed heights: measuring one moves the rows below it off their estimate.
+    fn mixed(n: u32) -> Vec<(u32, f32)> {
+        (0..n)
+            .map(|k| (k, [20.0, 100.0, 45.0][k as usize % 3]))
+            .collect()
+    }
+    fn wheel(run: &Run, dy: f32) {
+        run.events.borrow_mut().extend([
+            egui::Event::PointerMoved(Pos2::new(50.0, 100.0)),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, dy),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+                modifiers: Default::default(),
+            },
+        ]);
+    }
+
+    #[test]
+    fn following_the_bottom_keeps_the_last_row_there_as_rows_are_measured_and_added() {
+        let run = Run::new();
+        run.stick.set(true);
+        let mut rows = mixed(500);
+        // The first frame measures rows for the first time, which moves the bottom it
+        // went to; the second lands on it.
+        run.frame(&rows, None, None);
+        run.frame(&rows, None, None);
+        assert_eq!(run.bottom_of(499), Some(VIEW.y), "starts at the bottom");
+        run.frame(&rows, None, None);
+        assert_eq!(run.bottom_of(499), Some(VIEW.y), "stays at the bottom");
+        for k in 500..510 {
+            rows.push((k, 60.0));
+            run.frame(&rows, None, None);
+            assert_eq!(run.bottom_of(k), Some(VIEW.y), "row {k} is followed");
+        }
+    }
+
+    #[test]
+    fn scrolling_up_stops_following_and_rows_added_below_do_not_move_the_view() {
+        let run = Run::new();
+        run.stick.set(true);
+        let mut rows = mixed(500);
+        for _ in 0..3 {
+            run.frame(&rows, None, None);
+        }
+        wheel(&run, 300.0);
+        for _ in 0..30 {
+            run.frame(&rows, None, None);
+        }
+        let key = run.in_view();
+        let before = run.top_of(key).unwrap();
+        assert!(run.bottom_of(499).is_none_or(|b| b > VIEW.y), "scrolled up");
+        for k in 500..505 {
+            rows.push((k, 60.0));
+            run.frame(&rows, None, None);
+            assert_eq!(run.top_of(key), Some(before), "row {key} stays put");
+        }
+    }
+
+    #[test]
+    fn scrolling_back_to_the_bottom_follows_it_again() {
+        let run = Run::new();
+        run.stick.set(true);
+        let mut rows = mixed(500);
+        for _ in 0..3 {
+            run.frame(&rows, None, None);
+        }
+        wheel(&run, 300.0);
+        for _ in 0..30 {
+            run.frame(&rows, None, None);
+        }
+        assert!(run.bottom_of(499).is_none_or(|b| b > VIEW.y), "scrolled up");
+        // Further down than there is left: the wheel stops at the bottom.
+        wheel(&run, -1000.0);
+        for _ in 0..30 {
+            run.frame(&rows, None, None);
+        }
+        assert_eq!(run.bottom_of(499), Some(VIEW.y), "back at the bottom");
+        for k in 500..505 {
+            rows.push((k, 60.0));
+            run.frame(&rows, None, None);
+            assert_eq!(run.bottom_of(k), Some(VIEW.y), "row {k} is followed");
+        }
+    }
+
+    #[test]
+    fn scroll_to_bottom_lands_on_the_last_row_through_rows_never_measured() {
+        for stick in [false, true] {
+            let run = Run::new();
+            run.stick.set(stick);
+            let rows = mixed(1000);
+            // From the top, so the rows at the bottom are only estimated.
+            run.frame(&rows, Some(0.0), None);
+            run.frame(&rows, None, None);
+            assert_eq!(run.in_view(), 0);
+            run.to_bottom.set(true);
+            run.frame(&rows, None, None);
+            run.frame(&rows, None, None);
+            assert_eq!(run.bottom_of(999), Some(VIEW.y), "stick {stick}");
+            run.frame(&rows, None, None);
+            assert_eq!(run.bottom_of(999), Some(VIEW.y), "stays, stick {stick}");
         }
     }
 }

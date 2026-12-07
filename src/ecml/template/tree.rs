@@ -244,6 +244,7 @@ impl<'r> Compiler<'r> {
             "scroll_area" => &[
                 "with_frame", "scroll_axes", "max_height", ":max_height", "min_height", ":min_height",
                 "auto_shrink", ":auto_shrink", "auto_shrink.x", ":auto_shrink.x", "auto_shrink.y", ":auto_shrink.y",
+                "stick_to_bottom", ":stick_to_bottom",
             ],
             "virtual_list" => &["overscan", ":overscan", "estimated_height", ":estimated_height", "anchor", ":anchor"],
             "separator" => &["ratio", ":ratio"],

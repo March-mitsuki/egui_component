@@ -13,4 +13,4 @@ pub use package::Package;
 pub use runtime::{BindingValue, Builder, Error, RowBuilder, Value, ValueKind, View};
 pub use source::Source;
 pub use style::style_attributes;
-pub use widget::{Cx, RowCx, RowWidgetBuilder, Widget, WidgetBuilder};
+pub use widget::{Cx, HandlerProp, RowCx, RowWidgetBuilder, Widget, WidgetBuilder};

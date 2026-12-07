@@ -5926,7 +5926,9 @@ fn option_props_are_none_when_left_out_and_some_when_passed() {
 fn validator_and_option_prop_mistakes_are_load_errors() {
     let load = |props: &str, body: &str, root: &str| {
         files(
-            signup_builder().widget("act", |w| w.handler("on").show(|ui, _| ui.label("act"))),
+            signup_builder().widget("act", |w| {
+                w.handler::<fn()>("on").show(|ui, _| ui.label("act"))
+            }),
             &[
                 (
                     "form.ecml",
@@ -6080,17 +6082,19 @@ struct Steps {
 }
 /// `<x-stepper>` writes its `&mut` prop and runs its `fn()` prop on reaching 2.
 fn stepper(w: WidgetBuilder<Steps>) -> Widget<Steps> {
-    w.model::<i32>("value").handler("on_max").show(|ui, cx| {
-        let value = cx.prop::<i32>("value");
-        let response = ui.button(format!("Step {value}"));
-        if response.clicked() {
-            cx.set("value", value + 1);
-            if value + 1 == 2 {
-                cx.call("on_max");
+    w.model::<i32>("value")
+        .handler::<fn()>("on_max")
+        .show(|ui, cx| {
+            let value = cx.prop::<i32>("value");
+            let response = ui.button(format!("Step {value}"));
+            if response.clicked() {
+                cx.set("value", value + 1);
+                if value + 1 == 2 {
+                    cx.call("on_max");
+                }
             }
-        }
-        response
-    })
+            response
+        })
 }
 fn steps() -> Builder<Steps> {
     View::<Steps>::builder()
@@ -6107,6 +6111,75 @@ fn steps() -> Builder<Steps> {
                     .on("maxed", |s, id: &u32| s.maxed.push(format!("row {id}")))
             },
         )
+}
+
+#[test]
+fn rust_widgets_take_optional_handlers_and_see_which_slots_are_filled() {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let record = seen.clone();
+    let mut v = files(
+        steps().widget("opt", move |w| {
+            let record = record.clone();
+            w.handler::<Option<fn()>>("on")
+                .slots(["default"])
+                .show(move |ui, cx| {
+                    record
+                        .borrow_mut()
+                        .push((cx.has_handler("on"), cx.has_slot("default")));
+                    let response = ui.button("opt");
+                    cx.slot("default", ui);
+                    if response.clicked() {
+                        cx.call("on");
+                    }
+                    response
+                })
+        }),
+        &[
+            (
+                "opt.ecml",
+                r#"import C from "./c.ecml"
+<layout>
+    <x-opt id="a" />
+    <x-opt id="b" :on="maxed"><text>filled</text></x-opt>
+    <x-opt id="c" :on="none" />
+    <C id="d" />
+    <C id="e" :on="maxed" />
+</layout>"#,
+            ),
+            (
+                "c.ecml",
+                "define Props {\n    on: Option<fn()>,\n}\n<x-opt :on=\"on\" />",
+            ),
+        ],
+    )
+    .unwrap();
+    let ctx = egui::Context::default();
+    let mut state = Steps::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(
+        seen.borrow()[..5],
+        [
+            (false, false),
+            (true, true),
+            (false, false),
+            (false, false),
+            (true, false)
+        ],
+        "left out, none and an unset Option<fn()> prop are no handler"
+    );
+    for id in ["a", "b", "c", "d", "e"] {
+        let at = v
+            .response(id)
+            .unwrap_or_else(|| panic!("{id}"))
+            .rect
+            .center();
+        click_at(&ctx, &mut v, &mut state, at);
+    }
+    assert_eq!(
+        state.maxed,
+        ["root", "root"],
+        "only the handlers passed run"
+    );
 }
 
 #[test]
@@ -6514,6 +6587,35 @@ fn virtual_list_rows_follow_the_scroll() {
     }));
     row_click(&ctx, &mut view, &mut state, "select", rows[rows.len() / 2]);
     assert_eq!(state.selected, Some(rows[rows.len() / 2]));
+}
+
+#[test]
+fn a_scroll_area_follows_the_bottom_and_takes_requests_through_its_response() {
+    let ctx = egui::Context::default();
+    let template = VIRTUAL.replace(
+        r#"<scroll_area id="list" max_height="200.0">"#,
+        r#"<scroll_area id="list" max_height="200.0" stick_to_bottom>"#,
+    );
+    let mut view = todo_view(&template);
+    let mut state = many_todos(1000);
+    let last_row_bottom = |view: &View<Todos>| {
+        view.row_response("select", &999)
+            .map(|r| r.rect.bottom() - view.response("list").unwrap().rect.bottom())
+    };
+    for _ in 0..2 {
+        frame(&ctx, &mut view, &mut state, vec![], false);
+    }
+    let bottom = last_row_bottom(&view).expect("the last row is drawn");
+    assert!(bottom.abs() < 8.0, "the last row ends the view: {bottom}");
+
+    scroll(&ctx, &mut view, &mut state, 3000.0);
+    assert_eq!(last_row_bottom(&view), None, "scrolled up");
+    let id = view.response("list").unwrap().id;
+    crate::components::scroll_area::scroll_to_bottom(&ctx, id);
+    for _ in 0..2 {
+        frame(&ctx, &mut view, &mut state, vec![], false);
+    }
+    assert_eq!(last_row_bottom(&view), Some(bottom), "back at the bottom");
 }
 
 #[test]
