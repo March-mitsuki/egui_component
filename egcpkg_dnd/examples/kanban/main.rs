@@ -1,5 +1,7 @@
 //! A kanban board built from the egcpkg_dnd package: the application owns the columns and
 //! cards, and moves them when a Sortable or Droppable reports a drop.
+#[path = "../shared/cjk_font.rs"]
+mod cjk_font;
 use egcpkg_dnd::sortable::move_within;
 use egui_component::{ecml, theme::UiTheme};
 
@@ -150,6 +152,7 @@ struct App {
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        cjk_font::apply(ui.ctx());
         let theme = pick(&self.ui_theme, ui.ctx());
         egui::CentralPanel::default().show(ui, |ui| {
             self.view.show(ui, theme, &mut self.state);
@@ -192,6 +195,7 @@ mod tests {
         events: Vec<Event>,
     ) -> Vec<(String, egui::Rect)> {
         let theme = theme();
+        cjk_font::apply(ctx);
         let output = ctx.run_ui(
             RawInput {
                 events,

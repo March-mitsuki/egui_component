@@ -1,6 +1,8 @@
 //! egcpkg_message_scroll from Rust alone, with two parts of the caller's own: a bubble in
 //! the primary color, and a "Latest" button in place of the built-in one. Runs without
 //! the `ecml` feature.
+#[path = "shared/cjk_font.rs"]
+mod cjk_font;
 #[path = "chat/state.rs"]
 mod state;
 
@@ -167,6 +169,7 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         move |ui, _frame| {
+            cjk_font::apply(ui.ctx());
             egui_extras::install_image_loaders(ui.ctx());
             let theme = if ui.visuals().dark_mode {
                 &ui_theme.dark

@@ -1,5 +1,7 @@
 //! egcpkg_dnd from Rust alone: two lists whose items can be sorted and moved between them,
 //! and a trash that takes an item away. Runs without the `ecml` feature.
+#[path = "shared/cjk_font.rs"]
+mod cjk_font;
 use egcpkg_dnd::{draggable, droppable, sortable};
 use egui::{Id, Ui};
 use egui_component::theme::{Theme, UiTheme};
@@ -117,6 +119,7 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         move |ui, _frame| {
+            cjk_font::apply(ui.ctx());
             let theme = if ui.visuals().dark_mode {
                 &ui_theme.dark
             } else {
@@ -140,6 +143,7 @@ mod tests {
         events: Vec<Event>,
     ) -> Vec<(String, egui::Rect)> {
         let theme = theme();
+        cjk_font::apply(ctx);
         let output = ctx.run_ui(
             RawInput {
                 events,

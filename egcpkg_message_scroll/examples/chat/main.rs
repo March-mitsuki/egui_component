@@ -1,6 +1,8 @@
 //! A chat built from the egcpkg_message_scroll package, styled after shadcn/ui's message
 //! scroll example: the user's messages in bubbles, replies as plain text that streams in,
 //! and a composer with an action of its own.
+#[path = "../shared/cjk_font.rs"]
+mod cjk_font;
 mod state;
 
 use egui_component::{ecml, icon::lucide, theme::UiTheme};
@@ -55,6 +57,7 @@ struct App {
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        cjk_font::apply(ui.ctx());
         let theme = pick(&self.ui_theme, ui.ctx());
         if self.state.tick(ui.input(|i| i.time)) {
             ui.ctx().request_repaint();
@@ -103,6 +106,7 @@ mod tests {
         let theme = theme();
         let time = ctx.input(|i| i.time) + 1.0 / 60.0;
         state.tick(time);
+        cjk_font::apply(ctx);
         ctx.run_ui(
             RawInput {
                 events,
