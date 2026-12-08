@@ -193,6 +193,16 @@ Noto Sans CJK 这类中日韩字体合集，各个字形覆盖的字符相同，
 
 Gallery 的 **Text** 页面提供字体切换、缺字回退和字体 URL 加载示例。
 
+### Markdown（可选）
+
+启用 `markdown` feature，可用主题和组件绘制 Markdown 文档。
+
+```sh
+cargo run --features markdown --example md_hello_world
+```
+
+更多例子：`md_component_mapping` 像 MDX 的 `components` 一样自己绘制指定元素（还需要 `code` feature）；`md_live_editor` 边输入边预览；`md_outline` 加上目录，并由应用处理页面之间的链接；`md_includes` 让代码块显示编译器检查过的文件。设计说明见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
+
 ### ECML（可选）
 
 启用 `ecml` feature，可使用与组件模块同名的标签声明界面，并在原生 Debug 应用中热更新模板、保留 Rust 状态。

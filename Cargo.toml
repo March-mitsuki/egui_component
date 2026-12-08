@@ -133,3 +133,18 @@ required-features = ["markdown"]
 name = "md_component_mapping"
 path = "examples/md_component_mapping/main.rs"
 required-features = ["markdown", "code"]
+
+[[example]]
+name = "md_live_editor"
+path = "examples/md_live_editor/main.rs"
+required-features = ["markdown"]
+
+[[example]]
+name = "md_outline"
+path = "examples/md_outline/main.rs"
+required-features = ["markdown"]
+
+[[example]]
+name = "md_includes"
+path = "examples/md_includes/main.rs"
+required-features = ["markdown"]

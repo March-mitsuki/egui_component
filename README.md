@@ -198,6 +198,16 @@ File and system font loading are native-only; Web applications should supply fon
 
 The gallery's **Text** page demonstrates font switching, fallback, and loading fonts from a URL.
 
+### Markdown (optional)
+
+Enable the `markdown` feature to draw Markdown documents with the theme and components.
+
+```sh
+cargo run --features markdown --example md_hello_world
+```
+
+More examples: `md_component_mapping` draws chosen elements its own way, as MDX's `components` do (also needs the `code` feature); `md_live_editor` previews a document as it is typed; `md_outline` adds an outline and routes links between pages; `md_includes` shows code blocks read from files the compiler checks. See [MARKDOWN_DESIGN.md](MARKDOWN_DESIGN.md) for the design.
+
 ### ECML (optional)
 
 Enable the `ecml` feature for component-named markup and native Debug template hot reload that preserves Rust state.
