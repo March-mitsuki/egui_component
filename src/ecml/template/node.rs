@@ -528,6 +528,7 @@ pub(in crate::ecml) enum WidgetProp {
     U64(Expr<Num<u64>>),
     F32(Expr<Num<f32>>),
     Icon(OptIcon),
+    Enum(Operand),
     /// A `&mut` prop: the caller's writable binding.
     Model(Ref),
     /// A `fn()` prop: the caller's handler.

@@ -182,6 +182,29 @@ define Slots { default }
 - ECML 元素和 HTML 不参与映射。
 - 模板中的 `<markdown>` 元素以同样的方式映射元素，内容无论是直接写的还是插值的都一样，例如聊天里绘制的 `<markdown>{{ m.text }}</markdown>`。它的内容要到绘制时才知道，所以组件的 prop 读取正在绘制的元素，而不是在模板加载时固定下来。
 
+### 计划：按元素种类映射
+
+ECML 类型设计的第 3 阶段（见 [ECML_DESIGN.zh.md](ECML_DESIGN.zh.md) 的"类型：enum 与类型文件"）把上面的名字换成 Rust 的形状，使 ECML 和 Rust 的映射用同样的方式选择和描述元素：
+
+```rust
+.markdown_element(markdown::ElementKind::Heading, ecml::source!("docs/heading.ecml"))
+```
+
+```html
+<!-- docs/heading.ecml -->
+import type { Heading } from "egui_component/markdown.ecml"
+define Props { ..Heading }
+define Slots { default }
+<layout main_dir="left_to_right" item_spacing.x="8.0">
+  <text e-if="level == 2">§</text>
+  <slot />
+</layout>
+```
+
+- `markdown::ElementKind` 是去掉数据的 `markdown::Element`，就像 `io::ErrorKind` 之于 `io::Error`，由 `Element::kind()` 得到：`Heading`、`Paragraph`、`CodeBlock`、`BlockQuote`、`Image`、`Rule`、`Table`、`List`、`Item`。一个映射涵盖所有级别或所有列表类型；默认 slot 保留每个级别的排版和每种列表的标记，所以只写 `<slot />` 时元素和原来一样。
+- prop 跟随 `Element` 的字段，以同名内置类型的形式放在 `egui_component/markdown.ecml` 中：`Heading { level: u8, slug: String, text: String }`、`List { ordered: bool, start: u64 }`、`Item { task: Option<bool> }`、`CodeBlock { lang: Option<String>, code: String }`、`BlockQuote { kind: Option<Alert> }` 和 `Image { src: String, alt: String, title: Option<String> }`。`Paragraph`、`Rule` 和 `Table` 不传 prop（ECML 没有表示表格对齐方式的类型）。组件仍然可以只声明用到的 prop，或者展开整个类型。
+- `Alert` 就是 Rust 的 `markdown::Alert`，开启 `ecml` feature 时它 derive `ecml::Enum`；egui_component 把它导出为 `import type { Alert } from "egui_component"`。展开 `..BlockQuote` 得到的 `kind: Option<Alert>` prop 不需要这行 import；组件只有在写出 `Alert` 时才需要 import，例如 `kind == Alert::Warning`。映射的组件看不到应用和包的名字，所以写出的每个类型都要 import。
+
 ## 第三层：Gallery
 
 - 页面改为 `examples/gallery/content/{en,zh,ja}/` 下的文件，例如 `content/en/components/icon-button.md`。它们取代 `locales/*.json` 中较长的 `:body` 文本和 `Section` 表；界面上的短文案仍留在语言文件中。

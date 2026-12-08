@@ -263,6 +263,7 @@ pub struct Builder<S> {
     pub(super) lists: Vec<List<S>>,
     pub(super) widgets: Vec<Widget<S>>,
     pub(super) packages: Vec<Package<S>>,
+    pub(super) enums: Vec<&'static super::EnumInfo>,
     pub(super) error_window: bool,
     /// Markdown elements drawn by ECML components, for `load_markdown`.
     #[cfg(feature = "markdown")]
@@ -354,6 +355,13 @@ impl<S: 'static> Builder<S> {
     ) -> Self {
         self.widgets
             .push(declare(WidgetBuilder::new()).named(name.into()));
+        self
+    }
+    /// An enum the application's templates name as a type and write as `Type::Variant`,
+    /// such as `status == Status::Published`. Derive [`ecml::Enum`](crate::ecml::Enum)
+    /// for it. Every enum a binding, list or widget uses is registered here.
+    pub fn enum_type<T: super::Enum>(mut self) -> Self {
+        self.enums.push(T::INFO);
         self
     }
     /// A package whose files the application's templates import as

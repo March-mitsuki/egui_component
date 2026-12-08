@@ -279,6 +279,47 @@ define Slots { default }
   content is only known while drawing, so the component's props read the element
   being drawn instead of being fixed when the template loads.
 
+### Planned: mapping by element kind
+
+Phase 3 of the ECML type design (see "Types: enums and type files" in
+[ECML_DESIGN.md](ECML_DESIGN.md)) replaces the names above with the Rust shape, so
+the ECML and Rust mappings select and describe elements alike:
+
+```rust
+.markdown_element(markdown::ElementKind::Heading, ecml::source!("docs/heading.ecml"))
+```
+
+```html
+<!-- docs/heading.ecml -->
+import type { Heading } from "egui_component/markdown.ecml"
+define Props { ..Heading }
+define Slots { default }
+<layout main_dir="left_to_right" item_spacing.x="8.0">
+  <text e-if="level == 2">§</text>
+  <slot />
+</layout>
+```
+
+- `markdown::ElementKind` is `markdown::Element` without its data, as `io::ErrorKind`
+  is to `io::Error`, and `Element::kind()` gives it: `Heading`, `Paragraph`,
+  `CodeBlock`, `BlockQuote`, `Image`, `Rule`, `Table`, `List`, `Item`. One mapping
+  takes every level or list type; the default slot keeps each level's typography
+  and each list's markers, so `<slot />` alone draws an element as before.
+- The props follow `Element`'s fields, as built-in types of the same names in
+  `egui_component/markdown.ecml`: `Heading { level: u8, slug: String, text: String }`,
+  `List { ordered: bool, start: u64 }`, `Item { task: Option<bool> }`,
+  `CodeBlock { lang: Option<String>, code: String }`,
+  `BlockQuote { kind: Option<Alert> }`, and
+  `Image { src: String, alt: String, title: Option<String> }`. `Paragraph`, `Rule`
+  and `Table` pass none (ECML has no type for a table's alignments). A component
+  still declares only the props it uses, or spreads the whole type.
+- `Alert` is the Rust `markdown::Alert`, which derives `ecml::Enum` with the
+  `ecml` feature; egui_component exports it as `import type { Alert } from
+  "egui_component"`. Spreading `..BlockQuote` gives a `kind: Option<Alert>` prop
+  without that import; a component imports `Alert` only to write it, as in
+  `kind == Alert::Warning`. Mapped components see no application or package names,
+  so they import every type they write.
+
 ## Layer 3: the gallery
 
 - Pages become files under `examples/gallery/content/{en,zh,ja}/`, such as

@@ -116,7 +116,7 @@ impl<S: 'static> WidgetBuilder<S> {
     }
     /// A writable prop, like an ECML component's `&mut T`: templates pass a writable
     /// binding, row binding or `&mut` prop as `:name="path"`. Read it with [`Cx::prop`] and
-    /// write it with [`Cx::set`]. `T` is a String, bool or number, never an `Option`.
+    /// write it with [`Cx::set`]. `T` is a String, bool, number or enum, never an `Option`.
     pub fn model<T: BindingValue>(mut self, name: impl Into<String>) -> Self {
         self.decl.prop::<T>(name.into(), PropAccess::Write);
         self

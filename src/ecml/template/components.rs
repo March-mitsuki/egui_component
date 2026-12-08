@@ -202,6 +202,13 @@ impl<'r> Compiler<'r> {
                         .expect(written),
                 ),
                 ValueKind::Icon => WidgetProp::Icon(self.icon(&e, name, optional)?.expect(written)),
+                ValueKind::Enum(info) => match self.enum_attr(&e, name, info, optional)? {
+                    Some(operand) => WidgetProp::Enum(operand),
+                    None => {
+                        props.push(None);
+                        continue;
+                    }
+                },
             }));
         }
         let tag = e.tag.clone();
@@ -234,6 +241,56 @@ impl<'r> Compiler<'r> {
             double_click: self.event(&e, "@double_click")?,
             secondary_click: self.event(&e, "@secondary_click")?,
         })
+    }
+    /// An enum attribute, `name="Type::Variant"` or `:name="value"`; `None` for
+    /// `:name="none"` on an `optional` one.
+    fn enum_attr(
+        &self,
+        e: &Element,
+        name: &str,
+        info: &'static EnumInfo,
+        optional: bool,
+    ) -> Result<Option<Operand>, Error> {
+        let dynamic = format!(":{name}");
+        let (attr, src) = match (e.attrs.get(name), e.attrs.get(&dynamic)) {
+            (Some(_), Some(_)) => {
+                return Err(self.error(
+                    e,
+                    &dynamic,
+                    format!("cannot combine {name} and {dynamic}"),
+                ));
+            }
+            (Some(a), None) => (name.to_owned(), a.value.trim()),
+            (None, Some(a)) => (dynamic.clone(), a.value.trim()),
+            (None, None) => unreachable!("a written prop"),
+        };
+        let name_leaf = match leaf(src) {
+            Some((Leaf::Name(n), rest)) if rest.trim().is_empty() => Some(n),
+            _ => None,
+        };
+        let Some(n) = name_leaf.filter(|n| attr == dynamic || n.contains("::")) else {
+            return Err(self.error(
+                e,
+                &attr,
+                format!(
+                    "'{name}' is {}; write a variant, such as {name}=\"{}\", or pass a value with {dynamic}=\"...\"",
+                    info.name(),
+                    variant_example(info)
+                ),
+            ));
+        };
+        if optional && n == "none" {
+            return Ok(None);
+        }
+        Ok(Some(
+            match self.scalar(e, &attr, n, Some(ValueKind::Enum(info)), false, optional)? {
+                Scalar::Ref(r) => Operand::Ref(r),
+                Scalar::Lit(v) => Operand::Lit(v),
+                Scalar::Or(r, v) => Operand::Or(r, v),
+                Scalar::None => return Ok(None),
+                Scalar::Text(_) | Scalar::Bool(_) => unreachable!("an enum"),
+            },
+        ))
     }
     /// `<Name ...>` for an imported file: checks the props and slots it is given, then
     /// compiles the file's root in a frame of its own.
@@ -521,6 +578,15 @@ impl<'r> Compiler<'r> {
                     false,
                 )?)
             }
+            PropTy::Value {
+                kind: ValueKind::Enum(info),
+                ..
+            } => match self.enum_attr(e, name, info, false)? {
+                Some(Operand::Ref(r)) => PropValue::Ref(r),
+                Some(Operand::Lit(v)) => PropValue::Lit(v),
+                Some(Operand::Or(r, v)) => PropValue::Or(r, v),
+                _ => unreachable!("a required enum value"),
+            },
             PropTy::Value { kind, .. } => {
                 let raw = if is_dynamic {
                     match single(&value)? {

@@ -1,4 +1,5 @@
 //! Packages: ECML components published in their own crate, with the Rust widgets they use.
+use super::runtime::{Enum, EnumInfo};
 use super::source::{Loader, PackageFiles};
 use super::widget::{Widget, WidgetBuilder};
 use std::collections::HashMap;
@@ -14,6 +15,7 @@ pub struct Package<S> {
     pub(super) name: String,
     pub(super) loader: Loader,
     pub(super) widgets: Vec<Widget<S>>,
+    pub(super) enums: Vec<&'static EnumInfo>,
     pub(super) depends: Vec<Package<S>>,
 }
 impl<S: 'static> Package<S> {
@@ -34,6 +36,7 @@ impl<S: 'static> Package<S> {
             name,
             loader,
             widgets: vec![],
+            enums: vec![],
             depends: vec![],
         }
     }
@@ -66,6 +69,13 @@ impl<S: 'static> Package<S> {
             .push(declare(WidgetBuilder::new()).named(name.into()));
         self
     }
+    /// An enum the package's files name as a type and write as `Type::Variant`, like
+    /// [`Builder::enum_type`](crate::ecml::Builder::enum_type). Only this package's files
+    /// see it; every enum its widgets use is registered here.
+    pub fn enum_type<T: Enum>(mut self) -> Self {
+        self.enums.push(T::INFO);
+        self
+    }
     /// Another package this one's files import. The View registers it too, once however
     /// many packages depend on it; the application's own files import it only if the
     /// application registers it as well.
@@ -75,11 +85,17 @@ impl<S: 'static> Package<S> {
     }
 }
 
+/// What one package's files see besides their imports.
+pub(super) struct Scope {
+    /// Where the package's widgets are in the View's widgets.
+    pub widgets: std::ops::Range<usize>,
+    pub enums: Vec<&'static EnumInfo>,
+}
 /// Every registered package and its dependencies, each once.
 pub(super) struct Flat {
     pub files: Vec<PackageFiles>,
-    /// Each package's widgets: where they start in the View's widgets, and how many.
-    pub widgets: Vec<std::ops::Range<usize>>,
+    /// Each package's widgets and enums.
+    pub scopes: Vec<Scope>,
     /// The packages the application registered.
     pub roots: Vec<usize>,
 }
@@ -91,7 +107,7 @@ pub(super) fn flatten<S>(
 ) -> Result<Flat, String> {
     let mut flat = Flat {
         files: vec![],
-        widgets: vec![],
+        scopes: vec![],
         roots: vec![],
     };
     for package in packages {
@@ -115,6 +131,7 @@ fn add<S>(
         name,
         loader,
         widgets: own,
+        enums,
         depends,
     } = package;
     if !super::parser::package_path(&format!("{name}/x")) {
@@ -133,10 +150,11 @@ fn add<S>(
     if let Some(index) = flat.files.iter().position(|p| p.name == name) {
         let same = flat.files[index].loader == loader
             && flat.files[index].depends == deps
-            && widgets[flat.widgets[index].clone()]
+            && widgets[flat.scopes[index].widgets.clone()]
                 .iter()
                 .map(|w| &w.name)
-                .eq(names.iter());
+                .eq(names.iter())
+            && flat.scopes[index].enums == enums;
         if !same {
             return Err(format!(
                 "two different packages are named '{name}'; is Cargo building two versions of it?"
@@ -146,7 +164,10 @@ fn add<S>(
     }
     let start = widgets.len();
     widgets.extend(own);
-    flat.widgets.push(start..widgets.len());
+    flat.scopes.push(Scope {
+        widgets: start..widgets.len(),
+        enums,
+    });
     flat.files.push(PackageFiles {
         name,
         loader,

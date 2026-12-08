@@ -158,6 +158,7 @@ impl<S: 'static> Backend<S> for WidgetBackend<'_, '_, '_, S> {
             WidgetProp::U64(n) => rt.optional_number(access, n).map(Value::U64),
             WidgetProp::F32(n) => rt.optional_number(access, n).map(Value::F32),
             WidgetProp::Icon(icon) => rt.optional_icon(access, icon).map(Value::Icon),
+            WidgetProp::Enum(operand) => Some(rt.operand(access, operand)),
             WidgetProp::Model(r) => Some(rt.get(access, *r)),
             WidgetProp::Handler(_) => unreachable!("Cx::prop reads no handler props"),
         };

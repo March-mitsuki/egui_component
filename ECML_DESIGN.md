@@ -739,6 +739,164 @@ define Props {
   instances take `e-for`, the conditional directives, `id` and `visible`.
 
 
+## Types: enums and type files
+
+Templates name types the way Rust does. Enums are always Rust enums: the
+application, a package or egui_component registers them. Type files, written in
+ECML, hold named sets of props. A type is resolved where it is defined; a name a
+file writes is resolved in that file, as Rust's `use` works.
+
+```rust
+// In the package crate egcpkg_badge
+#[derive(Clone, Copy, PartialEq, ecml::Enum)]
+pub enum Tone { Neutral, Info, Warning, Danger }
+
+pub fn package<S: 'static>() -> Package<S> {
+    ecml::package!("ui").enum_type::<Tone>()
+}
+```
+
+```html
+<!-- egcpkg_badge/ui/types.ecml: a type file, with no root element -->
+define type BadgeProps {
+  tone: Tone = Tone::Neutral,
+  label: String,
+  icon: Option<icon>,
+  on_dismiss: Option<fn()>,
+}
+```
+
+```html
+<!-- egcpkg_badge/ui/badge.ecml: the package's files see Tone without an import -->
+import type { BadgeProps } from "./types.ecml"
+define Props { ..BadgeProps }
+<frame :fill="tone == Tone::Danger ? $theme.colors.red.l1 : $theme.colors.bg.accent">
+  <text>{{ label }}</text>
+</frame>
+```
+
+```rust
+// In the application
+#[derive(Clone, Copy, PartialEq, ecml::Enum)]
+enum Status { Draft, Published, Archived }
+
+struct State { status: Status, level: egcpkg_badge::Tone, count: u64 }
+
+View::<State>::builder()
+    .enum_type::<Status>()
+    .package(egcpkg_badge::package())
+    .bind("status", |s| s.status)
+    .bind("level", |s| s.level) // Tone is exported by a registered package
+```
+
+```html
+<!-- ui/alert_badge.ecml, in the application -->
+import Badge from "egcpkg_badge/badge.ecml"
+import type { BadgeProps } from "egcpkg_badge/types.ecml"
+import type { Tone } from "egcpkg_badge"
+define Props { ..BadgeProps, count: u64 }
+<layout>
+  <Badge :tone="tone" :label="label" :icon="icon" :on_dismiss="on_dismiss" />
+  <text e-if="tone == Tone::Danger">{{ count }}</text>
+</layout>
+```
+
+**Rust enums**
+
+- `#[derive(ecml::Enum)]` accepts an enum whose variants have no fields, without
+  generics, and implements the `ecml::Enum` trait: the type's name, its variant
+  names, and the conversion to and from a variant. The type then works wherever a
+  value type does: `bind`, `model`, row bindings, `Option<T>`, Rust widget props
+  and models (`.prop::<Status>("status")`, `cx.prop::<Status>("status")`).
+- Templates cannot define enums. A variant set that only templates use, such as a
+  component's tone, is a Rust enum too, so every enum is one type that bindings,
+  Rust widgets and templates share. `define enum` is an error that says so.
+- `Builder::enum_type::<T>()` registers an enum under its Rust name for the
+  application's files, which see it without an import, as a prelude.
+- `Package::enum_type::<T>()` registers one for a package: the package's files see
+  it without an import, and it is the package's export, which other files import
+  with `import type { T } from "<package>"`.
+- egui_component registers its own enums, such as `Alert` with the `markdown`
+  feature, as the package `egui_component`: `import type { Alert } from
+  "egui_component"`.
+- A binding, row binding or widget whose type is an enum must use one the
+  application registers or a registered package exports; otherwise loading fails
+  with an error naming `enum_type`. A package's widgets use the package's own
+  enums. Two different enums of one name in one scope are an error, and so is
+  registering one twice.
+
+**Names in scope**
+
+- A file sees: its scope's registered enums (the application's, or its package's),
+  the types it imports with `import type`, and nothing else. Mapped Markdown
+  components are files of their own scope, which registers no enums, so they
+  import what they name.
+- `import type { A, B } from "path"`: with a file path (relative, or
+  `"<package>/path.ecml"`), the `define type`s of a type file; with a package name
+  alone (`"egcpkg_badge"`, `"egui_component"`), the enums that package registers.
+  `import type { Size as BadgeSize } from "egcpkg_badge"` renames one, as Rust's
+  `use a::Size as BadgeSize` does, when two packages export one name. Importing a
+  name the target does not define or export, a type into a component's tag
+  position, or a component with `import type` is an error.
+- Types are resolved where they are defined. A `define type` field's type, and a
+  component's prop type, are the defining file's, so `..BadgeProps` gives a prop of
+  type `Tone` to a file that never names `Tone`, and passing `:tone="tone"` on
+  needs no import. A file imports `Tone` only to write it: `Tone::Danger`, `tone:
+  Tone`, `Option<Tone>`.
+
+**Type files**
+
+- A type file is an `.ecml` file without a root element: only comments, `import
+  type` lines and `define type` blocks. Every type in it is exported. A `define
+  type` in a file with a root element is an error, so a component file is always
+  just a component, and type files need no `export` keyword.
+- `define type Name { field: Type, ... }`: a named set of props, written like
+  `define Props`, with the same types and defaults. It is a shape, not a value:
+  there are no struct values, and `item.field` is never a type's field.
+
+**Props**
+
+- `define Props { ..BadgeProps, count: u64 }` spreads a `define type` into the
+  props, as Rust's struct update syntax writes `..base`; spreads and fields may
+  mix, and a name that appears twice is an error. A whole type is used the same
+  way, `define Props { ..BadgeProps }`; there is no `define Props = T`.
+- A prop's type may be any enum in scope, and `Option` or `&mut` of it.
+- A caller still passes props one by one; passing all of a component's props on at
+  once, as Vue's `v-bind="$props"`, is not planned for now.
+
+**Values**
+
+- A variant is written as in Rust, `Status::Published`, and has its enum's type:
+  `Status` and `Tone` never compare, and `Status::Pending` for a variant that does
+  not exist is an error listing the variants.
+- Enums take `==` and `!=`, with no order. `Option<E>` compares with `none` and a
+  variant, and `unwrap_or(E::X)` gives a default. Variants go wherever a value of
+  their type does: props (`tone="Tone::Warning"`, or `:tone="..."` for a name or
+  `none`) and Rust widget props. Like other props, an enum prop takes one value;
+  choose between values in a Rust getter.
+- An enum is never shown as text: `{{ status }}` is an error, as an icon is. Branch
+  with `e-if`, or return text from a Rust getter.
+- Built-in attributes keep their words: `size="sm"` is not an enum.
+
+**Built-in types**
+
+- With the `markdown` feature, egui_component exports the Rust enum
+  `markdown::Alert` (`Note`, `Tip`, `Important`, `Warning`, `Caution`) as
+  `import type { Alert } from "egui_component"`, and the type file
+  `egui_component/markdown.ecml` holds the props of each mapped Markdown element;
+  see MARKDOWN_DESIGN.md.
+
+**Not planned for now**: enums defined in templates, `match`, enum variants with
+fields, struct values, generics, ordering enums, enums for built-in attributes,
+and passing all props on at once.
+
+**Phases.** 1 is implemented; 2 and 3 are planned. 1: Rust enums (derive,
+`Builder::enum_type`, `Package::enum_type`, values, comparisons, props and widget
+props). 2: type files, `define type`, `import type` (type files, package exports,
+`as`), spreads, and the built-in `Alert` and `egui_component/markdown.ecml`. 3:
+Markdown mapping by `markdown::ElementKind`, with props that follow
+`markdown::Element` (see MARKDOWN_DESIGN.md).
+
 ## Dynamic styling
 
 ```html
@@ -1747,7 +1905,7 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
   `use` takes (`egcpkg_dnd`, even when the crate is published as `egcpkg-dnd`).
 - Scope: a package's files see their own props, the package's own widgets, its
   dependencies' files and `$theme`; never the application's bindings, handlers,
-  validators, lists or widgets, which an unknown-name error points out. Callers
+  validators, lists, enums or widgets, which an unknown-name error points out. Callers
   pass data in as props, validators included (`Validator` props, so a package's
   inputs take part in the application's forms), so a package works in any
   application, and its widgets

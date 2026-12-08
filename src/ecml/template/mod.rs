@@ -1,7 +1,7 @@
 //! Compiling parsed ECML files into the tree the runtime draws: registry names,
 //! components, directives, and the type-checked attributes of each tag.
 use super::{
-    Error, Value, ValueKind,
+    EnumInfo, Error, Value, ValueKind,
     parser::{Element, PropType},
     runtime::{Action, Binding, List, Validator},
     source::Bundle,

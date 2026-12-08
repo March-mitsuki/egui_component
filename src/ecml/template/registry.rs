@@ -40,7 +40,7 @@ pub(super) fn widget_names<S>(
             }
             if prop.access == PropAccess::Write && (prop.optional || prop.kind == ValueKind::Icon) {
                 return Err(format!(
-                    "model prop '{}' on widget '{}' is {}; a model takes String, bool or a number",
+                    "model prop '{}' on widget '{}' is {}; a model takes String, bool, a number or an enum",
                     prop.name,
                     widget.name,
                     if prop.optional {
@@ -78,6 +78,59 @@ pub(super) fn widget_names<S>(
         }
     }
     Ok(result)
+}
+/// The enums one set of files sees, by name.
+fn enum_names(
+    enums: &[&'static EnumInfo],
+    scope: &str,
+) -> Result<HashMap<&'static str, &'static EnumInfo>, String> {
+    let mut result = HashMap::new();
+    for &info in enums {
+        if !identifier(info.name()) {
+            return Err(format!("invalid enum name '{}'{scope}", info.name()));
+        }
+        if let Some(old) = result.insert(info.name(), info) {
+            return Err(if old == info {
+                format!("enum '{}' is registered twice{scope}", info.name())
+            } else {
+                format!("two different enums are named '{}'{scope}", info.name())
+            });
+        }
+    }
+    Ok(result)
+}
+/// Checks with `registered` that every enum the widgets' props use is registered.
+type Registered<'a> = dyn Fn(ValueKind, &dyn Fn() -> String) -> Result<(), String> + 'a;
+fn check_widgets<S>(
+    widgets: &[Widget<S>],
+    scope: &str,
+    registered: &Registered,
+) -> Result<(), String> {
+    for w in widgets {
+        for p in &w.props {
+            registered(p.kind, &|| {
+                format!("prop '{}' of widget '{}'{scope}", p.name, w.name)
+            })?;
+        }
+    }
+    Ok(())
+}
+/// [`check_widgets`] for lists, their row bindings and row widgets, and their child lists.
+fn check_lists<S>(lists: &[List<S>], registered: &Registered) -> Result<(), String> {
+    for list in lists {
+        for b in &list.bindings {
+            registered(b.kind, &|| {
+                format!("row binding '{}' in list '{}'", b.name, list.name)
+            })?;
+        }
+        check_widgets(
+            &list.widgets,
+            &format!(" in list '{}'", list.name),
+            registered,
+        )?;
+        check_lists(&list.lists, registered)?;
+    }
+    Ok(())
 }
 /// A registered value: its index, type, whether `.model()` made it writable, and whether
 /// it is an `Option`.
@@ -219,6 +272,8 @@ pub(super) struct Namespace {
     pub(super) validators: HashMap<String, usize>,
     pub(super) lists: HashMap<String, ListNames>,
     pub(super) widgets: HashMap<String, WidgetNames>,
+    /// Enums registered with `enum_type`, by name.
+    pub(super) enums: HashMap<&'static str, &'static EnumInfo>,
 }
 pub(in crate::ecml) struct Registry {
     pub(super) app: Namespace,
@@ -234,16 +289,40 @@ impl Registry {
         validators: &[Validator<S>],
         lists: &[List<S>],
         widgets: &[Widget<S>],
-        packages: &[std::ops::Range<usize>],
+        enums: &[&'static EnumInfo],
+        packages: &[crate::ecml::package::Scope],
     ) -> Result<Self, String> {
-        let own = packages.first().map_or(widgets.len(), |range| range.start);
+        let own = packages
+            .first()
+            .map_or(widgets.len(), |scope| scope.widgets.start);
         let mut result = Namespace {
             bindings: HashMap::new(),
             actions: HashMap::new(),
             validators: HashMap::new(),
             lists: HashMap::new(),
             widgets: widget_names(&widgets[..own], 0, "")?,
+            enums: enum_names(enums, "")?,
         };
+        let registered = |kind: ValueKind, what: &dyn Fn() -> String| match kind {
+            // An enum the application registers, or one a registered package exports.
+            ValueKind::Enum(info)
+                if result.enums.get(info.name()) != Some(&info)
+                    && !packages.iter().any(|p| p.enums.contains(&info)) =>
+            {
+                Err(format!(
+                    "{} has type {}, an enum that neither the application registers nor a package exports; add .enum_type::<{}>()",
+                    what(),
+                    info.name(),
+                    info.name()
+                ))
+            }
+            _ => Ok(()),
+        };
+        for b in bindings {
+            registered(b.kind, &|| format!("binding '{}'", b.name))?;
+        }
+        check_widgets(&widgets[..own], "", &registered)?;
+        check_lists(lists, &registered)?;
         for (i, b) in bindings.iter().enumerate() {
             if !identifier(&b.name) {
                 return Err(format!(
@@ -287,11 +366,29 @@ impl Registry {
         }
         result.lists = self::lists(lists, &result.bindings, &result.actions, "")?;
         let mut namespaces = vec![];
-        for range in packages {
-            namespaces.push(Namespace {
-                widgets: widget_names(&widgets[range.clone()], range.start, " in a package")?,
+        for scope in packages {
+            let names = Namespace {
+                widgets: widget_names(
+                    &widgets[scope.widgets.clone()],
+                    scope.widgets.start,
+                    " in a package",
+                )?,
+                enums: enum_names(&scope.enums, " in a package")?,
                 ..Namespace::default()
-            });
+            };
+            let registered = |kind: ValueKind, what: &dyn Fn() -> String| match kind {
+                ValueKind::Enum(info) if names.enums.get(info.name()) != Some(&info) => {
+                    Err(format!(
+                        "{} in a package has type {}, an enum the package does not register; add .enum_type::<{}>() to the package",
+                        what(),
+                        info.name(),
+                        info.name()
+                    ))
+                }
+                _ => Ok(()),
+            };
+            check_widgets(&widgets[scope.widgets.clone()], "", &registered)?;
+            namespaces.push(names);
         }
         Ok(Self {
             app: result,
@@ -424,7 +521,10 @@ impl Registry {
                 })?;
             let default = match &prop.default {
                 None => None,
-                Some((raw, offset)) => Some(default_value(ty, raw).map_err(|m| at(*offset, m))?),
+                Some((raw, offset)) => Some(
+                    default_value(self.namespace(unit.package), ty, raw)
+                        .map_err(|m| at(*offset, m))?,
+                ),
             };
             props.push(PropDecl {
                 name: prop.name.clone(),
@@ -456,6 +556,22 @@ impl Registry {
     }
 }
 impl Namespace {
+    /// `Type::Variant`: an enum's variant, as a value of that enum.
+    pub(super) fn variant(&self, path: &str) -> Result<Value, String> {
+        let (ty, variant) = path.split_once("::").unwrap_or((path, ""));
+        let Some(info) = self.enums.get(ty) else {
+            return Err(format!(
+                "unknown enum '{ty}'; register it with enum_type::<{ty}>()"
+            ));
+        };
+        match info.variants().iter().position(|v| *v == variant) {
+            Some(index) => Ok(Value::Enum(info, index)),
+            None => Err(format!(
+                "{ty} has no variant '{variant}'; its variants are {}",
+                info.variants().join(", ")
+            )),
+        }
+    }
     pub(super) fn prop_type(&self, ty: &PropType) -> Result<PropTy<'_>, String> {
         let list = |path: &str| -> Result<&ListNames, String> {
             let mut parts = path.split('.');
@@ -513,11 +629,17 @@ impl Namespace {
                 "Color" => PropTy::Scale,
                 "Color32" => PropTy::Color,
                 "Validator" => PropTy::Validator,
-                _ => {
-                    return Err(format!(
-                        "unknown type '{name}'; props take String, bool, i8, u8, i32, i64, u64, f32, icon, Color, Color32, &mut T, fn(), Validator, Row<list>, List<list> or Option<T>"
-                    ));
-                }
+                _ => match self.enums.get(name) {
+                    Some(info) => PropTy::Value {
+                        kind: ValueKind::Enum(info),
+                        writable: false,
+                    },
+                    None => {
+                        return Err(format!(
+                            "unknown type '{name}'; props take String, bool, i8, u8, i32, i64, u64, f32, icon, Color, Color32, an enum registered with enum_type, &mut T, fn(), Validator, Row<list>, List<list> or Option<T>"
+                        ));
+                    }
+                },
             })
         };
         Ok(match ty {
@@ -529,7 +651,7 @@ impl Namespace {
                 },
                 _ => {
                     return Err(format!(
-                        "'&mut {name}' is not writable; &mut takes String, bool or a number"
+                        "'&mut {name}' is not writable; &mut takes String, bool, a number or an enum"
                     ));
                 }
             },
@@ -545,7 +667,7 @@ impl Namespace {
                 PropTy::Validator => Opt::Validator,
                 other => {
                     return Err(format!(
-                        "Option<{}> is not a prop type; Option takes String, bool, a number, icon, fn() or Validator",
+                        "Option<{}> is not a prop type; Option takes String, bool, a number, an enum, icon, fn() or Validator",
                         other.describe()
                     ));
                 }

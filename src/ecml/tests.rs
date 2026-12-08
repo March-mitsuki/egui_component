@@ -7698,3 +7698,297 @@ mod expressions {
         error(template)
     }
 }
+
+/// Rust enums: `#[derive(ecml::Enum)]`, `enum_type`, variants, comparisons and props.
+mod enums {
+    use super::*;
+    use crate::ecml::{BindingValue, Enum, Value, ValueKind};
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq, crate::ecml::Enum)]
+    enum Status {
+        #[default]
+        Draft,
+        Published,
+        Archived,
+    }
+    #[derive(Clone, Copy, Debug, PartialEq, crate::ecml::Enum)]
+    enum Side {
+        Left,
+        Right,
+    }
+
+    #[derive(Default)]
+    struct Post {
+        status: Status,
+        next: Option<Status>,
+        seen: std::cell::RefCell<Vec<String>>,
+    }
+    fn post_builder() -> Builder<Post> {
+        View::<Post>::builder()
+            .enum_type::<Status>()
+            .enum_type::<Side>()
+            .model("status", |s| s.status, |s, v| s.status = v)
+            .bind("next", |s| s.next)
+            .on("publish", |s| s.status = Status::Published)
+            .widget("w", |w| {
+                w.prop::<Status>("status")
+                    .prop::<Option<Side>>("side")
+                    .show(|ui, cx| {
+                        let status = cx.prop::<Status>("status");
+                        let side = cx.prop::<Option<Side>>("side");
+                        cx.state()
+                            .seen
+                            .borrow_mut()
+                            .push(format!("{status:?} {side:?}"));
+                        ui.label("w")
+                    })
+            })
+    }
+    fn error(template: &str) -> String {
+        match post_builder().load(Source::inline("post.ecml", template)) {
+            Ok(_) => panic!("{template} loads"),
+            Err(e) => e.message,
+        }
+    }
+
+    #[test]
+    fn derive_describes_the_enum() {
+        assert_eq!(Status::INFO.name(), "Status");
+        assert_eq!(Status::INFO.variants(), ["Draft", "Published", "Archived"]);
+        assert_eq!(Status::Archived.variant(), 2);
+        assert_eq!(Status::from_variant(1), Status::Published);
+        assert_eq!(Status::KIND, ValueKind::Enum(Status::INFO));
+        assert_eq!(Status::Archived.into_value(), Value::Enum(Status::INFO, 2));
+        assert_eq!(Value::Enum(Status::INFO, 2).to_string(), "Status::Archived");
+        assert_eq!(
+            Status::from_value(Value::Enum(Status::INFO, 0)),
+            Status::Draft
+        );
+        assert_eq!(<Option<Status>>::from_value(Value::None), None::<Status>);
+        assert_ne!(ValueKind::Enum(Status::INFO), ValueKind::Enum(Side::INFO));
+    }
+
+    #[test]
+    fn variants_compare_and_pass_as_props() {
+        let component = r#"define Props { status: Status = Status::Draft, side: Option<Side>, }
+<layout>
+  <text e-if="status == Status::Published">live</text>
+  <text e-else>not live</text>
+  <text e-if="side == none">no side</text>
+  <text e-else-if="side == Side::Left">left</text>
+  <text e-else>right</text>
+</layout>"#;
+        let root = r#"import Item from "./item.ecml"
+<layout>
+  <text e-if="status != Status::Archived">kept</text>
+  <text e-if="next == none">no next</text>
+  <text e-if="next.unwrap_or(Status::Draft) == Status::Draft">next is a draft</text>
+  <Item />
+  <Item status="Status::Published" side="Side::Left" />
+  <Item :status="status" :side="Side::Right" />
+  <x-w status="Status::Archived" />
+  <x-w :status="status" :side="Side::Left" />
+  <button @click="publish">publish</button>
+</layout>"#;
+        let ctx = egui::Context::default();
+        let mut view = post_builder()
+            .load(Source::inline("post.ecml", root).with_import("item.ecml", component))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut state = Post::default();
+        let out = output(&ctx, &mut view, &mut state, vec![]);
+        assert_eq!(
+            texts(&out),
+            [
+                "kept",
+                "no next",
+                "next is a draft",
+                "not live",
+                "no side",
+                "live",
+                "left",
+                "not live",
+                "right",
+                "w",
+                "w",
+                "publish",
+            ]
+        );
+        assert_eq!(*state.seen.borrow(), ["Archived None", "Draft Some(Left)"]);
+
+        state.status = Status::Published;
+        state.next = Some(Status::Archived);
+        state.seen.borrow_mut().clear();
+        let out = output(&ctx, &mut view, &mut state, vec![]);
+        assert_eq!(
+            texts(&out),
+            [
+                "kept", "not live", "no side", "live", "left", "live", "right", "w", "w",
+                "publish",
+            ]
+        );
+        assert_eq!(
+            *state.seen.borrow(),
+            ["Archived None", "Published Some(Left)"]
+        );
+    }
+
+    #[test]
+    fn widget_models_and_packages_take_enums() {
+        let ctx = egui::Context::default();
+        let mut view = View::<Post>::builder()
+            .enum_type::<Status>()
+            .model("status", |s| s.status, |s, v| s.status = v)
+            .widget("next", |w| {
+                w.model::<Status>("status").show(|ui, cx| {
+                    let response = ui.button("next");
+                    if response.clicked() {
+                        let index = (cx.prop::<Status>("status").variant() + 1) % 3;
+                        cx.set("status", Status::from_variant(index));
+                    }
+                    response
+                })
+            })
+            .load(Source::inline(
+                "post.ecml",
+                r#"<x-next id="n" :status="status" />"#,
+            ))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut state = Post::default();
+        output(&ctx, &mut view, &mut state, vec![]);
+        let center = view.response("n").expect("drawn").rect.center();
+        click_at(&ctx, &mut view, &mut state, center);
+        assert_eq!(state.status, Status::Published);
+
+        // A package sees its own enums, not the application's.
+        let package = |register: bool| {
+            let package = crate::ecml::Package::inline("egcpkg_badge").with_file(
+                "badge.ecml",
+                "define Props { side: Side = Side::Left, }\n<text e-if=\"side == Side::Left\">left</text>",
+            );
+            if register {
+                package.enum_type::<Side>()
+            } else {
+                package
+            }
+        };
+        let root = r#"import Badge from "egcpkg_badge/badge.ecml"
+<Badge />"#;
+        let mut view = post_builder()
+            .package(package(true))
+            .load(Source::inline("post.ecml", root))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let out = output(&ctx, &mut view, &mut Post::default(), vec![]);
+        assert_eq!(texts(&out), ["left"]);
+        // The application binds an enum a registered package exports without
+        // registering it, and its files still do not see the name.
+        let mut view = View::<Post>::builder()
+            .package(package(true))
+            .bind("side", |_| Side::Right)
+            .load(Source::inline("post.ecml", root))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let out = output(&ctx, &mut view, &mut Post::default(), vec![]);
+        assert_eq!(texts(&out), ["left"]);
+        let message = View::<Post>::builder()
+            .package(package(true))
+            .bind("side", |_| Side::Right)
+            .load(Source::inline(
+                "post.ecml",
+                r#"<text e-if="side == Side::Left">x</text>"#,
+            ))
+            .err()
+            .map(|e| e.message)
+            .unwrap_or_default();
+        assert!(message.contains("unknown enum 'Side'"), "{message}");
+        let message = View::<Post>::builder()
+            .package(package(false))
+            .bind("side", |_| Side::Right)
+            .load(Source::inline("post.ecml", "<text>x</text>"))
+            .err()
+            .map(|e| e.message)
+            .unwrap_or_default();
+        assert!(message.contains("nor a package exports"), "{message}");
+        let message = post_builder()
+            .package(package(false))
+            .load(Source::inline("post.ecml", root))
+            .err()
+            .map(|e| e.message)
+            .unwrap_or_default();
+        assert!(message.contains("unknown type 'Side'"), "{message}");
+    }
+
+    #[test]
+    fn enum_mistakes_are_load_errors() {
+        let message = error(r#"<text e-if="status == Status::Pending">x</text>"#);
+        assert!(
+            message.contains("no variant 'Pending'")
+                && message.contains("Draft, Published, Archived"),
+            "{message}"
+        );
+        let message = error(r#"<text e-if="status == Side::Left">x</text>"#);
+        assert!(
+            message.contains("Status") && message.contains("Side"),
+            "{message}"
+        );
+        let message = error(r#"<text>{{ status }}</text>"#);
+        assert!(message.contains("cannot be shown as text"), "{message}");
+        let message = error(r#"<text>{{ Status::Draft }}</text>"#);
+        assert!(message.contains("cannot be shown as text"), "{message}");
+        let message = error(r#"<text e-if="status < Status::Archived">x</text>"#);
+        assert!(message.contains("no order"), "{message}");
+        let message = error(r#"<text e-if="status == Mood::Happy">x</text>"#);
+        assert!(message.contains("enum_type::<Mood>()"), "{message}");
+        let message = error(r#"<text e-if="status == 1">x</text>"#);
+        assert!(message.contains("number"), "{message}");
+        let message = error(r#"<x-w status="Published" />"#);
+        assert!(message.contains("Status::Draft"), "{message}");
+        let message = error(r#"<x-w :status="Side::Left" />"#);
+        assert!(
+            message.contains("Side") && message.contains("Status"),
+            "{message}"
+        );
+
+        let item = |props: &str| {
+            post_builder()
+                .load(
+                    Source::inline(
+                        "post.ecml",
+                        r#"import Item from "./item.ecml"
+<Item />"#,
+                    )
+                    .with_import(
+                        "item.ecml",
+                        format!("define Props {{ {props} }}\n<text>x</text>"),
+                    ),
+                )
+                .err()
+                .map(|e| e.message)
+                .unwrap_or_default()
+        };
+        let message = item("mood: Mood,");
+        assert!(message.contains("unknown type 'Mood'"), "{message}");
+        let message = item("status: Status = Draft,");
+        assert!(message.contains("Status::Draft"), "{message}");
+        let message = item("status: Status = Side::Left,");
+        assert!(message.contains("not a Status"), "{message}");
+
+        // Every enum a registration uses is registered.
+        let message = View::<Post>::builder()
+            .bind("status", |s| s.status)
+            .load(Source::inline("post.ecml", "<text>x</text>"))
+            .err()
+            .map(|e| e.message)
+            .unwrap_or_default();
+        assert!(
+            message.contains("binding 'status'") && message.contains(".enum_type::<Status>()"),
+            "{message}"
+        );
+        let message = View::<Post>::builder()
+            .enum_type::<Status>()
+            .enum_type::<Status>()
+            .load(Source::inline("post.ecml", "<text>x</text>"))
+            .err()
+            .map(|e| e.message)
+            .unwrap_or_default();
+        assert!(message.contains("registered twice"), "{message}");
+    }
+}

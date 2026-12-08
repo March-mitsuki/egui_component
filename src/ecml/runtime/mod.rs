@@ -31,7 +31,7 @@ use std::{
     fmt,
     sync::atomic::{AtomicU64, Ordering},
 };
-pub use value::{BindingValue, Value, ValueKind};
+pub use value::{BindingValue, Enum, EnumInfo, Value, ValueKind};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Error {
@@ -167,7 +167,8 @@ impl<S: 'static> Builder<S> {
             &self.validators,
             &self.lists,
             &widgets,
-            &flat.widgets,
+            &self.enums,
+            &flat.scopes,
         )
         .map_err(|message| Error::at(&file, "", 0, message))?;
         stage_finished("registry");
@@ -187,7 +188,8 @@ impl<S: 'static> Builder<S> {
             validators: self.validators,
             lists: self.lists,
             widgets,
-            package_widgets: flat.widgets,
+            enums: self.enums,
+            package_scopes: flat.scopes,
             error_window: self.error_window,
             file,
             resolver,
@@ -223,8 +225,9 @@ pub struct View<S> {
     validators: Vec<Validator<S>>,
     lists: Vec<List<S>>,
     widgets: Vec<Widget<S>>,
-    /// Where each package's widgets are in `widgets`; the application's come first.
-    package_widgets: Vec<std::ops::Range<usize>>,
+    enums: Vec<&'static EnumInfo>,
+    /// Each package's widgets, as ranges of `widgets`, and enums.
+    package_scopes: Vec<super::package::Scope>,
     error_window: bool,
     instance: egui::Id,
     /// The root file's name; its imports resolve from it.
@@ -264,6 +267,7 @@ impl<S: 'static> View<S> {
             lists: vec![],
             widgets: vec![],
             packages: vec![],
+            enums: vec![],
             error_window: true,
             #[cfg(feature = "markdown")]
             markdown_elements: vec![],
@@ -313,7 +317,8 @@ impl<S: 'static> View<S> {
                         &self.validators,
                         &self.lists,
                         &self.widgets,
-                        &self.package_widgets,
+                        &self.enums,
+                        &self.package_scopes,
                     )
                     .map_err(|m| Error::at(&self.file, "", 0, m))?
                     .compile(&bundle)

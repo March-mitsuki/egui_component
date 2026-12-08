@@ -368,6 +368,106 @@ define Props {
 - 组件的根元素可以写 `e-for`（View 的根仍然不行）；实例可以写 `e-for`、条件指令、`id` 和 `visible`。
 
 
+## 类型：enum 与类型文件
+
+模板按 Rust 的方式命名类型。enum 一律是 Rust enum，由应用、包或 egui_component 注册；用 ECML 写的类型文件存放具名的 props 集合。类型在定义处解析；文件里写出的名字在该文件里解析，和 Rust 的 `use` 一样。
+
+```rust
+// 包 crate egcpkg_badge 里
+#[derive(Clone, Copy, PartialEq, ecml::Enum)]
+pub enum Tone { Neutral, Info, Warning, Danger }
+
+pub fn package<S: 'static>() -> Package<S> {
+    ecml::package!("ui").enum_type::<Tone>()
+}
+```
+
+```html
+<!-- egcpkg_badge/ui/types.ecml：类型文件，没有根元素 -->
+define type BadgeProps {
+  tone: Tone = Tone::Neutral,
+  label: String,
+  icon: Option<icon>,
+  on_dismiss: Option<fn()>,
+}
+```
+
+```html
+<!-- egcpkg_badge/ui/badge.ecml：包里的文件不用 import 就能看到 Tone -->
+import type { BadgeProps } from "./types.ecml"
+define Props { ..BadgeProps }
+<frame :fill="tone == Tone::Danger ? $theme.colors.red.l1 : $theme.colors.bg.accent">
+  <text>{{ label }}</text>
+</frame>
+```
+
+```rust
+// 应用里
+#[derive(Clone, Copy, PartialEq, ecml::Enum)]
+enum Status { Draft, Published, Archived }
+
+struct State { status: Status, level: egcpkg_badge::Tone, count: u64 }
+
+View::<State>::builder()
+    .enum_type::<Status>()
+    .package(egcpkg_badge::package())
+    .bind("status", |s| s.status)
+    .bind("level", |s| s.level) // Tone 由已注册的包导出
+```
+
+```html
+<!-- ui/alert_badge.ecml，应用里 -->
+import Badge from "egcpkg_badge/badge.ecml"
+import type { BadgeProps } from "egcpkg_badge/types.ecml"
+import type { Tone } from "egcpkg_badge"
+define Props { ..BadgeProps, count: u64 }
+<layout>
+  <Badge :tone="tone" :label="label" :icon="icon" :on_dismiss="on_dismiss" />
+  <text e-if="tone == Tone::Danger">{{ count }}</text>
+</layout>
+```
+
+**Rust enum**
+
+- `#[derive(ecml::Enum)]` 接受变体不带字段、没有泛型的 enum，并实现 `ecml::Enum` trait：类型名、各变体名，以及和变体之间的转换。之后这个类型就能用在任何值类型能用的地方：`bind`、`model`、行 binding、`Option<T>`、Rust 控件的 prop 和 model（`.prop::<Status>("status")`、`cx.prop::<Status>("status")`）。
+- 模板不能定义 enum。只有模板用到的变体集合（例如组件的 tone）也写成 Rust enum，这样每个 enum 都是 binding、Rust 控件和模板共用的同一个类型。`define enum` 会报错并说明这一点。
+- `Builder::enum_type::<T>()` 以 Rust 类型名为应用的文件注册 enum，应用的文件不用 import 就能看到，相当于 prelude。
+- `Package::enum_type::<T>()` 为包注册 enum：包里的文件不用 import 就能看到；它同时是包的导出，其他文件用 `import type { T } from "<包名>"` 引入。
+- egui_component 以包 `egui_component` 的身份注册自己的 enum，例如 `markdown` feature 下的 `Alert`：`import type { Alert } from "egui_component"`。
+- binding、行 binding 或控件用到的 enum，必须由应用注册或由已注册的包导出，否则加载报错并提示 `enum_type`。包的控件用包自己的 enum。同一作用域里两个不同的 enum 同名会报错，同一个 enum 注册两次也会报错。
+
+**作用域里的名字**
+
+- 一个文件能看到的只有：所在作用域注册的 enum（应用的或其所在包的），以及它用 `import type` 引入的类型。映射的 Markdown 组件属于自己的作用域，那里不注册任何 enum，所以用到的名字都要 import。
+- `import type { A, B } from "path"`：路径是文件时（相对路径或 `"<包名>/path.ecml"`），引入类型文件里的 `define type`；只写包名时（`"egcpkg_badge"`、`"egui_component"`），引入该包注册的 enum。两个包导出同名类型时，用 `import type { Size as BadgeSize } from "egcpkg_badge"` 改名，和 Rust 的 `use a::Size as BadgeSize` 一样。引入目标没有定义或导出的名字、把类型放在组件标签的位置，或用 `import type` 引入组件，都会报错。
+- 类型在定义处解析。`define type` 字段的类型和组件 prop 的类型都按定义它的文件解析，所以 `..BadgeProps` 会给一个从没写过 `Tone` 的文件带来 `Tone` 类型的 prop，继续用 `:tone="tone"` 往下传也不需要 import。只有要写出 `Tone` 时才需要 import：`Tone::Danger`、`tone: Tone`、`Option<Tone>`。
+
+**类型文件**
+
+- 类型文件是没有根元素的 `.ecml` 文件：只能写注释、`import type` 行和 `define type` 块，其中每个类型都会导出。在有根元素的文件里写 `define type` 会报错，所以组件文件永远只是组件，类型文件也不需要 `export` 关键字。
+- `define type Name { field: Type, ... }`：具名的一组 props，写法和 `define Props` 相同，类型和默认值也相同。它是形状，不是值：没有 struct 值，`item.field` 也永远不是类型的字段。
+
+**Props**
+
+- `define Props { ..BadgeProps, count: u64 }` 把一个 `define type` 展开到 props 里，和 Rust 结构体更新语法的 `..base` 一样；展开和字段可以混写，同一个名字出现两次会报错。整组使用也是这样写：`define Props { ..BadgeProps }`；没有 `define Props = T`。
+- prop 的类型可以是作用域里的任何 enum，以及它的 `Option` 和 `&mut`。
+- 调用方仍然逐个传 prop；像 Vue 的 `v-bind="$props"` 那样一次转发全部 props，暂不计划。
+
+**值**
+
+- 变体写法与 Rust 相同，`Status::Published`，类型就是它所属的 enum：`Status` 和 `Tone` 永远不能比较；写了不存在的变体（如 `Status::Pending`）会报错并列出所有变体。
+- enum 只支持 `==` 和 `!=`，没有顺序。`Option<E>` 可以和 `none` 以及变体比较，并用 `unwrap_or(E::X)` 给出默认值。变体可以用在其类型的值能用的任何地方：prop（`tone="Tone::Warning"`，或用 `:tone="..."` 传名字或 `none`）和 Rust 控件的 prop。和其他 prop 一样，enum prop 只接受一个值；要在几个值之间选择，就在 Rust getter 里计算。
+- enum 永远不会显示为文本：`{{ status }}` 和图标一样会报错。用 `e-if` 分支，或在 Rust getter 里返回文本。
+- 内置属性保持原来的单词：`size="sm"` 不是 enum。
+
+**内置类型**
+
+- 开启 `markdown` feature 时，egui_component 导出 Rust enum `markdown::Alert`（`Note`、`Tip`、`Important`、`Warning`、`Caution`），用 `import type { Alert } from "egui_component"` 引入；类型文件 `egui_component/markdown.ecml` 存放各个映射 Markdown 元素的 props，见 MARKDOWN_DESIGN.zh.md。
+
+**暂不计划**：在模板里定义 enum、`match`、带字段的 enum 变体、struct 值、泛型、enum 的大小比较、内置属性改用 enum，以及一次转发全部 props。
+
+**分阶段。** 第 1 阶段已实现，第 2、3 阶段在计划中。1：Rust enum（derive、`Builder::enum_type`、`Package::enum_type`、值、比较、prop 和控件 prop）。2：类型文件、`define type`、`import type`（类型文件、包的导出、`as`）、展开，以及内置的 `Alert` 和 `egui_component/markdown.ecml`。3：按 `markdown::ElementKind` 映射 Markdown，prop 跟随 `markdown::Element`（见 MARKDOWN_DESIGN.zh.md）。
+
 ## 动态样式
 
 ```html
@@ -866,7 +966,7 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
 
 - 解析：查找、版本选择和编译都由 Cargo 完成，`.package(...)` 再把包的文件交给 View，所以运行时从不搜索磁盘。不以 `./` 或 `../` 开头的 import 路径就是 `package/path`：第一段是包名，其余是包内路径。错误信息里包的文件显示为 `package/path`。
 - 包名：取包 crate 的 `CARGO_CRATE_NAME`，也就是 `use` 时的写法（即使 crate 以 `egcpkg-dnd` 发布，包名也是 `egcpkg_dnd`）。
-- 作用域：包里的文件只能看到自己的 props、本包的控件、依赖包的文件和 `$theme`，看不到应用的 binding、handler、validator、list 和控件，名字找不到时报错会说明这一点。数据由调用方通过 props 传入，校验函数也一样（`Validator` prop，所以包里的输入控件能参与应用的表单），所以包能用在任何应用里；包的控件对状态类型泛型，通过 model 和 handler prop 访问调用方。控件名按包隔离，两个包，或者包和应用，都可以各自注册 `x-droppable`。
+- 作用域：包里的文件只能看到自己的 props、本包的控件、依赖包的文件和 `$theme`，看不到应用的 binding、handler、validator、list、enum 和控件，名字找不到时报错会说明这一点。数据由调用方通过 props 传入，校验函数也一样（`Validator` prop，所以包里的输入控件能参与应用的表单），所以包能用在任何应用里；包的控件对状态类型泛型，通过 model 和 handler prop 访问调用方。控件名按包隔离，两个包，或者包和应用，都可以各自注册 `x-droppable`。
 - 可见性：应用的文件可以 import 应用注册的包；包的文件可以 import 包内自己的文件（相对路径不能越出包）和它 `.depends` 的包，就像 Rust 代码只能 `use` 声明过的依赖。
 - 依赖随包一起注册。View 把它们展开，同名的只留一份：文件、控件名和依赖都相同就是同一个包，否则加载时报错，这通常说明 Cargo 编译了它的两个版本。同一个包注册两次也会报错。
 - v1 不支持：包注册 binding、handler、validator 或 list（它们依赖状态类型），以及包组件使用 `Row<list>`、`List<list>` 类型的 prop（它们引用的是应用的 list）。泛型的行 prop 可以以后再加。

@@ -187,7 +187,7 @@ pub(super) fn bool_attrs(tag: &str) -> &'static [&'static str] {
     }
 }
 /// Why a package's file does not see a name the application registered.
-pub(super) const PACKAGE_SCOPE: &str = "a package's files see only their props, the package's own widgets and $theme, so pass the application's values in as props";
+pub(super) const PACKAGE_SCOPE: &str = "a package's files see only their props, the package's own widgets and enums, and $theme, so pass the application's values in as props";
 pub(super) const CONDITIONS: [&str; 3] = ["e-if", "e-else-if", "e-else"];
 pub(super) fn chain((condition, node): (Option<BoolExpr>, Node)) -> Node {
     Node {
@@ -201,7 +201,11 @@ pub(super) fn chain((condition, node): (Option<BoolExpr>, Node)) -> Node {
     }
 }
 /// A prop default: a literal of the prop's type.
-pub(super) fn default_value<'r>(ty: PropTy<'r>, raw: &str) -> Result<PropValue<'r>, String> {
+pub(super) fn default_value<'r>(
+    names: &Namespace,
+    ty: PropTy<'r>,
+    raw: &str,
+) -> Result<PropValue<'r>, String> {
     let quoted = raw.len() >= 2
         && (raw.starts_with('"') && raw.ends_with('"')
             || raw.starts_with('\'') && raw.ends_with('\''));
@@ -225,6 +229,22 @@ pub(super) fn default_value<'r>(ty: PropTy<'r>, raw: &str) -> Result<PropValue<'
             _ => Err(format!("'{raw}' is not a bool; write true or false")),
         },
         PropTy::Value {
+            kind: kind @ ValueKind::Enum(info),
+            writable: false,
+        } => {
+            if !raw.contains("::") {
+                return Err(format!(
+                    "'{raw}' is not a {kind}; write a variant, such as {}",
+                    variant_example(info)
+                ));
+            }
+            let value = names.variant(raw)?;
+            match value {
+                Value::Enum(actual, _) if actual == info => Ok(PropValue::Lit(value)),
+                _ => Err(format!("'{raw}' is not a {kind}")),
+            }
+        }
+        PropTy::Value {
             kind,
             writable: false,
         } if kind != ValueKind::Icon => number_value(kind, raw).map(PropValue::Lit),
@@ -239,6 +259,14 @@ pub(super) fn default_value<'r>(ty: PropTy<'r>, raw: &str) -> Result<PropValue<'
             ty.describe()
         )),
     }
+}
+/// `Name::FirstVariant`, for messages.
+pub(super) fn variant_example(info: &EnumInfo) -> String {
+    format!(
+        "{}::{}",
+        info.name(),
+        info.variants().first().copied().unwrap_or_default()
+    )
 }
 /// A Rust numeric literal of type `kind`.
 pub(super) fn number_value(kind: ValueKind, raw: &str) -> Result<Value, String> {

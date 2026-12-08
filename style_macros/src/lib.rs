@@ -1,6 +1,6 @@
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{Data, DeriveInput, Fields, parse_macro_input};
+use syn::{Data, DeriveInput, Fields, parse_macro_input, spanned::Spanned};
 
 mod ecml;
 
@@ -77,4 +77,63 @@ pub fn frame_modifier_derive(input: TokenStream) -> TokenStream {
     };
 
     TokenStream::from(expanded)
+}
+
+/// Implements `egui_component::ecml::Enum` for an enum whose variants have no fields, so
+/// ECML templates can use it once `Builder::enum_type` registers it. Use it as
+/// `#[derive(egui_component::ecml::Enum)]`.
+#[proc_macro_derive(EcmlEnum)]
+pub fn ecml_enum_derive(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    let name = &input.ident;
+    let fail = |span: proc_macro2::Span, message: &str| {
+        syn::Error::new(span, message).to_compile_error().into()
+    };
+    if !input.generics.params.is_empty() {
+        return fail(
+            input.generics.span(),
+            "ecml::Enum takes an enum without generic parameters",
+        );
+    }
+    let Data::Enum(data) = &input.data else {
+        return fail(name.span(), "ecml::Enum takes an enum");
+    };
+    if data.variants.is_empty() {
+        return fail(
+            name.span(),
+            "ecml::Enum takes an enum with at least one variant",
+        );
+    }
+    let mut variants = vec![];
+    for variant in &data.variants {
+        if !matches!(variant.fields, Fields::Unit) {
+            return fail(
+                variant.ident.span(),
+                "ecml::Enum takes variants without fields, as templates write them by name",
+            );
+        }
+        variants.push(&variant.ident);
+    }
+    let names: Vec<String> = variants.iter().map(|v| v.to_string()).collect();
+    let indices = 0..variants.len();
+    let indices_back = 0..variants.len();
+    let type_name = name.to_string();
+    quote! {
+        impl ::egui_component::ecml::Enum for #name {
+            const INFO: &'static ::egui_component::ecml::EnumInfo =
+                &::egui_component::ecml::EnumInfo::new(#type_name, &[#(#names),*]);
+            fn variant(self) -> usize {
+                match self {
+                    #(Self::#variants => #indices,)*
+                }
+            }
+            fn from_variant(index: usize) -> Self {
+                match index {
+                    #(#indices_back => Self::#variants,)*
+                    _ => unreachable!("a variant index from EnumInfo::variants"),
+                }
+            }
+        }
+    }
+    .into()
 }

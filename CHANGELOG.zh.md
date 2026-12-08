@@ -8,7 +8,7 @@
 
 - `scroll_area::render` 和 `render_global` 现在返回 `egui::Response`（整个滚动区域的 response，包括外框），不再返回 `()`。它的 id 每帧相同，所以可以接收一次性请求：`scroll_area::scroll_to_bottom(ctx, response.id)` 在滚动区域下一次绘制时滚到底部。写成语句的调用不需要修改；当作 `()` 表达式使用的地方（比如 match 分支）需要在末尾加 `;`。
 - `scroll_area::Options` 新增 `stick_to_bottom: bool`（默认 `false`）。完整的结构体字面量需要加上它，或写 `..Default::default()`。开启后，内容变高时滚动区域在同一帧内跟随底部，直到用户往上滚动；里面的 `virtual_list` 会保持底部在视口内，不做锚定。滚动区域自己设置的偏移（包括 `Options::scroll_offset`）现在也会停掉 egui 的惯性滚动；以前快速滑动之后，惯性会把视口从这个位置带走。
-- `ecml::Value` 新增 `U64(u64)`，`ecml::ValueKind` 新增 `U64`，两者现在都是 `#[non_exhaustive]`，以后再加值类型就不算破坏性变更。对它们的 `match` 需要加上 `_` 分支。
+- `ecml::Value` 新增 `U64(u64)` 和 `Enum(&'static EnumInfo, usize)`，`ecml::ValueKind` 新增 `U64` 和 `Enum(&'static EnumInfo)`，两者现在都是 `#[non_exhaustive]`，以后再加值类型就不算破坏性变更。对它们的 `match` 需要加上 `_` 分支。
 
 ### 新功能
 
@@ -35,6 +35,7 @@
 - `e-pre` 以前是未知属性，现在是一个指令，和 Vue 的 `v-pre` 一样：写在有文本内容的元素（`text`、`button`、`link`、`checkbox`、`choice`、`markdown`）上时，内容按原样显示，不插值也不处理转义。
 - 开启 `markdown` feature 时，`<markdown>` 以前是未知标签，现在是用 `markdown` 的 `Style::new(theme)` 绘制 Markdown 的元素：`<markdown>{{ m.text }}</markdown>` 绘制一个值里的 Markdown，也可以直接在标签里写 Markdown。内容是直到 `</markdown>` 的原始文本，所以 `<`、`&` 和注释都属于 Markdown，各行共同的缩进会去掉。没有插值的内容在模板加载时解析，错误指向模板中的位置；有插值的内容在文本变化时重新解析，无法解析时按纯文本显示。里面的 HTML 不是 ECML，`markdown_element` 映射的元素和 `.md` 根文件中一样由对应组件绘制。
 - `u64` 以前是未知类型，现在和 `i64` 一样是值类型：binding、行 binding、`define Props`（`n: u64 = 3`）、`Option<u64>`、Rust 控件的 prop、插值、比较和 `unwrap_or` 都接受它。它的字面量不能为负，所以在需要 `u64` 的地方写 `-1` 会在加载时报错。没有内置属性接受它。
+- 模板可以使用 Rust enum。`#[derive(ecml::Enum)]` 为变体不带字段的 enum 实现新的 `ecml::Enum` trait，`Builder::enum_type::<T>()` 注册它（包用 `Package::enum_type` 注册自己的 enum：包里的文件看得到，应用也可以直接 bind 它们而不必再注册）。之后 enum 就是一种值类型：binding、model、行 binding、Rust 控件的 prop 和 model、`define Props`（`side: Side = Side::Left`、`Option<Side>`、`&mut Side`）以及 `Option<T>` 都接受它。模板按 Rust 的写法写变体，如 `status == Status::Published`，并把变体作为 prop 传递：`side="Side::Left"` 或 `:side="name"`。enum 只支持 `==` 和 `!=`，并且永远不会显示为文本。不存在的变体、enum 和其他类型比较，以及 binding、list 或控件用到既不是应用注册、也不是包导出的 enum，都会在加载时报错。以前 `Type::Variant` 和 enum 类型的 prop 都会报错。详见设计文档的“类型：enum 与类型文件”。
 
 ## 0.4.0
 

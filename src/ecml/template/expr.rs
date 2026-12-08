@@ -182,6 +182,18 @@ impl<'r> Compiler<'r> {
     /// A literal of type `kind`, as `unwrap_or` and comparisons write them.
     fn literal(&self, kind: ValueKind, src: &str) -> Result<Value, String> {
         let shape = || format!("expected a literal {kind} such as {}", example(kind));
+        if let ValueKind::Enum(info) = kind
+            && let Some((Leaf::Name(n), rest)) = leaf(src)
+            && n.contains("::")
+            && rest.trim().is_empty()
+        {
+            return match self.names().variant(n)? {
+                Value::Enum(actual, _) if actual != info => {
+                    Err(format!("'{n}' is a {}, not a {kind}", actual.name()))
+                }
+                v => Ok(v),
+            };
+        }
         let (l, rest) = leaf(src).ok_or_else(shape)?;
         if !rest.trim().is_empty() {
             return Err(shape());
@@ -357,6 +369,14 @@ impl<'r> Compiler<'r> {
                 attr,
                 "bools have no order here; compare them with == or !=",
             )),
+            ValueKind::Enum(info) if ordering => Err(self.error(
+                e,
+                attr,
+                format!(
+                    "{} is an enum, which has no order; compare it with == or !=",
+                    info.name()
+                ),
+            )),
             _ => Ok(()),
         }
     }
@@ -393,6 +413,16 @@ impl<'r> Compiler<'r> {
             ),
             Leaf::Theme(t) => {
                 return fail(format!("{t} cannot be compared; comparisons take values"));
+            }
+            Leaf::Name(name) if name.contains("::") && !name.contains('(') => {
+                let value = self
+                    .names()
+                    .variant(name)
+                    .map_err(|m| self.error(e, attr, self.unknown(m)))?;
+                let Value::Enum(info, _) = value else {
+                    unreachable!("a variant")
+                };
+                typed(Operand::Lit(value), ValueKind::Enum(info), true)
             }
             Leaf::Name(name) => {
                 let call = method(name).map_err(|m| self.error(e, attr, m))?;
@@ -439,12 +469,13 @@ fn is_number(kind: ValueKind) -> bool {
             | ValueKind::F32
     )
 }
-fn example(kind: ValueKind) -> &'static str {
+fn example(kind: ValueKind) -> String {
     match kind {
-        ValueKind::String => "''",
-        ValueKind::Bool => "false",
-        ValueKind::F32 => "0.0",
-        ValueKind::Icon => "an icon",
-        _ => "0",
+        ValueKind::String => "''".into(),
+        ValueKind::Bool => "false".into(),
+        ValueKind::F32 => "0.0".into(),
+        ValueKind::Icon => "an icon".into(),
+        ValueKind::Enum(info) => variant_example(info),
+        _ => "0".into(),
     }
 }

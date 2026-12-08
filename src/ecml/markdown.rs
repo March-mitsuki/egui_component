@@ -256,7 +256,10 @@ pub(super) fn register_elements(
             #[cfg(not(target_arch = "wasm32"))]
             Source::File(path) => (Loader::File, path.display().to_string()),
         };
-        flat.widgets.push(widgets..widgets);
+        flat.scopes.push(super::package::Scope {
+            widgets: widgets..widgets,
+            enums: vec![],
+        });
         flat.files.push(PackageFiles {
             name: format!("<{element}> mapping"),
             loader,

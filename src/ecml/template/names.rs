@@ -42,6 +42,24 @@ impl<'r> Compiler<'r> {
         if let Some(call) = method(name).map_err(|m| self.error(e, attr, m))? {
             return self.unwrap_or(e, attr, call, kind, writable);
         }
+        if name.contains("::") {
+            let value = self
+                .names()
+                .variant(name)
+                .map_err(|m| self.error(e, attr, self.unknown(m)))?;
+            let Value::Enum(info, _) = value else {
+                unreachable!("a variant")
+            };
+            self.check(e, attr, &format!("'{name}'"), ValueKind::Enum(info), kind)?;
+            if writable {
+                return Err(self.error(
+                    e,
+                    attr,
+                    format!("'{name}' is a variant, which e-model cannot write"),
+                ));
+            }
+            return Ok(Scalar::Lit(value));
+        }
         if let Some((ty, value)) = self.current().props.get(name) {
             if let PropTy::Option(Opt::Value(actual)) = *ty {
                 self.check(e, attr, &format!("prop '{name}'"), actual, kind)?;
@@ -150,6 +168,18 @@ impl<'r> Compiler<'r> {
                 e,
                 attr,
                 format!("{what} is an icon and cannot be shown as text"),
+            ));
+        }
+        if kind.is_none()
+            && let ValueKind::Enum(info) = actual
+        {
+            return Err(self.error(
+                e,
+                attr,
+                format!(
+                    "{what} is the enum {} and cannot be shown as text; branch with e-if, or return text from a Rust getter",
+                    info.name()
+                ),
             ));
         }
         if let Some(kind) = kind
