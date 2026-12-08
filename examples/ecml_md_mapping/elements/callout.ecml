@@ -1,0 +1,13 @@
+define Props {
+  kind: Option<String>,
+}
+define Slots {
+  default,
+}
+<frame inner_margin="12" corner_radius="8"
+       :fill="kind == 'warning' || kind == 'caution' ? $theme.colors.red.l1 : $theme.colors.bg.accent">
+  <layout item_spacing.y="4.0" take_available_width>
+    <text size="sm" font_weight="bold">{{ kind.unwrap_or('quote') }}</text>
+    <slot />
+  </layout>
+</frame>

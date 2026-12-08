@@ -206,7 +206,7 @@ Enable the `markdown` feature to draw Markdown documents with the theme and comp
 cargo run --features markdown --example md_hello_world
 ```
 
-More examples: `md_component_mapping` draws chosen elements its own way, as MDX's `components` do (also needs the `code` feature); `md_live_editor` previews a document as it is typed; `md_outline` adds an outline and routes links between pages; `md_includes` shows code blocks read from files the compiler checks; `md_ecml` (also needs the `ecml` feature) loads a `.md` file with ECML in it through `Builder::load_markdown`. See [MARKDOWN_DESIGN.md](MARKDOWN_DESIGN.md) for the design.
+More examples: `md_component_mapping` draws chosen elements its own way, as MDX's `components` do (also needs the `code` feature); `md_live_editor` previews a document as it is typed; `md_outline` adds an outline and routes links between pages; `md_includes` shows code blocks read from files the compiler checks; `md_ecml` (also needs the `ecml` feature) loads a `.md` file with ECML in it through `Builder::load_markdown`; `ecml_md_mapping` (also needs `ecml`) draws Markdown in an ECML template with `<markdown>`, its headings, quotes and list items drawn by ECML components mapped with `Builder::markdown_element`. See [MARKDOWN_DESIGN.md](MARKDOWN_DESIGN.md) for the design.
 
 ### ECML (optional)
 

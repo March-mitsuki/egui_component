@@ -201,7 +201,7 @@ Gallery 的 **Text** 页面提供字体切换、缺字回退和字体 URL 加载
 cargo run --features markdown --example md_hello_world
 ```
 
-更多例子：`md_component_mapping` 像 MDX 的 `components` 一样自己绘制指定元素（还需要 `code` feature）；`md_live_editor` 边输入边预览；`md_outline` 加上目录，并由应用处理页面之间的链接；`md_includes` 让代码块显示编译器检查过的文件；`md_ecml`（还需要 `ecml` feature）用 `Builder::load_markdown` 加载写有 ECML 的 `.md` 文件。设计说明见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
+更多例子：`md_component_mapping` 像 MDX 的 `components` 一样自己绘制指定元素（还需要 `code` feature）；`md_live_editor` 边输入边预览；`md_outline` 加上目录，并由应用处理页面之间的链接；`md_includes` 让代码块显示编译器检查过的文件；`md_ecml`（还需要 `ecml` feature）用 `Builder::load_markdown` 加载写有 ECML 的 `.md` 文件；`ecml_md_mapping`（还需要 `ecml` feature）在 ECML 模板里用 `<markdown>` 绘制 Markdown，其中的标题、引用和列表项由 `Builder::markdown_element` 映射的 ECML 组件绘制。设计说明见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
 
 ### ECML（可选）
 

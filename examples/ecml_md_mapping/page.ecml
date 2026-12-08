@@ -1,0 +1,28 @@
+<frame inner_margin="20">
+  <layout item_spacing.y="16.0">
+    <markdown>
+      # Mapping Markdown in ECML
+
+      `<markdown>` draws Markdown inside a template. The builder maps elements to
+      ECML components with `markdown_element`, and they apply here too:
+
+      - [x] every `##` heading is drawn by `elements/heading.ecml`
+      - [x] block quotes by `elements/callout.ecml`
+      - [ ] list items by `elements/item.ecml`, with the task state as `task: Option<bool>`
+
+      > [!TIP]
+      > This text is written in the template, so it is parsed once, when the
+      > template loads.
+
+      ## Try it
+
+      Type Markdown below. The preview interpolates it with `\{{ source }}`, so it is
+      parsed again whenever the text changes, and mapped the same way.
+    </markdown>
+    <text_edit e-model="source" multiline rows="10" max_rows="16" width="560.0"
+               aria_label="Markdown source" />
+    <card>
+      <markdown>{{ source }}</markdown>
+    </card>
+  </layout>
+</frame>

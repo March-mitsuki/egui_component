@@ -153,3 +153,8 @@ required-features = ["markdown"]
 name = "md_ecml"
 path = "examples/md_ecml/main.rs"
 required-features = ["markdown", "ecml"]
+
+[[example]]
+name = "ecml_md_mapping"
+path = "examples/ecml_md_mapping/main.rs"
+required-features = ["markdown", "ecml"]
