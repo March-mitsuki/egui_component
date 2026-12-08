@@ -203,17 +203,23 @@ pub enum Element<'a> {
 pub struct Options {
     /// Whether text can be selected and copied. Defaults to `true`.
     pub selectable: bool,
-    /// Whether a clicked link opens: `#slug` scrolls to that heading, and anything else
-    /// is opened by egui, as `ui.hyperlink` does. Defaults to `true`. Either way the
-    /// link is reported in [`Response::clicked_link`].
-    pub open_links: bool,
+    /// Whether a clicked `#slug` link scrolls to that heading, as [`scroll_to_heading`]
+    /// does. Defaults to `true`. Either way the link is reported in
+    /// [`Response::clicked_link`].
+    pub open_anchors: bool,
+    /// Whether any other clicked link is opened by egui, as `ui.hyperlink` does, in a
+    /// new tab with a modifier key held. Defaults to `true`. Turn it off to handle links
+    /// yourself from [`Response::clicked_link`], such as relative links to other pages
+    /// of an application.
+    pub open_urls: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
             selectable: true,
-            open_links: true,
+            open_anchors: true,
+            open_urls: true,
         }
     }
 }
@@ -223,8 +229,12 @@ impl Options {
         self.selectable = selectable;
         self
     }
-    pub fn open_links(mut self, open_links: bool) -> Self {
-        self.open_links = open_links;
+    pub fn open_anchors(mut self, open_anchors: bool) -> Self {
+        self.open_anchors = open_anchors;
+        self
+    }
+    pub fn open_urls(mut self, open_urls: bool) -> Self {
+        self.open_urls = open_urls;
         self
     }
 }

@@ -106,9 +106,11 @@ markdown::render(
 | Links | `text` styled as links; see below |
 | Raw HTML | its source as text in layer 1; ECML in layer 2 |
 
-- Links: the target of a clicked link is in `Response::clicked_link`. With
-  `Options::open_links` (default), a link to `#slug` scrolls to that heading and
-  egui opens any other. `markdown::scroll_to_heading(ctx, response.id, slug)` scrolls
+- Links: the target of a clicked link is in `Response::clicked_link`. Two switches,
+  both on by default, decide what else happens: with `Options::open_anchors` a link
+  to `#slug` scrolls to that heading, and with `Options::open_urls` egui opens any
+  other. Turning off `open_urls` alone keeps in-page links working while the
+  application routes the rest, such as relative links to its other pages. `markdown::scroll_to_heading(ctx, response.id, slug)` scrolls
   the same way from Rust, for an outline; the document must be in a scroll area.
 - Text is selectable, like `text`'s default.
 - `Style::new(theme)` builds every size and color from the theme; fields are public

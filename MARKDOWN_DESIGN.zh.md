@@ -64,7 +64,7 @@ markdown::render(
 | 链接 | 链接样式的 `text`；见下文 |
 | 内嵌 HTML | 第一层按文本显示源码；第二层作为 ECML |
 
-- 链接：被点击的链接目标写入 `Response::clicked_link`。开启 `Options::open_links`（默认）时，指向 `#slug` 的链接滚动到对应标题，其他链接由 egui 打开。`markdown::scroll_to_heading(ctx, response.id, slug)` 可以从 Rust 以同样方式滚动（用于目录）；文档需要放在滚动区域里。
+- 链接：被点击的链接目标写入 `Response::clicked_link`。另有两个默认开启的开关：`Options::open_anchors` 让 `#slug` 链接滚动到对应标题，`Options::open_urls` 让其他链接由 egui 打开。只关掉 `open_urls` 时页内跳转照常工作，其余链接（比如指向应用其他页面的相对链接）由应用自己处理。`markdown::scroll_to_heading(ctx, response.id, slug)` 可以从 Rust 以同样方式滚动（用于目录）；文档需要放在滚动区域里。
 - 文字可选中，与 `text` 的默认行为一致。
 - `Style::new(theme)` 从主题生成所有尺寸和颜色；字段与其他组件的 `Style` 一样是公开的。
 

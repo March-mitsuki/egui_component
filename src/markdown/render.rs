@@ -606,12 +606,11 @@ impl<'a> Renderer<'a> {
 
     fn click(&self, ui: &Ui, url: &str) {
         *self.clicked.borrow_mut() = Some(url.to_owned());
-        if !self.options.open_links {
-            return;
-        }
         if let Some(slug) = url.strip_prefix('#') {
-            scroll_to_heading(ui.ctx(), self.id, slug);
-        } else {
+            if self.options.open_anchors {
+                scroll_to_heading(ui.ctx(), self.id, slug);
+            }
+        } else if self.options.open_urls {
             let new_tab = ui.input(|i| i.modifiers.any());
             ui.ctx().open_url(egui::OpenUrl {
                 url: url.to_owned(),

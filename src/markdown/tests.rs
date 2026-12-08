@@ -360,14 +360,14 @@ fn click_first_line(doc: &Doc, options: Options) -> Vec<Option<String>> {
 #[test]
 fn a_clicked_link_is_reported() {
     let doc = md("[Example](https://example.com) and more text");
-    let reported = click_first_line(&doc, Options::default().open_links(false));
+    let reported = click_first_line(&doc, Options::default().open_urls(false));
     assert_eq!(
         reported,
         [None, None, Some("https://example.com".to_owned())]
     );
     // Text that is not a link reports nothing.
     let doc = md("Plain text, then [a link](https://example.com)");
-    let reported = click_first_line(&doc, Options::default().open_links(false));
+    let reported = click_first_line(&doc, Options::default().open_urls(false));
     assert_eq!(reported, [None, None, None]);
 }
 
@@ -477,4 +477,52 @@ fn every_kind_draws_without_a_mapping() {
             assert!(r.response.rect.height() > 200.0);
         });
     }
+}
+
+/// Clicks the `#target` link at the top of a long document in a scroll area; returns
+/// how far the area scrolled.
+fn offset_after_clicking_an_anchor(options: Options) -> f32 {
+    let mut source = String::from("[Down](#target)\n\n");
+    for i in 0..40 {
+        source.push_str(&format!("Paragraph {i}.\n\n"));
+    }
+    source.push_str("## Target\n");
+    let doc = md(&source);
+    let theme = theme();
+    let ctx = egui::Context::default();
+    let at = Pos2::new(12.0, 14.0);
+    let mut offset = 0.0;
+    for pressed in [None, Some(true), Some(false), None, None] {
+        let events = pressed.map_or(vec![], |pressed| {
+            vec![
+                Event::PointerMoved(at),
+                Event::PointerButton {
+                    pos: at,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ]
+        });
+        run(&ctx, events, |ui| {
+            let out = egui::ScrollArea::vertical()
+                .max_height(200.0)
+                .show(ui, |ui| {
+                    render(ui, "doc", &doc, Style::new(&theme), options, |_, _, _| {
+                        false
+                    })
+                });
+            offset = out.state.clamped_offset().y;
+        });
+    }
+    offset
+}
+
+#[test]
+fn anchors_and_urls_open_apart() {
+    assert!(offset_after_clicking_an_anchor(Options::default().open_urls(false)) > 100.0);
+    assert_eq!(
+        offset_after_clicking_an_anchor(Options::default().open_anchors(false)),
+        0.0
+    );
 }
