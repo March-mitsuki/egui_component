@@ -120,6 +120,24 @@ pub(super) fn flatten<S>(
         }
         flat.roots.push(index);
     }
+    // egui_component's own types, after every package's widgets so the ranges stay in
+    // order; every file may import them.
+    let mut files = HashMap::new();
+    #[cfg(feature = "markdown")]
+    files.insert(
+        "markdown.ecml".to_owned(),
+        include_str!("built_in/markdown.ecml").to_owned(),
+    );
+    flat.scopes.push(Scope {
+        widgets: widgets.len()..widgets.len(),
+        enums: crate::ecml::built_in_enums(),
+    });
+    flat.files.push(PackageFiles {
+        name: super::source::BUILT_IN.to_owned(),
+        loader: Loader::Inline(files),
+        depends: vec![],
+        anonymous: false,
+    });
     Ok(flat)
 }
 fn add<S>(

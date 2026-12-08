@@ -6916,6 +6916,7 @@ fn a_slot_a_component_forwards_unfilled_is_not_filled() {
 #[cfg(feature = "markdown")]
 mod markdown {
     use super::*;
+    use crate::markdown::ElementKind;
 
     fn page(text: &str) -> Source {
         Source::inline("docs/page.md", text)
@@ -7025,18 +7026,18 @@ mod markdown {
         assert!(view.response("old").is_none());
     }
 
-    const HEADING: &str = "define Props { level: i32, slug: String, }\ndefine Slots { default, }\n<layout>\n  <text>h{{ level }} #{{ slug }}</text>\n  <slot />\n</layout>";
+    const HEADING: &str = "import type { Heading } from \"egui_component/markdown.ecml\"\ndefine Props { ..Heading }\ndefine Slots { default, }\n<layout>\n  <text>h{{ level }} #{{ slug }}</text>\n  <slot />\n</layout>";
 
     #[test]
     fn mapped_elements_get_their_props_and_content() {
         let ctx = egui::Context::default();
         let mut view = builder()
-            .markdown_element("h2", Source::inline("h2.ecml", HEADING))
+            .markdown_element(ElementKind::Heading, Source::inline("h2.ecml", HEADING))
             .markdown_element(
-                "blockquote",
+                ElementKind::BlockQuote,
                 Source::inline(
                     "quote.ecml",
-                    "define Props { kind: Option<String>, }\ndefine Slots { default, }\n<card>\n  <text e-if=\"kind == 'tip'\">tip: {{ kind.unwrap_or('') }}</text>\n  <text e-else>{{ kind.unwrap_or('quote') }}</text>\n  <slot />\n</card>",
+                    "import type { BlockQuote } from \"egui_component/markdown.ecml\"\nimport type { Alert } from \"egui_component\"\ndefine Props { ..BlockQuote }\ndefine Slots { default, }\n<card>\n  <text e-if=\"kind == Alert::Tip\">tip</text>\n  <text e-else-if=\"kind == none\">quote</text>\n  <slot />\n</card>",
                 ),
             )
             .load_markdown(page(
@@ -7046,10 +7047,11 @@ mod markdown {
         let mut state = State::default();
         let shown = texts(&output(&ctx, &mut view, &mut state, vec![]));
         for text in [
+            "h1 #title",
             "Title",
             "h2 #getting-started",
             "Getting started",
-            "tip: tip",
+            "tip",
             "Press it:",
             "More text.",
             "quote",
@@ -7065,10 +7067,10 @@ mod markdown {
     fn markdown_elements_map_dynamic_content() {
         let ctx = egui::Context::default();
         let mut view = builder()
-            .markdown_element("h2", Source::inline("h2.ecml", HEADING))
-            .markdown_element("li", Source::inline("li.ecml", ITEM))
+            .markdown_element(ElementKind::Heading, Source::inline("h2.ecml", HEADING))
+            .markdown_element(ElementKind::Item, Source::inline("li.ecml", ITEM))
             .markdown_element(
-                "ul",
+                ElementKind::List,
                 Source::inline(
                     "ul.ecml",
                     "define Slots { default, }\n<layout>\n  <slot />\n  <text>end of list</text>\n</layout>",
@@ -7111,7 +7113,7 @@ mod markdown {
     fn markdown_elements_map_static_content() {
         let ctx = egui::Context::default();
         let mut view = builder()
-            .markdown_element("h2", Source::inline("h2.ecml", HEADING))
+            .markdown_element(ElementKind::Heading, Source::inline("h2.ecml", HEADING))
             .load(Source::inline(
                 "page.ecml",
                 "<markdown>\n  ## Fixed title\n\n  Text.\n</markdown>",
@@ -7124,13 +7126,66 @@ mod markdown {
         // Mappings are checked for templates too, whether or not they draw Markdown.
         let error = builder()
             .markdown_element(
-                "h2",
+                ElementKind::Heading,
                 Source::inline("h2.ecml", "define Props { level: String, }\n<text>x</text>"),
             )
             .load(Source::inline("page.ecml", "<text>no markdown</text>"))
             .err()
             .unwrap();
-        assert!(error.message.contains("passes 'level' as i32"), "{error}");
+        assert!(error.message.contains("passes 'level' as u8"), "{error}");
+    }
+
+    #[test]
+    fn mapped_props_follow_the_element_fields() {
+        let list = "import type { List } from \"egui_component/markdown.ecml\"\ndefine Props { ..List }\ndefine Slots { default, }\n<layout>\n  <text e-if=\"ordered\">ordered from {{ start }}</text>\n  <text e-else>bullets</text>\n  <slot />\n</layout>";
+        let quote = "import type { BlockQuote } from \"egui_component/markdown.ecml\"\nimport type { Alert } from \"egui_component\"\ndefine Props { ..BlockQuote }\ndefine Slots { default, }\n<layout>\n  <text e-if=\"kind == Alert::Warning\">warning</text>\n  <text e-else-if=\"kind == none\">quote</text>\n  <text e-else>alert</text>\n  <slot />\n</layout>";
+        let heading = "import type { Heading } from \"egui_component/markdown.ecml\"\ndefine Props { ..Heading }\n<text e-if=\"level == 2\">section: {{ text }}</text>";
+        let text = "## Steps\n\n3. three\n4. four\n\n- dot\n\n> [!WARNING]\n> Careful.\n\n> Plain.\n\n> [!NOTE]\n> Noted.\n";
+        let expected = [
+            "section: Steps",
+            "ordered from 3",
+            "three",
+            "bullets",
+            "dot",
+            "warning",
+            "Careful.",
+            "quote",
+            "Plain.",
+            "alert",
+            "Noted.",
+        ];
+        let mapped = || {
+            builder()
+                .markdown_element(ElementKind::List, Source::inline("list.ecml", list))
+                .markdown_element(ElementKind::BlockQuote, Source::inline("quote.ecml", quote))
+                .markdown_element(
+                    ElementKind::Heading,
+                    Source::inline("heading.ecml", heading),
+                )
+        };
+        let ctx = egui::Context::default();
+        // A Markdown root, whose props are known when it loads, and a `<markdown>` of
+        // a value, whose props are read while it draws.
+        let mut root = mapped().load_markdown(page(text)).unwrap();
+        let mut dynamic = mapped()
+            .load(Source::inline(
+                "page.ecml",
+                "<markdown>{{ name }}</markdown>",
+            ))
+            .unwrap();
+        let mut state = State {
+            name: text.into(),
+            ..Default::default()
+        };
+        for view in [&mut root, &mut dynamic] {
+            let shown = texts(&output(&ctx, view, &mut state, vec![]));
+            let mut at = 0;
+            for text in expected {
+                let found = shown[at..].iter().position(|t| t == text);
+                assert!(found.is_some(), "{text:?} after {at} in {shown:?}");
+                at += found.unwrap() + 1;
+            }
+        }
     }
 
     #[test]
@@ -7138,7 +7193,7 @@ mod markdown {
         let ctx = egui::Context::default();
         let mut view = builder()
             .markdown_element(
-                "li",
+                ElementKind::Item,
                 Source::inline(
                     "li.ecml",
                     "define Props { task: Option<bool>, }\ndefine Slots { default, }\n<layout main_dir=\"left_to_right\">\n  <text>item</text>\n  <text e-if=\"task == true\">done</text>\n  <text e-else-if=\"task == false\">todo</text>\n  <slot />\n</layout>",
@@ -7162,13 +7217,13 @@ mod markdown {
         let ctx = egui::Context::default();
         let mut view = builder()
             .markdown_element(
-                "pre",
+                ElementKind::CodeBlock,
                 Source::inline(
                     "pre.ecml",
                     "define Props { lang: Option<String>, code: String, }\n<text>code: {{ code }}</text>",
                 ),
             )
-            .markdown_element("h1", Source::inline("h1.ecml", "<text>Heading</text>"))
+            .markdown_element(ElementKind::Heading, Source::inline("h1.ecml", "<text>Heading</text>"))
             .load_markdown(page("# Hidden\n\n```rust\nfn main() {}\n```\n"))
             .unwrap();
         let mut state = State::default();
@@ -7183,7 +7238,7 @@ mod markdown {
         let ctx = egui::Context::default();
         let mut view = builder()
             .markdown_element(
-                "h1",
+                ElementKind::Heading,
                 Source::inline(
                     "docs/map/h1.ecml",
                     "import Mark from \"./mark.ecml\"\ndefine Slots { default, }\n<layout>\n  <Mark />\n  <slot />\n</layout>",
@@ -7200,47 +7255,62 @@ mod markdown {
 
     #[test]
     fn mappings_are_checked_against_the_element() {
-        let load = |element: &str, file: &str| {
+        let load = |element: ElementKind, file: &str| {
             builder()
                 .markdown_element(element, Source::inline("map.ecml", file))
                 .load_markdown(page("# Hi\n"))
                 .err()
                 .unwrap()
         };
-        let error = load("h1", "define Props { level: i64, }\n<text />");
+        let error = load(
+            ElementKind::Heading,
+            "define Props { level: i64, }\n<text />",
+        );
         assert_eq!(
             (error.file.as_str(), error.line, error.column),
             ("map.ecml", 1, 16),
             "{error}"
         );
-        assert!(error.message.contains("'level' as i32"), "{error}");
-        let error = load("h1", "define Props { lang: String, }\n<text />");
+        assert!(error.message.contains("'level' as u8"), "{error}");
+        let error = load(
+            ElementKind::Heading,
+            "define Props { lang: String, }\n<text />",
+        );
         assert!(
-            error.message.contains("level: i32, slug: String"),
+            error
+                .message
+                .contains("level: u8, slug: String, text: String"),
             "{error}"
         );
-        let error = load("hr", "define Props { x: String, }\n<text />");
+        let error = load(ElementKind::Rule, "define Props { x: String, }\n<text />");
         assert!(error.message.contains("passes no props"), "{error}");
-        let error = load("h7", "<text />");
-        assert!(
-            error.message.contains("Markdown elements are h1"),
-            "{error}"
+        let error = load(ElementKind::Html, "<text />");
+        assert!(error.message.contains("raw HTML is not mapped"), "{error}");
+        let error = load(
+            ElementKind::List,
+            "define Props { ordered: Option<bool>, }\n<text />",
         );
+        assert!(error.message.contains("'ordered' as bool"), "{error}");
+        let error = load(
+            ElementKind::BlockQuote,
+            "define Props { kind: Option<String>, }\n<text />",
+        );
+        assert!(error.message.contains("'kind' as Option<Alert>"), "{error}");
         let error = builder()
-            .markdown_element("p", Source::inline("a.ecml", "<text />"))
-            .markdown_element("p", Source::inline("b.ecml", "<text />"))
+            .markdown_element(ElementKind::Paragraph, Source::inline("a.ecml", "<text />"))
+            .markdown_element(ElementKind::Paragraph, Source::inline("b.ecml", "<text />"))
             .load_markdown(page("Hi\n"))
             .err()
             .unwrap();
         assert!(error.message.contains("registered twice"), "{error}");
         let error = builder()
-            .markdown_element("li", Source::inline("li.ecml", "<buton />"))
+            .markdown_element(ElementKind::Item, Source::inline("li.ecml", "<buton />"))
             .load_markdown(page("# Hi\n\n> - one\n"))
             .err()
             .unwrap();
         assert_eq!(error.file, "li.ecml", "{error}");
         assert!(
-            error.message.contains("in <li> at docs/page.md:3:3"),
+            error.message.contains("in <Item> at docs/page.md:3:3"),
             "{error}"
         );
     }

@@ -143,51 +143,13 @@ import IconButtonDemo from "./demos/icon_button.ecml"
 
 ### ECML 中的组件映射
 
-builder 为它加载的所有文档把元素映射为 ECML 组件，与 MDX 的 `MDXProvider` 相同。文档本身不需要写任何东西，原始 `.md` 仍是普通的 Markdown。
+builder 为它加载的所有文档把元素映射为 ECML 组件，与 MDX 的 `MDXProvider` 相同。文档本身不需要写任何东西，原始 `.md` 仍是普通的 Markdown。选择和描述元素的方式与 Rust 的映射相同：按 `markdown::ElementKind` 选择，prop 跟随 `markdown::Element` 的字段。
 
 ```rust
 View::<State>::builder()
-    .markdown_element("h2", ecml::source!("docs/heading.ecml"))
-    .markdown_element("blockquote", ecml::source!("docs/callout.ecml"))
+    .markdown_element(markdown::ElementKind::Heading, ecml::source!("docs/heading.ecml"))
+    .markdown_element(markdown::ElementKind::BlockQuote, ecml::source!("docs/callout.ecml"))
     .load_markdown(ecml::source!("content/en/components/icon-button.md"))
-```
-
-```html
-<!-- docs/callout.ecml -->
-define Props { kind: Option<String> }
-define Slots { default }
-<frame inner_margin="12"
-       :fill="kind == 'warning' ? $theme.colors.yellow.l1 : $theme.colors.bg.accent">
-  <text font_weight="bold">{{ kind.unwrap_or('note') }}</text>
-  <slot />
-</frame>
-```
-
-- 名字与 Rust 映射相同。未知的名字或重复映射同一个名字都会报错。
-- 每种元素传入固定的 prop；组件声明了默认 slot（`define Slots { default }`）时，元素内容传入该 slot，否则内容不绘制：
-
-  | 名字 | Props |
-  | --- | --- |
-  | `h1`–`h6` | `level: i32`、`slug: String` |
-  | `p`、`hr`、`table`、`ul` | 无 |
-  | `ol` | `start: i64` |
-  | `li` | `task: Option<bool>`：不是任务项时为 none，否则表示是否勾选 |
-  | `pre` | `lang: Option<String>`、`code: String` |
-  | `blockquote` | `kind: Option<String>`（`note`、`tip`、`important`、`warning`、`caution`） |
-  | `img` | `src: String`、`alt: String`、`title: Option<String>` |
-
-  组件声明自己用到的 prop，是上表的子集。声明了列表之外的 prop 或类型不符时，builder 加载时报错，并指出组件文件。组件用 ECML 的比较判断 `Option` prop，例如 `e-if="kind == 'warning'"` 或 `e-if="task == true"`，用 `unwrap_or` 显示它们。
-- 映射的组件是普通的 ECML 组件：与包里的文件一样，只能看到自己的 prop 和 `$theme`，也可以 import 其他组件。组件内的错误会指出文档中的元素，例如 `(in <li> at docs/page.md:3:3)`。
-- 映射元素内容中的 ECML（例如列表项中的元素）与文档其他位置一样运行。
-- ECML 元素和 HTML 不参与映射。
-- 模板中的 `<markdown>` 元素以同样的方式映射元素，内容无论是直接写的还是插值的都一样，例如聊天里绘制的 `<markdown>{{ m.text }}</markdown>`。它的内容要到绘制时才知道，所以组件的 prop 读取正在绘制的元素，而不是在模板加载时固定下来。
-
-### 计划：按元素种类映射
-
-ECML 类型设计的第 3 阶段（见 [ECML_DESIGN.zh.md](ECML_DESIGN.zh.md) 的"类型：enum 与类型文件"）把上面的名字换成 Rust 的形状，使 ECML 和 Rust 的映射用同样的方式选择和描述元素：
-
-```rust
-.markdown_element(markdown::ElementKind::Heading, ecml::source!("docs/heading.ecml"))
 ```
 
 ```html
@@ -201,9 +163,38 @@ define Slots { default }
 </layout>
 ```
 
-- `markdown::ElementKind` 是去掉数据的 `markdown::Element`，就像 `io::ErrorKind` 之于 `io::Error`，由 `Element::kind()` 得到：`Heading`、`Paragraph`、`CodeBlock`、`BlockQuote`、`Image`、`Rule`、`Table`、`List`、`Item`。一个映射涵盖所有级别或所有列表类型；默认 slot 保留每个级别的排版和每种列表的标记，所以只写 `<slot />` 时元素和原来一样。
-- prop 跟随 `Element` 的字段，以同名内置类型的形式放在 `egui_component/markdown.ecml` 中：`Heading { level: u8, slug: String, text: String }`、`List { ordered: bool, start: u64 }`、`Item { task: Option<bool> }`、`CodeBlock { lang: Option<String>, code: String }`、`BlockQuote { kind: Option<Alert> }` 和 `Image { src: String, alt: String, title: Option<String> }`。`Paragraph`、`Rule` 和 `Table` 不传 prop（ECML 没有表示表格对齐方式的类型）。组件仍然可以只声明用到的 prop，或者展开整个类型。
-- `Alert` 就是 Rust 的 `markdown::Alert`，开启 `ecml` feature 时它 derive `ecml::Enum`；egui_component 把它导出为 `import type { Alert } from "egui_component"`。展开 `..BlockQuote` 得到的 `kind: Option<Alert>` prop 不需要这行 import；组件只有在写出 `Alert` 时才需要 import，例如 `kind == Alert::Warning`。映射的组件看不到应用和包的名字，所以写出的每个类型都要 import。
+```html
+<!-- docs/callout.ecml -->
+import type { BlockQuote } from "egui_component/markdown.ecml"
+import type { Alert } from "egui_component"
+define Props { ..BlockQuote }
+define Slots { default }
+<frame inner_margin="12"
+       :fill="kind == Alert::Warning ? $theme.colors.yellow.l1 : $theme.colors.bg.accent">
+  <text e-if="kind == none" font_weight="bold">Quote</text>
+  <slot />
+</frame>
+```
+
+- `markdown::ElementKind` 是去掉数据的 `markdown::Element`，就像 `io::ErrorKind` 之于 `io::Error`，由 `Element::kind()` 得到：`Heading`、`Paragraph`、`CodeBlock`、`BlockQuote`、`Image`、`Rule`、`Table`、`List`、`Item` 和 `Html`。一个映射涵盖所有级别的标题或两种列表；默认 slot 保留每个级别的排版和每种列表的标记，所以只写 `<slot />` 时元素和原来一样。`Html` 不能映射（Markdown 根文件里的 HTML 行是 ECML），同一种元素映射两次会报错。
+- 每个元素把自己的字段作为 prop 传入；组件声明了默认 slot（`define Slots { default }`）时，元素的内容传入默认 slot，否则内容不绘制。内置类型文件 `egui_component/markdown.ecml` 把每组 prop 定义成与种类同名的类型：
+
+  | 种类 | Props |
+  | --- | --- |
+  | `Heading` | `level: u8`、`slug: String`、`text: String`（不含格式） |
+  | `List` | `ordered: bool`、`start: u64` |
+  | `Item` | `task: Option<bool>`：不是任务项时为 none，否则表示是否勾选 |
+  | `CodeBlock` | `lang: Option<String>`、`code: String` |
+  | `BlockQuote` | `kind: Option<Alert>` |
+  | `Image` | `src: String`、`alt: String`、`title: Option<String>` |
+  | `Paragraph`、`Rule`、`Table` | 无（ECML 没有表示表格对齐方式的类型） |
+
+  组件可以展开整个类型 `define Props { ..Heading }`，也可以只声明用到的 prop，即其中的子集。声明了元素不提供的 prop，或类型不同，都会在 builder 加载时报错，并指出 prop 所在的文件。
+- `Alert` 就是 Rust 的 `markdown::Alert`，开启 `ecml` feature 时它 derive `ecml::Enum`；egui_component 把它导出为 `import type { Alert } from "egui_component"`。展开 `..BlockQuote` 得到的 `kind: Option<Alert>` prop 不需要这行 import；组件只有写出 `Alert` 时才需要 import，例如 `kind == Alert::Warning`。enum 不能显示为文本，所以组件用 `e-if` 分支来显示不同的种类。
+- 映射的组件是普通的 ECML 组件：和包里的文件一样，只能看到自己的 props、`$theme` 和自己 import 的东西，所以写出的每个类型都要 import。组件内的错误会指出它在文档中对应的元素，例如 `(in <Item> at docs/page.md:3:3)`。
+- 映射元素内容中的 ECML（例如列表项里的元素）与文档其他地方一样运行。
+- ECML 元素和 HTML 不参与映射。
+- 模板的 `<markdown>` 元素以同样的方式映射元素，无论内容是直接写的还是插值得到的，例如聊天里的 `<markdown>{{ m.text }}</markdown>`。它的内容要到绘制时才知道，所以组件的 prop 读取的是正在绘制的元素，而不是在模板加载时就确定。
 
 ## 第三层：Gallery
 

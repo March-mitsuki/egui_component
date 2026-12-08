@@ -4,10 +4,11 @@ use super::eval::{Access, Runtime};
 use super::render::render;
 use crate::ecml::Value;
 use crate::ecml::markdown::{
-    DOC_KEY, MarkdownSource, Scope, block_index, element_name, element_props, preview_index,
+    DOC_KEY, MarkdownSource, Scope, block_index, element_props, mapped_to, preview_index,
 };
 use crate::ecml::template::{Kind, Node};
-use crate::{markdown as md, theme::Theme};
+use crate::markdown::{self as md, ElementKind};
+use crate::theme::Theme;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -140,7 +141,7 @@ pub(super) struct Drawing {
     block: usize,
     /// The `<markdown>`'s document id and mapped components, for the content.
     id: egui::Id,
-    mapped: Rc<HashMap<String, Node>>,
+    mapped: Rc<HashMap<ElementKind, Node>>,
 }
 
 /// A prop of the element being drawn, for `Ref::Element`.
@@ -190,14 +191,14 @@ pub(super) fn render_slot<S: 'static>(
 /// The mapping function that draws a `<markdown>`'s mapped elements with their
 /// components, each with its own identity, and leaves the rest to Markdown.
 fn element_mapping<'m, S: 'static>(
-    mapped: &'m Rc<HashMap<String, Node>>,
+    mapped: &'m Rc<HashMap<ElementKind, Node>>,
     doc: &'m Arc<md::Doc>,
     id: egui::Id,
     theme: &'m Theme,
     state: &'m State<'_, '_, '_, S>,
 ) -> impl Fn(&mut egui::Ui, &md::Element<'_>, &mut md::Children<'_>) -> bool + 'm {
     move |ui, element, children| {
-        let Some(node) = element_name(element).and_then(|name| mapped.get(name)) else {
+        let Some(node) = mapped_to(mapped, element) else {
             return false;
         };
         let (rt, access) = &mut *state.borrow_mut();
@@ -205,7 +206,7 @@ fn element_mapping<'m, S: 'static>(
         rt.elements.push(Drawing {
             props: element_props(element)
                 .into_iter()
-                .map(|(name, arg)| (name, arg.value()))
+                .map(|(name, arg)| (name, arg.value))
                 .collect(),
             doc: Arc::clone(doc),
             block,

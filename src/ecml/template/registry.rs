@@ -472,7 +472,7 @@ impl Registry {
         );
         #[cfg(feature = "markdown")]
         for (name, unit) in &bundle.elements {
-            compiler.check_mapping(name, *unit)?;
+            compiler.check_mapping(*name, *unit)?;
         }
         #[cfg(feature = "markdown")]
         let node = match &bundle.units[0].markdown {
@@ -533,13 +533,9 @@ impl Registry {
                         };
                         types.insert(alias.clone(), (target, i));
                     }
-                    TypeSource::Package(_) | TypeSource::BuiltIn => {
-                        let exported: Vec<&'static EnumInfo> = match *source {
-                            TypeSource::Package(p) => {
-                                self.packages[p].enums.values().copied().collect()
-                            }
-                            _ => crate::ecml::built_in_enums(),
-                        };
+                    TypeSource::Package(p) => {
+                        let exported: Vec<&'static EnumInfo> =
+                            self.packages[p].enums.values().copied().collect();
                         let Some(&info) = exported.iter().find(|e| e.name() == name) else {
                             let mut names: Vec<_> = exported.iter().map(|e| e.name()).collect();
                             names.sort();

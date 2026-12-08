@@ -47,6 +47,8 @@ pub(super) enum BlockKind {
         level: u8,
         slug: String,
         text: Inlines,
+        /// `text` without formatting.
+        plain: String,
     },
     Paragraph(Inlines),
     CodeBlock {
@@ -271,10 +273,18 @@ impl Builder<'_, '_> {
                 *count += 1;
                 self.headings.push(Heading {
                     level,
-                    text: plain,
+                    text: plain.clone(),
                     slug: slug.clone(),
                 });
-                self.block(BlockKind::Heading { level, slug, text }, range.start)
+                self.block(
+                    BlockKind::Heading {
+                        level,
+                        slug,
+                        text,
+                        plain,
+                    },
+                    range.start,
+                )
             }
             Tag::Paragraph => {
                 let inlines = self.inlines(Some(TagEnd::Paragraph));

@@ -892,7 +892,7 @@ define Props { ..BadgeProps, count: u64 }
 fields, struct values, generics, ordering enums, enums for built-in attributes,
 and passing all props on at once.
 
-**Phases.** 1 and 2 are implemented; 3 is planned. 1: Rust enums (derive,
+**Phases.** All three are implemented. 1: Rust enums (derive,
 `Builder::enum_type`, `Package::enum_type`, values, comparisons, props and widget
 props). 2: type files, `define type`, `import type` (type files, package exports,
 `as`), spreads, and the built-in `Alert`. 3: Markdown mapping by
@@ -1930,14 +1930,15 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
 ## Markdown
 
 With the `markdown` feature, `Builder::load_markdown(source)` loads a `.md` file as
-the root instead of an `.ecml` file, and `Builder::markdown_element(name, source)`
-maps a Markdown element to an ECML component for it. The contracts are in
+the root instead of an `.ecml` file, and `Builder::markdown_element(kind, source)`
+maps a kind of Markdown element (`markdown::ElementKind`) to an ECML component for
+it. The contracts are in
 [Contributing to Markdown](MARKDOWN_DESIGN.md), layer 2; in short:
 
 ```rust
 View::<State>::builder()
     .bind("count", |s| s.count)
-    .markdown_element("h2", ecml::source!("docs/heading.ecml"))
+    .markdown_element(markdown::ElementKind::Heading, ecml::source!("docs/heading.ecml"))
     .load_markdown(ecml::source!("docs/page.md"))
 ```
 
@@ -1949,7 +1950,8 @@ View::<State>::builder()
   replaced by a comment of the same lines, so Markdown's lines and ECML's line and
   column stay those of the file; errors from either point into it.
 - A mapped component is registered like an anonymous package with the
-  application's packages as dependencies: it sees its props and `$theme`, not the
+  application's packages as dependencies: it sees its props, `$theme` and what it
+  imports (such as `egui_component/markdown.ecml` and `Alert`), not the
   application's names, and its own import paths resolve next to it. Its props are
   checked against the element's when the builder loads, before any document uses
   them. Instances are created per element at compile time and count toward the

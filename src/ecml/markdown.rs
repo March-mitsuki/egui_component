@@ -9,6 +9,7 @@
 //! and ECML errors, found in the original text, their lines and columns.
 //!
 //! [`Builder::load_markdown`]: super::Builder::load_markdown
+use super::{BindingValue, Value, ValueKind};
 use super::{
     Error, Source,
     package::Flat,
@@ -16,7 +17,7 @@ use super::{
     source::{Files, Loader, PackageFiles, normalize, resolve},
     template::Node,
 };
-use crate::markdown::{self as md, Doc};
+use crate::markdown::{self as md, Doc, ElementKind};
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 /// What a Markdown root file holds besides its imports.
@@ -62,26 +63,13 @@ pub(in crate::ecml) struct ContentNode {
 /// whose props read the element being drawn.
 pub(in crate::ecml) struct MarkdownText {
     pub source: MarkdownSource,
-    pub mapped: std::rc::Rc<HashMap<String, Node>>,
+    pub mapped: std::rc::Rc<HashMap<ElementKind, Node>>,
 }
 pub(in crate::ecml) enum MarkdownSource {
     /// Content without interpolation, parsed when the template loads.
     Static(Arc<Doc>),
     /// Content with interpolation, parsed again when the text it makes changes.
     Dynamic(Vec<crate::ecml::template::TextPart>),
-}
-impl PropArg {
-    /// The value a mapped component reads, as `Ref::Element`.
-    pub fn value(self) -> crate::ecml::Value {
-        use crate::ecml::Value;
-        match self {
-            Self::String(s) | Self::OptString(Some(s)) => Value::String(s),
-            Self::I32(n) => Value::I32(n),
-            Self::I64(n) => Value::I64(n),
-            Self::OptBool(Some(b)) => Value::Bool(b),
-            Self::OptString(None) | Self::OptBool(None) => Value::None,
-        }
-    }
 }
 /// The ECML a part of a document draws: the whole document, or a mapped element's
 /// content. Each part owns the nodes inside it, down to the next mapped element.
@@ -102,144 +90,130 @@ pub(in crate::ecml) const DOC_KEY: &str = "markdown";
 /// rejects `#` in tag names, so no file can write it.
 pub(in crate::ecml) const CONTENT_TAG: &str = "#markdown";
 
-/// The elements `Builder::markdown_element` maps.
-const ELEMENTS: &[&str] = &[
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "p",
-    "hr",
-    "table",
-    "ul",
-    "ol",
-    "li",
-    "pre",
-    "blockquote",
-    "img",
-];
-
-/// The name `Builder::markdown_element` maps a block by, if it maps it.
-pub(in crate::ecml) fn element_name(element: &md::Element<'_>) -> Option<&'static str> {
-    use md::Element::*;
-    Some(match element {
-        Heading { level, .. } => ELEMENTS[(*level as usize).clamp(1, 6) - 1],
-        Paragraph => "p",
-        Rule => "hr",
-        Table { .. } => "table",
-        List { ordered: false, .. } => "ul",
-        List { ordered: true, .. } => "ol",
-        Item { .. } => "li",
-        CodeBlock { .. } => "pre",
-        BlockQuote { .. } => "blockquote",
-        Image { .. } => "img",
-        _ => return None,
-    })
+/// Whether `Builder::markdown_element` maps `kind`: every element but raw HTML, which a
+/// Markdown root uses for ECML.
+pub(in crate::ecml) fn mappable(kind: ElementKind) -> bool {
+    kind != ElementKind::Html
+}
+/// The mapped component of `element`, if its kind is mapped.
+pub(in crate::ecml) fn mapped_to<'m, T>(
+    mapped: &'m HashMap<ElementKind, T>,
+    element: &md::Element<'_>,
+) -> Option<&'m T> {
+    mappable(element.kind())
+        .then(|| mapped.get(&element.kind()))
+        .flatten()
 }
 
-/// A prop a mapped element passes, by type.
-pub(in crate::ecml) enum PropArg {
-    String(String),
-    OptString(Option<String>),
-    I32(i32),
-    I64(i64),
-    OptBool(Option<bool>),
+/// A prop a mapped element passes: its type, as `define Props` writes it, and value.
+pub(in crate::ecml) struct PropArg {
+    pub kind: ValueKind,
+    pub optional: bool,
+    /// `Value::None` for an optional prop without a value.
+    pub value: Value,
 }
 impl PropArg {
-    pub fn describe(&self) -> &'static str {
-        match self {
-            Self::String(_) => "String",
-            Self::OptString(_) => "Option<String>",
-            Self::I32(_) => "i32",
-            Self::I64(_) => "i64",
-            Self::OptBool(_) => "Option<bool>",
+    fn new<T: BindingValue>(value: T) -> Self {
+        Self {
+            kind: T::KIND,
+            optional: false,
+            value: value.into_value(),
+        }
+    }
+    fn optional<T: BindingValue>(value: Option<T>) -> Self {
+        Self {
+            kind: T::KIND,
+            optional: true,
+            value: value.map_or(Value::None, T::into_value),
+        }
+    }
+    pub fn describe(&self) -> String {
+        if self.optional {
+            format!("Option<{}>", self.kind)
+        } else {
+            self.kind.to_string()
         }
     }
 }
-/// The props `element` passes, by name.
+/// The props `element` passes, by name: its fields, as `markdown::Element` holds them.
 pub(in crate::ecml) fn element_props(element: &md::Element<'_>) -> Vec<(&'static str, PropArg)> {
     use md::Element::*;
+    let text = |s: &str| PropArg::new(s.to_owned());
+    let optional_text = |s: Option<&str>| PropArg::optional(s.map(str::to_owned));
     match element {
-        Heading { level, slug, .. } => vec![
-            ("level", PropArg::I32(*level as i32)),
-            ("slug", PropArg::String((*slug).to_owned())),
+        Heading {
+            level,
+            slug,
+            text: heading,
+        } => vec![
+            ("level", PropArg::new(*level)),
+            ("slug", text(slug)),
+            ("text", text(heading)),
         ],
-        List {
-            ordered: true,
-            start,
-        } => vec![("start", PropArg::I64(*start as i64))],
-        Item { task } => vec![("task", PropArg::OptBool(*task))],
-        CodeBlock { lang, code } => vec![
-            ("lang", PropArg::OptString(lang.map(str::to_owned))),
-            ("code", PropArg::String((*code).to_owned())),
+        List { ordered, start } => vec![
+            ("ordered", PropArg::new(*ordered)),
+            ("start", PropArg::new(*start)),
         ],
-        BlockQuote { kind } => vec![(
-            "kind",
-            PropArg::OptString(kind.map(|k| k.title().to_lowercase())),
-        )],
+        Item { task } => vec![("task", PropArg::optional(*task))],
+        CodeBlock { lang, code } => vec![("lang", optional_text(*lang)), ("code", text(code))],
+        BlockQuote { kind } => vec![("kind", PropArg::optional(*kind))],
         Image { src, alt, title } => vec![
-            ("src", PropArg::String((*src).to_owned())),
-            ("alt", PropArg::String((*alt).to_owned())),
-            ("title", PropArg::OptString(title.map(str::to_owned))),
+            ("src", text(src)),
+            ("alt", text(alt)),
+            ("title", optional_text(*title)),
         ],
         _ => vec![],
     }
 }
-/// A sample of each element, for checking a mapped component's props before any
-/// document uses it.
-pub(in crate::ecml) fn sample(name: &str) -> md::Element<'static> {
+/// A sample of each kind, for checking a mapped component's props before any document
+/// uses it.
+pub(in crate::ecml) fn sample(kind: ElementKind) -> md::Element<'static> {
     use md::Element::*;
-    match name {
-        "p" => Paragraph,
-        "hr" => Rule,
-        "table" => Table { alignments: &[] },
-        "ul" => List {
-            ordered: false,
-            start: 1,
+    match kind {
+        ElementKind::Heading => Heading {
+            level: 1,
+            slug: "",
+            text: "",
         },
-        "ol" => List {
-            ordered: true,
-            start: 1,
-        },
-        "li" => Item { task: None },
-        "pre" => CodeBlock {
+        ElementKind::Paragraph => Paragraph,
+        ElementKind::CodeBlock => CodeBlock {
             lang: None,
             code: "",
         },
-        "blockquote" => BlockQuote { kind: None },
-        "img" => Image {
+        ElementKind::BlockQuote => BlockQuote { kind: None },
+        ElementKind::Image => Image {
             src: "",
             alt: "",
             title: None,
         },
-        heading => Heading {
-            level: heading[1..].parse().unwrap_or(1),
-            slug: "",
-            text: "",
+        ElementKind::Rule => Rule,
+        ElementKind::Table => Table { alignments: &[] },
+        ElementKind::List => List {
+            ordered: false,
+            start: 1,
         },
+        ElementKind::Item => Item { task: None },
+        _ => Html { source: "" },
     }
 }
 
 /// Registers each mapped element's file as an anonymous package, which scopes it as a
 /// package's files are scoped; returns each element's name, package and path.
 pub(super) fn register_elements(
-    elements: Vec<(String, Source)>,
+    elements: Vec<(ElementKind, Source)>,
     flat: &mut Flat,
     widgets: usize,
-) -> Result<Vec<(String, usize, String)>, String> {
-    let mut result: Vec<(String, usize, String)> = vec![];
+) -> Result<Vec<(ElementKind, usize, String)>, String> {
+    let mut result: Vec<(ElementKind, usize, String)> = vec![];
     for (element, source) in elements {
-        if !ELEMENTS.contains(&element.as_str()) {
+        if !mappable(element) {
             return Err(format!(
-                "markdown_element(\"{element}\"): Markdown elements are {}",
-                ELEMENTS.join(", ")
+                "markdown_element(ElementKind::{element:?}): raw HTML is not mapped; a Markdown file's HTML lines are ECML"
             ));
         }
         if result.iter().any(|(e, ..)| *e == element) {
             return Err(format!(
-                "markdown_element(\"{element}\") is registered twice"
+                "markdown_element(ElementKind::{element:?}) is registered twice"
             ));
         }
         let (loader, path) = match source {
@@ -261,7 +235,7 @@ pub(super) fn register_elements(
             enums: vec![],
         });
         flat.files.push(PackageFiles {
-            name: format!("<{element}> mapping"),
+            name: format!("{element:?} mapping"),
             loader,
             depends: flat.roots.clone(),
             anonymous: true,

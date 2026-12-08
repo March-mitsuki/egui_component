@@ -220,6 +220,42 @@ pub enum Element<'a> {
     Html { source: &'a str },
 }
 
+impl Element<'_> {
+    /// Which element this is, without its data.
+    pub fn kind(&self) -> ElementKind {
+        match self {
+            Self::Heading { .. } => ElementKind::Heading,
+            Self::Paragraph => ElementKind::Paragraph,
+            Self::CodeBlock { .. } => ElementKind::CodeBlock,
+            Self::BlockQuote { .. } => ElementKind::BlockQuote,
+            Self::Image { .. } => ElementKind::Image,
+            Self::Rule => ElementKind::Rule,
+            Self::Table { .. } => ElementKind::Table,
+            Self::List { .. } => ElementKind::List,
+            Self::Item { .. } => ElementKind::Item,
+            Self::Html { .. } => ElementKind::Html,
+        }
+    }
+}
+
+/// An [`Element`] without its data, as [`std::io::ErrorKind`] is to
+/// [`std::io::Error`]: what ECML's `Builder::markdown_element` maps. One kind covers
+/// every heading level and both list types; the element's fields tell them apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ElementKind {
+    Heading,
+    Paragraph,
+    CodeBlock,
+    BlockQuote,
+    Image,
+    Rule,
+    Table,
+    List,
+    Item,
+    Html,
+}
+
 /// Behavior of [`render`], separate from visual styling.
 #[derive(Clone, Copy, Debug)]
 pub struct Options {

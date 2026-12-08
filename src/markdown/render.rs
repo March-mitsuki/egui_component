@@ -188,15 +188,19 @@ fn find(blocks: &[Block], id: usize) -> Option<&Block> {
     })
 }
 
-/// A block as the mapping function sees it, and what it contains. A heading's text is
-/// left empty: [`Renderer::block`] fills it in.
+/// A block as the mapping function sees it, and what it contains.
 fn parts(block: &Block) -> (Element<'_>, Content<'_>) {
     match &block.kind {
-        BlockKind::Heading { level, slug, text } => (
+        BlockKind::Heading {
+            level,
+            slug,
+            text,
+            plain,
+        } => (
             Element::Heading {
                 level: *level,
                 slug,
-                text: "",
+                text: plain,
             },
             Content::Text(text, Some(*level)),
         ),
@@ -403,21 +407,6 @@ impl<'a> Renderer<'a> {
     /// Draws one block, mapped or the default way; `marker` is a list item's.
     fn block(&'a self, ui: &mut Ui, block: &'a Block, cx: Cx, marker: Option<&str>) {
         let (element, content) = parts(block);
-        let plain;
-        let element = match element {
-            Element::Heading { level, slug, .. } => {
-                plain = match &block.kind {
-                    BlockKind::Heading { text, .. } => text.plain(),
-                    _ => String::new(),
-                };
-                Element::Heading {
-                    level,
-                    slug,
-                    text: &plain,
-                }
-            }
-            other => other,
-        };
         let mut children = Children {
             renderer: self,
             content,

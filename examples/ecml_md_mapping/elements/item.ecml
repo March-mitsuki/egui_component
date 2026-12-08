@@ -1,5 +1,6 @@
+import type { Item } from "egui_component/markdown.ecml"
 define Props {
-  task: Option<bool>,
+  ..Item
 }
 define Slots {
   default,

@@ -6,8 +6,8 @@
       `<markdown>` draws Markdown inside a template. The builder maps elements to
       ECML components with `markdown_element`, and they apply here too:
 
-      - [x] every `##` heading is drawn by `elements/heading.ecml`
-      - [x] block quotes by `elements/callout.ecml`
+      - [x] headings are drawn by `elements/heading.ecml`, which marks level 2
+      - [x] block quotes by `elements/callout.ecml`, with `kind: Option<Alert>`
       - [ ] list items by `elements/item.ecml`, with the task state as `task: Option<bool>`
 
       > [!TIP]

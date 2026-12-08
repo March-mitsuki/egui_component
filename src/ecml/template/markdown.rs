@@ -2,15 +2,15 @@
 //! the instances of the components its elements are mapped to.
 use super::*;
 use crate::ecml::markdown::{
-    CONTENT_TAG, ContentNode, MarkdownNode, MarkdownSource, MarkdownText, MarkdownUnit, PropArg,
-    Scope, block_index, element_name, element_props, preview_index, sample,
+    CONTENT_TAG, ContentNode, MarkdownNode, MarkdownSource, MarkdownText, MarkdownUnit, Scope,
+    block_index, element_props, mapped_to, preview_index, sample,
 };
-use crate::markdown::Outline;
+use crate::markdown::{ElementKind, Outline};
 use std::sync::Arc;
 
 impl<'r> Compiler<'r> {
     pub(super) fn markdown(&mut self, markdown: &MarkdownUnit) -> Result<Node, Error> {
-        let mapped: HashMap<String, usize> = self.bundle.elements.iter().cloned().collect();
+        let mapped: HashMap<ElementKind, usize> = self.bundle.elements.iter().cloned().collect();
         let outline = markdown.doc.outline();
         let scope = self.markdown_scope(&outline, markdown, &mapped)?;
         Ok(Node {
@@ -27,7 +27,7 @@ impl<'r> Compiler<'r> {
 
     /// Each prop the mapped component declares is one its element passes, with the
     /// same type.
-    pub(super) fn check_mapping(&self, name: &str, unit: usize) -> Result<(), Error> {
+    pub(super) fn check_mapping(&self, name: ElementKind, unit: usize) -> Result<(), Error> {
         let file = &self.bundle.units[unit];
         if file.doc.root.is_none() {
             return Err(Error::at(
@@ -35,7 +35,7 @@ impl<'r> Compiler<'r> {
                 &file.text,
                 0,
                 format!(
-                    "the <{name}> mapping is a type file, with nothing to draw; map a component file"
+                    "the {name:?} mapping is a type file, with nothing to draw; map a component file"
                 ),
             ));
         }
@@ -50,47 +50,26 @@ impl<'r> Compiler<'r> {
                     .map(|(n, a)| format!("{n}: {}", a.describe()))
                     .collect();
                 return Err(at(if names.is_empty() {
-                    format!("<{name}> passes no props, so its mapping declares none")
+                    format!("{name:?} passes no props, so its mapping declares none")
                 } else {
                     format!(
-                        "<{name}> passes no prop '{}'; it passes {}",
+                        "{name:?} passes no prop '{}'; it passes {}",
                         prop.name,
                         names.join(", ")
                     )
                 }));
             };
-            let declared = Some(prop.ty);
-            let fits = matches!(
-                (arg, declared),
-                (
-                    PropArg::String(_),
-                    Some(PropTy::Value {
-                        kind: ValueKind::String,
-                        writable: false
-                    })
-                ) | (
-                    PropArg::OptString(_),
-                    Some(PropTy::Option(Opt::Value(ValueKind::String)))
-                ) | (
-                    PropArg::I32(_),
-                    Some(PropTy::Value {
-                        kind: ValueKind::I32,
-                        writable: false
-                    })
-                ) | (
-                    PropArg::I64(_),
-                    Some(PropTy::Value {
-                        kind: ValueKind::I64,
-                        writable: false
-                    })
-                ) | (
-                    PropArg::OptBool(_),
-                    Some(PropTy::Option(Opt::Value(ValueKind::Bool)))
-                )
-            );
+            let fits = match prop.ty {
+                PropTy::Value {
+                    kind,
+                    writable: false,
+                } => !arg.optional && kind == arg.kind,
+                PropTy::Option(Opt::Value(kind)) => arg.optional && kind == arg.kind,
+                _ => false,
+            };
             if !fits {
                 return Err(at(format!(
-                    "<{name}> passes '{}' as {}; declare it with that type",
+                    "{name:?} passes '{}' as {}; declare it with that type",
                     prop.name,
                     arg.describe()
                 )));
@@ -103,7 +82,7 @@ impl<'r> Compiler<'r> {
         &mut self,
         items: &[Outline<'_>],
         markdown: &MarkdownUnit,
-        mapped: &HashMap<String, usize>,
+        mapped: &HashMap<ElementKind, usize>,
     ) -> Result<Scope, Error> {
         let mut scope = Scope::default();
         for item in items {
@@ -116,7 +95,7 @@ impl<'r> Compiler<'r> {
         &mut self,
         item: &Outline<'_>,
         markdown: &MarkdownUnit,
-        mapped: &HashMap<String, usize>,
+        mapped: &HashMap<ElementKind, usize>,
         scope: &mut Scope,
     ) -> Result<(), Error> {
         match item.element {
@@ -136,8 +115,7 @@ impl<'r> Compiler<'r> {
             }
             _ => {}
         }
-        let mapping =
-            element_name(&item.element).and_then(|name| mapped.get(name).map(|&unit| (name, unit)));
+        let mapping = mapped_to(mapped, &item.element).map(|&unit| (item.element.kind(), unit));
         let Some((name, unit)) = mapping else {
             for child in &item.children {
                 self.markdown_item(child, markdown, mapped, scope)?;
@@ -154,7 +132,7 @@ impl<'r> Compiler<'r> {
     fn mapped_instance(
         &mut self,
         item: &Outline<'_>,
-        name: &str,
+        name: ElementKind,
         unit: usize,
         content: Scope,
         markdown: &MarkdownUnit,
@@ -174,21 +152,17 @@ impl<'r> Compiler<'r> {
             let Some((_, arg)) = args.iter().find(|(n, _)| *n == decl.name) else {
                 continue;
             };
-            let value = match arg {
-                PropArg::String(s) | PropArg::OptString(Some(s)) => {
-                    PropValue::Text(vec![TextPart::Literal(s.clone())])
-                }
-                PropArg::OptString(None) => PropValue::None,
-                PropArg::I32(n) => PropValue::Lit(Value::I32(*n)),
-                PropArg::I64(n) => PropValue::Lit(Value::I64(*n)),
-                PropArg::OptBool(Some(b)) => PropValue::Bool(BoolExpr::Literal(*b)),
-                PropArg::OptBool(None) => PropValue::None,
+            let value = match &arg.value {
+                Value::None => PropValue::None,
+                Value::String(s) => PropValue::Text(vec![TextPart::Literal(s.clone())]),
+                Value::Bool(b) => PropValue::Bool(BoolExpr::Literal(*b)),
+                v => PropValue::Lit(v.clone()),
             };
             props.insert(decl.name, (decl.ty, value));
         }
         let offset = markdown.file_offset(&self.bundle.units[0].text, item.offset);
         let e = Element {
-            tag: name.to_owned(),
+            tag: format!("{name:?}"),
             attrs: Default::default(),
             children: vec![],
             text: String::new(),
@@ -282,7 +256,7 @@ impl Compiler<'_> {
         };
         let mut mapped = HashMap::new();
         for (name, unit) in self.bundle.elements.clone() {
-            let node = self.element_instance(e, &name, unit, path)?;
+            let node = self.element_instance(e, name, unit, path)?;
             mapped.insert(name, node);
         }
         Ok(Kind::MarkdownText(Box::new(MarkdownText {
@@ -296,7 +270,7 @@ impl Compiler<'_> {
     fn element_instance(
         &mut self,
         e: &Element,
-        name: &str,
+        name: ElementKind,
         unit: usize,
         path: &str,
     ) -> Result<Node, Error> {
@@ -341,14 +315,14 @@ impl Compiler<'_> {
             );
         }
         let instance = Element {
-            tag: name.to_owned(),
+            tag: format!("{name:?}"),
             attrs: Default::default(),
             children: vec![],
             text: String::new(),
             offset: e.offset,
             text_offset: 0,
         };
-        self.instantiate(instance, format!("{path}.{name}"), unit, props, slots)
+        self.instantiate(instance, format!("{path}.{name:?}"), unit, props, slots)
     }
 }
 

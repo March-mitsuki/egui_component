@@ -227,66 +227,14 @@ A button with only an icon. `aria_label` is required.
 
 The builder maps elements to ECML components for every document it loads, like
 MDX's `MDXProvider`. Documents write nothing for it, so the raw `.md` stays plain
-Markdown.
+Markdown. Elements are selected and described as the Rust mapping does: by
+`markdown::ElementKind`, with props that follow `markdown::Element`'s fields.
 
 ```rust
 View::<State>::builder()
-    .markdown_element("h2", ecml::source!("docs/heading.ecml"))
-    .markdown_element("blockquote", ecml::source!("docs/callout.ecml"))
+    .markdown_element(markdown::ElementKind::Heading, ecml::source!("docs/heading.ecml"))
+    .markdown_element(markdown::ElementKind::BlockQuote, ecml::source!("docs/callout.ecml"))
     .load_markdown(ecml::source!("content/en/components/icon-button.md"))
-```
-
-```html
-<!-- docs/callout.ecml -->
-define Props { kind: Option<String> }
-define Slots { default }
-<frame inner_margin="12"
-       :fill="kind == 'warning' ? $theme.colors.yellow.l1 : $theme.colors.bg.accent">
-  <text font_weight="bold">{{ kind.unwrap_or('note') }}</text>
-  <slot />
-</frame>
-```
-
-- The names are those of the Rust mapping. An unknown name, or mapping one twice,
-  is an error.
-- Each element passes fixed props, and its content to the default slot when the
-  component declares one (`define Slots { default }`); without it the content is
-  not drawn:
-
-  | Name | Props |
-  | --- | --- |
-  | `h1`–`h6` | `level: i32`, `slug: String` |
-  | `p`, `hr`, `table`, `ul` | none |
-  | `ol` | `start: i64` |
-  | `li` | `task: Option<bool>`: none for an item that is not a task, else whether it is checked |
-  | `pre` | `lang: Option<String>`, `code: String` |
-  | `blockquote` | `kind: Option<String>` (`note`, `tip`, `important`, `warning`, `caution`) |
-  | `img` | `src: String`, `alt: String`, `title: Option<String>` |
-
-  A component declares the props it uses, a subset of these. A prop outside the
-  element's list, or of another type, is an error when the builder loads, naming
-  the component's file. A component tests the `Option` props with ECML's
-  comparisons, as in `e-if="kind == 'warning'"` or `e-if="task == true"`, and
-  shows them with `unwrap_or`.
-- A mapped component is an ordinary ECML component: it sees only its props and
-  `$theme`, like a package's file, and may import others. Errors inside it name
-  the element in the document, as `(in <li> at docs/page.md:3:3)`.
-- ECML inside a mapped element's content, such as an element in a list item, runs
-  as anywhere else in the document.
-- ECML elements and HTML are not mapped.
-- A template's `<markdown>` element maps its elements the same way, written or
-  interpolated, as in a chat drawing `<markdown>{{ m.text }}</markdown>`. Its
-  content is only known while drawing, so the component's props read the element
-  being drawn instead of being fixed when the template loads.
-
-### Planned: mapping by element kind
-
-Phase 3 of the ECML type design (see "Types: enums and type files" in
-[ECML_DESIGN.md](ECML_DESIGN.md)) replaces the names above with the Rust shape, so
-the ECML and Rust mappings select and describe elements alike:
-
-```rust
-.markdown_element(markdown::ElementKind::Heading, ecml::source!("docs/heading.ecml"))
 ```
 
 ```html
@@ -300,25 +248,61 @@ define Slots { default }
 </layout>
 ```
 
+```html
+<!-- docs/callout.ecml -->
+import type { BlockQuote } from "egui_component/markdown.ecml"
+import type { Alert } from "egui_component"
+define Props { ..BlockQuote }
+define Slots { default }
+<frame inner_margin="12"
+       :fill="kind == Alert::Warning ? $theme.colors.yellow.l1 : $theme.colors.bg.accent">
+  <text e-if="kind == none" font_weight="bold">Quote</text>
+  <slot />
+</frame>
+```
+
 - `markdown::ElementKind` is `markdown::Element` without its data, as `io::ErrorKind`
   is to `io::Error`, and `Element::kind()` gives it: `Heading`, `Paragraph`,
-  `CodeBlock`, `BlockQuote`, `Image`, `Rule`, `Table`, `List`, `Item`. One mapping
-  takes every level or list type; the default slot keeps each level's typography
-  and each list's markers, so `<slot />` alone draws an element as before.
-- The props follow `Element`'s fields, as built-in types of the same names in
-  `egui_component/markdown.ecml`: `Heading { level: u8, slug: String, text: String }`,
-  `List { ordered: bool, start: u64 }`, `Item { task: Option<bool> }`,
-  `CodeBlock { lang: Option<String>, code: String }`,
-  `BlockQuote { kind: Option<Alert> }`, and
-  `Image { src: String, alt: String, title: Option<String> }`. `Paragraph`, `Rule`
-  and `Table` pass none (ECML has no type for a table's alignments). A component
-  still declares only the props it uses, or spreads the whole type.
-- `Alert` is the Rust `markdown::Alert`, which derives `ecml::Enum` with the
-  `ecml` feature; egui_component exports it as `import type { Alert } from
+  `CodeBlock`, `BlockQuote`, `Image`, `Rule`, `Table`, `List`, `Item` and `Html`.
+  One mapping takes every heading level or both list types; the default slot keeps
+  each level's typography and each list's markers, so `<slot />` alone draws an
+  element as before. `Html` is not mapped (a Markdown root's HTML lines are ECML),
+  and mapping a kind twice is an error.
+- Each element passes its fields as props, and its content to the default slot when
+  the component declares one (`define Slots { default }`); without it the content is
+  not drawn. The built-in type file `egui_component/markdown.ecml` defines each set
+  of props as a type named after the kind:
+
+  | Kind | Props |
+  | --- | --- |
+  | `Heading` | `level: u8`, `slug: String`, `text: String` (without formatting) |
+  | `List` | `ordered: bool`, `start: u64` |
+  | `Item` | `task: Option<bool>`: none for an item that is not a task, else whether it is checked |
+  | `CodeBlock` | `lang: Option<String>`, `code: String` |
+  | `BlockQuote` | `kind: Option<Alert>` |
+  | `Image` | `src: String`, `alt: String`, `title: Option<String>` |
+  | `Paragraph`, `Rule`, `Table` | none (ECML has no type for a table's alignments) |
+
+  A component spreads the whole type, `define Props { ..Heading }`, or declares the
+  props it uses, a subset of these. A prop outside the element's list, or of another
+  type, is an error when the builder loads, naming the file the prop is written in.
+- `Alert` is the Rust `markdown::Alert`, which derives `ecml::Enum` with the `ecml`
+  feature; egui_component exports it as `import type { Alert } from
   "egui_component"`. Spreading `..BlockQuote` gives a `kind: Option<Alert>` prop
   without that import; a component imports `Alert` only to write it, as in
-  `kind == Alert::Warning`. Mapped components see no application or package names,
-  so they import every type they write.
+  `kind == Alert::Warning`. An enum is never text, so a component shows a kind with
+  `e-if` branches.
+- A mapped component is an ordinary ECML component: it sees only its props, `$theme`
+  and what it imports, like a package's file, so it imports every type it writes.
+  Errors inside it name the element in the document, as
+  `(in <Item> at docs/page.md:3:3)`.
+- ECML inside a mapped element's content, such as an element in a list item, runs
+  as anywhere else in the document.
+- ECML elements and HTML are not mapped.
+- A template's `<markdown>` element maps its elements the same way, written or
+  interpolated, as in a chat drawing `<markdown>{{ m.text }}</markdown>`. Its
+  content is only known while drawing, so the component's props read the element
+  being drawn instead of being fixed when the template loads.
 
 ## Layer 3: the gallery
 

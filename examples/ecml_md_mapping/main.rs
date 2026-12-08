@@ -1,16 +1,18 @@
 //! Markdown in an ECML template, with its elements drawn by ECML components.
 //!
 //! `page.ecml` writes Markdown inside a `<markdown>` element and previews what you type
-//! with `<markdown>{{ source }}</markdown>`. `Builder::markdown_element` maps `h2`,
-//! `blockquote` and `li` to the components in `elements/`, for both: their props
-//! (`slug`, `kind`, `task`) read the element being drawn, and their default slot draws
-//! its content. In native debug builds every file reloads on save.
+//! with `<markdown>{{ source }}</markdown>`. `Builder::markdown_element` maps headings,
+//! block quotes and list items (`markdown::ElementKind`) to the components in
+//! `elements/`, for both. Their props follow `markdown::Element`'s fields (`level`,
+//! `slug`, `kind: Option<Alert>`, `task`), spread from the types in
+//! `egui_component/markdown.ecml`; they read the element being drawn, and the default
+//! slot draws its content. In native debug builds every file reloads on save.
 //!
 //! Strong text and headings use the font's Bold weight, so the example loads Noto Sans
 //! CJK, a variable font with every weight; see "Dynamic fonts" in the README.
 #[path = "../shared/cjk_font.rs"]
 mod cjk_font;
-use egui_component::{components::scroll_area, ecml, theme::UiTheme};
+use egui_component::{components::scroll_area, ecml, markdown::ElementKind, theme::UiTheme};
 
 /// The Markdown typed into the editor.
 struct State {
@@ -25,7 +27,7 @@ impl Default for State {
                      - [ ] tag the release\n\
                      - plain items keep a bullet\n\n\
                      > [!WARNING]\n\
-                     > Callouts pick their color from `kind`.\n\n\
+                     > Callouts pick their color from `kind`, an `Option<Alert>`.\n\n\
                      > A quote without a kind.\n"
                 .into(),
         }
@@ -65,15 +67,15 @@ fn view() -> Result<ecml::View<State>, ecml::Error> {
     ecml::View::<State>::builder()
         .model("source", |s| s.source.clone(), |s, v| s.source = v)
         .markdown_element(
-            "h2",
+            ElementKind::Heading,
             ecml::source!("examples/ecml_md_mapping/elements/heading.ecml"),
         )
         .markdown_element(
-            "blockquote",
+            ElementKind::BlockQuote,
             ecml::source!("examples/ecml_md_mapping/elements/callout.ecml"),
         )
         .markdown_element(
-            "li",
+            ElementKind::Item,
             ecml::source!("examples/ecml_md_mapping/elements/item.ecml"),
         )
         .load(ecml::source!("examples/ecml_md_mapping/page.ecml"))

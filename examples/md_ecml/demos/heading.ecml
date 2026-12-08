@@ -1,10 +1,11 @@
+import type { Heading } from "egui_component/markdown.ecml"
 define Props {
-  slug: String,
+  ..Heading
 }
 define Slots {
   default,
 }
 <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
-  <text color="$theme.colors.gray.l6">§</text>
+  <text e-if="level == 2" color="$theme.colors.gray.l6">§</text>
   <slot />
 </layout>

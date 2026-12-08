@@ -466,7 +466,7 @@ define Props { ..BadgeProps, count: u64 }
 
 **暂不计划**：在模板里定义 enum、`match`、带字段的 enum 变体、struct 值、泛型、enum 的大小比较、内置属性改用 enum，以及一次转发全部 props。
 
-**分阶段。** 第 1、2 阶段已实现，第 3 阶段在计划中。1：Rust enum（derive、`Builder::enum_type`、`Package::enum_type`、值、比较、prop 和控件 prop）。2：类型文件、`define type`、`import type`（类型文件、包的导出、`as`）、展开，以及内置的 `Alert`。3：按 `markdown::ElementKind` 映射 Markdown，prop 跟随 `markdown::Element`，并由类型文件 `egui_component/markdown.ecml` 存放这些 prop（见 MARKDOWN_DESIGN.zh.md）。
+**分阶段。** 三个阶段都已实现。1：Rust enum（derive、`Builder::enum_type`、`Package::enum_type`、值、比较、prop 和控件 prop）。2：类型文件、`define type`、`import type`（类型文件、包的导出、`as`）、展开，以及内置的 `Alert`。3：按 `markdown::ElementKind` 映射 Markdown，prop 跟随 `markdown::Element`，并由类型文件 `egui_component/markdown.ecml` 存放这些 prop（见 MARKDOWN_DESIGN.zh.md）。
 
 ## 动态样式
 
@@ -973,18 +973,18 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
 
 ## Markdown
 
-开启 `markdown` feature 时，`Builder::load_markdown(source)` 以 `.md` 文件代替 `.ecml` 文件作为根文件加载，`Builder::markdown_element(name, source)` 则为它把 Markdown 元素映射为 ECML 组件。约定写在 [Markdown 贡献指南](MARKDOWN_DESIGN.zh.md) 的第二层；简而言之：
+开启 `markdown` feature 时，`Builder::load_markdown(source)` 以 `.md` 文件代替 `.ecml` 文件作为根文件加载，`Builder::markdown_element(kind, source)` 则为它把一种 Markdown 元素（`markdown::ElementKind`）映射为 ECML 组件。约定写在 [Markdown 贡献指南](MARKDOWN_DESIGN.zh.md) 的第二层；简而言之：
 
 ```rust
 View::<State>::builder()
     .bind("count", |s| s.count)
-    .markdown_element("h2", ecml::source!("docs/heading.ecml"))
+    .markdown_element(markdown::ElementKind::Heading, ecml::source!("docs/heading.ecml"))
     .load_markdown(ecml::source!("docs/page.md"))
 ```
 
 - 文档是一个根文件：其中的 ECML 元素、预览和引入的组件使用 builder 上的名字，并共用一个 id 空间，所以文档中任意两个元素不能使用相同的 `id`。文档本身由 `markdown` 以 `Style::new(theme)` 绘制。
 - ECML 元素在 Markdown 解析文件之前被扫描出来。每个元素替换为行数相同的注释，因此 Markdown 的行号以及 ECML 的行号和列号都与文件一致，两者的错误都指向文件中的位置。
-- 映射的组件像一个匿名包一样注册，以应用注册的包为依赖：它能看到自己的 prop 和 `$theme`，看不到应用的名字，它自己的 import 路径相对于它所在的位置。它的 prop 在 builder 加载时、任何文档使用之前就与元素的 prop 对照检查。实例在编译期按元素创建，计入实例数上限；内容作为一个内部节点传入默认 slot，该节点用一次独立的 Markdown 绘制来绘制那个块的子元素。
+- 映射的组件像一个匿名包一样注册，以应用注册的包为依赖：它能看到自己的 prop、`$theme` 和自己 import 的东西（例如 `egui_component/markdown.ecml` 和 `Alert`），看不到应用的名字，它自己的 import 路径相对于它所在的位置。它的 prop 在 builder 加载时、任何文档使用之前就与元素的 prop 对照检查。实例在编译期按元素创建，计入实例数上限；内容作为一个内部节点传入默认 slot，该节点用一次独立的 Markdown 绘制来绘制那个块的子元素。
 - 热更新覆盖 `.md` 文件、它的 import、它的 `file=` 文件和映射的组件；`View::replace` 替换 `.md` 的文本。
 
 ### markdown 元素

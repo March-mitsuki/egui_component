@@ -70,20 +70,19 @@ pub(super) struct Unit {
 pub(super) enum TypeSource {
     /// A type file, by unit.
     File(usize),
-    /// A package's registered enums, by index into [`Resolver::packages`].
+    /// A package's registered enums, by index into [`Resolver::packages`]; egui_component's
+    /// own are the package `"egui_component"`.
     Package(usize),
-    /// egui_component's own enums, `"egui_component"`.
-    BuiltIn,
 }
-/// The name `import type` gives egui_component's own enums.
+/// The package of egui_component's own enums and type files, which every file sees.
 pub(super) const BUILT_IN: &str = "egui_component";
 /// A root file and every file it imports, directly or not; `units[0]` is the root. Each
 /// file appears once, so imports may form cycles.
 pub(super) struct Bundle {
     pub units: Vec<Unit>,
-    /// The units of a Markdown root's mapped elements, by element name (`h2`).
+    /// The units of the mapped Markdown elements, by kind.
     #[cfg(feature = "markdown")]
-    pub elements: Vec<(String, usize)>,
+    pub elements: Vec<(crate::markdown::ElementKind, usize)>,
 }
 /// Where one set of files comes from: the application's, or one package's.
 #[derive(Clone, PartialEq)]
@@ -149,10 +148,10 @@ pub(super) struct Resolver {
     /// The root file is Markdown, loaded with `Builder::load_markdown`.
     #[cfg(feature = "markdown")]
     pub markdown: bool,
-    /// The Markdown elements mapped to ECML components: the element name, and the
+    /// The Markdown elements mapped to ECML components: the kind, and the
     /// component file's anonymous package and path in it.
     #[cfg(feature = "markdown")]
-    pub elements: Vec<(String, usize, String)>,
+    pub elements: Vec<(crate::markdown::ElementKind, usize, String)>,
 }
 impl Resolver {
     /// Parses `text` as the application's root file `root`, then every file it imports.
@@ -176,11 +175,11 @@ impl Resolver {
                         path,
                         "",
                         0,
-                        format!("cannot read the <{element}> mapping: {m}"),
+                        format!("cannot read the {element:?} mapping: {m}"),
                     )
                 })?;
                 index.insert((Some(*package), path.clone()), units.len());
-                elements.push((element.clone(), units.len()));
+                elements.push((*element, units.len()));
                 units.push(Unit {
                     name: path.clone(),
                     package: Some(*package),
@@ -220,8 +219,6 @@ impl Resolver {
                         import.offset,
                         read,
                     )?)
-                } else if import.path == BUILT_IN {
-                    TypeSource::BuiltIn
                 } else {
                     TypeSource::Package(self.package(unit, &import.path).map_err(at)?)
                 });
@@ -351,6 +348,10 @@ impl Resolver {
     /// The package named `name` that `unit` may import from: one the application
     /// registered, or one the unit's package depends on.
     fn package(&self, unit: &Unit, name: &str) -> Result<usize, String> {
+        if name == BUILT_IN {
+            let found = self.packages.iter().position(|p| p.name == BUILT_IN);
+            return Ok(found.expect("the View registers the built-in package"));
+        }
         let visible = match unit.package {
             None => &self.depends,
             Some(p) => &self.packages[p].depends,

@@ -48,5 +48,6 @@ A code block with `file=` shows a file, relative to this one, read the same way:
 
 ## Mapped elements
 
-Every `##` heading on this page is drawn by `demos/heading.ecml`, which the
-builder maps to `h2` with `markdown_element`. The file stays plain Markdown.
+Every heading on this page is drawn by `demos/heading.ecml`, which the builder
+maps to `ElementKind::Heading` with `markdown_element`; it marks the `##` ones,
+from its `level` prop. The file stays plain Markdown.

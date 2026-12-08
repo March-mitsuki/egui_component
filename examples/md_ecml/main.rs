@@ -2,7 +2,7 @@
 //!
 //! `ecml::source!` reads `page.md` from disk in native debug builds, and reloads it,
 //! with the components it imports and the files it includes, when one is saved; the
-//! Rust state is kept. Release and Web builds embed them all. Every `##` heading is
+//! Rust state is kept. Release and Web builds embed them all. Every heading is
 //! drawn by `demos/heading.ecml`, mapped with `Builder::markdown_element`.
 //!
 //! Strong text and headings use the font's Bold weight. egui's default fonts have one
@@ -51,7 +51,10 @@ fn view() -> Result<ecml::View<State>, ecml::Error> {
         .model("enabled", |s| s.enabled, |s, value| s.enabled = value)
         .on("increment", |s| s.count += 1)
         .on("reset", |s| s.count = 0)
-        .markdown_element("h2", ecml::source!("examples/md_ecml/demos/heading.ecml"))
+        .markdown_element(
+            egui_component::markdown::ElementKind::Heading,
+            ecml::source!("examples/md_ecml/demos/heading.ecml"),
+        )
         .load_markdown(ecml::source!("examples/md_ecml/page.md"))
 }
 

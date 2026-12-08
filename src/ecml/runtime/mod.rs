@@ -78,28 +78,40 @@ impl<S: 'static> Builder<S> {
         self.load_inner(source, true, |_| {})
     }
 
-    /// Draws every `element` of the Markdown files this builder loads with the ECML
-    /// component in `source`, as MDX's `components` do; the files need not mention it.
-    /// `element` is an HTML name: `h1`–`h6`, `p`, `hr`, `table`, `ul`, `ol`, `li`, `pre`,
-    /// `blockquote` or `img`.
+    /// Draws every element of kind `element` with the ECML component in `source`, as
+    /// MDX's `components` do: in the Markdown files this builder loads and in its
+    /// templates' `<markdown>` elements, which need not mention it. One kind covers every
+    /// heading level and both list types, as [`markdown::Element`] does; the props tell
+    /// them apart. [`ElementKind::Html`] is not mapped.
     ///
-    /// The component receives the element's props it declares, from this table, and,
-    /// if it declares a `default` slot, the element's content in it, drawn by Markdown:
+    /// The component receives the element's fields it declares as props, with the types
+    /// below, and, if it declares a `default` slot, the element's content in it, drawn by
+    /// Markdown with each level's typography and each list's markers, so `<slot />` alone
+    /// draws the element as before. `egui_component/markdown.ecml` defines each set of
+    /// props as a type of the same name, for `define Props { ..Heading }`:
     ///
-    /// | Element | Props |
+    /// | Kind | Props |
     /// | --- | --- |
-    /// | `h1`–`h6` | `level: i32`, `slug: String` |
-    /// | `ol` | `start: i64` |
-    /// | `li` | `task: bool`, `checked: bool` (a task list item, and its box) |
-    /// | `pre` | `lang: Option<String>`, `code: String` |
-    /// | `blockquote` | `kind: Option<String>`: `note`, `tip`, `important`, `warning`, `caution` |
-    /// | `img` | `src: String`, `alt: String`, `title: Option<String>` |
+    /// | `Heading` | `level: u8`, `slug: String`, `text: String` |
+    /// | `List` | `ordered: bool`, `start: u64` |
+    /// | `Item` | `task: Option<bool>` (a task list item's box) |
+    /// | `CodeBlock` | `lang: Option<String>`, `code: String` |
+    /// | `BlockQuote` | `kind: Option<Alert>`, from `import type { Alert } from "egui_component"` |
+    /// | `Image` | `src: String`, `alt: String`, `title: Option<String>` |
+    /// | `Paragraph`, `Rule`, `Table` | none |
     ///
-    /// Like a package's files, the component sees only its props and `$theme`, and may
-    /// import other files. ECML elements and previews in the document are not mapped.
+    /// Like a package's files, the component sees only its props, `$theme` and what it
+    /// imports. ECML elements and previews in the document are not mapped.
+    ///
+    /// [`markdown::Element`]: crate::markdown::Element
+    /// [`ElementKind::Html`]: crate::markdown::ElementKind::Html
     #[cfg(feature = "markdown")]
-    pub fn markdown_element(mut self, element: impl Into<String>, source: Source) -> Self {
-        self.markdown_elements.push((element.into(), source));
+    pub fn markdown_element(
+        mut self,
+        element: crate::markdown::ElementKind,
+        source: Source,
+    ) -> Self {
+        self.markdown_elements.push((element, source));
         self
     }
 
