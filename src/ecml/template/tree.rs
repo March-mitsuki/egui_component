@@ -187,10 +187,25 @@ impl<'r> Compiler<'r> {
         e.attrs.remove(directive);
         Ok((condition, self.node(e, path, false)?))
     }
-    pub(super) fn node(&mut self, e: Element, path: String, root: bool) -> Result<Node, Error> {
+    pub(super) fn node(&mut self, mut e: Element, path: String, root: bool) -> Result<Node, Error> {
         #[cfg(feature = "markdown")]
         if e.tag == crate::ecml::markdown::CONTENT_TAG {
             return Ok(self.markdown_content(&e, path));
+        }
+        if e.attrs.contains_key("e-pre") {
+            if !TEXT_TAGS.contains(&e.tag.as_str()) {
+                return Err(self.error(
+                    &e,
+                    "e-pre",
+                    format!(
+                        "e-pre keeps text content as written, so it belongs on {}, not <{}>",
+                        TEXT_TAGS.join(", "),
+                        e.tag
+                    ),
+                ));
+            }
+            e.attrs.remove("e-pre");
+            e.text = escape_interpolation(&e.text);
         }
         match self.choices {
             Some(owner) if !matches!(e.tag.as_str(), "choice" | "template") => {
@@ -292,6 +307,12 @@ impl<'r> Compiler<'r> {
                 "label_style.strikethrough", ":label_style.strikethrough", "label_style.truncate", ":label_style.truncate",
                 "label_style.font_family", ":label_style.font_family",
             ],
+            #[cfg(feature = "markdown")]
+            "markdown" => &[],
+            #[cfg(not(feature = "markdown"))]
+            "markdown" => {
+                return Err(self.error(&e, "", "<markdown> needs egui_component's markdown feature"));
+            }
             "dialog" => &[
                 "e-model", "title", ":title", "aria_label", ":aria_label", "close_aria_label", ":close_aria_label",
                 "close_on_escape", ":close_on_escape", "close_on_backdrop", ":close_on_backdrop",
@@ -387,15 +408,14 @@ impl<'r> Compiler<'r> {
                 "only layout, frame, template, slot, card, scroll_area, virtual_list, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, and field accepts one control",
             ));
         }
-        if !matches!(
-            e.tag.as_str(),
-            "text" | "button" | "link" | "checkbox" | "choice"
-        ) && !e.text.trim().is_empty()
-        {
+        if !TEXT_TAGS.contains(&e.tag.as_str()) && !e.text.trim().is_empty() {
             return Err(self.error(
                 &e,
                 "",
-                "text content is only allowed inside text, button, link, checkbox and choice",
+                format!(
+                    "text content is only allowed inside {}",
+                    TEXT_TAGS.join(", ")
+                ),
             ));
         }
         let style = match schema {
@@ -415,4 +435,24 @@ impl<'r> Compiler<'r> {
             kind,
         })
     }
+}
+
+/// The tags that take text content, with interpolation.
+const TEXT_TAGS: [&str; 6] = ["text", "button", "link", "checkbox", "choice", "markdown"];
+
+/// `text` escaped so that interpolation reads it back unchanged: every `{{` gets one more
+/// backslash, and the backslashes before it are doubled.
+fn escape_interpolation(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("{{") {
+        let before = &rest[..start];
+        let slashes = before.len() - before.trim_end_matches('\\').len();
+        out.push_str(before);
+        out.extend(std::iter::repeat_n('\\', slashes + 1));
+        out.push_str("{{");
+        rest = &rest[start + 2..];
+    }
+    out.push_str(rest);
+    out
 }

@@ -244,6 +244,7 @@ impl Resolver {
                     children: vec![],
                     text: String::new(),
                     offset: 0,
+                    text_offset: 0,
                 },
             };
             return Ok(Unit {

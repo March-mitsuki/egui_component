@@ -420,6 +420,10 @@ pub(in crate::ecml) enum Kind {
     /// A mapped Markdown element's content, in its component's default slot.
     #[cfg(feature = "markdown")]
     MarkdownContent(Box<crate::ecml::markdown::ContentNode>),
+    /// `<markdown>`: Markdown written in the template, parsed once if it interpolates
+    /// nothing.
+    #[cfg(feature = "markdown")]
+    MarkdownText(Box<crate::ecml::markdown::MarkdownText>),
     Switch {
         model: Ref,
         size: Expr<&'static str>,

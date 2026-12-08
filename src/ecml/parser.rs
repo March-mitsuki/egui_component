@@ -35,6 +35,9 @@ pub(super) struct Element {
     pub children: Vec<Element>,
     pub text: String,
     pub offset: usize,
+    /// Where the text content starts in the file.
+    #[cfg_attr(not(feature = "markdown"), allow(dead_code))]
+    pub text_offset: usize,
 }
 
 /// `import Name from "./path.ecml"`: `name` becomes a tag in the importing file.
@@ -536,6 +539,7 @@ impl Parser<'_> {
                     children: vec![],
                     text: String::new(),
                     offset,
+                    text_offset: self.pos,
                 });
             }
             if self.take(">") {
@@ -548,9 +552,10 @@ impl Parser<'_> {
             let name = self.name(true)?;
             let after_name = self.pos;
             self.space();
-            if name == "e-else" || name.starts_with('#') {
-                // Bare attributes: e-else ends a conditional chain, and `#name` names the
-                // slot a <template> fills. Neither has a value.
+            if name == "e-else" || name == "e-pre" || name.starts_with('#') {
+                // Bare attributes: e-else ends a conditional chain, e-pre keeps the text
+                // content literal, and `#name` names the slot a <template> fills. None has
+                // a value.
                 if self.rest().starts_with('=') {
                     return Err(self.error(format!("{name} takes no value")));
                 }
@@ -624,6 +629,16 @@ impl Parser<'_> {
         }
         let mut children = vec![];
         let mut text = String::new();
+        let text_offset = self.pos;
+        if tag == "markdown" {
+            // Raw text, like HTML's <script>: Markdown is read as written, up to the
+            // closing tag, so `<`, `&` and comments belong to it.
+            let Some(count) = self.rest().find("</markdown") else {
+                return Err(self.error("missing </markdown>"));
+            };
+            text.push_str(&self.rest()[..count]);
+            self.pos += count;
+        }
         loop {
             if self.take("</") {
                 let closing = self.tag()?;
@@ -652,6 +667,7 @@ impl Parser<'_> {
             children,
             text,
             offset,
+            text_offset,
         })
     }
 }

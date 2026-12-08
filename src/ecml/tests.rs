@@ -7466,4 +7466,100 @@ mod expressions {
         let message = bare.err().unwrap().message;
         assert!(message.contains("task == true"), "{message}");
     }
+
+    #[test]
+    fn backslashes_escape_interpolation() {
+        let mut state = Exp {
+            name: "ada".into(),
+            ..Default::default()
+        };
+        let template = r#"<layout>
+  <text>\{{ name }}</text>
+  <text>\\{{ name }}</text>
+  <text>\\\{{ name }}</text>
+  <text>a\b {{ name }}</text>
+</layout>"#;
+        assert_eq!(
+            shown(template, &mut state),
+            ["{{ name }}", r"\ada", r"\{{ name }}", r"a\b ada"]
+        );
+    }
+
+    #[test]
+    fn e_pre_keeps_text_content_as_written() {
+        let mut state = Exp {
+            name: "ada".into(),
+            ..Default::default()
+        };
+        let template = r#"<layout>
+  <text e-pre>{{ name }} \{{ name }} \\</text>
+  <text e-pre e-if="on">hidden</text>
+  <button e-pre :aria_label="name">{{ x }}</button>
+</layout>"#;
+        assert_eq!(
+            shown(template, &mut state),
+            [r"{{ name }} \{{ name }} \\", "{{ x }}"]
+        );
+        let message = error("<layout e-pre><text>x</text></layout>");
+        assert!(message.contains("e-pre keeps text content"), "{message}");
+        let message = error(r#"<text e-pre="true">x</text>"#);
+        assert!(message.contains("e-pre takes no value"), "{message}");
+    }
+
+    #[cfg(feature = "markdown")]
+    fn joined(template: &str, state: &mut Exp) -> String {
+        shown(template, state).join("|")
+    }
+
+    #[cfg(feature = "markdown")]
+    #[test]
+    fn markdown_reads_its_content_raw_and_dedented() {
+        let mut state = Exp::default();
+        let template = "<layout>\n  <markdown>\n    # Title\n\n    A <b>bold</b> plain line.\n\n    ```\n      inner\n    ```\n  </markdown>\n</layout>";
+        let text = joined(template, &mut state);
+        assert!(text.contains("Title"), "{text}");
+        assert!(text.contains("<b>"), "HTML stays Markdown's: {text}");
+        assert!(text.contains("  inner"), "the shared indent goes: {text}");
+        assert!(!text.contains("```"), "the fence is a fence: {text}");
+    }
+
+    #[cfg(feature = "markdown")]
+    #[test]
+    fn markdown_interpolates_markdown_and_reparses_on_change() {
+        let ctx = egui::Context::default();
+        let mut view = load("<markdown>Hi {{ name }}, \\{{ kept }}</markdown>").unwrap();
+        let mut state = Exp {
+            name: "**ada**".into(),
+            ..Default::default()
+        };
+        let text = texts(&output(&ctx, &mut view, &mut state, vec![])).join("|");
+        assert!(text.contains("Hi ada, {{ kept }}"), "{text}");
+        state.name = "`bob`".into();
+        let text = texts(&output(&ctx, &mut view, &mut state, vec![])).join("|");
+        assert!(text.contains("bob") && !text.contains('`'), "{text}");
+        // A document Markdown cannot parse shows as written.
+        state.name = "---\nnot a pair\n---".into();
+        let text = texts(&output(&ctx, &mut view, &mut state, vec![])).join("|");
+        assert!(text.contains("not a pair"), "{text}");
+        assert!(text.contains("---"), "{text}");
+    }
+
+    #[cfg(feature = "markdown")]
+    #[test]
+    fn markdown_errors_point_into_the_template() {
+        let error = load("<layout>\n  <markdown>\n    Text.\n\n    ```rust file=x.rs\n    ```\n  </markdown>\n</layout>")
+            .err()
+            .unwrap();
+        assert_eq!((error.line, error.column), (5, 5), "{error}");
+        assert!(error.message.contains("shows no files"), "{error}");
+        let message = error_of("<markdown>x</markdown");
+        assert!(message.contains("expected </markdown>"), "{message}");
+        let message = error_of("<markdown>x");
+        assert!(message.contains("missing </markdown>"), "{message}");
+    }
+
+    #[cfg(feature = "markdown")]
+    fn error_of(template: &str) -> String {
+        error(template)
+    }
 }

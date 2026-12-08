@@ -214,10 +214,14 @@ A button with only an icon. `aria_label` is required.
 - Sources work like `ecml::source!`, which also takes `.md` files: embedded in
   release and wasm builds, reloaded on save in native debug builds, with imports,
   `file=` files and mapped components.
+- The other way round, a template draws Markdown with the `<markdown>` element,
+  written inside it or interpolated, as in `<markdown>{{ m.text }}</markdown>`; see
+  "The markdown element" in [ECML_DESIGN.md](ECML_DESIGN.md). It is Markdown alone, with no ECML
+  inside.
 - Not in the first version: `{{ }}` interpolation in prose, inline elements inside
-  a paragraph, Markdown inside ECML slots, and registering components on the
-  builder for documents to use without an import (MDX's provider also does that;
-  ECML components come from imports and packages only).
+  a paragraph, ECML inside `<markdown>`, and registering components on the builder
+  for documents to use without an import (MDX's provider also does that; ECML
+  components come from imports and packages only).
 
 ### Component mapping in ECML
 
@@ -269,7 +273,8 @@ define Slots { default }
   the element in the document, as `(in <li> at docs/page.md:3:3)`.
 - ECML inside a mapped element's content, such as an element in a list item, runs
   as anywhere else in the document.
-- ECML elements and HTML are not mapped.
+- ECML elements and HTML are not mapped, and neither is the content of a
+  template's `<markdown>` element, which is drawn the default way.
 
 ## Layer 3: the gallery
 

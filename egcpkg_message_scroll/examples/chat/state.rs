@@ -30,7 +30,7 @@ pub struct State {
 }
 
 /// The assistant's replies, in Markdown: `rust_chat` draws them with
-/// `egui_component::markdown`, and `chat` shows them as text, which reads the same.
+/// `egui_component::markdown`, and `chat` with ECML's `<markdown>`.
 const REPLIES: [&str; 3] = [
     "Streaming replies are where scroll handling usually breaks. While you are at the \
      bottom, the list **follows each new line** as it arrives, so the latest text always \

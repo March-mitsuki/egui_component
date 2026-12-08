@@ -58,6 +58,13 @@ pub(in crate::ecml) struct ContentNode {
     pub block: usize,
     pub scope: Scope,
 }
+/// A `<markdown>` element's content.
+pub(in crate::ecml) enum MarkdownText {
+    /// Content without interpolation, parsed when the template loads.
+    Static(Arc<Doc>),
+    /// Content with interpolation, parsed again when the text it makes changes.
+    Dynamic(Vec<crate::ecml::template::TextPart>),
+}
 /// The ECML a part of a document draws: the whole document, or a mapped element's
 /// content. Each part owns the nodes inside it, down to the next mapped element.
 #[derive(Default)]

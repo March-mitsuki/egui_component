@@ -2,8 +2,8 @@
 //! the instances of the components its elements are mapped to.
 use super::*;
 use crate::ecml::markdown::{
-    CONTENT_TAG, ContentNode, MarkdownNode, MarkdownUnit, PropArg, Scope, block_index,
-    element_name, element_props, preview_index, sample,
+    CONTENT_TAG, ContentNode, MarkdownNode, MarkdownText, MarkdownUnit, PropArg, Scope,
+    block_index, element_name, element_props, preview_index, sample,
 };
 use crate::markdown::Outline;
 use std::sync::Arc;
@@ -188,6 +188,7 @@ impl<'r> Compiler<'r> {
             children: vec![],
             text: String::new(),
             offset,
+            text_offset: 0,
         };
         // The content goes to the default slot, if the component has one.
         let mut slots = HashMap::new();
@@ -210,6 +211,7 @@ impl<'r> Compiler<'r> {
                     children: vec![],
                     text: String::new(),
                     offset: 0,
+                    text_offset: 0,
                 }],
             );
             self.markdown_contents.insert(
@@ -242,4 +244,66 @@ impl<'r> Compiler<'r> {
             kind: Kind::MarkdownContent(Box::new(content)),
         }
     }
+}
+
+impl Compiler<'_> {
+    /// `<markdown>`: its content, dedented. Content without interpolation is parsed now,
+    /// so its errors point into the template.
+    pub(super) fn markdown_text(&self, e: &Element) -> Result<Kind, Error> {
+        let (source, lines) = dedent(&e.text);
+        let parts = self.text(e, "", &source)?;
+        let text = match parts.as_slice() {
+            [TextPart::Literal(source)] => {
+                let doc = crate::markdown::Doc::parse_with(source, &|_| {
+                    Err("is not available in <markdown>, which shows no files".to_owned())
+                })
+                .map_err(|error| {
+                    let line = error.line.clamp(1, lines.len().max(1)) - 1;
+                    let at = e.text_offset + lines.get(line).copied().unwrap_or(0);
+                    self.error_at(self.frame, at, error.message)
+                })?;
+                MarkdownText::Static(Arc::new(doc))
+            }
+            _ => MarkdownText::Dynamic(parts),
+        };
+        Ok(Kind::MarkdownText(Box::new(text)))
+    }
+}
+
+/// `text` without the indent all its nonblank lines share and without blank lines at
+/// either end, as `indoc!` does; and, for each line left, where it starts in `text`.
+fn dedent(text: &str) -> (String, Vec<usize>) {
+    let mut lines = vec![];
+    let mut start = 0;
+    for line in text.split('\n') {
+        lines.push((start, line.strip_suffix('\r').unwrap_or(line)));
+        start += line.len() + 1;
+    }
+    let blank = |line: &str| line.trim().is_empty();
+    let first = lines
+        .iter()
+        .position(|(_, l)| !blank(l))
+        .unwrap_or(lines.len());
+    let last = lines
+        .iter()
+        .rposition(|(_, l)| !blank(l))
+        .map_or(first, |i| i + 1);
+    let lines = &lines[first..last];
+    let indent = lines
+        .iter()
+        .filter(|(_, l)| !blank(l))
+        .map(|(_, l)| l.len() - l.trim_start_matches([' ', '\t']).len())
+        .min()
+        .unwrap_or(0);
+    let mut out = String::new();
+    let mut starts = vec![];
+    for (i, (start, line)) in lines.iter().enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        let cut = if blank(line) { line.len() } else { indent };
+        out.push_str(&line[cut..]);
+        starts.push(start + cut);
+    }
+    (out, starts)
 }

@@ -62,7 +62,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 - 表达式的语义和名字跟随 Rust，拼写跟随标记语言。跟随 Rust：类型严格、不做隐式转换、没有真假值（truthiness）、唯一的方法是 Rust 的 `unwrap_or`、`==` 比 `&&` 和 `||` 优先。跟随标记语言：关键字小写（`true`、`false`、`none`），文本用单引号，用 `cond ? a : b` 选择值。需要 `Option` 的地方给出一个值时，它被当作 `Some(值)`，所以模板里从不写 `Some(...)`。新语法同样遵守这两条。
 - 未知标签/属性、重复项、非法值、未注册名称和类型/读写能力不匹配必须报错，不得静默忽略未支持语法或进行有损转换。
 
-自定义语法要求一个根节点，属性值必须带引号；不带值的只有 `e-else`、`#name` 和 bool 简写（见下文）。根节点之前只能写注释、`import` 行和 `define` 块（见“组件”）。支持自闭合节点、文本、注释，以及五种具名实体（`amp`、`lt`、`gt`、`quot`、`apos`）。与 HTML 相同，不构成 `&名称;` 的 `&` 按字面处理，所以条件里的 `a && b` 不需要转义。名称段使用 ASCII 字母或下划线开头，后续允许字母、数字、下划线和连字符；属性路径可用点号连接名称段，并可带 `:`/`@`/`#` 前缀；标签名只有 Rust 控件的 `x-alias.name` 可以带点号。`true`、`false` 和 `none` 是保留的字面量：已注册的 binding、handler、list、控件以及 `e-for` 的别名都不能使用这些名字。每个文件上限 256 KiB、最多 64 层节点；一个文件及其引入的全部文件（包括包里的文件）最多 256 个。错误包含文件、行、列；文本插值错误目前定位到所属节点。
+自定义语法要求一个根节点，属性值必须带引号；不带值的只有 `e-else`、`e-pre`、`#name` 和 bool 简写（见下文）。根节点之前只能写注释、`import` 行和 `define` 块（见“组件”）。支持自闭合节点、文本、注释，以及五种具名实体（`amp`、`lt`、`gt`、`quot`、`apos`）。与 HTML 相同，不构成 `&名称;` 的 `&` 按字面处理，所以条件里的 `a && b` 不需要转义。`<markdown>` 的内容和 HTML 的 `<script>` 一样是原始文本：一直读到 `</markdown>`，不含元素，也不解码实体。名称段使用 ASCII 字母或下划线开头，后续允许字母、数字、下划线和连字符；属性路径可用点号连接名称段，并可带 `:`/`@`/`#` 前缀；标签名只有 Rust 控件的 `x-alias.name` 可以带点号。`true`、`false` 和 `none` 是保留的字面量：已注册的 binding、handler、list、控件以及 `e-for` 的别名都不能使用这些名字。每个文件上限 256 KiB、最多 64 层节点；一个文件及其引入的全部文件（包括包里的文件）最多 256 个。错误包含文件、行、列；文本插值错误目前定位到所属节点。
 
 ### bool 简写
 
@@ -304,6 +304,17 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 - `==` 和 `!=` 接受 `Option`：和 `none` 比；和它类型的值比，这个值被当作 `Some(值)`（`kind` 为 none 时 `kind == 'tip'` 为假）；或者和另一个 `Option` 比。不是 `Option` 的一边和 `none` 比较会报错：它永远不是 none。
 - `<`、`<=`、`>`、`>=` 接受数字和 `String`，顺序与 Rust 相同（文本按字节比较；`NaN` 的比较结果为假）。`Option` 会报错，而不是采用 Rust 的"none 最小"：写成 `limit.unwrap_or(0) < 3`。bool 在这里没有顺序。
 - `name.unwrap_or(value)` 就是 `Option::unwrap_or`：有值时取值，none 时取 `value`，类型是 `Option` 里的类型。`value` 是该类型的字面量；需要计算的默认值放在 Rust getter 里。它可以用在该类型的值能用的任何地方：插值、`:` 属性、prop、比较，以及 `Option<bool>` 的条件。用在不是 `Option` 的名字上会报错；它是 ECML 唯一的方法，其他调用都会报错。
+
+## 插值转义与 e-pre
+
+```html
+<text>Write \{{ name }} to show a name</text>    <!-- Write {{ name }} to show a name -->
+<text>C:\\{{ dir }}</text>                       <!-- C:\ 后接 dir -->
+<text e-pre>{{ not interpolated }}</text>
+```
+
+- 和 Handlebars 一样，紧挨在 `{{` 前的反斜杠用来转义：每两个算一个反斜杠，剩下一个时这个 `{{` 按字面显示。所以 `\{{` 是 `{{`，`\\{{ x }}` 是一个反斜杠后接 `x`。其他位置的反斜杠都是普通文本。所有会插值的地方都是这样：文本内容、文本属性、String prop 常量、`<markdown>` 的内容，以及 `:` 属性里的 `'text'`；后者先去掉引号里的转义，所以要写 `'\\{{'` 才得到 `{{`。
+- `e-pre` 和 Vue 的 `v-pre` 一样，让元素的文本内容保持原样：不插值，也不处理转义。它不带值，只能写在有文本内容的元素上（`text`、`button`、`link`、`checkbox`、`choice`、`markdown`）；元素的属性和指令照常生效。
 
 ## 组件（import、props 与 slot）
 
@@ -874,6 +885,24 @@ View::<State>::builder()
 - ECML 元素在 Markdown 解析文件之前被扫描出来。每个元素替换为行数相同的注释，因此 Markdown 的行号以及 ECML 的行号和列号都与文件一致，两者的错误都指向文件中的位置。
 - 映射的组件像一个匿名包一样注册，以应用注册的包为依赖：它能看到自己的 prop 和 `$theme`，看不到应用的名字，它自己的 import 路径相对于它所在的位置。它的 prop 在 builder 加载时、任何文档使用之前就与元素的 prop 对照检查。实例在编译期按元素创建，计入实例数上限；内容作为一个内部节点传入默认 slot，该节点用一次独立的 Markdown 绘制来绘制那个块的子元素。
 - 热更新覆盖 `.md` 文件、它的 import、它的 `file=` 文件和映射的组件；`View::replace` 替换 `.md` 的文本。
+
+### markdown 元素
+
+`<markdown>` 用 `markdown` 的 `Style::new(theme)` 绘制写在模板里的 Markdown：
+
+```html
+<markdown>{{ m.text }}</markdown>
+<markdown>
+  ## Shortcuts
+
+  Press `Ctrl` + `S` to save {{ name }}.
+</markdown>
+```
+
+- 内容是直到 `</markdown>` 的原始文本，所以 `<`、`&` 和注释都属于 Markdown。和 `indoc!` 一样，去掉所有非空行共同的缩进以及首尾的空行。
+- `{{ }}` 会插值，插入的值按 Markdown 解析：`{{ m.text }}` 绘制消息的 Markdown，而不是它的源码。`\{{` 和 `e-pre` 的转义规则与文本相同。
+- 没有插值的内容在模板加载时解析，错误（`<markdown>` 不显示文件，所以 `file=` 代码块会报错；或者格式不对的 front matter）指向模板中的位置。有插值的内容只在生成的文本变化时重新解析，无法解析时按纯文本显示。
+- 它只是 Markdown：里面的 HTML 不是 ECML，`markdown_element` 映射的元素也按默认方式绘制。
 
 ## 扩展 ECML
 

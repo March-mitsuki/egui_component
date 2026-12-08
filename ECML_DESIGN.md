@@ -115,11 +115,13 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
   perform lossy conversions.
 
 The custom grammar requires one root and quoted attribute values; only `e-else`,
-`#name` and the bool shorthand (below) are written without a value. Before the root
+`e-pre`, `#name` and the bool shorthand (below) are written without a value. Before the root
 come only comments, `import` lines and `define` blocks (see Components). It
 supports self-closing elements, text, comments, and five named entities
 (`amp`, `lt`, `gt`, `quot`, `apos`). As in HTML, an `&` that does not start
-`&name;` is literal, so conditions write `a && b` without escaping. Names use ASCII segments starting with a letter
+`&name;` is literal, so conditions write `a && b` without escaping. `<markdown>`'s
+content is raw text, as with HTML's `<script>`: it runs to `</markdown>` with no
+elements and no entities. Names use ASCII segments starting with a letter
 or underscore, followed by letters, digits, underscores or hyphens; attribute
 paths may join segments with dots, with optional `:`/`@`/`#` prefixes; among tag
 names only a Rust widget's `x-alias.name` has dots. `true`, `false` and `none` are
@@ -584,6 +586,25 @@ conditional sibling, or on the root; a value on `e-else`; an empty, unknown or
 non-bool condition; several conditional directives on one element; a
 conditional directive together with `e-for`; any other attribute or text on a
 template.
+
+## Escaping interpolation and e-pre
+
+```html
+<text>Write \{{ name }} to show a name</text>    <!-- Write {{ name }} to show a name -->
+<text>C:\\{{ dir }}</text>                       <!-- C:\ and then dir -->
+<text e-pre>{{ not interpolated }}</text>
+```
+
+- Backslashes right before `{{` escape it, as in Handlebars: each pair is one
+  backslash, and an odd one left over makes the `{{` literal. So `\{{` is `{{`
+  and `\\{{ x }}` is a backslash and then `x`. Backslashes anywhere else are
+  text. This holds wherever text interpolates: text content, text attributes,
+  String prop constants, `<markdown>` content, and `'text'` in `:` attributes,
+  where the quotes unescape first, so `'\\{{'` is `{{`.
+- `e-pre`, like Vue's `v-pre`, keeps an element's text content as written: no
+  interpolation and no escapes. It takes no value and only goes on elements with
+  text content (`text`, `button`, `link`, `checkbox`, `choice`, `markdown`); its
+  attributes and directives still work.
 
 ## Components (import, props and slots)
 
@@ -1773,6 +1794,32 @@ View::<State>::builder()
   draws that block's children with a Markdown pass of its own.
 - Hot reload covers the `.md` file, its imports, its `file=` files and the mapped
   components; `View::replace` replaces the `.md` text.
+
+### The markdown element
+
+`<markdown>` draws Markdown written in a template, with `markdown`'s
+`Style::new(theme)`:
+
+```html
+<markdown>{{ m.text }}</markdown>
+<markdown>
+  ## Shortcuts
+
+  Press `Ctrl` + `S` to save {{ name }}.
+</markdown>
+```
+
+- Its content is raw text up to `</markdown>`, so `<`, `&` and comments are
+  Markdown's. The indent every nonblank line shares and blank lines at either end
+  go, as with `indoc!`.
+- `{{ }}` interpolates, and the values are Markdown: `{{ m.text }}` draws a
+  message's Markdown, not its source. `\{{` and `e-pre` escape as in text.
+- Content without interpolation is parsed when the template loads; its errors (a
+  `file=` code block, which `<markdown>` does not show, or a bad front matter)
+  point into the template. Content with interpolation is parsed again only when
+  the text it makes changes, and if it cannot be parsed it shows as plain text.
+- It is Markdown alone: HTML inside is not ECML, and the elements
+  `markdown_element` maps are drawn the default way.
 
 ## Extending ECML
 

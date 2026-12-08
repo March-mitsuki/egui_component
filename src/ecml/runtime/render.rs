@@ -114,6 +114,10 @@ pub(super) fn render<S: 'static>(
                 Kind::MarkdownContent(_) => {
                     Some(super::markdown::render_content(node, ui, theme, rt, access))
                 }
+                #[cfg(feature = "markdown")]
+                Kind::MarkdownText(_) => {
+                    Some(super::markdown::render_text(node, ui, theme, rt, access))
+                }
             };
             if response.as_ref().is_some_and(egui::Response::has_focus) {
                 rt.focus_inside = true;

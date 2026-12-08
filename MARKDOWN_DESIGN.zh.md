@@ -138,7 +138,8 @@ import IconButtonDemo from "./demos/icon_button.ecml"
 - ` ```ecml preview ` 代码块显示代码，并在下方显示同一段代码的实时效果。没有 `preview` 时只是高亮的代码。预览不作为 `pre` 参与映射。
 - `file=` 代码块与 import 一样，相对于 `.md` 文件、从源的文件中读取，不使用 `ParseOptions::include`。
 - 源文件与 `ecml::source!` 相同（它也接受 `.md` 文件）：release 和 wasm 构建中嵌入二进制，原生 debug 构建中保存时重新加载，被 import 的文件、`file=` 文件和映射的组件也一样。
-- 第一版不包括：正文中的 `{{ }}` 插值、段落内的行内元素、ECML slot 中的 Markdown，以及在 builder 上注册组件、让文档不写 import 就能使用（MDX 的 provider 也有这个作用；ECML 的组件只来自 import 和包）。
+- 反过来，模板用 `<markdown>` 元素绘制 Markdown，可以直接写在里面，也可以插值，例如 `<markdown>{{ m.text }}</markdown>`；见 [ECML_DESIGN.zh.md](ECML_DESIGN.zh.md) 的"markdown 元素"。它只是 Markdown，里面没有 ECML。
+- 第一版不包括：正文中的 `{{ }}` 插值、段落内的行内元素、`<markdown>` 中的 ECML，以及在 builder 上注册组件、让文档不写 import 就能使用（MDX 的 provider 也有这个作用；ECML 的组件只来自 import 和包）。
 
 ### ECML 中的组件映射
 
@@ -178,7 +179,7 @@ define Slots { default }
   组件声明自己用到的 prop，是上表的子集。声明了列表之外的 prop 或类型不符时，builder 加载时报错，并指出组件文件。组件用 ECML 的比较判断 `Option` prop，例如 `e-if="kind == 'warning'"` 或 `e-if="task == true"`，用 `unwrap_or` 显示它们。
 - 映射的组件是普通的 ECML 组件：与包里的文件一样，只能看到自己的 prop 和 `$theme`，也可以 import 其他组件。组件内的错误会指出文档中的元素，例如 `(in <li> at docs/page.md:3:3)`。
 - 映射元素内容中的 ECML（例如列表项中的元素）与文档其他位置一样运行。
-- ECML 元素和 HTML 不参与映射。
+- ECML 元素和 HTML 不参与映射，模板中 `<markdown>` 元素的内容也不参与映射，按默认方式绘制。
 
 ## 第三层：Gallery
 

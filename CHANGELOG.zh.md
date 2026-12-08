@@ -30,6 +30,9 @@
 - `<virtual_list>` 原先是未知标签，现在是元素：只绘制它里面的 `e-for` 循环（直接放置，或经过 `template`、`slot`、`e-if`）中位于外层滚动区域视口附近的行。放在其他元素里的循环会全部绘制。行高可以各不相同：每行绘制时测量，测量前按估算值。`overscan` 和 `estimated_height` 是 `f32`；`anchor`（默认 `true`）在 `<scroll_area>` 里、视口上方的行高度变化时保持视口内容不动。对应的 Rust 组件是新增的 `components::virtual_list`，在 `scroll_area::render` 里传入列表、key 闭包和行闭包使用。锚定需要本库的 `scroll_area`；在 `egui::ScrollArea` 里列表仍然虚拟化，但不做锚定。
 - 开启 `markdown` feature 时，`Builder::load_markdown(source)` 把 `.md` 文件作为 View 的根文件加载，文件中可以写 ECML。位于行首的元素是 ECML，在原位置用 builder 上的 binding 和 handler 绘制；front matter 中的 `import` 行引入组件，路径相对于 `.md` 文件；```` ```ecml preview ```` 代码块显示代码并在下方绘制它；`file=` 代码块相对于该文件读取。错误指向 `.md` 文件中的行和列，原生 debug 构建在保存时重新加载该文件、它的 import 和 `file=` 文件。`ecml::source!` 为此也接受 `.md` 文件。详见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md) 的第二层。
 - `Builder::markdown_element(name, source)` 为 builder 加载的文档把 Markdown 元素（`h1`–`h6`、`p`、`hr`、`table`、`ul`、`ol`、`li`、`pre`、`blockquote`、`img`）映射为 ECML 组件，类似 MDX 的 `MDXProvider`。组件接收元素的 prop（例如标题的 `level: i32` 和 `slug: String`，列表项的 `task: Option<bool>`，块引用的 `kind: Option<String>`），声明了默认 slot 时还会在其中接收元素的内容。它与包里的文件一样，只能看到自己的 prop 和 `$theme`；声明了元素不传的 prop 或类型不符时报错，并指出组件文件。
+- 所有会插值的地方，紧挨在 `{{` 前的反斜杠现在会像 Handlebars 一样转义它：`\{{` 显示 `{{`，`\\{{ x }}` 显示一个反斜杠后接 `x`。以前反斜杠是普通文本，`{{` 总是插值，所以在插值前紧挨着写反斜杠的文本现在需要写两个。其他位置的反斜杠不受影响。
+- `e-pre` 以前是未知属性，现在是一个指令，和 Vue 的 `v-pre` 一样：写在有文本内容的元素（`text`、`button`、`link`、`checkbox`、`choice`、`markdown`）上时，内容按原样显示，不插值也不处理转义。
+- 开启 `markdown` feature 时，`<markdown>` 以前是未知标签，现在是用 `markdown` 的 `Style::new(theme)` 绘制 Markdown 的元素：`<markdown>{{ m.text }}</markdown>` 绘制一个值里的 Markdown，也可以直接在标签里写 Markdown。内容是直到 `</markdown>` 的原始文本，所以 `<`、`&` 和注释都属于 Markdown，各行共同的缩进会去掉。没有插值的内容在模板加载时解析，错误指向模板中的位置；有插值的内容在文本变化时重新解析，无法解析时按纯文本显示。里面的 HTML 不是 ECML，`markdown_element` 的映射也不作用于它。
 
 ## 0.4.0
 

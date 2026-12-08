@@ -2,10 +2,11 @@
 //! elements in place.
 use super::eval::{Access, Runtime};
 use super::render::render;
-use crate::ecml::markdown::{DOC_KEY, Scope, block_index, preview_index};
+use crate::ecml::markdown::{DOC_KEY, MarkdownText, Scope, block_index, preview_index};
 use crate::ecml::template::{Kind, Node};
 use crate::{markdown as md, theme::Theme};
 use std::cell::RefCell;
+use std::sync::Arc;
 
 /// The id the document keeps its egui state under: the same for the whole document
 /// and for the content of its mapped elements, drawn apart.
@@ -61,6 +62,64 @@ pub(super) fn render_content<S: 'static>(
         md::Options::default(),
         &map,
     )
+}
+
+/// `<markdown>`: Markdown alone, with no ECML inside. Content with interpolation is
+/// parsed again only when its text changes; if it cannot be parsed (a `file=` block,
+/// or a front matter that is not `key: value` lines), it shows as plain text.
+pub(super) fn render_text<S: 'static>(
+    node: &Node,
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    rt: &mut Runtime<'_, S>,
+    access: &mut Access<'_, S>,
+) -> egui::Response {
+    let Kind::MarkdownText(text) = &node.kind else {
+        unreachable!()
+    };
+    let id = rt.instance.with(&node.key).with("ecml_markdown");
+    let draw = |ui: &mut egui::Ui, doc: &md::Doc| {
+        md::render_with_id(
+            ui,
+            id,
+            doc,
+            md::Style::new(theme),
+            md::Options::default(),
+            &|_, _, _| false,
+        )
+        .response
+    };
+    match &**text {
+        MarkdownText::Static(doc) => draw(ui, doc),
+        MarkdownText::Dynamic(parts) => {
+            let source = rt.text(access, parts);
+            let cache = id.with("parsed");
+            let parsed = ui
+                .data(|d| d.get_temp::<Arc<Parsed>>(cache))
+                .filter(|p| p.source == source)
+                .unwrap_or_else(|| {
+                    let doc = md::Doc::parse(&source, md::ParseOptions::default()).ok();
+                    let parsed = Arc::new(Parsed { source, doc });
+                    ui.data_mut(|d| d.insert_temp(cache, Arc::clone(&parsed)));
+                    parsed
+                });
+            match &parsed.doc {
+                Some(doc) => draw(ui, doc),
+                None => crate::components::text::render(
+                    ui,
+                    &parsed.source,
+                    crate::components::text::Style::new(theme),
+                    Default::default(),
+                ),
+            }
+        }
+    }
+}
+
+/// A `<markdown>` element's last text, and its document if it parsed.
+struct Parsed {
+    source: String,
+    doc: Option<md::Doc>,
 }
 
 type State<'s, 'a, 'b, S> = RefCell<(&'s mut Runtime<'a, S>, &'s mut Access<'b, S>)>;

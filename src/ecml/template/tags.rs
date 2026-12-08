@@ -198,6 +198,8 @@ impl<'r> Compiler<'r> {
                     double_click,
                 }
             }
+            #[cfg(feature = "markdown")]
+            "markdown" => self.markdown_text(&e)?,
             "button" => {
                 let size = self.value(&e, "size", ButtonSize::Md, &words("size", BUTTON_SIZES))?;
                 let variant = self.value(

@@ -391,12 +391,24 @@ impl<'r> Compiler<'r> {
             (None, None) => Ok(None),
         }
     }
+    /// Text with `{{ name }}` interpolations. Backslashes right before `{{` escape it, as
+    /// in Handlebars: each pair is one backslash, and an odd one left over makes the `{{`
+    /// literal, so `\{{` is `{{` and `\\{{ x }}` is a backslash and then `x`.
     pub(super) fn text(&self, e: &Element, attr: &str, raw: &str) -> Result<Vec<TextPart>, Error> {
         let mut parts = vec![];
+        let mut literal = String::new();
         let mut remaining = raw;
         while let Some(start) = remaining.find("{{") {
-            parts.push(TextPart::Literal(remaining[..start].into()));
+            let before = &remaining[..start];
+            let slashes = before.len() - before.trim_end_matches('\\').len();
+            literal.push_str(&before[..start - slashes]);
+            literal.extend(std::iter::repeat_n('\\', slashes / 2));
             remaining = &remaining[start + 2..];
+            if slashes % 2 == 1 {
+                literal.push_str("{{");
+                continue;
+            }
+            parts.push(TextPart::Literal(std::mem::take(&mut literal)));
             let Some(end) = remaining.find("}}") else {
                 return Err(self.error(e, attr, "unclosed text interpolation"));
             };
@@ -407,7 +419,8 @@ impl<'r> Compiler<'r> {
             );
             remaining = &remaining[end + 2..];
         }
-        parts.push(TextPart::Literal(remaining.into()));
+        literal.push_str(remaining);
+        parts.push(TextPart::Literal(literal));
         Ok(parts)
     }
     /// The `Style` field attributes `e` writes, in the order `schema` applies them.

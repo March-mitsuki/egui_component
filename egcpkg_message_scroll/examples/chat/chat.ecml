@@ -34,7 +34,7 @@ import MessageComposer from "egcpkg_message_scroll/message_composer.ecml"
             <Bubble e-if="m.mine" mine>
                 <text>{{ m.text }}</text>
             </Bubble>
-            <text e-else>{{ m.text }}</text>
+            <markdown e-else>{{ m.text }}</markdown>
         </Message>
 
         <template #footer>
