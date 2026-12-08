@@ -14,7 +14,7 @@ use super::{
     parse::{Block, BlockKind, Inlines},
 };
 use crate::{
-    components::{checkbox, link, request, separator},
+    components::{checkbox, link, request, scroll_area, separator},
     consts::FONT_MANAGER,
     font::weight::FontWeight,
 };
@@ -93,6 +93,7 @@ pub(crate) fn render_with_id(
 /// another mapping function: for a mapped element whose drawing is not a Rust closure,
 /// such as an ECML component, which draws its content later and apart. `id` is the
 /// document's, from [`render_with_id`]. Draws nothing for an unknown block.
+#[cfg_attr(not(feature = "ecml"), allow(dead_code))]
 pub(crate) fn render_content(
     ui: &mut Ui,
     id: Id,
@@ -134,6 +135,7 @@ pub(crate) fn render_content(
 
 /// A block element of a [`Doc`] and the block elements inside it, for code that
 /// prepares drawings of its own before [`render`], such as ECML's mapped elements.
+#[cfg_attr(not(feature = "ecml"), allow(dead_code))]
 pub(crate) struct Outline<'a> {
     pub id: usize,
     /// Where the block starts in the source.
@@ -170,6 +172,7 @@ pub(crate) fn outline(blocks: &[Block]) -> Vec<Outline<'_>> {
 }
 
 /// The block with id `id` among `blocks` and the blocks inside them.
+#[cfg_attr(not(feature = "ecml"), allow(dead_code))]
 fn find(blocks: &[Block], id: usize) -> Option<&Block> {
     blocks.iter().find_map(|block| {
         if block.id == id {
@@ -257,6 +260,7 @@ pub struct Children<'a> {
     content: Content<'a>,
     cx: Cx,
     /// The block the content belongs to.
+    #[cfg_attr(not(feature = "ecml"), allow(dead_code))]
     block: &'a Block,
 }
 
@@ -322,12 +326,14 @@ impl Children<'_> {
 
     /// The id of the block being mapped, unique within its document, for
     /// [`render_content`].
+    #[cfg_attr(not(feature = "ecml"), allow(dead_code))]
     pub(crate) fn block(&self) -> usize {
         self.block.id
     }
 
     /// A code block's info string after the language, as written: ```` ```ecml preview ````
     /// has `preview`. Empty for other blocks.
+    #[cfg_attr(not(feature = "ecml"), allow(dead_code))]
     pub(crate) fn code_info(&self) -> &str {
         match &self.block.kind {
             BlockKind::CodeBlock { info, .. } => info,
@@ -336,6 +342,7 @@ impl Children<'_> {
     }
 
     /// Draws a code block the default way, for a mapping that draws more beside it.
+    #[cfg_attr(not(feature = "ecml"), allow(dead_code))]
     pub(crate) fn code_block(&self, ui: &mut Ui, lang: Option<&str>, code: &str) {
         self.renderer.code_block(ui, self.block.id, lang, code);
     }
@@ -561,9 +568,11 @@ impl<'a> Renderer<'a> {
             .inner_margin(style.code_block_padding)
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                egui::ScrollArea::horizontal()
-                    .id_salt(self.id.with(("code", id)))
-                    .show(ui, |ui| {
+                scroll_area::render(
+                    ui,
+                    self.id.with(("code", id)),
+                    scroll_area::ScrollAxes::Horizontal,
+                    |ui| {
                         #[cfg(feature = "code")]
                         {
                             let code_style = crate::components::code::Style {
@@ -592,7 +601,10 @@ impl<'a> Renderer<'a> {
                                     .extend(),
                             );
                         }
-                    });
+                    },
+                    style.scroll_area.clone(),
+                    scroll_area::Options::default(),
+                );
             });
     }
 
@@ -615,9 +627,11 @@ impl<'a> Renderer<'a> {
             weight: FontWeight::Bold.max(body.weight),
             ..body
         };
-        egui::ScrollArea::horizontal()
-            .id_salt(self.id.with(("table", id)))
-            .show(ui, |ui| {
+        scroll_area::render(
+            ui,
+            self.id.with(("table", id)),
+            scroll_area::ScrollAxes::Horizontal,
+            |ui| {
                 egui::Frame::new()
                     .stroke(style.table_stroke)
                     .inner_margin(8)
@@ -644,10 +658,11 @@ impl<'a> Renderer<'a> {
                                     row(ui, cells, body);
                                 }
                             });
-                    })
-            })
-            .inner
-            .response
+                    });
+            },
+            style.scroll_area.clone(),
+            scroll_area::Options::default(),
+        )
     }
 
     /// Lays out text as one galley, so it wraps and selects as one label does, with links

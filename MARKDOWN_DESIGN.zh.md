@@ -59,6 +59,7 @@ markdown::render(
 | 列表和任务列表 | 带标记的 `text`；任务项显示只读的 checkbox |
 | 引用块 | 带强调色边框的 `frame`；提示块使用对应类型的颜色和标题（“Note”“Tip”等） |
 | 表格 | egui 的 grid，使用主题颜色 |
+| 比文档宽的代码块和表格 | `scroll_area`，横向滚动（`Style::scroll_area`） |
 | 分隔线 | `separator` |
 | 图片 | `egui::Image`，通过应用安装的加载器加载 |
 | 链接 | 在文字中按 `link` 的颜色和下划线（`Style::link`）绘制；见下文 |

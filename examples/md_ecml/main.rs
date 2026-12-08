@@ -13,7 +13,7 @@ mod cjk_font;
 /// The state, also shown on the page by a ```` file= ```` block.
 #[path = "demos/state.rs"]
 mod state;
-use egui_component::{ecml, theme::UiTheme};
+use egui_component::{components::scroll_area, ecml, theme::UiTheme};
 use state::State;
 
 struct App {
@@ -31,9 +31,16 @@ impl eframe::App for App {
             &self.theme.light
         };
         egui::CentralPanel::default().show(ui, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                self.view.show(ui, theme, &mut self.state);
-            });
+            scroll_area::render(
+                ui,
+                "page",
+                scroll_area::ScrollAxes::Vertical,
+                |ui| {
+                    self.view.show(ui, theme, &mut self.state);
+                },
+                scroll_area::Style::new(theme).auto_shrink([false, false]),
+                Default::default(),
+            );
         });
     }
 }

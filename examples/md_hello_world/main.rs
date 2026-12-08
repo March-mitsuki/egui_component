@@ -6,7 +6,7 @@
 //! "Dynamic fonts" in the README.
 #[path = "../shared/cjk_font.rs"]
 mod cjk_font;
-use egui_component::{markdown, theme::UiTheme};
+use egui_component::{components::scroll_area, markdown, theme::UiTheme};
 
 struct App {
     /// Parsed once: parse again only when the source changes.
@@ -28,17 +28,24 @@ fn show(ui: &mut egui::Ui, theme: &UiTheme, doc: &markdown::Doc) {
         &theme.light
     };
     egui::CentralPanel::default().show(ui, |ui| {
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            markdown::render(
-                ui,
-                "hello",
-                doc,
-                markdown::Style::new(theme),
-                markdown::Options::default(),
-                // Draw every element the default way; see md_component_mapping.
-                |_, _, _| false,
-            );
-        });
+        scroll_area::render(
+            ui,
+            "page",
+            scroll_area::ScrollAxes::Vertical,
+            |ui| {
+                markdown::render(
+                    ui,
+                    "hello",
+                    doc,
+                    markdown::Style::new(theme),
+                    markdown::Options::default(),
+                    // Draw every element the default way; see md_component_mapping.
+                    |_, _, _| false,
+                );
+            },
+            scroll_area::Style::new(theme).auto_shrink([false, false]),
+            Default::default(),
+        );
     });
 }
 

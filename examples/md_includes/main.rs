@@ -18,6 +18,7 @@ use std::cell::{Cell, RefCell};
 
 use egui::Ui;
 use egui_component::{
+    components::scroll_area,
     markdown::{self, Element},
     theme::{Theme, UiTheme},
 };
@@ -57,9 +58,16 @@ impl eframe::App for App {
             &self.theme.light
         };
         egui::CentralPanel::default().show(ui, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                show(ui, theme, &self.doc, &mut self.demo);
-            });
+            scroll_area::render(
+                ui,
+                "page",
+                scroll_area::ScrollAxes::Vertical,
+                |ui| {
+                    show(ui, theme, &self.doc, &mut self.demo);
+                },
+                scroll_area::Style::new(theme).auto_shrink([false, false]),
+                Default::default(),
+            );
         });
     }
 }

@@ -13,7 +13,7 @@ use std::cell::Cell;
 
 use egui::Ui;
 use egui_component::{
-    components::{button, code, separator, text},
+    components::{button, code, scroll_area, separator, text},
     markdown::{self, Alert, Children, Element},
     theme::{Theme, UiTheme},
 };
@@ -32,9 +32,16 @@ impl eframe::App for App {
             &self.theme.light
         };
         egui::CentralPanel::default().show(ui, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                show(ui, theme, &self.doc, &mut self.clicks);
-            });
+            scroll_area::render(
+                ui,
+                "page",
+                scroll_area::ScrollAxes::Vertical,
+                |ui| {
+                    show(ui, theme, &self.doc, &mut self.clicks);
+                },
+                scroll_area::Style::new(theme).auto_shrink([false, false]),
+                Default::default(),
+            );
         });
     }
 }
@@ -112,12 +119,17 @@ fn code_block(ui: &mut Ui, theme: &Theme, lang: Option<&str>, source: &str) {
                 });
             separator::render(ui, 1.0);
             egui::Frame::new().inner_margin(12).show(ui, |ui| {
-                egui::ScrollArea::horizontal()
-                    .id_salt(source)
-                    .show(ui, |ui| {
+                scroll_area::render(
+                    ui,
+                    source,
+                    scroll_area::ScrollAxes::Horizontal,
+                    |ui| {
                         let style = code::Style::new(theme).size(theme.text_size.sm);
                         code::render(ui, source, lang.unwrap_or(""), style, Default::default());
-                    });
+                    },
+                    scroll_area::Style::new(theme),
+                    Default::default(),
+                );
             });
         });
 }

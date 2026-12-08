@@ -1,7 +1,7 @@
 use egui::{Color32, CornerRadius, Stroke};
 
 use crate::{
-    components::{checkbox, link, text},
+    components::{checkbox, link, scroll_area, text},
     font::weight::FontWeight,
     theme::Theme,
 };
@@ -65,6 +65,9 @@ pub struct Style {
     /// The read-only checkbox of a task list item.
     pub checkbox: checkbox::Style,
     pub table_stroke: Stroke,
+    /// The horizontal scroll areas of code blocks and tables that are wider than the
+    /// document.
+    pub scroll_area: scroll_area::Style,
     /// The source of raw HTML, drawn as text.
     pub html_color: Color32,
 }
@@ -108,6 +111,7 @@ impl Style {
             marker_color: colors.fg.subtle,
             checkbox: checkbox::Style::new_sm(theme),
             table_stroke: Stroke::new(1.0, colors.gray.l3),
+            scroll_area: scroll_area::Style::new(theme),
             html_color: colors.fg.subtle,
         }
     }
