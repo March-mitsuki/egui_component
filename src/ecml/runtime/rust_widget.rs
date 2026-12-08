@@ -155,6 +155,7 @@ impl<S: 'static> Backend<S> for WidgetBackend<'_, '_, '_, S> {
             WidgetProp::U8(n) => rt.optional_number(access, n).map(Value::U8),
             WidgetProp::I32(n) => rt.optional_number(access, n).map(Value::I32),
             WidgetProp::I64(n) => rt.optional_number(access, n).map(Value::I64),
+            WidgetProp::U64(n) => rt.optional_number(access, n).map(Value::U64),
             WidgetProp::F32(n) => rt.optional_number(access, n).map(Value::F32),
             WidgetProp::Icon(icon) => rt.optional_icon(access, icon).map(Value::Icon),
             WidgetProp::Model(r) => Some(rt.get(access, *r)),

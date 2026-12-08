@@ -7301,6 +7301,8 @@ mod expressions {
         limit: Option<i32>,
         flag: Option<bool>,
         on: bool,
+        big: u64,
+        maybe_big: Option<u64>,
         seen: std::cell::RefCell<Vec<String>>,
     }
     fn exp_builder() -> Builder<Exp> {
@@ -7312,6 +7314,8 @@ mod expressions {
             .bind("limit", |s| s.limit)
             .bind("flag", |s| s.flag)
             .bind("on", |s| s.on)
+            .bind("big", |s| s.big)
+            .bind("maybe_big", |s| s.maybe_big)
     }
     fn load(template: &str) -> Result<View<Exp>, Error> {
         exp_builder().load(Source::inline("exp.ecml", template))
@@ -7495,6 +7499,63 @@ mod expressions {
         };
         output(&ctx, &mut view, &mut state, vec![]);
         assert_eq!(*state.seen.borrow(), ["Some(false)", "None", "Some(true)"]);
+    }
+
+    #[test]
+    fn u64_is_a_value_type() {
+        let component = r#"define Props { n: u64 = 3, }
+<text>n={{ n }}</text>"#;
+        let root = r#"import Item from "./item.ecml"
+<layout>
+  <text>{{ big }}</text>
+  <text e-if="big > 10 && big != 5u64">large</text>
+  <text>{{ maybe_big.unwrap_or(7) }}</text>
+  <text e-if="maybe_big == none">unset</text>
+  <Item />
+  <Item n="18446744073709551615" />
+  <Item :n="big" />
+  <x-w :n="big" />
+</layout>"#;
+        let ctx = egui::Context::default();
+        let mut view = exp_builder()
+            .widget("w", |w| {
+                w.prop::<u64>("n").show(|ui, cx| {
+                    let n = cx.prop::<u64>("n");
+                    cx.state().seen.borrow_mut().push(n.to_string());
+                    ui.label("w")
+                })
+            })
+            .load(Source::inline("exp.ecml", root).with_import("item.ecml", component))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut state = Exp {
+            big: u64::MAX,
+            ..Default::default()
+        };
+        let out = output(&ctx, &mut view, &mut state, vec![]);
+        assert_eq!(
+            texts(&out),
+            [
+                "18446744073709551615",
+                "large",
+                "7",
+                "unset",
+                "n=3",
+                "n=18446744073709551615",
+                "n=18446744073709551615",
+                "w",
+            ]
+        );
+        assert_eq!(*state.seen.borrow(), ["18446744073709551615"]);
+
+        let message = error(r#"<text e-if="big == -1">x</text>"#);
+        assert!(message.contains("u64"), "{message}");
+        let message = error(r#"<text e-if="big == count">x</text>"#);
+        assert!(
+            message.contains("u64") && message.contains("i32"),
+            "{message}"
+        );
+        let message = error(r#"<text e-if="big == 1_i64">x</text>"#);
+        assert!(message.contains("i64"), "{message}");
     }
 
     #[test]

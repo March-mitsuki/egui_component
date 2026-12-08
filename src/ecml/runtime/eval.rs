@@ -329,6 +329,7 @@ impl<S: 'static> Runtime<'_, S> {
                             (Value::U8(a), Value::U8(b)) => Some(a.cmp(b)),
                             (Value::I32(a), Value::I32(b)) => Some(a.cmp(b)),
                             (Value::I64(a), Value::I64(b)) => Some(a.cmp(b)),
+                            (Value::U64(a), Value::U64(b)) => Some(a.cmp(b)),
                             (Value::F32(a), Value::F32(b)) => a.partial_cmp(b),
                             _ => unreachable!("ordering is checked to take numbers and text"),
                         };

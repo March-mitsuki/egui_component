@@ -135,7 +135,7 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 
 状态属于调用方。View 保存访问器和 handler，不持有字段的长期可变引用，也不维护整个应用状态的 JSON 副本。`.model()` 注册返回值的 getter 与接收拥有值的 setter；getter 可以 clone 一个字段，也可以返回计算值（如"全部完成"，其 setter 作用于每一行）。`Value` 拥有自己的数据，所以读取最多一次 clone，与改为返回值之前相同；`.bind()` 注册只读 getter；`.on()` 显式注册 handler。类型校验不得依赖执行 getter。
 
-当前值类型为 String、bool、i8、u8、i32、i64、f32 和图标（`egui::ImageSource<'static>`，例如 `icon::lucide::HEART`，见“图标”）。各类型保持自己的 Rust 类型，彼此之间不做转换（见“数值”）；可编辑控件分别要求 text_edit 的 String、slider 的 f32，以及 switch 和 checkbox 的 bool。getter 按需执行，没有依赖追踪和缓存，不应产生业务副作用。setter 只应同步更新状态；外部副作用放在显式 handler 中，handler 不应执行阻塞绘制的长任务。
+当前值类型为 String、bool、i8、u8、i32、i64、u64、f32 和图标（`egui::ImageSource<'static>`，例如 `icon::lucide::HEART`，见“图标”）。各类型保持自己的 Rust 类型，彼此之间不做转换（见“数值”）；可编辑控件分别要求 text_edit 的 String、slider 的 f32，以及 switch 和 checkbox 的 bool。getter 按需执行，没有依赖追踪和缓存，不应产生业务副作用。setter 只应同步更新状态；外部副作用放在显式 handler 中，handler 不应执行阻塞绘制的长任务。
 
 `Theme` 是 `View::show` 的参数而不是状态：宿主每次调用都会传入它，`$theme` 路径读取收到的那个主题，所以切换明暗主题不需要重新编译。模板不能替换主题。要让界面切换主题，就注册一个 bool（开关用 `.model("dark", ...)`，按钮用一个翻转它的 handler），由宿主根据这个 bool 选择主题，并同步更新 egui 自身的 visuals。两个示例都是这样做的。不计划提供 runtime 辅助：这只是几行应用代码，而且主题和 egui context 本来就归宿主所有。
 
@@ -340,7 +340,7 @@ define Slots {
 
 - `import Name from "./path.ecml"`：一行一个，不加分号。路径相对于写 import 的文件，以 `./` 或 `../` 开头，按字面规范化（不解析符号链接），因此每个文件只有一个名字。以包名开头的路径（如 `"egcpkg_dnd/draggable.ecml"`）指向已注册的包里的文件（见“包”）。名字由作者决定，只要不是内置标签（见 `template/registry.rs` 的 `BUILT_INS`）即可，不做规范化，也不要求和文件名一致。同一个文件里重复导入同一个名字会报错。
 - `define Props { ... }` 和 `define Slots { ... }`：每种最多一个，和 import 的先后顺序不限；其他 `define` 名字一律报错，把这个关键字留给以后的块。各项用逗号分隔，结尾逗号可写可不写，块内可以写注释。根文件两者都不能声明，因为 `View::show` 既不传 props 也不填 slot。
-- prop 写成 `name: Type`，可以跟 `= 字面量` 作为默认值；没有默认值的 prop 是必填的。类型必须显式写出，和 Rust 一样：`String`、`bool`、`i8`、`u8`、`i32`、`i64`、`f32`、`icon`、`Color`（`$theme.colors.<scale>` 色阶，和 button 的 `color` 一样，对应 Rust 的 `theme::Color`）、`Color32`（一个 `$theme` 颜色）、`&mut T`（供 `e-model` 写入的值）、`fn()`（handler）、`Validator`（校验函数，供 `<field validate>` 使用）、`Row<list>` 和 `List<list>`（已注册列表的一行或整个列表；子列表写成 `Row<projects.tasks>`），以及 `Option<T>`（见下文）。默认值只能是标量和颜色类型的字面量。`:` 留给类型使用，以后加可选的类型标注不需要新语法。
+- prop 写成 `name: Type`，可以跟 `= 字面量` 作为默认值；没有默认值的 prop 是必填的。类型必须显式写出，和 Rust 一样：`String`、`bool`、`i8`、`u8`、`i32`、`i64`、`u64`、`f32`、`icon`、`Color`（`$theme.colors.<scale>` 色阶，和 button 的 `color` 一样，对应 Rust 的 `theme::Color`）、`Color32`（一个 `$theme` 颜色）、`&mut T`（供 `e-model` 写入的值）、`fn()`（handler）、`Validator`（校验函数，供 `<field validate>` 使用）、`Row<list>` 和 `List<list>`（已注册列表的一行或整个列表；子列表写成 `Row<projects.tasks>`），以及 `Option<T>`（见下文）。默认值只能是标量和颜色类型的字面量。`:` 留给类型使用，以后加可选的类型标注不需要新语法。
 - 调用方用 `name="..."` 传常量（文本支持插值），其他值用 `:name="..."`。`:` 的值只能是一个名字（包括 `unwrap_or`）或字面量：`bool` 和 `Option<bool>` prop 可以接收条件，其他计算放在 Rust 的 bind 里。实例上写 `@` 属性会报错，handler 通过 `fn()` prop 传入。
 - prop 是编译期解析的别名，而不是副本。`&mut` prop 就是调用方的可写路径，`fn()` prop 是调用方的 handler，`Row` prop 是调用方的循环行（它的 `Ref::Row` 深度），`bool` prop 是调用方的条件。可写路径可以传给 `T` prop，就像 `&mut` 可以当 `&` 用；传给 `&mut T` 的必须是可写路径。类型在传入处（按调用方的注册）和使用处（按声明的类型）都严格检查。`Row`/`List` 类型按注册的列表比较，所以 `projects.tasks` 的行不是 `Row<todos>`。
 - `Validator` prop 是调用方的校验函数：注册的校验函数、行校验函数（`:rule="todo.title_ok"`，按调用方的行校验），或者另一个 `Validator` prop，总是用 `:rule="..."` 传名字。组件里只能用在 `<field validate="rule">` 上，或者继续往下传。它的签名是固定的，和 `.validator`、`FormUi::field` 一样是 `Result<(), String>`，所以类型写成一个名字，而不是作者可以随意改写的函数类型。
@@ -436,6 +436,7 @@ define Props {
 - binding 的类型必须与字段完全一致：边距注册为 `i8`，圆角注册为 `u8`，宽度注册为 `f32`。在边距上使用 `i32` 或 `i64` 的 binding 会在加载时报错，并写明需要的类型。类型转换和截断放在 Rust getter 里（`(h / 2.0).clamp(-128.0, 127.0) as i8`）。
 - egui 有进一步限制的字段也会检查：尺寸、间距和 Style 字段中的长度（包括 `stroke.width`）必须是有限非负数，`ratio`、`opacity` 和 progress 的 `value` 必须在 0.0 到 1.0 之间。超出范围的字面量无法加载。binding 的值超出范围时，绘制时会截断到合法值（NaN 取最小值），并通过 `last_error()` 在该属性的位置报告，直到之后某个 pass 读到合法值为止。
 - 不支持算术。在 Rust 里计算好再 bind 结果；模板只能用条件在字面量和 binding 之间选择。
+- 没有内置属性接受 `i32`、`i64` 或 `u64`。它们是 binding、prop 和 Rust 控件 prop 的值类型，可以插值、比较和继续传递；`u64` 字面量不能为负，所以在需要 `u64` 的地方写 `-1` 会在加载时报错。
 ## 文本输入事件与焦点
 
 ```html

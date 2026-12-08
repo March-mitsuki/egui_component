@@ -193,6 +193,10 @@ impl<'r> Compiler<'r> {
                     self.numeric(&e, name, &|_| Ok(()), optional)?
                         .expect(written),
                 ),
+                ValueKind::U64 => WidgetProp::U64(
+                    self.numeric(&e, name, &|_| Ok(()), optional)?
+                        .expect(written),
+                ),
                 ValueKind::F32 => WidgetProp::F32(
                     self.numeric(&e, name, &|_| Ok(()), optional)?
                         .expect(written),

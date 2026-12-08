@@ -8,6 +8,7 @@ Breaking changes and migration instructions are recorded here.
 
 - `scroll_area::render` and `render_global` now return `egui::Response`, the response of the whole area, frame included, instead of `()`. Its id is the same every frame, so it can be sent one-time requests: `scroll_area::scroll_to_bottom(ctx, response.id)` scrolls the area to the bottom the next time it is drawn. Calls written as statements need no change; where a call was used as a `()` expression, such as a match arm, add a trailing `;`.
 - `scroll_area::Options` adds `stick_to_bottom: bool` (default `false`). Full struct literals need it, or `..Default::default()`. With it the area follows the bottom as the content grows, in the same frame, until the user scrolls up, and a `virtual_list` inside keeps the bottom in view instead of anchoring. An offset the area sets, `Options::scroll_offset` included, now also stops egui's kinetic scrolling, which carried the view away from it after a fling.
+- `ecml::Value` gains `U64(u64)` and `ecml::ValueKind` gains `U64`, and both are now `#[non_exhaustive]`, so later value types are not breaking. A `match` over either needs a `_` arm.
 
 ### New features
 
@@ -32,6 +33,7 @@ Breaking changes and migration instructions are recorded here.
 - Backslashes right before `{{` now escape it, as in Handlebars, wherever text interpolates: `\{{` shows `{{`, and `\\{{ x }}` shows one backslash and then `x`. Before, the backslashes were text and `{{` always interpolated, so text that writes a backslash right before an interpolation now needs it doubled. Backslashes anywhere else are unchanged.
 - `e-pre` was an unknown attribute and is now a directive, like Vue's `v-pre`: on an element with text content (`text`, `button`, `link`, `checkbox`, `choice`, `markdown`) it shows the content as written, with no interpolation or escapes.
 - With the `markdown` feature, `<markdown>` was an unknown tag and is now an element that draws Markdown with `markdown`'s `Style::new(theme)`: `<markdown>{{ m.text }}</markdown>` draws a value's Markdown, and Markdown can also be written inside it. Its content is raw text up to `</markdown>`, so `<`, `&` and comments are Markdown's, and the indent its lines share is removed. Content without interpolation is parsed when the template loads, with errors pointing into it; content with interpolation is parsed again when its text changes, and shows as plain text if it cannot be parsed. HTML inside is not ECML, and the elements `markdown_element` maps are drawn by their components, as in a `.md` root.
+- `u64` was an unknown type and is now a value type, like `i64`: bindings, row bindings, `define Props` (`n: u64 = 3`), `Option<u64>`, Rust widget props, interpolation, comparisons and `unwrap_or` take it. Its literals are nonnegative, so `-1` where a `u64` is expected fails to load. No built-in attribute takes it.
 
 ## 0.4.0
 

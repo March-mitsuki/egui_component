@@ -117,6 +117,24 @@ impl Numeric for i64 {
         digits.parse().ok()
     }
 }
+impl Numeric for u64 {
+    fn from_value(value: &Value) -> Option<Self> {
+        match value {
+            Value::U64(v) => Some(*v),
+            _ => None,
+        }
+    }
+    fn into_value(self) -> Value {
+        Value::U64(self)
+    }
+    const KIND: ValueKind = ValueKind::U64;
+    const FLOAT: bool = false;
+    const EXAMPLE: &'static str = "4";
+    const RANGE: &'static str = "a nonnegative 64-bit integer";
+    fn parse(digits: &str) -> Option<Self> {
+        digits.parse().ok()
+    }
+}
 pub(super) const SUFFIXES: &[&str] = &[
     "i128", "isize", "u128", "usize", "i16", "i32", "i64", "u16", "u32", "u64", "f32", "f64", "i8",
     "u8",

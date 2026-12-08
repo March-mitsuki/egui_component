@@ -498,6 +498,10 @@ impl Namespace {
                     kind: ValueKind::I64,
                     writable: false,
                 },
+                "u64" => PropTy::Value {
+                    kind: ValueKind::U64,
+                    writable: false,
+                },
                 "f32" => PropTy::Value {
                     kind: ValueKind::F32,
                     writable: false,
@@ -511,7 +515,7 @@ impl Namespace {
                 "Validator" => PropTy::Validator,
                 _ => {
                     return Err(format!(
-                        "unknown type '{name}'; props take String, bool, i8, u8, i32, i64, f32, icon, Color, Color32, &mut T, fn(), Validator, Row<list>, List<list> or Option<T>"
+                        "unknown type '{name}'; props take String, bool, i8, u8, i32, i64, u64, f32, icon, Color, Color32, &mut T, fn(), Validator, Row<list>, List<list> or Option<T>"
                     ));
                 }
             })

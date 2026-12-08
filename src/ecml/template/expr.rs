@@ -431,7 +431,12 @@ fn no_order(name: &str, kind: ValueKind) -> String {
 fn is_number(kind: ValueKind) -> bool {
     matches!(
         kind,
-        ValueKind::I8 | ValueKind::U8 | ValueKind::I32 | ValueKind::I64 | ValueKind::F32
+        ValueKind::I8
+            | ValueKind::U8
+            | ValueKind::I32
+            | ValueKind::I64
+            | ValueKind::U64
+            | ValueKind::F32
     )
 }
 fn example(kind: ValueKind) -> &'static str {

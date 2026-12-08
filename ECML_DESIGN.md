@@ -255,7 +255,7 @@ a getter returning a value and an owned-value setter; the getter either clones a
 field or computes a value (such as "all done", whose setter applies to every row),
 so reads cost one clone at most, as before, since a `Value` owns its data; `.bind()` registers a read-only getter;
 `.on()` registers an explicit handler. Validate types without evaluating getters.
-Current values are String, bool, i8, u8, i32, i64, f32 and icons
+Current values are String, bool, i8, u8, i32, i64, u64, f32 and icons
 (`egui::ImageSource<'static>`, such as `icon::lucide::HEART`; see Icons). Each keeps
 its Rust type, with no coercion between them (see Numbers); editable controls accept String for
 text_edit, f32 for slider and bool for switch and checkbox. Getters are evaluated on demand without dependency
@@ -644,7 +644,7 @@ define Slots {
   `View::show` passes no props and fills no slots.
 - A prop is `name: Type` with an optional `= literal` default; props without one
   are required. Types are explicit, as in Rust: `String`, `bool`, `i8`, `u8`,
-  `i32`, `i64`, `f32`, `icon`, `Color` (a `$theme.colors.<scale>`, as button's
+  `i32`, `i64`, `u64`, `f32`, `icon`, `Color` (a `$theme.colors.<scale>`, as button's
   `color` takes; `theme::Color` in Rust), `Color32` (one `$theme` color), `&mut T`
   (a writable value for `e-model`), `fn()` (a handler), `Validator` (a validator,
   for `<field validate>`), `Row<list>` and `List<list>` (a row of, or a whole,
@@ -913,6 +913,9 @@ Rust code would:
   the attribute, until a later pass reads a valid value.
 - There is no arithmetic. Compute values in Rust and bind the result; a template
   only picks between literals and bindings with conditions.
+- No built-in attribute takes `i32`, `i64` or `u64`. They are value types for
+  bindings, props and Rust widget props, which interpolate, compare and pass them
+  on; a `u64` literal is nonnegative, so `-1` where one is expected fails to load.
 
 ## Text input events and focus
 

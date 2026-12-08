@@ -247,6 +247,7 @@ pub(super) fn number_value(kind: ValueKind, raw: &str) -> Result<Value, String> 
         ValueKind::U8 => number_literal::<u8>(raw)?.into_value(),
         ValueKind::I32 => number_literal::<i32>(raw)?.into_value(),
         ValueKind::I64 => number_literal::<i64>(raw)?.into_value(),
+        ValueKind::U64 => number_literal::<u64>(raw)?.into_value(),
         ValueKind::F32 => number_literal::<f32>(raw)?.into_value(),
         _ => return Err(format!("'{raw}' is not a {kind}")),
     })
