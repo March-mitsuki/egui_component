@@ -35,6 +35,10 @@ pub(in crate::ecml) enum Ref {
         depth: usize,
         index: usize,
     },
+    /// A prop of the Markdown element a template's `<markdown>` is drawing, which only
+    /// its mapped component reads. It is only ever a value.
+    #[cfg(feature = "markdown")]
+    Element(&'static str),
     /// The built-in `$close` handler, which closes the enclosing dialog or drawer. It is
     /// only ever a handler, never a value.
     Close,
@@ -424,6 +428,10 @@ pub(in crate::ecml) enum Kind {
     /// nothing.
     #[cfg(feature = "markdown")]
     MarkdownText(Box<crate::ecml::markdown::MarkdownText>),
+    /// In a component a `<markdown>` maps an element to: the content of the element
+    /// being drawn, in the default slot.
+    #[cfg(feature = "markdown")]
+    MarkdownSlot,
     Switch {
         model: Ref,
         size: Expr<&'static str>,

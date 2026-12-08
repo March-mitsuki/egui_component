@@ -150,8 +150,10 @@ impl Resolver {
         units.push(self.root_unit(root, text, read)?);
         #[cfg(feature = "markdown")]
         let mut elements = vec![];
+        // Mapped elements are loaded for every root: `.md` files map their elements,
+        // and so does a template's `<markdown>`.
         #[cfg(feature = "markdown")]
-        if self.markdown {
+        {
             for (element, package, path) in &self.elements {
                 let (disk, result) = self.packages[*package].loader.read(path);
                 read.push((disk, result.clone()));

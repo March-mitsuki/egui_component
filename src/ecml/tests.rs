@@ -7059,6 +7059,80 @@ mod markdown {
         }
     }
 
+    const ITEM: &str = "define Props { task: Option<bool>, }\ndefine Slots { default, }\n<layout main_dir=\"left_to_right\">\n  <text e-if=\"task == true\">done</text>\n  <text e-else-if=\"task == false\">todo</text>\n  <slot />\n</layout>";
+
+    #[test]
+    fn markdown_elements_map_dynamic_content() {
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .markdown_element("h2", Source::inline("h2.ecml", HEADING))
+            .markdown_element("li", Source::inline("li.ecml", ITEM))
+            .markdown_element(
+                "ul",
+                Source::inline(
+                    "ul.ecml",
+                    "define Slots { default, }\n<layout>\n  <slot />\n  <text>end of list</text>\n</layout>",
+                ),
+            )
+            .load(Source::inline(
+                "page.ecml",
+                "<layout>\n  <markdown>{{ name }}</markdown>\n</layout>",
+            ))
+            .unwrap();
+        let mut state = State {
+            name: "## Getting started\n\n- [x] shipped\n- [ ] next\n  - plain\n".into(),
+            ..Default::default()
+        };
+        let shown = texts(&output(&ctx, &mut view, &mut state, vec![]));
+        for text in [
+            "h2 #getting-started",
+            "Getting started",
+            "done",
+            "shipped",
+            "todo",
+            "next",
+            "plain",
+            "end of list",
+        ] {
+            assert!(shown.iter().any(|t| t == text), "{text:?} in {shown:?}");
+        }
+        assert_eq!(
+            shown.iter().filter(|t| *t == "end of list").count(),
+            2,
+            "the nested list is mapped too: {shown:?}"
+        );
+        state.name = "## Next steps".into();
+        let shown = texts(&output(&ctx, &mut view, &mut state, vec![]));
+        assert!(shown.iter().any(|t| t == "h2 #next-steps"), "{shown:?}");
+        assert!(!shown.iter().any(|t| t == "done"), "{shown:?}");
+    }
+
+    #[test]
+    fn markdown_elements_map_static_content() {
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .markdown_element("h2", Source::inline("h2.ecml", HEADING))
+            .load(Source::inline(
+                "page.ecml",
+                "<markdown>\n  ## Fixed title\n\n  Text.\n</markdown>",
+            ))
+            .unwrap();
+        let mut state = State::default();
+        let shown = texts(&output(&ctx, &mut view, &mut state, vec![]));
+        assert!(shown.iter().any(|t| t == "h2 #fixed-title"), "{shown:?}");
+        assert!(shown.iter().any(|t| t == "Text."), "{shown:?}");
+        // Mappings are checked for templates too, whether or not they draw Markdown.
+        let error = builder()
+            .markdown_element(
+                "h2",
+                Source::inline("h2.ecml", "define Props { level: String, }\n<text>x</text>"),
+            )
+            .load(Source::inline("page.ecml", "<text>no markdown</text>"))
+            .err()
+            .unwrap();
+        assert!(error.message.contains("passes 'level' as i32"), "{error}");
+    }
+
     #[test]
     fn ecml_inside_mapped_content_runs() {
         let ctx = egui::Context::default();

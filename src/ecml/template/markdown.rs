@@ -2,8 +2,8 @@
 //! the instances of the components its elements are mapped to.
 use super::*;
 use crate::ecml::markdown::{
-    CONTENT_TAG, ContentNode, MarkdownNode, MarkdownText, MarkdownUnit, PropArg, Scope,
-    block_index, element_name, element_props, preview_index, sample,
+    CONTENT_TAG, ContentNode, MarkdownNode, MarkdownSource, MarkdownText, MarkdownUnit, PropArg,
+    Scope, block_index, element_name, element_props, preview_index, sample,
 };
 use crate::markdown::Outline;
 use std::sync::Arc;
@@ -11,9 +11,6 @@ use std::sync::Arc;
 impl<'r> Compiler<'r> {
     pub(super) fn markdown(&mut self, markdown: &MarkdownUnit) -> Result<Node, Error> {
         let mapped: HashMap<String, usize> = self.bundle.elements.iter().cloned().collect();
-        for (name, &unit) in &mapped {
-            self.check_mapping(name, unit)?;
-        }
         let outline = markdown.doc.outline();
         let scope = self.markdown_scope(&outline, markdown, &mapped)?;
         Ok(Node {
@@ -30,7 +27,7 @@ impl<'r> Compiler<'r> {
 
     /// Each prop the mapped component declares is one its element passes, with the
     /// same type.
-    fn check_mapping(&self, name: &str, unit: usize) -> Result<(), Error> {
+    pub(super) fn check_mapping(&self, name: &str, unit: usize) -> Result<(), Error> {
         let file = &self.bundle.units[unit];
         let passed = element_props(&sample(name));
         for prop in file.doc.props.iter().flat_map(|(props, _)| props) {
@@ -228,6 +225,15 @@ impl<'r> Compiler<'r> {
 
     /// A mapped element's content, where its component's default slot draws it.
     pub(super) fn markdown_content(&mut self, e: &Element, path: String) -> Node {
+        if e.attrs.contains_key("element") {
+            return Node {
+                key: path,
+                explicit_id: None,
+                visible: None,
+                style: vec![],
+                kind: Kind::MarkdownSlot,
+            };
+        }
         let block: usize = e.attrs["block"]
             .value
             .parse()
@@ -249,7 +255,7 @@ impl<'r> Compiler<'r> {
 impl Compiler<'_> {
     /// `<markdown>`: its content, dedented. Content without interpolation is parsed now,
     /// so its errors point into the template.
-    pub(super) fn markdown_text(&self, e: &Element) -> Result<Kind, Error> {
+    pub(super) fn markdown_text(&mut self, e: &Element, path: &str) -> Result<Kind, Error> {
         let (source, lines) = dedent(&e.text);
         let parts = self.text(e, "", &source)?;
         let text = match parts.as_slice() {
@@ -262,11 +268,79 @@ impl Compiler<'_> {
                     let at = e.text_offset + lines.get(line).copied().unwrap_or(0);
                     self.error_at(self.frame, at, error.message)
                 })?;
-                MarkdownText::Static(Arc::new(doc))
+                MarkdownSource::Static(Arc::new(doc))
             }
-            _ => MarkdownText::Dynamic(parts),
+            _ => MarkdownSource::Dynamic(parts),
         };
-        Ok(Kind::MarkdownText(Box::new(text)))
+        let mut mapped = HashMap::new();
+        for (name, unit) in self.bundle.elements.clone() {
+            let node = self.element_instance(e, &name, unit, path)?;
+            mapped.insert(name, node);
+        }
+        Ok(Kind::MarkdownText(Box::new(MarkdownText {
+            source: text,
+            mapped: std::rc::Rc::new(mapped),
+        })))
+    }
+
+    /// The instance of the component `name` is mapped to that draws every such element
+    /// of a `<markdown>`: its props read the element being drawn.
+    fn element_instance(
+        &mut self,
+        e: &Element,
+        name: &str,
+        unit: usize,
+        path: &str,
+    ) -> Result<Node, Error> {
+        self.instances += 1;
+        if self.instances > MAX_INSTANCES {
+            return Err(self.error(
+                e,
+                "",
+                format!("the template expands to more than {MAX_INSTANCES} component instances"),
+            ));
+        }
+        self.used.insert(unit);
+        let passed = element_props(&sample(name));
+        let mut props = HashMap::new();
+        for decl in self.units[unit].props.clone() {
+            if let Some(&(prop, _)) = passed.iter().find(|(n, _)| *n == decl.name) {
+                props.insert(decl.name, (decl.ty, PropValue::Ref(Ref::Element(prop))));
+            }
+        }
+        let mut slots = HashMap::new();
+        let declared = self.units[unit].slots.as_ref();
+        if declared.is_some_and(|slots| slots.iter().any(|s| s == "default")) {
+            let mut attrs = std::collections::BTreeMap::new();
+            attrs.insert(
+                "element".to_owned(),
+                crate::ecml::parser::Attribute {
+                    value: String::new(),
+                    offset: 0,
+                    bare: true,
+                },
+            );
+            slots.insert(
+                "default".to_owned(),
+                vec![Element {
+                    tag: CONTENT_TAG.to_owned(),
+                    attrs,
+                    children: vec![],
+                    text: String::new(),
+                    offset: 0,
+                    text_offset: 0,
+                }],
+            );
+        }
+        let instance = Element {
+            tag: name.to_owned(),
+            attrs: Default::default(),
+            children: vec![],
+            text: String::new(),
+            offset: e.offset,
+            text_offset: 0,
+        };
+        self.instantiate(instance, format!("{path}.{name}"), unit, props, slots)
     }
 }
 

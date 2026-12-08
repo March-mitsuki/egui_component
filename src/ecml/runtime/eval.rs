@@ -113,6 +113,10 @@ pub(super) struct Runtime<'a, S> {
     pub(super) forms: Vec<(egui::Id, crate::form::FormUi)>,
     /// Whether the control being drawn is in a field showing its error.
     pub(super) invalid: bool,
+    /// The Markdown elements a `<markdown>` is drawing with mapped components,
+    /// innermost last.
+    #[cfg(feature = "markdown")]
+    pub(super) elements: Vec<super::markdown::Drawing>,
     /// The `<virtual_list>`s being drawn, innermost last.
     pub(super) windows: Vec<crate::components::virtual_list::Window>,
     /// The loop being reached belongs to the innermost `<virtual_list>`: nothing but
@@ -127,6 +131,8 @@ impl<S: 'static> Runtime<'_, S> {
                 let frame = access.frame(depth);
                 (list_at(self.lists, &frame.lists).bindings[index].get)(access.state(), frame.item)
             }
+            #[cfg(feature = "markdown")]
+            Ref::Element(name) => super::markdown::element_prop(self, name),
             Ref::Close | Ref::Form { .. } => unreachable!("built-in handlers are only handlers"),
         }
     }
@@ -142,6 +148,8 @@ impl<S: 'static> Runtime<'_, S> {
                 )
             }
             Ref::Close | Ref::Form { .. } => unreachable!("validators are never built-ins"),
+            #[cfg(feature = "markdown")]
+            Ref::Element(_) => unreachable!("element props are values"),
         }
     }
     pub(super) fn write(&mut self, access: &mut Access<'_, S>, r: Ref, value: Value) {
@@ -175,6 +183,8 @@ impl<S: 'static> Runtime<'_, S> {
             (Ref::Close | Ref::Form { .. }, _) => {
                 unreachable!("built-in handlers are only handlers")
             }
+            #[cfg(feature = "markdown")]
+            (Ref::Element(_), _) => unreachable!("element props are read-only"),
         }
     }
     pub(super) fn commit(&mut self, state: &mut S) {
@@ -232,6 +242,8 @@ impl<S: 'static> Runtime<'_, S> {
                     key: frame.key.path.clone(),
                 }
             }
+            #[cfg(feature = "markdown")]
+            Ref::Element(_) => unreachable!("element props are values"),
         });
     }
     /// Makes an explicitly identified element's response available to `View::response`.
@@ -531,6 +543,8 @@ impl<S: 'static> Runtime<'_, S> {
                             (path.into(), Some(depth))
                         }
                         Ref::Close | Ref::Form { .. } => unreachable!("lists are never built-ins"),
+                        #[cfg(feature = "markdown")]
+                        Ref::Element(_) => unreachable!("element props are values"),
                     };
                     let target = list_at(self.lists, &path);
                     let body = std::slice::from_ref(&**body);

@@ -2,10 +2,15 @@
 //! elements in place.
 use super::eval::{Access, Runtime};
 use super::render::render;
-use crate::ecml::markdown::{DOC_KEY, MarkdownText, Scope, block_index, preview_index};
+use crate::ecml::Value;
+use crate::ecml::markdown::{
+    DOC_KEY, MarkdownSource, Scope, block_index, element_name, element_props, preview_index,
+};
 use crate::ecml::template::{Kind, Node};
 use crate::{markdown as md, theme::Theme};
 use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// The id the document keeps its egui state under: the same for the whole document
@@ -64,9 +69,10 @@ pub(super) fn render_content<S: 'static>(
     )
 }
 
-/// `<markdown>`: Markdown alone, with no ECML inside. Content with interpolation is
-/// parsed again only when its text changes; if it cannot be parsed (a `file=` block,
-/// or a front matter that is not `key: value` lines), it shows as plain text.
+/// `<markdown>`: Markdown with no ECML inside, its elements drawn by the components
+/// the builder maps them to. Content with interpolation is parsed again only when its
+/// text changes; if it cannot be parsed (a `file=` block, or a front matter that is not
+/// `key: value` lines), it shows as plain text.
 pub(super) fn render_text<S: 'static>(
     node: &Node,
     ui: &mut egui::Ui,
@@ -78,48 +84,141 @@ pub(super) fn render_text<S: 'static>(
         unreachable!()
     };
     let id = rt.instance.with(&node.key).with("ecml_markdown");
-    let draw = |ui: &mut egui::Ui, doc: &md::Doc| {
-        md::render_with_id(
-            ui,
-            id,
-            doc,
-            md::Style::new(theme),
-            md::Options::default(),
-            &|_, _, _| false,
-        )
-        .response
-    };
-    match &**text {
-        MarkdownText::Static(doc) => draw(ui, doc),
-        MarkdownText::Dynamic(parts) => {
+    let doc = match &text.source {
+        MarkdownSource::Static(doc) => Arc::clone(doc),
+        MarkdownSource::Dynamic(parts) => {
             let source = rt.text(access, parts);
             let cache = id.with("parsed");
             let parsed = ui
                 .data(|d| d.get_temp::<Arc<Parsed>>(cache))
                 .filter(|p| p.source == source)
                 .unwrap_or_else(|| {
-                    let doc = md::Doc::parse(&source, md::ParseOptions::default()).ok();
+                    let doc = md::Doc::parse(&source, md::ParseOptions::default())
+                        .ok()
+                        .map(Arc::new);
                     let parsed = Arc::new(Parsed { source, doc });
                     ui.data_mut(|d| d.insert_temp(cache, Arc::clone(&parsed)));
                     parsed
                 });
             match &parsed.doc {
-                Some(doc) => draw(ui, doc),
-                None => crate::components::text::render(
-                    ui,
-                    &parsed.source,
-                    crate::components::text::Style::new(theme),
-                    Default::default(),
-                ),
+                Some(doc) => Arc::clone(doc),
+                None => {
+                    return crate::components::text::render(
+                        ui,
+                        &parsed.source,
+                        crate::components::text::Style::new(theme),
+                        Default::default(),
+                    );
+                }
             }
         }
-    }
+    };
+    let state = RefCell::new((rt, access));
+    let map = element_mapping(&text.mapped, &doc, id, theme, &state);
+    md::render_with_id(
+        ui,
+        id,
+        &doc,
+        md::Style::new(theme),
+        md::Options::default(),
+        &map,
+    )
+    .response
 }
 
 /// A `<markdown>` element's last text, and its document if it parsed.
 struct Parsed {
     source: String,
-    doc: Option<md::Doc>,
+    doc: Option<Arc<md::Doc>>,
+}
+
+/// A Markdown element a `<markdown>` draws with a mapped component: the props the
+/// component reads, and what its default slot draws.
+pub(super) struct Drawing {
+    props: Vec<(&'static str, Value)>,
+    doc: Arc<md::Doc>,
+    block: usize,
+    /// The `<markdown>`'s document id and mapped components, for the content.
+    id: egui::Id,
+    mapped: Rc<HashMap<String, Node>>,
+}
+
+/// A prop of the element being drawn, for `Ref::Element`.
+pub(super) fn element_prop<S>(rt: &Runtime<'_, S>, name: &str) -> Value {
+    let drawing = rt
+        .elements
+        .last()
+        .expect("element props are read while drawing it");
+    drawing
+        .props
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, v)| v.clone())
+        .expect("the component's props were checked against the element's")
+}
+
+/// The default slot of a mapped component: the content of the element being drawn.
+pub(super) fn render_slot<S: 'static>(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    rt: &mut Runtime<'_, S>,
+    access: &mut Access<'_, S>,
+) -> egui::Response {
+    let drawing = rt
+        .elements
+        .last()
+        .expect("the slot is drawn with its element");
+    let (doc, block, id, mapped) = (
+        Arc::clone(&drawing.doc),
+        drawing.block,
+        drawing.id,
+        Rc::clone(&drawing.mapped),
+    );
+    let state = RefCell::new((rt, access));
+    let map = element_mapping(&mapped, &doc, id, theme, &state);
+    md::render_content(
+        ui,
+        id,
+        &doc,
+        block,
+        md::Style::new(theme),
+        md::Options::default(),
+        &map,
+    )
+}
+
+/// The mapping function that draws a `<markdown>`'s mapped elements with their
+/// components, each with its own identity, and leaves the rest to Markdown.
+fn element_mapping<'m, S: 'static>(
+    mapped: &'m Rc<HashMap<String, Node>>,
+    doc: &'m Arc<md::Doc>,
+    id: egui::Id,
+    theme: &'m Theme,
+    state: &'m State<'_, '_, '_, S>,
+) -> impl Fn(&mut egui::Ui, &md::Element<'_>, &mut md::Children<'_>) -> bool + 'm {
+    move |ui, element, children| {
+        let Some(node) = element_name(element).and_then(|name| mapped.get(name)) else {
+            return false;
+        };
+        let (rt, access) = &mut *state.borrow_mut();
+        let block = children.block();
+        rt.elements.push(Drawing {
+            props: element_props(element)
+                .into_iter()
+                .map(|(name, arg)| (name, arg.value()))
+                .collect(),
+            doc: Arc::clone(doc),
+            block,
+            id,
+            mapped: Rc::clone(mapped),
+        });
+        let base = rt.instance;
+        rt.instance = base.with(("ecml_markdown_element", block));
+        render(node, ui, theme, rt, access);
+        rt.instance = base;
+        rt.elements.pop();
+        true
+    }
 }
 
 type State<'s, 'a, 'b, S> = RefCell<(&'s mut Runtime<'a, S>, &'s mut Access<'b, S>)>;

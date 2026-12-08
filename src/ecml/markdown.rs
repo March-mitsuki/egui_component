@@ -58,12 +58,30 @@ pub(in crate::ecml) struct ContentNode {
     pub block: usize,
     pub scope: Scope,
 }
-/// A `<markdown>` element's content.
-pub(in crate::ecml) enum MarkdownText {
+/// A `<markdown>` element: its content, and an instance of each mapped component,
+/// whose props read the element being drawn.
+pub(in crate::ecml) struct MarkdownText {
+    pub source: MarkdownSource,
+    pub mapped: std::rc::Rc<HashMap<String, Node>>,
+}
+pub(in crate::ecml) enum MarkdownSource {
     /// Content without interpolation, parsed when the template loads.
     Static(Arc<Doc>),
     /// Content with interpolation, parsed again when the text it makes changes.
     Dynamic(Vec<crate::ecml::template::TextPart>),
+}
+impl PropArg {
+    /// The value a mapped component reads, as `Ref::Element`.
+    pub fn value(self) -> crate::ecml::Value {
+        use crate::ecml::Value;
+        match self {
+            Self::String(s) | Self::OptString(Some(s)) => Value::String(s),
+            Self::I32(n) => Value::I32(n),
+            Self::I64(n) => Value::I64(n),
+            Self::OptBool(Some(b)) => Value::Bool(b),
+            Self::OptString(None) | Self::OptBool(None) => Value::None,
+        }
+    }
 }
 /// The ECML a part of a document draws: the whole document, or a mapped element's
 /// content. Each part owns the nodes inside it, down to the next mapped element.

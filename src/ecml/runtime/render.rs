@@ -118,6 +118,8 @@ pub(super) fn render<S: 'static>(
                 Kind::MarkdownText(_) => {
                     Some(super::markdown::render_text(node, ui, theme, rt, access))
                 }
+                #[cfg(feature = "markdown")]
+                Kind::MarkdownSlot => Some(super::markdown::render_slot(ui, theme, rt, access)),
             };
             if response.as_ref().is_some_and(egui::Response::has_focus) {
                 rt.focus_inside = true;
@@ -220,6 +222,8 @@ pub(super) fn for_each<S: 'static>(
             (path.into(), Some(depth))
         }
         Ref::Close | Ref::Form { .. } => unreachable!("lists are never built-ins"),
+        #[cfg(feature = "markdown")]
+        Ref::Element(_) => unreachable!("element props are values"),
     };
     let target = list_at(lists, &path);
     let duplicate = match access {

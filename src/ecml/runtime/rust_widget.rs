@@ -38,6 +38,8 @@ pub(super) fn render<S: 'static>(
             (&list_at(lists, &path).widgets[index], Some(depth))
         }
         Ref::Close | Ref::Form { .. } => unreachable!("widgets are never built-ins"),
+        #[cfg(feature = "markdown")]
+        Ref::Element(_) => unreachable!("element props are values"),
     };
     let disabled = rt.boolean(access, disabled);
     // Taken, so controls in the widget's slots are not drawn invalid too.

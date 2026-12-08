@@ -337,6 +337,10 @@ impl Registry {
             None,
         );
         #[cfg(feature = "markdown")]
+        for (name, unit) in &bundle.elements {
+            compiler.check_mapping(name, *unit)?;
+        }
+        #[cfg(feature = "markdown")]
         let node = match &bundle.units[0].markdown {
             Some(markdown) => compiler.markdown(markdown)?,
             None => compiler.root(root)?,

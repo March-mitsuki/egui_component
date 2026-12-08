@@ -363,6 +363,8 @@ impl<S: 'static> View<S> {
             validators: &self.validators,
             forms: vec![],
             invalid: false,
+            #[cfg(feature = "markdown")]
+            elements: vec![],
             windows: vec![],
             window_open: false,
         };

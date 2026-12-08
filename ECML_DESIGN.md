@@ -1818,8 +1818,14 @@ View::<State>::builder()
   `file=` code block, which `<markdown>` does not show, or a bad front matter)
   point into the template. Content with interpolation is parsed again only when
   the text it makes changes, and if it cannot be parsed it shows as plain text.
-- It is Markdown alone: HTML inside is not ECML, and the elements
-  `markdown_element` maps are drawn the default way.
+- HTML inside is not ECML, but the elements `markdown_element` maps are drawn by
+  their components, as in a `.md` root, whether the content is written or
+  interpolated. Mappings are loaded and checked for every root the builder loads.
+- The content is only known while drawing, so each `<markdown>` compiles one
+  instance of each mapped component, counted toward the instance limit, and draws it
+  for every such element: its props read the element being drawn, and its default
+  slot draws that element's content. Each element drawn gets an identity of its
+  own, from its block, for the egui state inside.
 
 ## Extending ECML
 
