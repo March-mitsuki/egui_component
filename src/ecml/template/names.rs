@@ -39,6 +39,9 @@ impl<'r> Compiler<'r> {
                 "none leaves an optional attribute unset, and this one is required",
             ));
         }
+        if let Some(call) = method(name).map_err(|m| self.error(e, attr, m))? {
+            return self.unwrap_or(e, attr, call, kind, writable);
+        }
         if let Some((ty, value)) = self.current().props.get(name) {
             if let PropTy::Option(Opt::Value(actual)) = *ty {
                 self.check(e, attr, &format!("prop '{name}'"), actual, kind)?;
@@ -60,6 +63,8 @@ impl<'r> Compiler<'r> {
                     PropValue::Ref(r) => Scalar::Ref(*r),
                     PropValue::Lit(v) => Scalar::Lit(v.clone()),
                     PropValue::Text(t) => Scalar::Text(t.clone()),
+                    PropValue::Bool(b) => Scalar::Bool(b.clone()),
+                    PropValue::Or(r, v) => Scalar::Or(*r, v.clone()),
                     PropValue::None => Scalar::None,
                     _ => unreachable!("Option value props hold values"),
                 });
@@ -91,6 +96,7 @@ impl<'r> Compiler<'r> {
                 PropValue::Lit(v) => Scalar::Lit(v.clone()),
                 PropValue::Text(t) => Scalar::Text(t.clone()),
                 PropValue::Bool(b) => Scalar::Bool(b.clone()),
+                PropValue::Or(r, v) => Scalar::Or(*r, v.clone()),
                 _ => unreachable!("value props hold values"),
             });
         }
@@ -173,6 +179,7 @@ impl<'r> Compiler<'r> {
                     vec![TextPart::Binding(r)]
                 }
                 Scalar::Lit(v) => vec![TextPart::Literal(v.to_string())],
+                Scalar::Or(r, v) => vec![TextPart::Or(r, v.to_string())],
                 Scalar::Text(t) => t,
                 Scalar::Bool(BoolExpr::Literal(b)) => vec![TextPart::Literal(b.to_string())],
                 Scalar::Bool(_) => {

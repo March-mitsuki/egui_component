@@ -323,6 +323,8 @@ impl Registry {
             modals: 0,
             form: None,
             checking_unused: false,
+            #[cfg(feature = "markdown")]
+            markdown_contents: HashMap::new(),
         };
         let root = bundle.units[0].doc.root.clone();
         compiler.push_frame(
@@ -334,6 +336,12 @@ impl Registry {
             vec![0],
             None,
         );
+        #[cfg(feature = "markdown")]
+        let node = match &bundle.units[0].markdown {
+            Some(markdown) => compiler.markdown(markdown)?,
+            None => compiler.root(root)?,
+        };
+        #[cfg(not(feature = "markdown"))]
         let node = compiler.root(root)?;
         compiler.frames.pop();
         // Check components that are imported but never drawn, as if drawn once with
@@ -524,18 +532,12 @@ impl Namespace {
                 PropTy::Value {
                     kind,
                     writable: false,
-                } if kind != ValueKind::Bool => Opt::Value(kind),
+                } => Opt::Value(kind),
                 PropTy::Handler => Opt::Handler,
                 PropTy::Validator => Opt::Validator,
-                PropTy::Value {
-                    kind: ValueKind::Bool,
-                    writable: false,
-                } => {
-                    return Err("Option<bool> is not a prop type: a bool prop is a condition, so write bool and pass false when unset".into());
-                }
                 other => {
                     return Err(format!(
-                        "Option<{}> is not a prop type; Option takes String, a number, icon, fn() or Validator",
+                        "Option<{}> is not a prop type; Option takes String, bool, a number, icon, fn() or Validator",
                         other.describe()
                     ));
                 }

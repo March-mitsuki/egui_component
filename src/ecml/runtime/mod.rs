@@ -9,6 +9,8 @@ mod builder;
 mod controls;
 mod eval;
 mod form;
+#[cfg(feature = "markdown")]
+mod markdown;
 mod modal;
 mod render;
 mod rust_widget;
@@ -62,7 +64,43 @@ impl std::error::Error for Error {}
 
 impl<S: 'static> Builder<S> {
     pub fn load(self, source: Source) -> Result<View<S>, Error> {
-        self.load_inner(source, |_| {})
+        self.load_inner(source, false, |_| {})
+    }
+
+    /// Loads a Markdown file with ECML in it, as `load` loads an ECML file: the front
+    /// matter's `import` lines import components, an element starting a line between
+    /// the paragraphs is ECML, and a ```` ```ecml preview ```` code block draws its code
+    /// under it. A ```` ```rust file=PATH ```` block shows the file at `PATH`, relative to
+    /// the Markdown file and read like an import. The document sees what this builder
+    /// registers, as an ECML root file does. See `MARKDOWN_DESIGN.md`.
+    #[cfg(feature = "markdown")]
+    pub fn load_markdown(self, source: Source) -> Result<View<S>, Error> {
+        self.load_inner(source, true, |_| {})
+    }
+
+    /// Draws every `element` of the Markdown files this builder loads with the ECML
+    /// component in `source`, as MDX's `components` do; the files need not mention it.
+    /// `element` is an HTML name: `h1`–`h6`, `p`, `hr`, `table`, `ul`, `ol`, `li`, `pre`,
+    /// `blockquote` or `img`.
+    ///
+    /// The component receives the element's props it declares, from this table, and,
+    /// if it declares a `default` slot, the element's content in it, drawn by Markdown:
+    ///
+    /// | Element | Props |
+    /// | --- | --- |
+    /// | `h1`–`h6` | `level: i32`, `slug: String` |
+    /// | `ol` | `start: i64` |
+    /// | `li` | `task: bool`, `checked: bool` (a task list item, and its box) |
+    /// | `pre` | `lang: Option<String>`, `code: String` |
+    /// | `blockquote` | `kind: Option<String>`: `note`, `tip`, `important`, `warning`, `caution` |
+    /// | `img` | `src: String`, `alt: String`, `title: Option<String>` |
+    ///
+    /// Like a package's files, the component sees only its props and `$theme`, and may
+    /// import other files. ECML elements and previews in the document are not mapped.
+    #[cfg(feature = "markdown")]
+    pub fn markdown_element(mut self, element: impl Into<String>, source: Source) -> Self {
+        self.markdown_elements.push((element.into(), source));
+        self
     }
 
     #[cfg(feature = "ecml-bench")]
@@ -72,14 +110,17 @@ impl<S: 'static> Builder<S> {
         source: Source,
         stage_finished: impl FnMut(&'static str),
     ) -> Result<View<S>, Error> {
-        self.load_inner(source, stage_finished)
+        self.load_inner(source, false, stage_finished)
     }
 
     fn load_inner(
         self,
         source: Source,
+        markdown: bool,
         mut stage_finished: impl FnMut(&'static str),
     ) -> Result<View<S>, Error> {
+        #[cfg(not(feature = "markdown"))]
+        let _ = markdown;
         let (file, content, app, path) = match source {
             Source::Inline {
                 name,
@@ -100,12 +141,21 @@ impl<S: 'static> Builder<S> {
             ),
         };
         let mut widgets = self.widgets;
-        let flat = super::package::flatten(self.packages, &mut widgets)
+        #[allow(unused_mut)]
+        let mut flat = super::package::flatten(self.packages, &mut widgets)
             .map_err(|message| Error::at(&file, "", 0, message))?;
+        #[cfg(feature = "markdown")]
+        let elements =
+            super::markdown::register_elements(self.markdown_elements, &mut flat, widgets.len())
+                .map_err(|message| Error::at(&file, "", 0, message))?;
         let resolver = source::Resolver {
             app,
             depends: flat.roots,
             packages: flat.files.into(),
+            #[cfg(feature = "markdown")]
+            markdown,
+            #[cfg(feature = "markdown")]
+            elements,
         };
         let mut read = vec![(path.clone(), Ok(content.clone()))];
         stage_finished("source");
@@ -215,6 +265,8 @@ impl<S: 'static> View<S> {
             widgets: vec![],
             packages: vec![],
             error_window: true,
+            #[cfg(feature = "markdown")]
+            markdown_elements: vec![],
         }
     }
     /// The current template error, otherwise a problem found while drawing the last pass.

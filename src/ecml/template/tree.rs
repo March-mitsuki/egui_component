@@ -77,9 +77,13 @@ impl<'r> Compiler<'r> {
         })
     }
     pub(super) fn root(&mut self, e: Element) -> Result<Node, Error> {
+        self.root_at(e, "0".into())
+    }
+    /// A root element under `path`: a Markdown file has one per ECML block.
+    pub(super) fn root_at(&mut self, e: Element, path: String) -> Result<Node, Error> {
         match self.directive(&e)? {
             Some("e-if") => {
-                let branch = self.branch(e, "0".into())?;
+                let branch = self.branch(e, path)?;
                 Ok(chain(branch))
             }
             Some(d) => Err(self.error(
@@ -87,7 +91,7 @@ impl<'r> Compiler<'r> {
                 d,
                 format!("{d} must follow an element with e-if or e-else-if; the root has none"),
             )),
-            None => self.node(e, "0".into(), true),
+            None => self.node(e, path, true),
         }
     }
     /// A component's root: like the file root, but it may repeat with e-for.
@@ -184,6 +188,10 @@ impl<'r> Compiler<'r> {
         Ok((condition, self.node(e, path, false)?))
     }
     pub(super) fn node(&mut self, e: Element, path: String, root: bool) -> Result<Node, Error> {
+        #[cfg(feature = "markdown")]
+        if e.tag == crate::ecml::markdown::CONTENT_TAG {
+            return Ok(self.markdown_content(&e, path));
+        }
         match self.choices {
             Some(owner) if !matches!(e.tag.as_str(), "choice" | "template") => {
                 return Err(self.error(

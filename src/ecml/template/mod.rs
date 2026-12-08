@@ -23,7 +23,10 @@ mod attrs;
 mod compiler;
 mod components;
 mod containers;
+mod expr;
 mod literal;
+#[cfg(feature = "markdown")]
+mod markdown;
 mod names;
 mod node;
 mod registry;
@@ -31,6 +34,7 @@ mod tags;
 mod tree;
 
 use compiler::*;
+use expr::*;
 pub(in crate::ecml) use literal::*;
 pub(in crate::ecml) use node::*;
 pub(in crate::ecml) use registry::*;

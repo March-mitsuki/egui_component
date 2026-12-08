@@ -4,7 +4,7 @@
 
 本文定义可选 `markdown` feature 及其 ECML 集成的设计目标、架构边界与行为约定。修改解析器、渲染、ECML 块或 Gallery 的内容流程之前，请先阅读本文。仓库通用协作流程见[贡献指南](CONTRIBUTING.zh.md)，ECML 语言见 [ECML 设计指南](ECML_DESIGN.zh.md)。
 
-> **状态：** 第一层（`markdown`）已实现，第二、三层仍在计划中。每个阶段完成后更新相应各节。
+> **状态：** 第一层（`markdown`）和第二层（Markdown 中的 ECML）已实现，第三层仍在计划中。每个阶段完成后更新相应各节。
 
 ## 目标与边界
 
@@ -132,9 +132,11 @@ import IconButtonDemo from "./demos/icon_button.ecml"
 
 - 入口：`Builder::load_markdown(source)` 返回一个普通的 `View`。文档能使用的就是 builder 上注册的 binding、handler、列表、组件、包和 `x-` Rust 控件，没有别的。
 - Front matter 里的 `import` 行遵循 ECML 的 import 规则，路径相对于 `.md` 文件。
-- HTML 块按 ECML 编译：每块一个根元素，与 `.ecml` 文件相同。错误指向 `.md` 文件中的行和列。
-- ` ```ecml preview ` 代码块显示代码，并在旁边或下方显示同一段代码的实时效果。没有 `preview` 时只是高亮的代码。
-- 源文件与 `ecml::source!` 相同：release 和 wasm 构建中嵌入二进制，原生 debug 构建中保存时重新加载，被 import 的文件也一样。
+- 位于行首、且不在代码块和 HTML 注释中的元素是 ECML：与 `.ecml` 文件一样只有一个根元素，在它所在的位置绘制。元素内可以有空行；它最后一行的结尾不能再有其他内容。它在 Markdown 解析之前被找出，所以列表项中缩进的行也算，而块引用中的行以 `>` 开头，不算。其他 HTML（例如注释）不绘制。
+- ECML 和 Markdown 的错误都指向 `.md` 文件中的行和列。
+- ` ```ecml preview ` 代码块显示代码，并在下方显示同一段代码的实时效果。没有 `preview` 时只是高亮的代码。预览不作为 `pre` 参与映射。
+- `file=` 代码块与 import 一样，相对于 `.md` 文件、从源的文件中读取，不使用 `ParseOptions::include`。
+- 源文件与 `ecml::source!` 相同（它也接受 `.md` 文件）：release 和 wasm 构建中嵌入二进制，原生 debug 构建中保存时重新加载，被 import 的文件、`file=` 文件和映射的组件也一样。
 - 第一版不包括：正文中的 `{{ }}` 插值、段落内的行内元素、ECML slot 中的 Markdown，以及在 builder 上注册组件、让文档不写 import 就能使用（MDX 的 provider 也有这个作用；ECML 的组件只来自 import 和包）。
 
 ### ECML 中的组件映射
@@ -151,25 +153,31 @@ View::<State>::builder()
 ```html
 <!-- docs/callout.ecml -->
 define Props { kind: Option<String> }
-<frame inner_margin="12" fill="$theme.colors.bg.accent"><slot /></frame>
+define Slots { default }
+<frame inner_margin="12"
+       :fill="kind == 'warning' ? $theme.colors.yellow.l1 : $theme.colors.bg.accent">
+  <text font_weight="bold">{{ kind.unwrap_or('note') }}</text>
+  <slot />
+</frame>
 ```
 
 - 名字与 Rust 映射相同。未知的名字或重复映射同一个名字都会报错。
-- 每种元素传入固定的 prop，元素内容作为默认 slot 传入：
+- 每种元素传入固定的 prop；组件声明了默认 slot（`define Slots { default }`）时，元素内容传入该 slot，否则内容不绘制：
 
   | 名字 | Props |
   | --- | --- |
   | `h1`–`h6` | `level: i32`、`slug: String` |
   | `p`、`hr`、`table`、`ul` | 无 |
   | `ol` | `start: i64` |
-  | `li` | `task: Option<bool>` |
+  | `li` | `task: Option<bool>`：不是任务项时为 none，否则表示是否勾选 |
   | `pre` | `lang: Option<String>`、`code: String` |
   | `blockquote` | `kind: Option<String>`（`note`、`tip`、`important`、`warning`、`caution`） |
   | `img` | `src: String`、`alt: String`、`title: Option<String>` |
 
-  组件声明自己用到的 prop，是上表的子集。声明了列表之外的 prop 或类型不符时，builder 加载时报错，并指出组件文件。
-- 映射的组件是普通的 ECML 组件：与包里的文件一样，只能看到自己的 prop 和 `$theme`，也可以 import 其他组件。
-- 第二层中内嵌 HTML 就是 ECML，因此不参与映射。
+  组件声明自己用到的 prop，是上表的子集。声明了列表之外的 prop 或类型不符时，builder 加载时报错，并指出组件文件。组件用 ECML 的比较判断 `Option` prop，例如 `e-if="kind == 'warning'"` 或 `e-if="task == true"`，用 `unwrap_or` 显示它们。
+- 映射的组件是普通的 ECML 组件：与包里的文件一样，只能看到自己的 prop 和 `$theme`，也可以 import 其他组件。组件内的错误会指出文档中的元素，例如 `(in <li> at docs/page.md:3:3)`。
+- 映射元素内容中的 ECML（例如列表项中的元素）与文档其他位置一样运行。
+- ECML 元素和 HTML 不参与映射。
 
 ## 第三层：Gallery
 
@@ -185,5 +193,5 @@ define Props { kind: Option<String> }
 ## 阶段
 
 1. 已完成：`src/markdown` 和 `markdown` feature：解析、`Doc`、渲染、引入文件、组件映射、测试和 CHANGELOG 条目。`egcpkg_message_scroll` 的 `rust_chat` 示例用它渲染回复。
-2. `src/ecml/markdown.rs`：front matter 中的 import、ECML 块、`ecml preview` 和 `Builder::markdown_element`，写入 [ECML_DESIGN.zh.md](ECML_DESIGN.zh.md)。
+2. 已完成：`src/ecml/markdown.rs`：front matter 中的 import、ECML 块、`ecml preview` 和 `Builder::markdown_element`，写入 [ECML_DESIGN.zh.md](ECML_DESIGN.zh.md)。`md_ecml` 示例用它们绘制一个页面。
 3. Gallery：语言前缀和重定向、`content/`、展开引入后的原始 `.md`、`llms.txt`，然后迁移页面。

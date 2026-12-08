@@ -1,6 +1,6 @@
 //! Markdown source to the blocks [`Doc`](super::Doc) keeps: owned, so a document is
 //! parsed once and drawn every frame.
-use super::{Alert, Error, Heading, ParseOptions};
+use super::{Alert, Error, Heading};
 use pulldown_cmark::{
     Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
 };
@@ -36,6 +36,8 @@ impl Inlines {
 pub(super) struct Block {
     /// Unique within the document, in source order: ids of what a block keeps in egui.
     pub id: usize,
+    /// Where the block starts in the source, front matter included.
+    pub offset: usize,
     pub kind: BlockKind,
 }
 
@@ -49,6 +51,8 @@ pub(super) enum BlockKind {
     Paragraph(Inlines),
     CodeBlock {
         lang: Option<String>,
+        /// The info string after the language, as written.
+        info: String,
         code: String,
     },
     BlockQuote {
@@ -84,7 +88,10 @@ pub(super) struct Parsed {
     pub imports: Vec<String>,
 }
 
-pub(super) fn parse(source: &str, options: &ParseOptions<'_>) -> Result<Parsed, Error> {
+/// Resolves a `file=` path to its text, or says why it cannot.
+pub(crate) type Resolve<'a> = &'a dyn Fn(&str) -> Result<String, String>;
+
+pub(super) fn parse(source: &str, include: Resolve<'_>) -> Result<Parsed, Error> {
     let (front_matter, imports, body_start) = front_matter(source)?;
     let body = &source[body_start..];
     let mut flags = Options::ENABLE_TABLES
@@ -97,7 +104,7 @@ pub(super) fn parse(source: &str, options: &ParseOptions<'_>) -> Result<Parsed, 
         at: 0,
         source,
         offset: body_start,
-        options,
+        include,
         next_id: 0,
         headings: vec![],
         slugs: Default::default(),
@@ -174,7 +181,7 @@ struct Builder<'s, 'o> {
     source: &'s str,
     /// Where the body starts in `source`, after the front matter.
     offset: usize,
-    options: &'o ParseOptions<'o>,
+    include: Resolve<'o>,
     next_id: usize,
     headings: Vec<Heading>,
     slugs: std::collections::HashMap<String, usize>,
@@ -193,9 +200,10 @@ impl Builder<'_, '_> {
             .count()
             + 1
     }
-    fn block(&mut self, kind: BlockKind) -> Block {
+    fn block(&mut self, kind: BlockKind, start: usize) -> Block {
         Block {
             id: self.id(),
+            offset: self.offset + start,
             kind,
         }
     }
@@ -218,7 +226,7 @@ impl Builder<'_, '_> {
                 }
                 Event::Rule => {
                     self.at += 1;
-                    blocks.push(self.block(BlockKind::Rule));
+                    blocks.push(self.block(BlockKind::Rule, range.start));
                 }
                 Event::Html(_) => {
                     let mut html = String::new();
@@ -227,7 +235,7 @@ impl Builder<'_, '_> {
                         self.at += 1;
                     }
                     let html = html.trim_end().to_owned();
-                    blocks.push(self.block(BlockKind::Html(html)));
+                    blocks.push(self.block(BlockKind::Html(html), range.start));
                 }
                 Event::TaskListMarker(_) => self.at += 1,
                 _ => {
@@ -239,7 +247,7 @@ impl Builder<'_, '_> {
                         self.at += 1;
                     }
                     if !inlines.is_empty() {
-                        blocks.push(self.paragraph(inlines));
+                        blocks.push(self.paragraph(inlines, range.start));
                     }
                 }
             }
@@ -266,7 +274,7 @@ impl Builder<'_, '_> {
                     text: plain,
                     slug: slug.clone(),
                 });
-                self.block(BlockKind::Heading { level, slug, text })
+                self.block(BlockKind::Heading { level, slug, text }, range.start)
             }
             Tag::Paragraph => {
                 let inlines = self.inlines(Some(TagEnd::Paragraph));
@@ -276,10 +284,10 @@ impl Builder<'_, '_> {
                 if let Some(image) = self.image.take()
                     && inlines.is_empty()
                 {
-                    return Ok(Some(self.block(image)));
+                    return Ok(Some(self.block(image, range.start)));
                 }
                 self.image = None;
-                self.paragraph(inlines)
+                self.paragraph(inlines, range.start)
             }
             Tag::CodeBlock(kind) => {
                 let mut code = String::new();
@@ -288,28 +296,19 @@ impl Builder<'_, '_> {
                     self.at += 1;
                 }
                 self.at += 1; // the end
-                let (lang, file) = match kind {
-                    CodeBlockKind::Indented => (None, None),
+                let (lang, info, file) = match kind {
+                    CodeBlockKind::Indented => (None, String::new(), None),
                     CodeBlockKind::Fenced(info) => info_string(&info),
                 };
                 if let Some(path) = file {
                     let line = self.line(&range);
-                    let Some(include) = self.options.include else {
-                        return Err(Error::new(
-                            line,
-                            format!("`file={path}` needs ParseOptions::include"),
-                        ));
-                    };
-                    code = include(&path)
-                        .ok_or_else(|| {
-                            Error::new(line, format!("`file={path}` is not a file include knows"))
-                        })?
-                        .to_owned();
+                    code = (self.include)(&path)
+                        .map_err(|message| Error::new(line, format!("`file={path}`: {message}")))?;
                 }
                 if code.ends_with('\n') {
                     code.pop();
                 }
-                self.block(BlockKind::CodeBlock { lang, code })
+                self.block(BlockKind::CodeBlock { lang, info, code }, range.start)
             }
             Tag::BlockQuote(kind) => {
                 let blocks = self.blocks(Some(TagEnd::BlockQuote(kind)))?;
@@ -320,19 +319,24 @@ impl Builder<'_, '_> {
                     BlockQuoteKind::Warning => Alert::Warning,
                     BlockQuoteKind::Caution => Alert::Caution,
                 });
-                self.block(BlockKind::BlockQuote { kind, blocks })
+                self.block(BlockKind::BlockQuote { kind, blocks }, range.start)
             }
             Tag::List(start) => {
                 let items = self.blocks(Some(TagEnd::List(start.is_some())))?;
-                self.block(BlockKind::List { start, items })
+                self.block(BlockKind::List { start, items }, range.start)
             }
             Tag::Item => {
-                let task = match self.events.get(self.at) {
+                // In a loose list the marker opens the item's first paragraph.
+                let marker = match self.events.get(self.at) {
+                    Some((Event::Start(Tag::Paragraph), _)) => self.at + 1,
+                    _ => self.at,
+                };
+                let task = match self.events.get(marker) {
                     Some((Event::TaskListMarker(checked), _)) => Some(*checked),
                     _ => None,
                 };
                 let blocks = self.blocks(Some(TagEnd::Item))?;
-                self.block(BlockKind::Item { task, blocks })
+                self.block(BlockKind::Item { task, blocks }, range.start)
             }
             Tag::Table(alignments) => {
                 let alignments = alignments
@@ -354,11 +358,14 @@ impl Builder<'_, '_> {
                         _ => {}
                     }
                 }
-                self.block(BlockKind::Table {
-                    alignments,
-                    head,
-                    rows,
-                })
+                self.block(
+                    BlockKind::Table {
+                        alignments,
+                        head,
+                        rows,
+                    },
+                    range.start,
+                )
             }
             Tag::HtmlBlock => {
                 let mut html = String::new();
@@ -370,7 +377,7 @@ impl Builder<'_, '_> {
                         _ => {}
                     }
                 }
-                self.block(BlockKind::Html(html.trim_end().to_owned()))
+                self.block(BlockKind::Html(html.trim_end().to_owned()), range.start)
             }
             // Footnotes, definition lists and metadata are not enabled; skip what is
             // inside.
@@ -395,8 +402,8 @@ impl Builder<'_, '_> {
         }))
     }
 
-    fn paragraph(&mut self, inlines: Inlines) -> Block {
-        self.block(BlockKind::Paragraph(inlines))
+    fn paragraph(&mut self, inlines: Inlines, start: usize) -> Block {
+        self.block(BlockKind::Paragraph(inlines), start)
     }
 
     fn cells(&mut self, until: TagEnd) -> Vec<Inlines> {
@@ -544,13 +551,22 @@ fn heading_level(level: HeadingLevel) -> u8 {
     }
 }
 
-/// A fenced block's language, its first word, and its `file=` attribute.
-fn info_string(info: &str) -> (Option<String>, Option<String>) {
-    let mut words = info.split_whitespace();
-    let lang = words.next().filter(|w| !w.contains('=')).map(str::to_owned);
+/// A fenced block's language, its first word; the rest of its info string; and its
+/// `file=` attribute.
+fn info_string(info: &str) -> (Option<String>, String, Option<String>) {
+    let info = info.trim();
+    let lang = info
+        .split_whitespace()
+        .next()
+        .filter(|w| !w.contains('='))
+        .map(str::to_owned);
+    let rest = match &lang {
+        Some(lang) => info[lang.len()..].trim_start(),
+        None => info,
+    };
     let file = info
         .split_whitespace()
         .find_map(|w| w.strip_prefix("file="))
         .map(|p| p.trim_matches('"').to_owned());
-    (lang, file)
+    (lang, rest.to_owned(), file)
 }

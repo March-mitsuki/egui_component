@@ -134,7 +134,49 @@ impl<'r> Compiler<'r> {
                 ValueKind::String => {
                     WidgetProp::Text(self.text_attr(&e, name, optional)?.expect(written))
                 }
-                ValueKind::Bool => WidgetProp::Bool(self.flag(&e, name)?),
+                ValueKind::Bool => {
+                    // An optional one also takes none and an Option<bool> name.
+                    let dynamic = format!(":{name}");
+                    let lone = e.attrs.get(&dynamic).and_then(|a| {
+                        leaf(a.value.trim()).and_then(|(l, rest)| match l {
+                            Leaf::Name(n) if rest.trim().is_empty() => Some(n.to_owned()),
+                            _ => None,
+                        })
+                    });
+                    match lone {
+                        Some(n) if optional && n == "none" => {
+                            props.push(None);
+                            continue;
+                        }
+                        Some(n)
+                            if optional
+                                && !n.contains('(')
+                                && matches!(
+                                    self.name_type(&e, &dynamic, &n),
+                                    Ok((ValueKind::Bool, true))
+                                ) =>
+                        {
+                            WidgetProp::OptBool(
+                                match self.scalar(
+                                    &e,
+                                    &dynamic,
+                                    &n,
+                                    Some(ValueKind::Bool),
+                                    false,
+                                    true,
+                                )? {
+                                    Scalar::Ref(r) => Operand::Ref(r),
+                                    Scalar::Bool(b) => Operand::Bool(Box::new(b)),
+                                    Scalar::Or(r, v) => Operand::Or(r, v),
+                                    Scalar::None => Operand::Lit(Value::None),
+                                    Scalar::Lit(v) => Operand::Lit(v),
+                                    Scalar::Text(_) => unreachable!("a bool"),
+                                },
+                            )
+                        }
+                        _ => WidgetProp::Bool(self.flag(&e, name)?),
+                    }
+                }
                 ValueKind::I8 => WidgetProp::I8(
                     self.numeric(&e, name, &|_| Ok(()), optional)?
                         .expect(written),
@@ -274,7 +316,7 @@ impl<'r> Compiler<'r> {
                             PropTy::Value {
                                 kind: ValueKind::Bool,
                                 writable: false
-                            }
+                            } | PropTy::Option(Opt::Value(ValueKind::Bool))
                         )
                 })
         })?;
@@ -294,6 +336,18 @@ impl<'r> Compiler<'r> {
             props.insert(name, (ty, value));
         }
         let slots = self.slot_contents(&mut e, unit)?;
+        self.instantiate(e, path, unit, props, slots)
+    }
+    /// An instance of `unit` written as `e`, whose props and slot contents are known.
+    pub(super) fn instantiate(
+        &mut self,
+        e: Element,
+        path: String,
+        unit: usize,
+        props: HashMap<String, (PropTy<'r>, PropValue<'r>)>,
+        slots: HashMap<String, Vec<Element>>,
+    ) -> Result<Node, Error> {
+        let caller = self.frame;
         let visible = if e.attrs.contains_key("visible") || e.attrs.contains_key(":visible") {
             Some(self.flag(&e, "visible")?)
         } else {
@@ -394,6 +448,7 @@ impl<'r> Compiler<'r> {
             Scalar::Text(t) => PropValue::Text(t),
             Scalar::Bool(b) => PropValue::Bool(b),
             Scalar::None => PropValue::None,
+            Scalar::Or(r, v) => PropValue::Or(r, v),
         };
         Ok(Some(match ty {
             PropTy::Value {
@@ -536,8 +591,13 @@ impl<'r> Compiler<'r> {
             }
             PropTy::Option(Opt::Value(kind)) => {
                 // A name may be none, an Option binding or prop; anything else is passed
-                // as the T it would be.
-                if is_dynamic && let Leaf::Name(n) = single(&value)? {
+                // as the T it would be, which for bool is any condition.
+                let lone = kind != ValueKind::Bool
+                    || leaf(value.trim()).is_some_and(|(_, rest)| rest.trim().is_empty());
+                if is_dynamic
+                    && lone
+                    && let Leaf::Name(n) = single(&value)?
+                {
                     if n == "none" {
                         return Ok(Some(PropValue::None));
                     }

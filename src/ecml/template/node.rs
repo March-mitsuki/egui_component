@@ -64,6 +64,37 @@ pub(in crate::ecml) enum BoolExpr {
     /// `a || b`, and `a && b`, which binds tighter.
     Any(Vec<BoolExpr>),
     All(Vec<BoolExpr>),
+    /// `a == b`, `a < b` and the other comparisons, between values of one type.
+    Compare(Box<Comparison>),
+}
+/// A comparison, checked when loading: both sides have one type, ordering takes
+/// numbers and text only, and `none` or an `Option` side only `==` and `!=`.
+#[derive(Clone)]
+pub(in crate::ecml) struct Comparison {
+    pub left: Operand,
+    pub op: CmpOp,
+    pub right: Operand,
+    pub negate: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::ecml) enum CmpOp {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+/// One side of a comparison.
+#[derive(Clone)]
+pub(in crate::ecml) enum Operand {
+    /// A literal; [`Value::None`] for `none` or an unset `Option` prop.
+    Lit(Value),
+    Ref(Ref),
+    /// `name.unwrap_or(value)`.
+    Or(Ref, Value),
+    Text(Vec<TextPart>),
+    Bool(Box<BoolExpr>),
 }
 /// An attribute value: a constant, or `cond ? then : otherwise` from a `:` attribute.
 #[derive(Clone)]
@@ -89,6 +120,8 @@ pub(super) fn required<T>(expr: Expr<Option<T>>) -> Expr<T> {
 pub(in crate::ecml) enum Num<T> {
     Lit(T),
     Bind(Ref),
+    /// `name.unwrap_or(value)` on an `Option` binding.
+    Or(Ref, T),
     None,
 }
 /// An `f32` attribute that egui restricts further, such as a nonnegative width. Literals
@@ -136,6 +169,8 @@ pub(in crate::ecml) type OptIcon = Expr<Option<Ref>>;
 pub(in crate::ecml) enum TextPart {
     Literal(String),
     Binding(Ref),
+    /// `name.unwrap_or(value)`: the binding, or the default when it holds no value.
+    Or(Ref, String),
 }
 pub(in crate::ecml) struct Node {
     pub key: String,
@@ -379,6 +414,12 @@ pub(in crate::ecml) enum Kind {
     },
     /// A dialog or drawer: drawn over the screen, taking no space in its parent.
     Modal(Box<ModalNode>),
+    /// A Markdown root file: its document, ECML blocks and previews.
+    #[cfg(feature = "markdown")]
+    Markdown(Box<crate::ecml::markdown::MarkdownNode>),
+    /// A mapped Markdown element's content, in its component's default slot.
+    #[cfg(feature = "markdown")]
+    MarkdownContent(Box<crate::ecml::markdown::ContentNode>),
     Switch {
         model: Ref,
         size: Expr<&'static str>,
@@ -466,6 +507,8 @@ pub(in crate::ecml) struct Multiline {
 pub(in crate::ecml) enum WidgetProp {
     Text(OptText),
     Bool(BoolExpr),
+    /// An `Option<bool>` prop given an `Option<bool>` binding or prop.
+    OptBool(Operand),
     I8(Expr<Num<i8>>),
     U8(Expr<Num<u8>>),
     I32(Expr<Num<i32>>),

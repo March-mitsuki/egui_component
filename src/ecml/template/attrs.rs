@@ -21,6 +21,7 @@ impl<'r> Compiler<'r> {
             Leaf::Name("none") if optional => Ok(Num::None),
             Leaf::Name(n) => match self.scalar(e, &dynamic, n, Some(T::KIND), false, optional) {
                 Ok(Scalar::Ref(r)) => Ok(Num::Bind(r)),
+                Ok(Scalar::Or(r, v)) => Ok(Num::Or(r, T::from_value(&v).expect("checked type"))),
                 Ok(Scalar::Lit(v)) => Ok(Num::Lit(T::from_value(&v).expect("checked type"))),
                 Ok(Scalar::None) => Ok(Num::None),
                 Ok(_) => unreachable!("numeric props hold numbers"),
@@ -96,7 +97,7 @@ impl<'r> Compiler<'r> {
         attr: &str,
         expr: &str,
     ) -> Result<BoolExpr, Error> {
-        if expr.contains(['(', ')']) {
+        if has_grouping(expr) {
             return Err(self.error(
                 e,
                 attr,
@@ -108,11 +109,11 @@ impl<'r> Compiler<'r> {
             _ if all => BoolExpr::All(terms),
             _ => BoolExpr::Any(terms),
         };
-        let any = expr
-            .split("||")
+        let any = split_top(expr, "||")
+            .into_iter()
             .map(|part| {
-                let all = part
-                    .split("&&")
+                let all = split_top(part, "&&")
+                    .into_iter()
                     .map(|term| self.term(e, attr, term))
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(join(all, true))
@@ -122,6 +123,16 @@ impl<'r> Compiler<'r> {
     }
     pub(super) fn term(&self, e: &Element, attr: &str, expr: &str) -> Result<BoolExpr, Error> {
         let expr = expr.trim();
+        if let Some(op) = operator(expr) {
+            return self.comparison(e, attr, expr, op);
+        }
+        if let Some(i) = find_top(expr, "=") {
+            return Err(self.error(
+                e,
+                attr,
+                format!("'{}' assigns; compare with ==", expr[..i].trim()),
+            ));
+        }
         let (name, negate) = expr
             .strip_prefix('!')
             .map_or((expr, false), |n| (n.trim(), true));
@@ -136,16 +147,29 @@ impl<'r> Compiler<'r> {
         if name.starts_with('$') {
             return self.contains(e, attr, name, negate);
         }
-        Ok(
-            match self.scalar(e, attr, name, Some(ValueKind::Bool), false, false)? {
-                Scalar::Ref(r) => BoolExpr::Binding(r, negate),
-                Scalar::Bool(expr) if negate => self::negate(expr),
-                Scalar::Bool(expr) => expr,
-                Scalar::Lit(_) | Scalar::Text(_) | Scalar::None => {
-                    unreachable!("bool props hold conditions")
-                }
-            },
-        )
+        if !name.contains('(')
+            && let Ok((ValueKind::Bool, true)) = self.name_type(e, attr, name)
+        {
+            return Err(self.error(
+                e,
+                attr,
+                format!("'{name}' is Option<bool>, which is none, true or false, so it is not a condition itself; compare it, as in {name} == true, or write {name}.unwrap_or(false)"),
+            ));
+        }
+        let expr = match self.scalar(e, attr, name, Some(ValueKind::Bool), false, false)? {
+            Scalar::Ref(r) => BoolExpr::Binding(r, false),
+            Scalar::Bool(expr) => expr,
+            Scalar::Or(r, default) => BoolExpr::Compare(Box::new(Comparison {
+                left: Operand::Or(r, default),
+                op: CmpOp::Eq,
+                right: Operand::Lit(Value::Bool(true)),
+                negate: false,
+            })),
+            Scalar::Lit(_) | Scalar::Text(_) | Scalar::None => {
+                unreachable!("bool props hold conditions")
+            }
+        };
+        Ok(if negate { self::negate(expr) } else { expr })
     }
     /// `$contains_pointer.<id>` or `$contains_focus.<id>`. The element must be the same one
     /// wherever this is drawn: outside loops, or in a loop that also encloses this element
@@ -281,7 +305,7 @@ impl<'r> Compiler<'r> {
         let value = |s| self.leaf_value(e, attr, s, leaf, SHAPE);
         // Without `?` the whole expression is one value. With it, a condition goes first,
         // which may start with a `$` name such as $contains_pointer.
-        if src.starts_with('\'') || src.starts_with("$theme") || !src.contains('?') {
+        let Some(mark) = find_top(src, "?") else {
             let (v, rest) = value(src)?;
             if !rest.is_empty() {
                 return Err(self.error(
@@ -291,10 +315,8 @@ impl<'r> Compiler<'r> {
                 ));
             }
             return Ok(Expr::Const(v));
-        }
-        let Some((condition, rest)) = src.split_once('?') else {
-            return Err(self.error(e, attr, SHAPE));
         };
+        let (condition, rest) = (&src[..mark], &src[mark + 1..]);
         let condition = self.condition_in(e, attr, condition)?;
         let (then, rest) = value(rest)?;
         let Some(otherwise) = rest.strip_prefix(':') else {

@@ -84,13 +84,28 @@ fn ecml_files(dir: &std::path::Path, prefix: &str, found: &mut Vec<String>) -> s
 /// The root and every file it imports, directly or not, each once, root first.
 fn collect(root: &str, absolute: &dyn Fn(&str) -> String) -> Result<Vec<String>, String> {
     let mut files = vec![root.to_owned()];
+    // Files a Markdown file shows with `file=`, embedded but not read for imports.
+    let mut files_only = vec![];
     let mut seen: HashSet<String> = files.iter().cloned().collect();
     let mut next = 0;
     while next < files.len() {
         let name = files[next].clone();
         let text = std::fs::read_to_string(absolute(&name))
             .map_err(|e| format!("ecml::source!: cannot read {name}: {e}"))?;
-        for spec in imports(&text).map_err(|m| format!("ecml::source!: {name}: {m}"))? {
+        let (specs, shown) = if name.ends_with(".md") {
+            markdown_refs(&text).map_err(|m| format!("ecml::source!: {name}: {m}"))?
+        } else {
+            let specs = imports(&text).map_err(|m| format!("ecml::source!: {name}: {m}"))?;
+            (specs, vec![])
+        };
+        // A Markdown file's `file=` paths are always its own files.
+        for spec in shown {
+            let found = resolve(&name, &spec);
+            if seen.insert(found.clone()) {
+                files_only.push(found);
+            }
+        }
+        for spec in specs {
             // `package/path` is the package's to embed, through its own `ecml::package!`.
             if !(spec.starts_with("./") || spec.starts_with("../")) {
                 continue;
@@ -102,7 +117,55 @@ fn collect(root: &str, absolute: &dyn Fn(&str) -> String) -> Result<Vec<String>,
         }
         next += 1;
     }
+    files.extend(files_only);
     Ok(files)
+}
+
+/// A Markdown file's front matter import paths, and the paths of its ```` file= ````
+/// code blocks.
+fn markdown_refs(text: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    let (mut imports, mut files) = (vec![], vec![]);
+    let mut lines = text.lines().peekable();
+    if lines.peek().map(|l| l.trim_end()) == Some("---") {
+        lines.next();
+        for line in lines.by_ref() {
+            let line = line.trim();
+            if line == "---" {
+                break;
+            }
+            if let Some(rest) = keyword(line, "import") {
+                let quote = rest
+                    .find(['"', '\''])
+                    .ok_or("expected a quoted import path")?;
+                let mark = rest.as_bytes()[quote] as char;
+                let path = &rest[quote + 1..];
+                let end = path.find(mark).ok_or("unterminated import path")?;
+                imports.push(path[..end].to_owned());
+            }
+        }
+    }
+    let mut fence: Option<(char, usize)> = None;
+    for line in lines {
+        let line = line.trim();
+        let mark = line.chars().next().filter(|c| *c == '`' || *c == '~');
+        let count = mark.map_or(0, |m| line.chars().take_while(|c| *c == m).count());
+        match (fence, mark) {
+            (Some((open, len)), Some(m)) if m == open && count >= len && line.len() == count => {
+                fence = None;
+            }
+            (None, Some(m)) if count >= 3 => {
+                fence = Some((m, count));
+                let file = line[count..]
+                    .split_whitespace()
+                    .find_map(|w| w.strip_prefix("file="));
+                if let Some(path) = file {
+                    files.push(path.trim_matches('"').to_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok((imports, files))
 }
 
 /// The paths of `import Name from "./path"` lines before the root element.

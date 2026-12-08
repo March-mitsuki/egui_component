@@ -84,6 +84,8 @@ pub(super) enum PropValue<'r> {
     Validator(Ref),
     /// An `Option` prop left unset.
     None,
+    /// `name.unwrap_or(value)` on the caller's `Option` binding.
+    Or(Ref, Value),
     Row {
         depth: usize,
         names: &'r ListNames,
@@ -267,6 +269,10 @@ pub(super) fn negate(expr: BoolExpr) -> BoolExpr {
         },
         BoolExpr::Any(terms) => BoolExpr::All(terms.into_iter().map(negate).collect()),
         BoolExpr::All(terms) => BoolExpr::Any(terms.into_iter().map(negate).collect()),
+        BoolExpr::Compare(mut c) => {
+            c.negate = !c.negate;
+            BoolExpr::Compare(c)
+        }
     }
 }
 /// A name resolved for use in a value position.
@@ -277,6 +283,8 @@ pub(super) enum Scalar {
     Bool(BoolExpr),
     /// An `Option` prop left unset, which only optional attributes accept.
     None,
+    /// `name.unwrap_or(value)` on an `Option` binding.
+    Or(Ref, Value),
 }
 pub(super) struct Compiler<'r> {
     pub(super) registry: &'r Registry,
@@ -300,6 +308,10 @@ pub(super) struct Compiler<'r> {
     pub(super) form: Option<(Option<usize>, egui::Id)>,
     /// Compiling a component no file draws, with placeholder props.
     pub(super) checking_unused: bool,
+    /// The content of each mapped Markdown element being compiled, by block id, until
+    /// its component's default slot draws it.
+    #[cfg(feature = "markdown")]
+    pub(super) markdown_contents: HashMap<usize, crate::ecml::markdown::ContentNode>,
 }
 /// The prop a `:` attribute's bare name refers to, if it is one.
 pub(super) fn leaf_prop<'c, 'r>(

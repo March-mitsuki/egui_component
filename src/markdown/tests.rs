@@ -57,7 +57,7 @@ fn blocks_follow_the_source() {
             "html"
         ]
     );
-    let parse::BlockKind::CodeBlock { lang, code } = &doc.blocks[4].kind else {
+    let parse::BlockKind::CodeBlock { lang, code, .. } = &doc.blocks[4].kind else {
         panic!()
     };
     assert_eq!(
@@ -119,6 +119,29 @@ fn list_items_keep_their_tasks_and_numbers() {
         tasks,
         [(Some(true), vec!["p"]), (Some(false), vec!["p", "list"])]
     );
+}
+
+#[test]
+fn loose_task_items_keep_their_tasks() {
+    let doc = md("- [x] done\n\n- [ ] todo\n");
+    let parse::BlockKind::List { items, .. } = &doc.blocks[0].kind else {
+        panic!()
+    };
+    let tasks: Vec<_> = items
+        .iter()
+        .map(|i| match &i.kind {
+            parse::BlockKind::Item { task, blocks } => (*task, kinds(blocks)),
+            _ => panic!(),
+        })
+        .collect();
+    assert_eq!(tasks, [(Some(true), vec!["p"]), (Some(false), vec!["p"])]);
+    let parse::BlockKind::Item { blocks, .. } = &items[0].kind else {
+        panic!()
+    };
+    let parse::BlockKind::Paragraph(text) = &blocks[0].kind else {
+        panic!()
+    };
+    assert_eq!(text.plain(), "done");
 }
 
 #[test]
@@ -205,7 +228,7 @@ fn file_blocks_take_their_text_from_include() {
 
     let source = "```rust file=demo.rs\nignored\n```\n";
     let doc = Doc::parse(source, ParseOptions::default().include(&include)).unwrap();
-    let parse::BlockKind::CodeBlock { lang, code } = &doc.blocks[0].kind else {
+    let parse::BlockKind::CodeBlock { lang, code, .. } = &doc.blocks[0].kind else {
         panic!()
     };
     assert_eq!(

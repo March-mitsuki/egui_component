@@ -106,6 +106,14 @@ pub(super) fn render<S: 'static>(
                 Kind::Field { .. } => controls::field(node, ui, theme, rt, access),
                 Kind::Form { .. } => form::render_form(node, ui, theme, rt, access),
                 Kind::Widget { .. } => rust_widget::render(node, ui, theme, rt, access),
+                #[cfg(feature = "markdown")]
+                Kind::Markdown(_) => Some(super::markdown::render_markdown(
+                    node, ui, theme, rt, access,
+                )),
+                #[cfg(feature = "markdown")]
+                Kind::MarkdownContent(_) => {
+                    Some(super::markdown::render_content(node, ui, theme, rt, access))
+                }
             };
             if response.as_ref().is_some_and(egui::Response::has_focus) {
                 rt.focus_inside = true;

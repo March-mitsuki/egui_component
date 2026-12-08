@@ -264,6 +264,9 @@ pub struct Builder<S> {
     pub(super) widgets: Vec<Widget<S>>,
     pub(super) packages: Vec<Package<S>>,
     pub(super) error_window: bool,
+    /// Markdown elements drawn by ECML components, for `load_markdown`.
+    #[cfg(feature = "markdown")]
+    pub(super) markdown_elements: Vec<(String, super::Source)>,
 }
 impl<S: 'static> Builder<S> {
     /// A readable and writable value for `e-model`. The getter returns the value: clone a

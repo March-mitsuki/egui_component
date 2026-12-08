@@ -5,8 +5,8 @@ use super::builder::{Binding, List, RowKey, Validator, list_at};
 use super::{Error, Value};
 use crate::ecml::style::{self, Schema};
 use crate::ecml::template::{
-    BoolExpr, Expr, Float, Kind, Node, Num, OptIcon, OptText, Ref, StyleExpr, StyleSets, TextExpr,
-    TextPart, TextSize, TextStyle,
+    BoolExpr, CmpOp, Expr, Float, Kind, Node, Num, Operand, OptIcon, OptText, Ref, StyleExpr,
+    StyleSets, TextExpr, TextPart, TextSize, TextStyle,
 };
 use crate::ecml::widget::Widget;
 use crate::{components::text, theme::Theme};
@@ -301,6 +301,48 @@ impl<S: 'static> Runtime<'_, S> {
             }
             BoolExpr::Any(terms) => terms.iter().any(|t| self.boolean(access, t)),
             BoolExpr::All(terms) => terms.iter().all(|t| self.boolean(access, t)),
+            BoolExpr::Compare(c) => {
+                let (left, right) = (
+                    self.operand(access, &c.left),
+                    self.operand(access, &c.right),
+                );
+                let holds = match c.op {
+                    CmpOp::Eq => left == right,
+                    CmpOp::Ne => left != right,
+                    op => {
+                        use std::cmp::Ordering::*;
+                        let order = match (&left, &right) {
+                            (Value::String(a), Value::String(b)) => Some(a.cmp(b)),
+                            (Value::I8(a), Value::I8(b)) => Some(a.cmp(b)),
+                            (Value::U8(a), Value::U8(b)) => Some(a.cmp(b)),
+                            (Value::I32(a), Value::I32(b)) => Some(a.cmp(b)),
+                            (Value::I64(a), Value::I64(b)) => Some(a.cmp(b)),
+                            (Value::F32(a), Value::F32(b)) => a.partial_cmp(b),
+                            _ => unreachable!("ordering is checked to take numbers and text"),
+                        };
+                        // NaN compares false either way, as in Rust.
+                        match op {
+                            CmpOp::Lt => order == Some(Less),
+                            CmpOp::Le => matches!(order, Some(Less | Equal)),
+                            CmpOp::Gt => order == Some(Greater),
+                            _ => matches!(order, Some(Greater | Equal)),
+                        }
+                    }
+                };
+                holds ^ c.negate
+            }
+        }
+    }
+    pub(super) fn operand(&self, access: &Access<'_, S>, operand: &Operand) -> Value {
+        match operand {
+            Operand::Lit(v) => v.clone(),
+            Operand::Ref(r) => self.get(access, *r),
+            Operand::Or(r, default) => match self.get(access, *r) {
+                Value::None => default.clone(),
+                value => value,
+            },
+            Operand::Text(parts) => Value::String(self.text(access, parts)),
+            Operand::Bool(expr) => Value::Bool(self.boolean(access, expr)),
         }
     }
     /// The value an expression picks this pass.
@@ -338,6 +380,10 @@ impl<S: 'static> Runtime<'_, S> {
             Num::Lit(v) => Some(v),
             Num::Bind(r) => match self.get(access, r) {
                 Value::None => None,
+                value => Some(T::from_value(value)),
+            },
+            Num::Or(r, default) => match self.get(access, r) {
+                Value::None => Some(default),
                 value => Some(T::from_value(value)),
             },
             Num::None => None,
@@ -400,6 +446,10 @@ impl<S: 'static> Runtime<'_, S> {
                 TextPart::Literal(s) => text.push_str(s),
                 TextPart::Binding(r) => match self.get(access, *r) {
                     Value::None => return None,
+                    value => text.push_str(&value.to_string()),
+                },
+                TextPart::Or(r, default) => match self.get(access, *r) {
+                    Value::None => text.push_str(default),
                     value => text.push_str(&value.to_string()),
                 },
             }
@@ -563,6 +613,10 @@ impl<S: 'static> Runtime<'_, S> {
             .map(|p| match p {
                 TextPart::Literal(s) => s.clone(),
                 TextPart::Binding(r) => self.get(access, *r).to_string(),
+                TextPart::Or(r, default) => match self.get(access, *r) {
+                    Value::None => default.clone(),
+                    value => value.to_string(),
+                },
             })
             .collect()
     }

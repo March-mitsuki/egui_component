@@ -61,6 +61,9 @@ arbitrary fields or callable Rust functions through strings.
 | `src/ecml/template/components.rs` | Imported components, props and slots, and Rust widgets (`x-` tags) |
 | `src/ecml/source.rs` | Sources, import resolution (the application's files and each package's) into a bundle of files, and native background polling of every file |
 | `src/ecml/package.rs` | `Package` and flattening the registered packages and their dependencies |
+| `src/ecml/markdown.rs` | With `markdown`: reading a `.md` root (front matter imports, ECML elements, previews, `file=` blocks), the elements `markdown_element` maps and their props |
+| `src/ecml/template/markdown.rs` | With `markdown`: compiling a `.md` root's ECML and the instances of mapped components |
+| `src/ecml/runtime/markdown.rs` | With `markdown`: drawing the document with its ECML in place |
 | `style_macros/src/ecml.rs` | `ecml::source!` and `ecml::package!`: find the files at compile time and embed them in release and WASM builds |
 | `src/ecml/tests.rs` | Grammar, binding, layout, interaction, identity and reload regression tests |
 
@@ -96,8 +99,17 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
   not imply nested application-state binding or automatic Rust reflection.
 - Use `e-` for directives, `:` for dynamic properties and `@` for events. Current
   expressions are registered names, text interpolation, conditions (`true`,
-  `false`, `!`, `&&`, `||`, `$contains_pointer.<id>`, `$contains_focus.<id>`), and `cond ? value : value`
-  in styling attributes (see Dynamic styling). Computations belong in Rust getters.
+  `false`, `!`, `&&`, `||`, comparisons, `$contains_pointer.<id>`,
+  `$contains_focus.<id>`), `name.unwrap_or(value)`, and `cond ? value : value` in
+  styling attributes (see Dynamic styling). Simple tests belong in the template;
+  computations belong in Rust getters.
+- Expressions follow Rust in meaning and names, and markup in spelling. As in
+  Rust: types are strict with no conversions, nothing is truthy, the one method is
+  Rust's `unwrap_or`, and `==` binds tighter than `&&` and `||`. As markup:
+  keywords are lowercase (`true`, `false`, `none`), text is in single quotes, and
+  a value is chosen with `cond ? a : b`. A value given where an `Option` is
+  expected is taken as `Some` of it, so templates never write `Some(...)`. New
+  syntax keeps both rules.
 - Reject unknown tags/attributes, duplicates, invalid values, unresolved names
   and type/capability mismatches. Never silently ignore unsupported syntax or
   perform lossy conversions.
@@ -128,8 +140,8 @@ text interpolation errors currently point to the containing element.
   default to true (such as `auto_shrink`) still need `="false"` to turn off, and
   `name="true"` and `name="false"` keep working.
 - Only bool targets take the shorthand: built-in bool attributes, component props
-  declared as `bool`, and Rust widget props declared as `bool` or `Option<bool>`
-  (where it means `Some(true)`). On any other attribute a missing value is a load
+  declared as `bool` or `Option<bool>`, and Rust widget props declared as `bool`
+  or `Option<bool>` (for an `Option<bool>` it means `Some(true)`). On any other attribute a missing value is a load
   error. `:name`, `@event`, `e-model`, `e-for`, `e-if`, `e-else-if` and `id` always
   take a value; `e-else` and `#name` are unchanged.
 - The parser records whether a value was written, so the shorthand differs from
@@ -309,6 +321,10 @@ get `Package::dir`, read from the folder and hot reloaded like the application's
 files, even from Cargo's registry; release and WASM builds get `Package::inline`
 with every `.ecml` file under `dir` embedded. `source!` skips `package/path`
 imports: each package embeds its own files.
+
+With the `markdown` feature `source!` also takes a `.md` file: it follows the front
+matter's `import` lines and embeds the `file=` blocks' files, which it does not
+scan.
 
 `Source::inline` (plus `with_import` for the files it imports) and native
 `Source::file` provide explicit overrides. Inline names are normalized paths, and
@@ -492,12 +508,13 @@ to that registration exactly as `group.name` resolves to a row binding.
 
 - `e-if` and `e-else-if` take a condition, exactly like `:disabled`:
   `cond := all ("||" all)*`, `all := term ("&&" term)*`, where a term is `true`,
-  `false`, a registered bool (root or `alias.name`), `$contains_pointer.<id>` or
-  `$contains_focus.<id>`, optionally negated with `!`. Literals let `e-if="false"`
+  `false`, a registered bool (root or `alias.name`), `name.unwrap_or(false)` on an
+  `Option<bool>`, `$contains_pointer.<id>` or `$contains_focus.<id>`, optionally
+  negated with `!`, or a comparison (see "Comparisons and unwrap_or"). Literals let `e-if="false"`
   switch a branch off while editing, and make `:disabled="true"` equal to
   `disabled="true"`. `&&` binds tighter and
-  there are no parentheses; `!` applies to one term. Comparisons and other
-  computations belong in Rust `bind` getters. `e-else` is the only bare attribute in the
+  there are no parentheses; `!` applies to one term, not to a comparison (write
+  `!=`). Other computations belong in Rust `bind` getters. `e-else` is the only bare attribute in the
   grammar and takes no value.
 - `e-else-if` and `e-else` must directly follow an `e-if` or `e-else-if` sibling
   element; comments may sit between them. A chain renders at most its first true
@@ -530,6 +547,37 @@ file can draw several top-level elements into the host Ui. Directly inside a
 component's tag, `<template #name>` fills that component's slot instead (see
 Components). Unlike HTML's `<template>`, its content is always drawn. There is no
 `<>` shorthand.
+
+## Comparisons and unwrap_or
+
+```html
+<frame e-if="kind == 'warning'" ...><slot /></frame>
+<text e-if="count >= 10 && name != ''">{{ name }}: {{ count }}</text>
+<text e-if="task == none">{{ title.unwrap_or('Untitled') }}</text>
+<button :width="width.unwrap_or(96.0)">Open</button>
+```
+
+- A comparison is `a op b` with `op` one of `==`, `!=`, `<`, `<=`, `>`, `>=`. Each
+  side is a name (a binding, row binding or prop, `unwrap_or` included) or a
+  literal: `'text'`, a number, `true`, `false` or `none`; at least one side is a
+  name. Like Rust, `a < b < c` is an error (join with `&&`), and quoted text may
+  hold `||`, `&&`, `?` and the operators.
+- Both sides have one type, with no conversions: `String` with `String`, a number
+  with the same number type (a literal takes the other side's type, `count == 5`
+  for an `i32`, and must fit it), `bool` with `bool`. Icons are not compared.
+- `==` and `!=` take an `Option` side: against `none`, or a value of its type,
+  which is taken as `Some` of it (`kind == 'tip'` is false while `kind` is none),
+  or another `Option`. `none` against a side that is not an `Option` is an error:
+  it is never none.
+- `<`, `<=`, `>` and `>=` take numbers and `String`s, ordered as Rust orders them
+  (text by bytes; `NaN` compares false). An `Option` side is an error rather than
+  Rust's "none is least": write `limit.unwrap_or(0) < 3`. Bools have no order here.
+- `name.unwrap_or(value)` is `Option::unwrap_or`: the value, or `value` while it is
+  none, with the `Option`'s type. `value` is a literal of that type; computed
+  defaults belong in a Rust getter. It goes wherever a value of that type goes:
+  interpolation, `:` attributes, props, comparisons, and conditions for an
+  `Option<bool>`. On a name that is not an `Option` it is an error, and it is
+  ECML's only method: any other call is an error.
 
 Compile-time errors, with location: `e-else`/`e-else-if` without a preceding
 conditional sibling, or on the root; a value on `e-else`; an empty, unknown or
@@ -583,8 +631,9 @@ define Slots {
   (see below). Defaults are literals of scalar and color types only.
   `:` is reserved for types; a later optional annotation form needs no new syntax.
 - Callers pass a constant with `name="..."` (text interpolates) and anything else
-  with `:name="..."`. A `:` value is one name or literal: conditions are accepted
-  for `bool` props, and other computations belong in Rust binds. `@` attributes on
+  with `:name="..."`. A `:` value is one name (`unwrap_or` included) or literal:
+  conditions are accepted for `bool` and `Option<bool>` props, and other
+  computations belong in Rust binds. `@` attributes on
   an instance are errors; handlers are `fn()` props.
 - Props are aliases resolved at compile time, not copies. A `&mut` prop is the
   caller's writable path, a `fn()` prop the caller's handler, a `Row` prop the
@@ -602,19 +651,21 @@ define Slots {
   name rather than a function type the author could vary.
 - `Option<T>` props follow "Optional values and none": the prop is an optional
   target for its caller and an `Option` value inside the component. `T` is
-  `String`, a number type, `icon`, `fn()` or `Validator`; `Option<bool>` is
-  rejected (a bool prop is a condition, so pass `false`), as are colors (use a
-  default), `&mut`, `Row` and `List`.
+  `String`, `bool`, a number type, `icon`, `fn()` or `Validator`; colors (use a
+  default), `&mut`, `Row` and `List` are rejected.
   - The caller may leave it out or pass `:name="none"`; it takes no `= default`,
     since left out it is none. A `T` value, literal or binding is wrapped in
-    `Some`, and an `Option<T>` binding passes as it is.
+    `Some`, and an `Option<T>` binding passes as it is. An `Option<bool>` takes a
+    condition, or written alone (`<Item task />`) means `Some(true)`.
   - Inside, it goes only where an `Option` binding may: optional attributes, Rust
     widget `Option<T>` props and other `Option` props. An `Option<fn()>` goes on
     events (`@click="on_click"`; none draws no handler) and an `Option<Validator>`
     on `validate` (none leaves the field unvalidated, so it need not be inside a
     `<form>`). Interpolation, conditions, required attributes, Rust widget
-    handlers and `Validator` props reject them; to test whether one was passed,
-    pass a `bool` too.
+    handlers and `Validator` props reject them as they are: compare one with
+    `none` or a value, or give it a value with `unwrap_or` (see "Comparisons and
+    unwrap_or"). An `Option<bool>` is none, true or false, so it is never a
+    condition itself: write `task == true` or `task.unwrap_or(false)`.
   - Unset props are known at compile time, so they cost nothing at runtime: the
     attribute, event or `validate` is simply absent. Only an `Option` binding is
     decided per pass, as on any optional attribute.
@@ -690,8 +741,9 @@ define Props {
   start with a `$` name such as `$contains_pointer`. The value chosen when a condition holds is a single value;
   chaining happens in the else position and the first true condition wins. Bool
   attributes (`underline`, `strikethrough`, `disabled`) take `true`/`false` or,
-  as `:name`, a condition directly. There is no arithmetic, comparison or call;
-  computations belong in Rust `bind` getters.
+  as `:name`, a condition directly. Conditions may compare and values may be
+  `name.unwrap_or(value)` (see "Comparisons and unwrap_or"); there is no
+  arithmetic or other call, and computations belong in Rust `bind` getters.
 - `$theme` is reserved. Its paths mirror the Rust `Theme` fields:
   `$theme.colors.<scale>.<foreground|l0..l9>` and
   `$theme.colors.<bg|fg>.<base|subtle|accent>` are colors, and
@@ -1446,9 +1498,11 @@ View::<State>::builder()
     `Some`, just as a writable path may be passed to a `T` prop.
   - An `Option<T>` binding may be used only on an optional target; it is never
     unwrapped, and using it on a required target is an error.
-  - `{{ }}` interpolation, `e-if` and condition terms reject `Option`. What to
-    show for no value, or whether it counts as true, is decided in the Rust
-    getter; ECML defines no implicit rule such as "none is false".
+  - `{{ }}` interpolation, `e-if` and condition terms reject an `Option` as it
+    is. ECML defines no implicit rule such as "none is false": the template says
+    what none means, with `== none`, a comparison with a value, or `unwrap_or`
+    (see "Comparisons and unwrap_or"), or the Rust getter decides. This is why
+    `Option<bool>` is allowed: none, true and false stay three values.
 - `.model()` may register an `Option<T>` too, but for now only select's
   `e-model` takes an `Option<String>` model (see Select); any other `e-model` or
   `&mut` prop rejects an Option model. ECML components declare `Option<T>` props
@@ -1583,7 +1637,8 @@ View::<State>::builder()
   checker enforces.
 - A prop type `T` is one of the existing value types or its `Option` (see
   "Optional values and none"). Theme colors, scales and variants cannot be props;
-  a widget that needs them reads `cx.theme()` itself.
+  a widget that needs them reads `cx.theme()` itself. An `Option<bool>` prop takes
+  a condition (`Some` of it), `none`, or an `Option<bool>` name as it is.
 
 ### Template attributes
 
@@ -1687,6 +1742,37 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
   depend on the state type), and package component props of type `Row<list>` or
   `List<list>` (they name the application's lists). Generic row props can come
   later.
+
+## Markdown
+
+With the `markdown` feature, `Builder::load_markdown(source)` loads a `.md` file as
+the root instead of an `.ecml` file, and `Builder::markdown_element(name, source)`
+maps a Markdown element to an ECML component for it. The contracts are in
+[Contributing to Markdown](MARKDOWN_DESIGN.md), layer 2; in short:
+
+```rust
+View::<State>::builder()
+    .bind("count", |s| s.count)
+    .markdown_element("h2", ecml::source!("docs/heading.ecml"))
+    .load_markdown(ecml::source!("docs/page.md"))
+```
+
+- The document is one root file: its ECML elements, previews and imported
+  components use the builder's names and share one id space, so two elements
+  anywhere in it may not take the same `id`. The document itself is drawn by
+  `markdown`, with its `Style::new(theme)`.
+- ECML elements are found by a scan before Markdown parses the file. Each is
+  replaced by a comment of the same lines, so Markdown's lines and ECML's line and
+  column stay those of the file; errors from either point into it.
+- A mapped component is registered like an anonymous package with the
+  application's packages as dependencies: it sees its props and `$theme`, not the
+  application's names, and its own import paths resolve next to it. Its props are
+  checked against the element's when the builder loads, before any document uses
+  them. Instances are created per element at compile time and count toward the
+  instance limit; the content goes to the default slot as an internal node that
+  draws that block's children with a Markdown pass of its own.
+- Hot reload covers the `.md` file, its imports, its `file=` files and the mapped
+  components; `View::replace` replaces the `.md` text.
 
 ## Extending ECML
 

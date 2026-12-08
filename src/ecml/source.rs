@@ -58,11 +58,18 @@ pub(super) struct Unit {
     pub doc: parser::Document,
     /// The unit each of `doc.imports` names, in order.
     pub imports: Vec<usize>,
+    /// A Markdown root file's document, ECML blocks and previews; `doc` then holds only
+    /// its imports.
+    #[cfg(feature = "markdown")]
+    pub markdown: Option<super::markdown::MarkdownUnit>,
 }
 /// A root file and every file it imports, directly or not; `units[0]` is the root. Each
 /// file appears once, so imports may form cycles.
 pub(super) struct Bundle {
     pub units: Vec<Unit>,
+    /// The units of a Markdown root's mapped elements, by element name (`h2`).
+    #[cfg(feature = "markdown")]
+    pub elements: Vec<(String, usize)>,
 }
 /// Where one set of files comes from: the application's, or one package's.
 #[derive(Clone, PartialEq)]
@@ -82,7 +89,7 @@ const MAX_FILES: usize = 256;
 pub(super) type Files = Vec<(Option<PathBuf>, Result<String, String>)>;
 impl Loader {
     /// The file at `path`, and its disk path if it was read from disk.
-    fn read(&self, path: &str) -> (Option<PathBuf>, Result<String, String>) {
+    pub(super) fn read(&self, path: &str) -> (Option<PathBuf>, Result<String, String>) {
         match self {
             Self::Inline(files) => (
                 None,
@@ -112,6 +119,10 @@ pub(super) struct PackageFiles {
     pub loader: Loader,
     /// The packages this one's files may import, as indices into [`Resolver::packages`].
     pub depends: Vec<usize>,
+    /// The file of a Markdown element mapping (`Builder::markdown_element`): scoped like
+    /// a package, but its file is named by its path alone, and its relative imports may
+    /// reach any file its loader reads.
+    pub anonymous: bool,
 }
 /// Finds every file a template imports: the application's through `app`, and each
 /// package's through its own loader.
@@ -121,6 +132,13 @@ pub(super) struct Resolver {
     /// The packages the application's files may import: those registered on the View.
     pub depends: Vec<usize>,
     pub packages: Arc<[PackageFiles]>,
+    /// The root file is Markdown, loaded with `Builder::load_markdown`.
+    #[cfg(feature = "markdown")]
+    pub markdown: bool,
+    /// The Markdown elements mapped to ECML components: the element name, and the
+    /// component file's anonymous package and path in it.
+    #[cfg(feature = "markdown")]
+    pub elements: Vec<(String, usize, String)>,
 }
 impl Resolver {
     /// Parses `text` as the application's root file `root`, then every file it imports.
@@ -129,14 +147,35 @@ impl Resolver {
         let mut units: Vec<Unit> = vec![];
         let mut index: HashMap<(Option<usize>, String), usize> = HashMap::new();
         index.insert((None, root.to_owned()), 0);
-        units.push(Unit {
-            name: root.to_owned(),
-            package: None,
-            path: root.to_owned(),
-            doc: parser::parse(&text, root)?,
-            text,
-            imports: vec![],
-        });
+        units.push(self.root_unit(root, text, read)?);
+        #[cfg(feature = "markdown")]
+        let mut elements = vec![];
+        #[cfg(feature = "markdown")]
+        if self.markdown {
+            for (element, package, path) in &self.elements {
+                let (disk, result) = self.packages[*package].loader.read(path);
+                read.push((disk, result.clone()));
+                let text = result.map_err(|m| {
+                    Error::at(
+                        path,
+                        "",
+                        0,
+                        format!("cannot read the <{element}> mapping: {m}"),
+                    )
+                })?;
+                index.insert((Some(*package), path.clone()), units.len());
+                elements.push((element.clone(), units.len()));
+                units.push(Unit {
+                    name: path.clone(),
+                    package: Some(*package),
+                    path: path.clone(),
+                    doc: parser::parse(&text, path)?,
+                    text,
+                    imports: vec![],
+                    markdown: None,
+                });
+            }
+        }
         let mut next = 0;
         while next < units.len() {
             let mut resolved = vec![];
@@ -154,6 +193,9 @@ impl Resolver {
                 }
                 let (loader, name) = match package {
                     None => (&self.app, path.clone()),
+                    Some(p) if self.packages[p].anonymous => {
+                        (&self.packages[p].loader, path.clone())
+                    }
                     Some(p) => (
                         &self.packages[p].loader,
                         format!("{}/{path}", self.packages[p].name),
@@ -173,12 +215,59 @@ impl Resolver {
                     text,
                     doc,
                     imports: vec![],
+                    #[cfg(feature = "markdown")]
+                    markdown: None,
                 });
             }
             units[next].imports = resolved;
             next += 1;
         }
-        Ok(Bundle { units })
+        Ok(Bundle {
+            units,
+            #[cfg(feature = "markdown")]
+            elements,
+        })
+    }
+    /// The root file: an ECML file, or with `markdown` a Markdown file.
+    fn root_unit(&self, root: &str, text: String, read: &mut Files) -> Result<Unit, Error> {
+        #[cfg(feature = "markdown")]
+        if self.markdown {
+            let (imports, markdown) = super::markdown::unit(&text, root, &self.app, read)?;
+            // Only the imports: the compiler draws the document from `markdown`.
+            let doc = parser::Document {
+                imports,
+                props: None,
+                slots: None,
+                root: parser::Element {
+                    tag: "template".into(),
+                    attrs: Default::default(),
+                    children: vec![],
+                    text: String::new(),
+                    offset: 0,
+                },
+            };
+            return Ok(Unit {
+                name: root.to_owned(),
+                package: None,
+                path: root.to_owned(),
+                text,
+                doc,
+                imports: vec![],
+                markdown: Some(markdown),
+            });
+        }
+        #[cfg(not(feature = "markdown"))]
+        let _ = read;
+        Ok(Unit {
+            name: root.to_owned(),
+            package: None,
+            path: root.to_owned(),
+            doc: parser::parse(&text, root)?,
+            text,
+            imports: vec![],
+            #[cfg(feature = "markdown")]
+            markdown: None,
+        })
     }
     /// The package and path an import in `unit` names: a relative path stays in the
     /// unit's own package (or the application), and `name/path` names a package the
@@ -187,6 +276,7 @@ impl Resolver {
         if spec.starts_with("./") || spec.starts_with("../") {
             let path = resolve(&unit.path, spec);
             if let Some(p) = unit.package
+                && !self.packages[p].anonymous
                 && (path == ".." || path.starts_with("../") || path.starts_with('/'))
             {
                 return Err(format!(

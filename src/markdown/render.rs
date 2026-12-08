@@ -45,13 +45,32 @@ pub fn render(
     map: impl Fn(&mut Ui, &Element<'_>, &mut Children<'_>) -> bool,
 ) -> Response {
     let id = ui.make_persistent_id(("egui_component_markdown", &id_salt));
+    render_with_id(ui, id, doc, style, options, &map)
+}
+
+/// [`render`] with the document's id given, so content drawn apart with
+/// [`render_content`] shares it.
+pub(crate) fn render_with_id(
+    ui: &mut Ui,
+    id: Id,
+    doc: &Doc,
+    style: Style,
+    options: Options,
+    map: &Map<'_>,
+) -> Response {
+    let scroll_to = request::take::<ScrollToHeading>(ui.ctx(), id).map(|s| s.0);
+    // Content drawn apart during this pass, inside mapped elements, scrolls too.
+    let shared = id.with("scroll_to");
+    if let Some(slug) = &scroll_to {
+        ui.data_mut(|d| d.insert_temp(shared, ScrollToHeading(slug.clone())));
+    }
     let renderer = Renderer {
         id,
         style: &style,
         options,
-        map: &map,
+        map,
         clicked: RefCell::new(None),
-        scroll_to: request::take::<ScrollToHeading>(ui.ctx(), id).map(|s| s.0),
+        scroll_to,
     };
     let cx = Cx {
         color: style.text.color,
@@ -60,10 +79,172 @@ pub fn render(
         ui.spacing_mut().item_spacing.y = style.block_gap;
         renderer.blocks(ui, &doc.blocks, cx);
     });
+    if renderer.scroll_to.is_some() {
+        ui.data_mut(|d| d.remove::<ScrollToHeading>(shared));
+    }
     let response = ui.interact(inner.response.rect, id, Sense::hover());
     Response {
         response,
         clicked_link: renderer.clicked.into_inner(),
+    }
+}
+
+/// Draws what the block `block` of `doc` contains, as [`Children::show`] does, with
+/// another mapping function: for a mapped element whose drawing is not a Rust closure,
+/// such as an ECML component, which draws its content later and apart. `id` is the
+/// document's, from [`render_with_id`]. Draws nothing for an unknown block.
+pub(crate) fn render_content(
+    ui: &mut Ui,
+    id: Id,
+    doc: &Doc,
+    block: usize,
+    style: Style,
+    options: Options,
+    map: &Map<'_>,
+) -> EguiResponse {
+    let Some(block) = find(&doc.blocks, block) else {
+        return ui.allocate_response(Vec2::ZERO, Sense::hover());
+    };
+    let scroll_to = ui
+        .data(|d| d.get_temp::<ScrollToHeading>(id.with("scroll_to")))
+        .map(|s| s.0);
+    let renderer = Renderer {
+        id,
+        style: &style,
+        options,
+        map,
+        clicked: RefCell::new(None),
+        scroll_to,
+    };
+    let (_, content) = parts(block);
+    let mut children = Children {
+        renderer: &renderer,
+        content,
+        cx: Cx {
+            color: style.text.color,
+        },
+        block,
+    };
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = style.block_gap;
+        children.show(ui)
+    })
+    .inner
+}
+
+/// A block element of a [`Doc`] and the block elements inside it, for code that
+/// prepares drawings of its own before [`render`], such as ECML's mapped elements.
+pub(crate) struct Outline<'a> {
+    pub id: usize,
+    /// Where the block starts in the source.
+    pub offset: usize,
+    pub element: Element<'a>,
+    /// A code block's info string after the language; empty for other blocks.
+    pub info: &'a str,
+    pub children: Vec<Outline<'a>>,
+}
+
+/// The outline of `blocks`.
+pub(crate) fn outline(blocks: &[Block]) -> Vec<Outline<'_>> {
+    blocks
+        .iter()
+        .map(|block| {
+            let (element, _) = parts(block);
+            let (info, children) = match &block.kind {
+                BlockKind::CodeBlock { info, .. } => (info.as_str(), vec![]),
+                BlockKind::BlockQuote { blocks, .. } | BlockKind::Item { blocks, .. } => {
+                    ("", outline(blocks))
+                }
+                BlockKind::List { items, .. } => ("", outline(items)),
+                _ => ("", vec![]),
+            };
+            Outline {
+                id: block.id,
+                offset: block.offset,
+                element,
+                info,
+                children,
+            }
+        })
+        .collect()
+}
+
+/// The block with id `id` among `blocks` and the blocks inside them.
+fn find(blocks: &[Block], id: usize) -> Option<&Block> {
+    blocks.iter().find_map(|block| {
+        if block.id == id {
+            return Some(block);
+        }
+        match &block.kind {
+            BlockKind::BlockQuote { blocks, .. } | BlockKind::Item { blocks, .. } => {
+                find(blocks, id)
+            }
+            BlockKind::List { items, .. } => find(items, id),
+            _ => None,
+        }
+    })
+}
+
+/// A block as the mapping function sees it, and what it contains. A heading's text is
+/// left empty: [`Renderer::block`] fills it in.
+fn parts(block: &Block) -> (Element<'_>, Content<'_>) {
+    match &block.kind {
+        BlockKind::Heading { level, slug, text } => (
+            Element::Heading {
+                level: *level,
+                slug,
+                text: "",
+            },
+            Content::Text(text, Some(*level)),
+        ),
+        BlockKind::Paragraph(text) => (Element::Paragraph, Content::Text(text, None)),
+        BlockKind::CodeBlock { lang, code, .. } => (
+            Element::CodeBlock {
+                lang: lang.as_deref(),
+                code,
+            },
+            Content::Empty,
+        ),
+        BlockKind::BlockQuote { kind, blocks } => {
+            (Element::BlockQuote { kind: *kind }, Content::Blocks(blocks))
+        }
+        BlockKind::Image { src, alt, title } => (
+            Element::Image {
+                src,
+                alt,
+                title: title.as_deref(),
+            },
+            Content::Empty,
+        ),
+        BlockKind::Rule => (Element::Rule, Content::Empty),
+        BlockKind::Table {
+            alignments,
+            head,
+            rows,
+        } => (
+            Element::Table { alignments },
+            Content::Table {
+                id: block.id,
+                alignments,
+                head,
+                rows,
+            },
+        ),
+        BlockKind::List { start, items } => {
+            let (ordered, start) = (start.is_some(), start.unwrap_or(1));
+            (
+                Element::List { ordered, start },
+                Content::List {
+                    items,
+                    ordered,
+                    start,
+                },
+            )
+        }
+        BlockKind::Item { task, blocks } => {
+            (Element::Item { task: *task }, Content::Blocks(blocks))
+        }
+        BlockKind::Html(source) => (Element::Html { source }, Content::Empty),
     }
 }
 
@@ -75,6 +256,8 @@ pub struct Children<'a> {
     renderer: &'a Renderer<'a>,
     content: Content<'a>,
     cx: Cx,
+    /// The block the content belongs to.
+    block: &'a Block,
 }
 
 impl Children<'_> {
@@ -136,6 +319,26 @@ impl Children<'_> {
             Content::Table { head, rows, .. } => head.is_empty() && rows.is_empty(),
         }
     }
+
+    /// The id of the block being mapped, unique within its document, for
+    /// [`render_content`].
+    pub(crate) fn block(&self) -> usize {
+        self.block.id
+    }
+
+    /// A code block's info string after the language, as written: ```` ```ecml preview ````
+    /// has `preview`. Empty for other blocks.
+    pub(crate) fn code_info(&self) -> &str {
+        match &self.block.kind {
+            BlockKind::CodeBlock { info, .. } => info,
+            _ => "",
+        }
+    }
+
+    /// Draws a code block the default way, for a mapping that draws more beside it.
+    pub(crate) fn code_block(&self, ui: &mut Ui, lang: Option<&str>, code: &str) {
+        self.renderer.code_block(ui, self.block.id, lang, code);
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -171,7 +374,7 @@ struct Base {
     color: Color32,
 }
 
-type Map<'a> = dyn Fn(&mut Ui, &Element<'_>, &mut Children<'_>) -> bool + 'a;
+pub(crate) type Map<'a> = dyn Fn(&mut Ui, &Element<'_>, &mut Children<'_>) -> bool + 'a;
 
 struct Renderer<'a> {
     id: Id,
@@ -192,67 +395,7 @@ impl<'a> Renderer<'a> {
 
     /// Draws one block, mapped or the default way; `marker` is a list item's.
     fn block(&'a self, ui: &mut Ui, block: &'a Block, cx: Cx, marker: Option<&str>) {
-        let (element, content) = match &block.kind {
-            BlockKind::Heading { level, slug, text } => {
-                // The element's text comes from the outline, so it is not built per frame.
-                (
-                    Element::Heading {
-                        level: *level,
-                        slug,
-                        text: "",
-                    },
-                    Content::Text(text, Some(*level)),
-                )
-            }
-            BlockKind::Paragraph(text) => (Element::Paragraph, Content::Text(text, None)),
-            BlockKind::CodeBlock { lang, code } => (
-                Element::CodeBlock {
-                    lang: lang.as_deref(),
-                    code,
-                },
-                Content::Empty,
-            ),
-            BlockKind::BlockQuote { kind, blocks } => {
-                (Element::BlockQuote { kind: *kind }, Content::Blocks(blocks))
-            }
-            BlockKind::Image { src, alt, title } => (
-                Element::Image {
-                    src,
-                    alt,
-                    title: title.as_deref(),
-                },
-                Content::Empty,
-            ),
-            BlockKind::Rule => (Element::Rule, Content::Empty),
-            BlockKind::Table {
-                alignments,
-                head,
-                rows,
-            } => (
-                Element::Table { alignments },
-                Content::Table {
-                    id: block.id,
-                    alignments,
-                    head,
-                    rows,
-                },
-            ),
-            BlockKind::List { start, items } => {
-                let (ordered, start) = (start.is_some(), start.unwrap_or(1));
-                (
-                    Element::List { ordered, start },
-                    Content::List {
-                        items,
-                        ordered,
-                        start,
-                    },
-                )
-            }
-            BlockKind::Item { task, blocks } => {
-                (Element::Item { task: *task }, Content::Blocks(blocks))
-            }
-            BlockKind::Html(source) => (Element::Html { source }, Content::Empty),
-        };
+        let (element, content) = parts(block);
         let plain;
         let element = match element {
             Element::Heading { level, slug, .. } => {
@@ -272,6 +415,7 @@ impl<'a> Renderer<'a> {
             renderer: self,
             content,
             cx,
+            block,
         };
         let mut draw = |ui: &mut Ui| {
             if !(self.map)(ui, &element, &mut children) {

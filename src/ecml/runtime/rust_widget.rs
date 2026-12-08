@@ -148,6 +148,7 @@ impl<S: 'static> Backend<S> for WidgetBackend<'_, '_, '_, S> {
         let value = match prop {
             WidgetProp::Text(text) => rt.optional_text(access, Some(text)).map(Value::String),
             WidgetProp::Bool(b) => Some(Value::Bool(rt.boolean(access, b))),
+            WidgetProp::OptBool(operand) => Some(rt.operand(access, operand)),
             WidgetProp::I8(n) => rt.optional_number(access, n).map(Value::I8),
             WidgetProp::U8(n) => rt.optional_number(access, n).map(Value::U8),
             WidgetProp::I32(n) => rt.optional_number(access, n).map(Value::I32),

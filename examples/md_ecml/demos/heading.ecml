@@ -1,0 +1,10 @@
+define Props {
+  slug: String,
+}
+define Slots {
+  default,
+}
+<layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+  <text color="$theme.colors.gray.l6">§</text>
+  <slot />
+</layout>

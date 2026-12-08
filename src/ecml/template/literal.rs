@@ -365,9 +365,13 @@ pub(super) fn leaf(s: &str) -> Option<(Leaf<'_>, &str)> {
             .map_or(s.len(), |i| i + 1);
         Some((Leaf::Theme(&s[..end]), &s[end..]))
     } else if s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
-        let end = s
+        let mut end = s
             .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
             .unwrap_or(s.len());
+        // A call, `name.unwrap_or(...)`, is part of the name.
+        if s[end..].starts_with('(') {
+            end = super::expr::find_top(&s[end + 1..], ")").map_or(s.len(), |i| end + i + 2);
+        }
         Some((Leaf::Name(&s[..end]), &s[end..]))
     } else {
         None

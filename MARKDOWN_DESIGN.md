@@ -9,8 +9,8 @@ content pipeline. General repository workflow is documented in
 [Contributing](CONTRIBUTING.md); the ECML language is in the
 [ECML design guide](ECML_DESIGN.md).
 
-> **Status:** layer 1 (`markdown`) is implemented; layers 2 and 3 are planned.
-> Update the sections as each phase lands.
+> **Status:** layers 1 (`markdown`) and 2 (ECML in Markdown) are implemented;
+> layer 3 is planned. Update the sections as each phase lands.
 
 ## Goals and boundaries
 
@@ -197,12 +197,22 @@ A button with only an icon. `aria_label` is required.
   on the builder are what a document can use, and nothing else.
 - Front matter `import` lines follow ECML's import rules, paths relative to the
   `.md` file.
-- An HTML block is compiled as ECML: one root element per block, as in an `.ecml`
-  file. Errors point at the line and column in the `.md` file.
-- A ` ```ecml preview ` block shows its code and, beside or below it, the live
-  result of the same code. Without `preview` it is only highlighted code.
-- Sources work like `ecml::source!`: embedded in release and wasm builds, reloaded
-  on save in native debug builds, imports included.
+- An element that starts a line, outside code blocks and HTML comments, is ECML:
+  one root element, as in an `.ecml` file, drawn where it stands. It may contain
+  blank lines; nothing else may follow it on its last line. It is found before
+  Markdown parses the file, so lines indented in a list item count, while a line
+  inside a block quote starts with `>` and does not. Other HTML, such as comments,
+  is not drawn.
+- Errors point at the line and column in the `.md` file, for ECML and Markdown
+  alike.
+- A ` ```ecml preview ` block shows its code and, below it, the live result of the
+  same code. Without `preview` it is only highlighted code. A preview is not
+  mapped as `pre`.
+- `file=` blocks are read like imports, relative to the `.md` file, through the
+  source's own files; `ParseOptions::include` is not used.
+- Sources work like `ecml::source!`, which also takes `.md` files: embedded in
+  release and wasm builds, reloaded on save in native debug builds, with imports,
+  `file=` files and mapped components.
 - Not in the first version: `{{ }}` interpolation in prose, inline elements inside
   a paragraph, Markdown inside ECML slots, and registering components on the
   builder for documents to use without an import (MDX's provider also does that;
@@ -224,29 +234,41 @@ View::<State>::builder()
 ```html
 <!-- docs/callout.ecml -->
 define Props { kind: Option<String> }
-<frame inner_margin="12" fill="$theme.colors.bg.accent"><slot /></frame>
+define Slots { default }
+<frame inner_margin="12"
+       :fill="kind == 'warning' ? $theme.colors.yellow.l1 : $theme.colors.bg.accent">
+  <text font_weight="bold">{{ kind.unwrap_or('note') }}</text>
+  <slot />
+</frame>
 ```
 
 - The names are those of the Rust mapping. An unknown name, or mapping one twice,
   is an error.
-- Each element passes fixed props, and its content as the default slot:
+- Each element passes fixed props, and its content to the default slot when the
+  component declares one (`define Slots { default }`); without it the content is
+  not drawn:
 
   | Name | Props |
   | --- | --- |
   | `h1`–`h6` | `level: i32`, `slug: String` |
   | `p`, `hr`, `table`, `ul` | none |
   | `ol` | `start: i64` |
-  | `li` | `task: Option<bool>` |
+  | `li` | `task: Option<bool>`: none for an item that is not a task, else whether it is checked |
   | `pre` | `lang: Option<String>`, `code: String` |
   | `blockquote` | `kind: Option<String>` (`note`, `tip`, `important`, `warning`, `caution`) |
   | `img` | `src: String`, `alt: String`, `title: Option<String>` |
 
   A component declares the props it uses, a subset of these. A prop outside the
   element's list, or of another type, is an error when the builder loads, naming
-  the component's file.
+  the component's file. A component tests the `Option` props with ECML's
+  comparisons, as in `e-if="kind == 'warning'"` or `e-if="task == true"`, and
+  shows them with `unwrap_or`.
 - A mapped component is an ordinary ECML component: it sees only its props and
-  `$theme`, like a package's file, and may import others.
-- Raw HTML is ECML in layer 2, so it is not mapped.
+  `$theme`, like a package's file, and may import others. Errors inside it name
+  the element in the document, as `(in <li> at docs/page.md:3:3)`.
+- ECML inside a mapped element's content, such as an element in a list item, runs
+  as anywhere else in the document.
+- ECML elements and HTML are not mapped.
 
 ## Layer 3: the gallery
 
@@ -276,8 +298,8 @@ define Props { kind: Option<String> }
 1. Done: `src/markdown` and the `markdown` feature: parsing, `Doc`, rendering,
    includes, component mapping, tests and a CHANGELOG entry. The `rust_chat` example
    of `egcpkg_message_scroll` draws replies with it.
-2. `src/ecml/markdown.rs`: front matter imports, ECML blocks, `ecml preview` and
-   `Builder::markdown_element`,
-   documented in [ECML_DESIGN.md](ECML_DESIGN.md).
+2. Done: `src/ecml/markdown.rs`: front matter imports, ECML blocks, `ecml preview`
+   and `Builder::markdown_element`, documented in [ECML_DESIGN.md](ECML_DESIGN.md).
+   The `md_ecml` example draws a page with them.
 3. The gallery: language prefixes and redirects, `content/`, raw `.md` with
    expanded includes, `llms.txt`, then the page migration.

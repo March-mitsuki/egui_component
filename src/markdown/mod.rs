@@ -27,6 +27,8 @@ mod tests;
 
 use parse::Block;
 pub use render::{Children, render, scroll_to_heading};
+#[allow(unused_imports)]
+pub(crate) use render::{Map, Outline, render_content, render_with_id};
 pub use style::{AlertColors, Style};
 
 /// A document, parsed once and drawn every frame with [`render`].
@@ -42,7 +44,19 @@ impl Doc {
     /// Parses `source`. Fails on a front matter that is not `key: value` lines, and on a
     /// `file=` code block that [`ParseOptions::include`] does not resolve.
     pub fn parse(source: &str, options: ParseOptions<'_>) -> Result<Self, Error> {
-        let parsed = parse::parse(source, &options)?;
+        let include = |path: &str| match options.include {
+            None => Err("needs ParseOptions::include".to_owned()),
+            Some(include) => include(path)
+                .map(str::to_owned)
+                .ok_or_else(|| "not a file ParseOptions::include knows".to_owned()),
+        };
+        Self::parse_with(source, &include)
+    }
+
+    /// [`Doc::parse`] with `file=` paths resolved by `include`, whose error message
+    /// follows the path in the parse error.
+    pub(crate) fn parse_with(source: &str, include: parse::Resolve<'_>) -> Result<Self, Error> {
+        let parsed = parse::parse(source, include)?;
         Ok(Self {
             blocks: parsed.blocks,
             headings: parsed.headings,
@@ -70,6 +84,12 @@ impl Doc {
             .iter()
             .find(|(k, _)| k == key)
             .map(|(_, v)| v.as_str())
+    }
+
+    /// Every block element, with the elements inside it.
+    #[cfg_attr(not(feature = "ecml"), allow(dead_code))]
+    pub(crate) fn outline(&self) -> Vec<Outline<'_>> {
+        render::outline(&self.blocks)
     }
 
     /// The front matter's `import` lines, as written, for ECML.

@@ -154,6 +154,37 @@ pub(super) fn parse(source: &str, file: &str) -> Result<Document, Error> {
     })
 }
 
+/// The element starting at `offset` in `source`, an ECML block of a Markdown file, and
+/// the offset just past it. Offsets and errors are those of the whole file.
+#[cfg(feature = "markdown")]
+pub(super) fn element_at(
+    source: &str,
+    file: &str,
+    offset: usize,
+) -> Result<(Element, usize), Error> {
+    let mut p = Parser {
+        source,
+        file,
+        pos: offset,
+    };
+    let element = p.element(0)?;
+    Ok((element, p.pos))
+}
+
+/// The `import` line starting at `offset` in `source`, in a Markdown file's front matter.
+#[cfg(feature = "markdown")]
+pub(super) fn import_at(source: &str, file: &str, offset: usize) -> Result<Import, Error> {
+    let mut p = Parser {
+        source,
+        file,
+        pos: offset,
+    };
+    if !p.word("import") {
+        return Err(p.error("expected import"));
+    }
+    p.import()
+}
+
 struct Parser<'a> {
     source: &'a str,
     file: &'a str,

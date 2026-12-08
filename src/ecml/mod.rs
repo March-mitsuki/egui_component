@@ -1,3 +1,5 @@
+#[cfg(feature = "markdown")]
+mod markdown;
 mod package;
 mod parser;
 mod runtime;

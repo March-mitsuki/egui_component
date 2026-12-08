@@ -151,6 +151,7 @@ fn add<S>(
         name,
         loader,
         depends: deps,
+        anonymous: false,
     });
     Ok(flat.files.len() - 1)
 }
