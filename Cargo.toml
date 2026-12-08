@@ -32,6 +32,8 @@ include = [
     "/CONTRIBUTING.zh.md",
     "/ECML_DESIGN.md",
     "/ECML_DESIGN.zh.md",
+    "/MARKDOWN_DESIGN.md",
+    "/MARKDOWN_DESIGN.zh.md",
 ]
 
 [workspace]
@@ -41,7 +43,7 @@ resolver = "3"
 [features]
 default = []
 # Enables every optional feature.
-full = ["lucide_icon", "ecml", "calendar", "code"]
+full = ["lucide_icon", "ecml", "calendar", "code", "markdown"]
 lucide_icon = []
 ecml = []
 # Instrumentation for the repository's ECML benchmarks.
@@ -50,6 +52,8 @@ ecml-bench = ["ecml"]
 calendar = ["dep:time"]
 # Syntax-highlighted code component; pulls in `syntect` through egui_extras.
 code = ["egui_extras/syntect"]
+# Markdown documents: parsing, rendering and component mapping; pulls in `pulldown-cmark`.
+markdown = ["dep:pulldown-cmark"]
 
 [[example]]
 name = "router"
@@ -72,6 +76,7 @@ parking_lot = "0.12"
 ttf-parser = "0.25"
 web-time = "1"
 time = { version = "0.3", default-features = false, features = ["std"], optional = true }
+pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 
 egui = { version = "0.37", features = ["serde"] }
 # Built-in icons are SVG, so the SVG loader is always enabled. Apps choose any
@@ -118,3 +123,13 @@ required-features = ["ecml"]
 name = "ecml_7guis"
 path = "examples/ecml_7guis/main.rs"
 required-features = ["ecml"]
+
+[[example]]
+name = "md_hello_world"
+path = "examples/md_hello_world/main.rs"
+required-features = ["markdown"]
+
+[[example]]
+name = "md_component_mapping"
+path = "examples/md_component_mapping/main.rs"
+required-features = ["markdown", "code"]

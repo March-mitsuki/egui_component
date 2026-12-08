@@ -18,7 +18,7 @@ egui_component = { path = ".." }
 egui = "0.37"
 
 [dev-dependencies]
-egui_component = { path = "..", features = ["lucide_icon"] }
+egui_component = { path = "..", features = ["lucide_icon", "markdown"] }
 egui_extras = { version = "0.37", features = ["svg"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

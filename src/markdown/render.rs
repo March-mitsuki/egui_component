@@ -1,0 +1,639 @@
+//! Drawing a [`Doc`]: each block goes to the mapping function first, then, if it
+//! declines, to the default drawing here.
+use std::{cell::RefCell, ops::Range, sync::Arc};
+
+use egui::{
+    Align, Color32, Context, FontFamily, FontId, Galley, Id, Pos2, Response as EguiResponse, Sense,
+    Stroke, Ui, Vec2,
+    text::{CCursor, LayoutJob, TextFormat},
+    text_selection::LabelSelectionState,
+};
+
+use super::{
+    Alert, Doc, Element, Options, Response, Style,
+    parse::{Block, BlockKind, Inlines},
+};
+use crate::{
+    components::{checkbox, request, separator},
+    consts::FONT_MANAGER,
+    font::weight::FontWeight,
+};
+
+#[derive(Clone)]
+struct ScrollToHeading(String);
+
+/// Scrolls the document whose [`Response::response`] has `id` to the heading with
+/// `slug`, from [`Doc::headings`], the next time it is drawn. The document must be in a
+/// scroll area. A `[link](#slug)` in the document does the same when clicked.
+pub fn scroll_to_heading(ctx: &Context, id: Id, slug: &str) {
+    request::send(ctx, id, ScrollToHeading(slug.to_owned()));
+}
+
+/// Draws `doc`.
+///
+/// `map` is called for every block element before it is drawn, with the element and
+/// what it contains, and returns whether it drew the element; `false` draws it the
+/// default way. Pass `|_, _, _| false` to draw everything the default way. It is a `Fn`
+/// because [`Children::show`] calls it again for the blocks inside; keep state it
+/// changes in a `Cell` or `RefCell`.
+pub fn render(
+    ui: &mut Ui,
+    id_salt: impl egui::AsIdSalt,
+    doc: &Doc,
+    style: Style,
+    options: Options,
+    map: impl Fn(&mut Ui, &Element<'_>, &mut Children<'_>) -> bool,
+) -> Response {
+    let id = ui.make_persistent_id(("egui_component_markdown", &id_salt));
+    let renderer = Renderer {
+        id,
+        style: &style,
+        options,
+        map: &map,
+        clicked: RefCell::new(None),
+        scroll_to: request::take::<ScrollToHeading>(ui.ctx(), id).map(|s| s.0),
+    };
+    let cx = Cx {
+        color: style.text.color,
+    };
+    let inner = ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = style.block_gap;
+        renderer.blocks(ui, &doc.blocks, cx);
+    });
+    let response = ui.interact(inner.response.rect, id, Sense::hover());
+    Response {
+        response,
+        clicked_link: renderer.clicked.into_inner(),
+    }
+}
+
+/// What a block element contains, for the mapping function of [`render`] to draw
+/// inside its own drawing: a heading's or a paragraph's text, a quote's or an item's
+/// blocks, a list's items, a table's rows. Empty for code blocks, images, rules and raw
+/// HTML.
+pub struct Children<'a> {
+    renderer: &'a Renderer<'a>,
+    content: Content<'a>,
+    cx: Cx,
+}
+
+impl Children<'_> {
+    /// Draws the content the default way, mapping the blocks inside.
+    pub fn show(&mut self, ui: &mut Ui) -> EguiResponse {
+        let r = self.renderer;
+        let style = r.style;
+        match self.content {
+            Content::Empty => ui.allocate_response(Vec2::ZERO, Sense::hover()),
+            Content::Text(inlines, level) => {
+                let base = match level {
+                    Some(level) => Base {
+                        size: style.heading_size(level),
+                        weight: style.heading_weight,
+                        color: style.heading_color,
+                    },
+                    None => Base {
+                        size: style.text.size,
+                        weight: style.text.font_weight,
+                        color: self.cx.color,
+                    },
+                };
+                r.inlines(ui, inlines, base, true)
+            }
+            Content::Blocks(blocks) => ui.vertical(|ui| r.blocks(ui, blocks, self.cx)).response,
+            Content::List {
+                items,
+                ordered,
+                start,
+            } => {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = style.item_gap;
+                    for (i, item) in items.iter().enumerate() {
+                        let marker = if ordered {
+                            format!("{}.", start + i as u64)
+                        } else {
+                            "•".to_owned()
+                        };
+                        r.block(ui, item, self.cx, Some(&marker));
+                    }
+                })
+                .response
+            }
+            Content::Table {
+                id,
+                alignments,
+                head,
+                rows,
+            } => r.table(ui, id, alignments, head, rows, self.cx),
+        }
+    }
+
+    /// Whether there is nothing to draw.
+    pub fn is_empty(&self) -> bool {
+        match self.content {
+            Content::Empty => true,
+            Content::Text(inlines, _) => inlines.spans.is_empty(),
+            Content::Blocks(blocks) | Content::List { items: blocks, .. } => blocks.is_empty(),
+            Content::Table { head, rows, .. } => head.is_empty() && rows.is_empty(),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Content<'a> {
+    Empty,
+    /// Text, at a heading level or as body text.
+    Text(&'a Inlines, Option<u8>),
+    Blocks(&'a [Block]),
+    List {
+        items: &'a [Block],
+        ordered: bool,
+        start: u64,
+    },
+    Table {
+        id: usize,
+        alignments: &'a [Option<Align>],
+        head: &'a [Inlines],
+        rows: &'a [Vec<Inlines>],
+    },
+}
+
+/// What the blocks inside inherit, such as a quote's text color.
+#[derive(Clone, Copy)]
+struct Cx {
+    color: Color32,
+}
+
+/// The font of a piece of text, before its spans' own styles.
+#[derive(Clone, Copy)]
+struct Base {
+    size: f32,
+    weight: FontWeight,
+    color: Color32,
+}
+
+type Map<'a> = dyn Fn(&mut Ui, &Element<'_>, &mut Children<'_>) -> bool + 'a;
+
+struct Renderer<'a> {
+    id: Id,
+    style: &'a Style,
+    options: Options,
+    map: &'a Map<'a>,
+    clicked: RefCell<Option<String>>,
+    /// The heading to scroll to this frame.
+    scroll_to: Option<String>,
+}
+
+impl<'a> Renderer<'a> {
+    fn blocks(&'a self, ui: &mut Ui, blocks: &'a [Block], cx: Cx) {
+        for block in blocks {
+            self.block(ui, block, cx, None);
+        }
+    }
+
+    /// Draws one block, mapped or the default way; `marker` is a list item's.
+    fn block(&'a self, ui: &mut Ui, block: &'a Block, cx: Cx, marker: Option<&str>) {
+        let (element, content) = match &block.kind {
+            BlockKind::Heading { level, slug, text } => {
+                // The element's text comes from the outline, so it is not built per frame.
+                (
+                    Element::Heading {
+                        level: *level,
+                        slug,
+                        text: "",
+                    },
+                    Content::Text(text, Some(*level)),
+                )
+            }
+            BlockKind::Paragraph(text) => (Element::Paragraph, Content::Text(text, None)),
+            BlockKind::CodeBlock { lang, code } => (
+                Element::CodeBlock {
+                    lang: lang.as_deref(),
+                    code,
+                },
+                Content::Empty,
+            ),
+            BlockKind::BlockQuote { kind, blocks } => {
+                (Element::BlockQuote { kind: *kind }, Content::Blocks(blocks))
+            }
+            BlockKind::Image { src, alt, title } => (
+                Element::Image {
+                    src,
+                    alt,
+                    title: title.as_deref(),
+                },
+                Content::Empty,
+            ),
+            BlockKind::Rule => (Element::Rule, Content::Empty),
+            BlockKind::Table {
+                alignments,
+                head,
+                rows,
+            } => (
+                Element::Table { alignments },
+                Content::Table {
+                    id: block.id,
+                    alignments,
+                    head,
+                    rows,
+                },
+            ),
+            BlockKind::List { start, items } => {
+                let (ordered, start) = (start.is_some(), start.unwrap_or(1));
+                (
+                    Element::List { ordered, start },
+                    Content::List {
+                        items,
+                        ordered,
+                        start,
+                    },
+                )
+            }
+            BlockKind::Item { task, blocks } => {
+                (Element::Item { task: *task }, Content::Blocks(blocks))
+            }
+            BlockKind::Html(source) => (Element::Html { source }, Content::Empty),
+        };
+        let plain;
+        let element = match element {
+            Element::Heading { level, slug, .. } => {
+                plain = match &block.kind {
+                    BlockKind::Heading { text, .. } => text.plain(),
+                    _ => String::new(),
+                };
+                Element::Heading {
+                    level,
+                    slug,
+                    text: &plain,
+                }
+            }
+            other => other,
+        };
+        let mut children = Children {
+            renderer: self,
+            content,
+            cx,
+        };
+        let mut draw = |ui: &mut Ui| {
+            if !(self.map)(ui, &element, &mut children) {
+                self.default(ui, block, &element, &mut children, marker);
+            }
+        };
+        match element {
+            Element::Heading { slug, .. } if self.scroll_to.as_deref() == Some(slug) => {
+                let rect = ui.scope(draw).response.rect;
+                ui.scroll_to_rect(rect, Some(Align::TOP));
+            }
+            _ => draw(ui),
+        }
+    }
+
+    fn default(
+        &'a self,
+        ui: &mut Ui,
+        block: &'a Block,
+        element: &Element<'_>,
+        children: &mut Children<'a>,
+        marker: Option<&str>,
+    ) {
+        let style = self.style;
+        match *element {
+            Element::Heading { .. }
+            | Element::Paragraph
+            | Element::List { .. }
+            | Element::Table { .. } => {
+                children.show(ui);
+            }
+            Element::CodeBlock { lang, code } => self.code_block(ui, block.id, lang, code),
+            Element::BlockQuote { kind } => {
+                let bar = kind.map_or(style.quote_bar_color, |k| style.alert_colors.get(k));
+                let margin = egui::Margin {
+                    left: (style.quote_bar_width + 12.0) as i8,
+                    ..Default::default()
+                };
+                let inner = egui::Frame::new().inner_margin(margin).show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    if let Some(kind) = kind {
+                        self.alert_title(ui, kind);
+                    }
+                    children.cx.color = style.quote_color;
+                    children.show(ui);
+                });
+                let rect = inner.response.rect;
+                let bar_rect = egui::Rect::from_min_size(
+                    rect.min,
+                    egui::vec2(style.quote_bar_width, rect.height()),
+                );
+                ui.painter().rect_filled(bar_rect, 0.0, bar);
+            }
+            Element::Image { src, alt, title } => {
+                let image = egui::Image::new(src)
+                    .alt_text(alt)
+                    .max_width(ui.available_width());
+                let response = ui.add(image);
+                if let Some(title) = title {
+                    response.on_hover_text(title);
+                }
+            }
+            Element::Rule => separator::render(ui, 1.0),
+            Element::Item { task } => self.item(ui, task, marker, children),
+            Element::Html { source } => {
+                let text = egui::RichText::new(source)
+                    .family(FontFamily::Monospace)
+                    .size(style.code_size)
+                    .color(style.html_color);
+                ui.add(egui::Label::new(text).selectable(self.options.selectable));
+            }
+        }
+    }
+
+    fn alert_title(&self, ui: &mut Ui, kind: Alert) {
+        let style = self.style;
+        let text = Inlines {
+            spans: vec![super::parse::Span {
+                text: kind.title().to_owned(),
+                strong: true,
+                ..Default::default()
+            }],
+            links: vec![],
+        };
+        let base = Base {
+            size: style.text.size,
+            weight: style.text.font_weight,
+            color: style.alert_colors.get(kind),
+        };
+        self.inlines(ui, &text, base, true);
+    }
+
+    fn item(
+        &'a self,
+        ui: &mut Ui,
+        task: Option<bool>,
+        marker: Option<&str>,
+        children: &mut Children<'a>,
+    ) {
+        let style = self.style;
+        let spacing = ui.spacing().item_spacing;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let height = style.text.size * 1.3;
+            ui.allocate_ui_with_layout(
+                egui::vec2(style.list_indent, height),
+                egui::Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.set_min_size(egui::vec2(style.list_indent, height));
+                    if let Some(mut checked) = task {
+                        checkbox::render(
+                            ui,
+                            &mut checked,
+                            style.checkbox.clone(),
+                            checkbox::Options::default().disabled(true),
+                        );
+                    } else if let Some(marker) = marker {
+                        let text = egui::RichText::new(marker)
+                            .size(style.text.size)
+                            .color(style.marker_color)
+                            .family(FONT_MANAGER.get_egui_font_family(
+                                ui.ctx(),
+                                &style.text.font_family,
+                                style.text.font_weight,
+                                false,
+                            ));
+                        ui.add(egui::Label::new(text).selectable(false));
+                    }
+                },
+            );
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing = spacing;
+                children.show(ui);
+            });
+        });
+    }
+
+    fn code_block(&self, ui: &mut Ui, id: usize, lang: Option<&str>, code: &str) {
+        let style = self.style;
+        egui::Frame::new()
+            .fill(style.code_block_fill)
+            .corner_radius(style.code_block_corner_radius)
+            .inner_margin(style.code_block_padding)
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                egui::ScrollArea::horizontal()
+                    .id_salt(self.id.with(("code", id)))
+                    .show(ui, |ui| {
+                        #[cfg(feature = "code")]
+                        {
+                            let code_style = crate::components::code::Style {
+                                size: style.code_size,
+                                syntax_theme: None,
+                            };
+                            crate::components::code::render(
+                                ui,
+                                code,
+                                lang.unwrap_or(""),
+                                code_style,
+                                crate::components::code::Options::default()
+                                    .selectable(self.options.selectable),
+                            );
+                        }
+                        #[cfg(not(feature = "code"))]
+                        {
+                            let _ = lang;
+                            let text = egui::RichText::new(code)
+                                .family(FontFamily::Monospace)
+                                .size(style.code_size)
+                                .color(style.text.color);
+                            ui.add(
+                                egui::Label::new(text)
+                                    .selectable(self.options.selectable)
+                                    .extend(),
+                            );
+                        }
+                    });
+            });
+    }
+
+    fn table(
+        &'a self,
+        ui: &mut Ui,
+        id: usize,
+        alignments: &[Option<Align>],
+        head: &'a [Inlines],
+        rows: &'a [Vec<Inlines>],
+        cx: Cx,
+    ) -> EguiResponse {
+        let style = self.style;
+        let body = Base {
+            size: style.text.size,
+            weight: style.text.font_weight,
+            color: cx.color,
+        };
+        let header = Base {
+            weight: FontWeight::Bold.max(body.weight),
+            ..body
+        };
+        egui::ScrollArea::horizontal()
+            .id_salt(self.id.with(("table", id)))
+            .show(ui, |ui| {
+                egui::Frame::new()
+                    .stroke(style.table_stroke)
+                    .inner_margin(8)
+                    .show(ui, |ui| {
+                        egui::Grid::new(self.id.with(("grid", id)))
+                            .striped(true)
+                            .spacing(egui::vec2(16.0, 6.0))
+                            .show(ui, |ui| {
+                                let row = |ui: &mut Ui, cells: &'a [Inlines], base: Base| {
+                                    for (i, cell) in cells.iter().enumerate() {
+                                        let align = alignments.get(i).copied().flatten();
+                                        let layout =
+                                            egui::Layout::top_down(align.unwrap_or(Align::Min));
+                                        ui.with_layout(layout, |ui| {
+                                            self.inlines(ui, cell, base, false);
+                                        });
+                                    }
+                                    ui.end_row();
+                                };
+                                if !head.is_empty() {
+                                    row(ui, head, header);
+                                }
+                                for cells in rows {
+                                    row(ui, cells, body);
+                                }
+                            });
+                    })
+            })
+            .inner
+            .response
+    }
+
+    /// Lays out text as one galley, so it wraps and selects as one label does, with links
+    /// that respond to the pointer. Without `wrap` it takes the width it needs.
+    fn inlines(&self, ui: &mut Ui, inlines: &Inlines, base: Base, wrap: bool) -> EguiResponse {
+        let style = self.style;
+        let ctx = ui.ctx().clone();
+        let mut job = LayoutJob::default();
+        // Character ranges of the links, and the link's index.
+        let mut links: Vec<(Range<usize>, usize)> = vec![];
+        let mut chars = 0;
+        for span in &inlines.spans {
+            let mut format = TextFormat::default();
+            if span.code {
+                format.font_id = FontId::new(base.size * 0.9, FontFamily::Monospace);
+                format.color = style.code_color;
+                format.background = style.code_bg;
+            } else {
+                let weight = if span.strong {
+                    FontWeight::Bold.max(base.weight)
+                } else {
+                    base.weight
+                };
+                let family =
+                    FONT_MANAGER.get_egui_font_family(&ctx, &style.text.font_family, weight, false);
+                format.font_id = FontId::new(base.size, family);
+                format.color = base.color;
+            }
+            // Slanted by egui, so emphasis shows with fonts that have no italic face.
+            format.italics = span.emphasis;
+            if let Some(link) = span.link {
+                format.color = style.link_color;
+                format.underline = Stroke::new(1.0, style.link_color);
+                let n = span.text.chars().count();
+                links.push((chars..chars + n, link));
+            }
+            if span.strikethrough {
+                format.strikethrough = Stroke::new(1.0, format.color);
+            }
+            chars += span.text.chars().count();
+            job.append(&span.text, 0.0, format);
+        }
+        job.wrap.max_width = if wrap {
+            ui.available_width()
+        } else {
+            f32::INFINITY
+        };
+        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+
+        let mut sense = Sense::hover();
+        if self.options.selectable {
+            sense |= if ui.input(|i| i.has_touch_screen()) {
+                Sense::click()
+            } else {
+                Sense::click_and_drag()
+            };
+        }
+        if !links.is_empty() {
+            sense |= Sense::click();
+        }
+        sense -= Sense::FOCUSABLE;
+        let (rect, response) = ui.allocate_exact_size(galley.size(), sense);
+        let pos = rect.min;
+
+        let link_at = |p: Pos2| {
+            let index = char_at(&galley, p - pos)?;
+            links
+                .iter()
+                .find(|(range, _)| range.contains(&index))
+                .map(|(_, link)| &inlines.links[*link])
+        };
+        if let Some(hover) = response.hover_pos()
+            && link_at(hover).is_some()
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if response.clicked()
+            && let Some(p) = response.interact_pointer_pos()
+            && let Some(url) = link_at(p)
+        {
+            self.click(ui, url);
+        }
+
+        if ui.is_rect_visible(rect) {
+            if self.options.selectable {
+                LabelSelectionState::label_text_selection(
+                    ui,
+                    &response,
+                    pos,
+                    Arc::clone(&galley),
+                    base.color,
+                    Stroke::NONE,
+                );
+            } else {
+                ui.painter().galley(pos, galley, base.color);
+            }
+        }
+        response
+    }
+
+    fn click(&self, ui: &Ui, url: &str) {
+        *self.clicked.borrow_mut() = Some(url.to_owned());
+        if !self.options.open_links {
+            return;
+        }
+        if let Some(slug) = url.strip_prefix('#') {
+            scroll_to_heading(ui.ctx(), self.id, slug);
+        } else {
+            let new_tab = ui.input(|i| i.modifiers.any());
+            ui.ctx().open_url(egui::OpenUrl {
+                url: url.to_owned(),
+                new_tab,
+            });
+        }
+    }
+}
+
+/// The index of the character under `pos`, relative to the galley, if any.
+fn char_at(galley: &Galley, pos: Vec2) -> Option<usize> {
+    let cursor = galley.cursor_from_pos(pos).index.0;
+    [cursor.checked_sub(1), Some(cursor)]
+        .into_iter()
+        .flatten()
+        .find(|&i| {
+            let left = galley.pos_from_cursor(CCursor::new(i));
+            let right = galley.pos_from_cursor(CCursor::new(i + 1));
+            left.top() == right.top()
+                && left.top() <= pos.y
+                && pos.y <= left.bottom()
+                && left.left() <= pos.x
+                && pos.x < right.left()
+        })
+}

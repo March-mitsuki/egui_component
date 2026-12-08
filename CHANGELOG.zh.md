@@ -9,6 +9,10 @@
 - `scroll_area::render` 和 `render_global` 现在返回 `egui::Response`（整个滚动区域的 response，包括外框），不再返回 `()`。它的 id 每帧相同，所以可以接收一次性请求：`scroll_area::scroll_to_bottom(ctx, response.id)` 在滚动区域下一次绘制时滚到底部。写成语句的调用不需要修改；当作 `()` 表达式使用的地方（比如 match 分支）需要在末尾加 `;`。
 - `scroll_area::Options` 新增 `stick_to_bottom: bool`（默认 `false`）。完整的结构体字面量需要加上它，或写 `..Default::default()`。开启后，内容变高时滚动区域在同一帧内跟随底部，直到用户往上滚动；里面的 `virtual_list` 会保持底部在视口内，不做锚定。滚动区域自己设置的偏移（包括 `Options::scroll_offset`）现在也会停掉 egui 的惯性滚动；以前快速滑动之后，惯性会把视口从这个位置带走。
 
+### 新功能
+
+- 新增 `markdown` feature（包含在 `full` 中），提供 `markdown` 模块，用主题和现有组件绘制 Markdown 文档。`Doc::parse(source, ParseOptions)` 解析 CommonMark 以及 GitHub 的表格、任务列表、删除线和提示块（`> [!NOTE]` 等），可选的 `key: value` 形式的 front matter，以及代码取自 `ParseOptions::include` 的 ```` ```rust file=PATH ```` 代码块。`Doc::headings()` 列出所有标题及 GitHub 风格的 slug。`markdown::render(ui, id_salt, &doc, Style::new(theme), Options::default(), map)` 负责绘制；每个块级元素（`Element::Heading`、`CodeBlock`、`BlockQuote` 等）先交给 `map`，它返回是否已经画了这个元素，类似 MDX 的 `components`；`Children::show` 绘制元素包含的内容。点击链接会写入 `Response::clicked_link`；开启 `Options::open_links`（默认）时，`#slug` 链接滚动到对应标题（与 `markdown::scroll_to_heading` 相同），其他链接直接打开。详见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
+
 ### ECML 行为变更
 
 - 不以 `./` 或 `../` 开头的 import 路径原先会报错，现在指向已注册的包里的文件，例如 `import Draggable from "egcpkg_dnd/draggable.ecml"`。包是发布在独立 crate 里的 ECML 组件和 Rust 控件：在包的 crate 里用 `ecml::package!("dir")` 构建，用 `Builder::package` 注册。包里的文件只能看到自己的 props、本包的控件、它 `.depends` 的包和 `$theme`，看不到应用注册的名字。包 crate 统一命名为 `egcpkg_<name>`，详见 ECML 指南的“Use component packages”。

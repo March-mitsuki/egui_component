@@ -59,6 +59,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 | `code` | 带语法高亮的 `code` 组件（引入 `syntect`） |
 | `lucide_icon` | 完整的 Lucide SVG 图标集 |
 | `ecml` | 实验性的 ECML 标记语言运行时 |
+| `markdown` | 用主题绘制 Markdown 文档，可映射元素（引入 `pulldown-cmark`），见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md) |
 | `full` | 以上全部 |
 
 ```toml

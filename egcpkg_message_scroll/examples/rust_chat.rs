@@ -1,21 +1,29 @@
 //! egcpkg_message_scroll from Rust alone, with two parts of the caller's own: a bubble in
-//! the primary color, and a "Latest" button in place of the built-in one. Runs without
-//! the `ecml` feature.
+//! the primary color, and a "Latest" button in place of the built-in one. Replies are
+//! Markdown, drawn with `egui_component::markdown`. Runs without the `ecml` feature.
 #[path = "shared/cjk_font.rs"]
 mod cjk_font;
 #[path = "chat/state.rs"]
 mod state;
+
+use std::{cell::RefCell, collections::HashMap};
 
 use egcpkg_message_scroll::{composer, message, message_scroll};
 use egui::Ui;
 use egui_component::{
     components::{avatar, button, icon_button, text, virtual_list},
     icon::lucide,
+    markdown,
     theme::{Theme, UiTheme},
 };
-use state::State;
+use state::{Message, State};
 
-fn show(ui: &mut Ui, theme: &Theme, state: &mut State) {
+/// Replies parsed as Markdown, by message id, with the text each was parsed from: a
+/// reply is parsed again only when its text changes, as it does while streaming.
+#[derive(Default)]
+struct Docs(RefCell<HashMap<u64, (String, Option<markdown::Doc>)>>);
+
+fn show(ui: &mut Ui, theme: &Theme, state: &mut State, docs: &Docs) {
     let mut send = false;
     let r = message_scroll::render(
         ui,
@@ -25,7 +33,7 @@ fn show(ui: &mut Ui, theme: &Theme, state: &mut State) {
         message_scroll::Options::default().jump_button(false),
         |ui, part| match part {
             message_scroll::Part::Header => header(ui, theme, state),
-            message_scroll::Part::Body => messages(ui, theme, state),
+            message_scroll::Part::Body => messages(ui, theme, state, docs),
             message_scroll::Part::Footer => {
                 egui::Frame::new().inner_margin(16).show(ui, |ui| {
                     let streaming = state.streaming();
@@ -103,7 +111,7 @@ fn header(ui: &mut Ui, theme: &Theme, state: &mut State) {
     egui_component::components::separator::render(ui, 1.0);
 }
 
-fn messages(ui: &mut Ui, theme: &Theme, state: &State) {
+fn messages(ui: &mut Ui, theme: &Theme, state: &State, docs: &Docs) {
     if state.empty() {
         ui.add_space(72.0);
         ui.vertical_centered(|ui| {
@@ -138,11 +146,30 @@ fn messages(ui: &mut Ui, theme: &Theme, state: &State) {
                 if m.mine {
                     my_bubble(ui, theme, &m.text);
                 } else {
-                    text::render(ui, &m.text, text::Style::new(theme), Default::default());
+                    reply(ui, theme, docs, m);
                 }
             });
         },
     );
+}
+
+/// A reply, drawn as Markdown; text that does not parse is shown as it is.
+fn reply(ui: &mut Ui, theme: &Theme, docs: &Docs, m: &Message) {
+    let mut docs = docs.0.borrow_mut();
+    let (text, doc) = docs.entry(m.id).or_default();
+    if doc.is_none() || *text != m.text {
+        *text = m.text.clone();
+        *doc = markdown::Doc::parse(&m.text, Default::default()).ok();
+    }
+    match doc {
+        Some(doc) => {
+            let style = markdown::Style::new(theme);
+            markdown::render(ui, m.id, doc, style, Default::default(), |_, _, _| false);
+        }
+        None => {
+            text::render(ui, &m.text, text::Style::new(theme), Default::default());
+        }
+    }
 }
 
 /// A bubble of the caller's own, in place of `bubble::render`: the message lays it out
@@ -166,6 +193,7 @@ fn my_bubble(ui: &mut Ui, theme: &Theme, message: &str) {
 
 fn main() -> eframe::Result {
     let mut state = State::default();
+    let docs = Docs::default();
     let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
     eframe::run_ui_native(
         "egcpkg_message_scroll from Rust",
@@ -186,7 +214,7 @@ fn main() -> eframe::Result {
             if state.tick(ui.input(|i| i.time)) {
                 ui.ctx().request_repaint();
             }
-            egui::CentralPanel::default().show(ui, |ui| show(ui, theme, &mut state));
+            egui::CentralPanel::default().show(ui, |ui| show(ui, theme, &mut state, &docs));
         },
     )
 }

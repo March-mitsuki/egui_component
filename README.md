@@ -62,6 +62,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 | `code` | Syntax-highlighted `code` component (adds `syntect`) |
 | `lucide_icon` | The complete Lucide SVG icon set |
 | `ecml` | Experimental ECML markup runtime |
+| `markdown` | Markdown documents drawn with the theme, with element mapping (adds `pulldown-cmark`); see [MARKDOWN_DESIGN.md](MARKDOWN_DESIGN.md) |
 | `full` | All of the above |
 
 ```toml
