@@ -52,6 +52,7 @@ pub enum Component {
     Icon,
     IconButton,
     IconMenuButton,
+    Link,
     MenuButton,
     Navigation,
     ScrollArea,
@@ -83,6 +84,7 @@ impl Component {
         Self::Icon,
         Self::IconButton,
         Self::IconMenuButton,
+        Self::Link,
         Self::MenuButton,
         Self::Navigation,
         Self::ScrollArea,
@@ -120,6 +122,7 @@ impl Component {
             Self::Icon => "icon",
             Self::IconButton => "icon-button",
             Self::IconMenuButton => "icon-menu-button",
+            Self::Link => "link",
             Self::MenuButton => "menu-button",
             Self::Navigation => "navigation",
             Self::ScrollArea => "scroll-area",
@@ -155,6 +158,7 @@ impl Component {
             Self::Icon => locale.text("component.icon:name"),
             Self::IconButton => locale.text("component.iconButton:name"),
             Self::IconMenuButton => locale.text("component.iconMenuButton:name"),
+            Self::Link => locale.text("component.link:name"),
             Self::MenuButton => locale.text("component.menuButton:name"),
             Self::Navigation => locale.text("component.navigation:name"),
             Self::ScrollArea => locale.text("component.scrollArea:name"),
@@ -190,6 +194,7 @@ impl Component {
             Self::Icon => ComponentGroup::Content,
             Self::IconButton => ComponentGroup::Actions,
             Self::IconMenuButton => ComponentGroup::Actions,
+            Self::Link => ComponentGroup::Actions,
             Self::MenuButton => ComponentGroup::Actions,
             Self::Navigation => ComponentGroup::Layout,
             Self::ScrollArea => ComponentGroup::Layout,
@@ -225,6 +230,7 @@ impl Component {
             Self::Icon => locale.text("component.icon:description"),
             Self::IconButton => locale.text("component.iconButton:description"),
             Self::IconMenuButton => locale.text("component.iconMenuButton:description"),
+            Self::Link => locale.text("component.link:description"),
             Self::MenuButton => locale.text("component.menuButton:description"),
             Self::Navigation => locale.text("component.navigation:description"),
             Self::ScrollArea => locale.text("component.scrollArea:description"),
@@ -260,6 +266,7 @@ impl Component {
             Self::Icon => include_str!("pages/icon.rs"),
             Self::IconButton => include_str!("pages/icon_button.rs"),
             Self::IconMenuButton => include_str!("pages/icon_menu_button.rs"),
+            Self::Link => include_str!("pages/link.rs"),
             Self::MenuButton => include_str!("pages/menu_button.rs"),
             Self::Navigation => include_str!("pages/navigation.rs"),
             Self::ScrollArea => include_str!("pages/scroll_area.rs"),
@@ -352,6 +359,7 @@ pub enum EcmlTopic {
     Text,
     Button,
     IconButton,
+    Link,
     TextEdit,
     Switch,
     Checkbox,
@@ -392,6 +400,7 @@ impl EcmlTopic {
         Self::Text,
         Self::Button,
         Self::IconButton,
+        Self::Link,
         Self::TextEdit,
         Self::Switch,
         Self::Checkbox,
@@ -424,6 +433,7 @@ impl EcmlTopic {
             Self::Text => "text",
             Self::Button => "button",
             Self::IconButton => "icon-button",
+            Self::Link => "link",
             Self::SegmentedControl => "segmented-control",
             Self::Select => "select",
             Self::Slider => "slider",
@@ -471,6 +481,7 @@ impl EcmlTopic {
             Self::Text
             | Self::Button
             | Self::IconButton
+            | Self::Link
             | Self::SegmentedControl
             | Self::Select
             | Self::Slider
@@ -501,6 +512,7 @@ impl EcmlTopic {
             Self::Text => "text",
             Self::Button => "button",
             Self::IconButton => "icon_button",
+            Self::Link => "link",
             Self::SegmentedControl => "segmented_control",
             Self::Select => "select",
             Self::Slider => "slider",
@@ -553,6 +565,7 @@ impl EcmlTopic {
             Self::Text => "ecml.text:body",
             Self::Button => "ecml.button:body",
             Self::IconButton => "ecml.iconButton:body",
+            Self::Link => "ecml.link:body",
             Self::SegmentedControl => "ecml.segmentedControl:body",
             Self::Select => "ecml.select:body",
             Self::Slider => "ecml.slider:body",

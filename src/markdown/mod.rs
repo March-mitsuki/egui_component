@@ -207,11 +207,14 @@ pub struct Options {
     /// does. Defaults to `true`. Either way the link is reported in
     /// [`Response::clicked_link`].
     pub open_anchors: bool,
-    /// Whether any other clicked link is opened by egui, as `ui.hyperlink` does, in a
-    /// new tab with a modifier key held. Defaults to `true`. Turn it off to handle links
-    /// yourself from [`Response::clicked_link`], such as relative links to other pages
-    /// of an application.
-    pub open_urls: bool,
+    /// Where any other clicked link opens, as [`link::Options::open`]: a new tab with a
+    /// modifier key held, and on native the system browser either way. `None` opens
+    /// nothing, to handle links yourself from [`Response::clicked_link`], such as
+    /// relative links to other pages of an application. Defaults to
+    /// `Some(Target::SameTab)`.
+    ///
+    /// [`link::Options::open`]: crate::components::link::Options::open
+    pub open_urls: Option<crate::components::link::Target>,
 }
 
 impl Default for Options {
@@ -219,7 +222,7 @@ impl Default for Options {
         Self {
             selectable: true,
             open_anchors: true,
-            open_urls: true,
+            open_urls: Some(crate::components::link::Target::SameTab),
         }
     }
 }
@@ -233,7 +236,7 @@ impl Options {
         self.open_anchors = open_anchors;
         self
     }
-    pub fn open_urls(mut self, open_urls: bool) -> Self {
+    pub fn open_urls(mut self, open_urls: Option<crate::components::link::Target>) -> Self {
         self.open_urls = open_urls;
         self
     }

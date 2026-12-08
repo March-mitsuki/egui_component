@@ -360,9 +360,10 @@ define Props {
   - dialog 和 drawer 的 `close_on_escape`、`close_on_backdrop`、`backdrop_color`，以及 `frame.` 加 frame 的属性；dialog 的 `width`、`height`；drawer 的 `side`、`width`、`animation_duration`；
   - icon 的 `color`，与 text 一样是主题颜色；
   - avatar 的 `size`（`sm`、`md`、`lg`，默认 `md`）；
+  - link 的 `open`（`same_tab`、`new_tab`、`none`，默认 `same_tab`）、`variant`（`text`、`subtle`，或按钮的 `solid`、`surface`、`outline`、`ghost`，默认 `text`）、色阶 `color`，以及按钮外观时的 `size`；
   - layout 的 `main_wrap`、`main_justify`、`cross_justify`、`take_available_width`、`take_available_height` 和 `disabled`；
   - 数值属性：layout 的尺寸、`item_spacing.x`、`item_spacing.y` 和 `opacity`；frame 的边距、`corner_radius` 和 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size`；select 的 `width`、`popup_max_height`；slider 的 `min`、`max`、`step`、`width`；field 的 `label_width`；
-  - 文字属性 `placeholder`、`aria_label`、`tooltip`、`password_toggle_aria_label`、field 的 `label`、avatar 的 `name` 和 `url`，以及 text 的 `font_family`（也可写 `label_style.font_family`）；
+  - 文字属性 `placeholder`、`aria_label`、`tooltip`、`password_toggle_aria_label`、field 的 `label`、avatar 的 `name` 和 `url`、link 的 `href`，以及 text 的 `font_family`（也可写 `label_style.font_family`）；
   - 所有 `Style` 字段属性（见“Style 字段”）。
 
   button、icon_button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。`label_style.size` 为 `heading` 时与 text 一样，取 heading 预设的字号和字重。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。`font_family` 是在 `FontManager` 中注册的字体族名；与 Rust 一样，未注册的字体族用默认字体绘制，因为字体可能在模板加载之后才注册。
@@ -502,6 +503,11 @@ View::<State>::builder()
 
   ```html
   <avatar :url="m.avatar" name="{{ m.sender }}" size="sm" @click="m.open_profile" />
+  ```
+- link 读作链接，名称是它的文字；没有文字时必须写 `aria_label`。必填的 `href` 映射到 `link::render` 的 `href`，`open` 映射到 `link::Options::open`：`none` 不打开，由 `@click` 自己处理；其他情况下 `@click` 与打开链接同时执行：
+
+  ```html
+  <link href="https://docs.rs/egui" open="new_tab" :icon_right="external_link">egui docs</link>
   ```
 - 其他元素不接受它：text 本身就会被读出，layout 和 template 不绘制控件。可见标签通过 `<field>` 为控件命名（见“Field”），也能为 segmented_control 整组命名；不在 field 里时整组没有名称，每个选项按自己的文字读出。其他 ARIA 属性留作未来工作。
 
@@ -836,7 +842,7 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。组件的 `Style` 字段加到 `src/ecml/style.rs` 中该组件的 schema 里，编译器、运行时和 `style_attributes` 共用这份 schema。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、frame、template、slot、card、scroll_area、virtual_list、separator、text、button、icon_button、icon、avatar、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、template、slot、card、scroll_area、virtual_list、separator、text、button、icon_button、icon、avatar、link、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 

@@ -7,8 +7,8 @@ use crate::{
 use eframe::egui::{self, Margin, Stroke};
 use egui_component::{
     components::{
-        button, card, code, icon, icon_button, menu_button, navigation, scroll_area, switch, text,
-        text_edit, tooltip,
+        button, card, code, icon, icon_button, link, menu_button, navigation, scroll_area, switch,
+        text, text_edit, tooltip,
     },
     icon::lucide,
     theme::{Theme, UiTheme},
@@ -206,18 +206,8 @@ impl GalleryApp {
                         if toggle.clicked() {
                             self.dark = !self.dark;
                         }
-                        if !narrow
-                            && button::render(
-                                ui,
-                                "GitHub",
-                                external_link(theme),
-                                Default::default(),
-                            )
-                            .clicked()
-                        {
-                            ui.ctx().open_url(egui::OpenUrl::new_tab(
-                                "https://github.com/March-mitsuki/egui_component",
-                            ));
+                        if !narrow {
+                            github_link(ui, theme, "GitHub");
                         }
                     });
                 });
@@ -543,18 +533,7 @@ impl GalleryApp {
         ui.add_space(18.0);
         muted(ui, locale.text("common:immediateMode"), theme);
         ui.add_space(10.0);
-        if button::render(
-            ui,
-            locale.text("common:github"),
-            external_link(theme),
-            Default::default(),
-        )
-        .clicked()
-        {
-            ui.ctx().open_url(egui::OpenUrl::new_tab(
-                "https://github.com/March-mitsuki/egui_component",
-            ));
-        }
+        github_link(ui, theme, locale.text("common:github"));
     }
     fn document(&mut self, ui: &mut egui::Ui, theme: &Theme, page: Page) {
         let locale = self.locale();
@@ -888,6 +867,7 @@ impl GalleryApp {
             Component::Icon => pages::icon::show(ui, theme, locale),
             Component::IconButton => pages::icon_button::show(ui, theme, locale),
             Component::IconMenuButton => pages::icon_menu_button::show(ui, theme, locale),
+            Component::Link => pages::link::show(ui, theme, locale),
             Component::MenuButton => pages::menu_button::show(ui, theme, locale),
             Component::Navigation => pages::navigation::show(ui, theme, locale),
             Component::ScrollArea => pages::scroll_area::show(ui, theme, locale),
@@ -1496,8 +1476,17 @@ fn arrow_right() -> button::ButtonIcon {
     button::ButtonIcon::Some(lucide::ARROW_RIGHT)
 }
 /// Ghost button style for links that leave the gallery.
-fn external_link(theme: &Theme) -> button::Style {
-    button::Style::new_ghost_sm(theme).icon_right(button::ButtonIcon::Some(lucide::EXTERNAL_LINK))
+/// The repository, in a new tab: on the Web, the same tab would leave the gallery.
+fn github_link(ui: &mut egui::Ui, theme: &Theme, label: &str) -> egui::Response {
+    let style = button::Style::new_ghost_sm(theme)
+        .icon_right(button::ButtonIcon::Some(lucide::EXTERNAL_LINK));
+    link::render(
+        ui,
+        label,
+        "https://github.com/March-mitsuki/egui_component",
+        link::Style::button(style),
+        link::Options::default().open(Some(link::Target::NewTab)),
+    )
 }
 
 #[cfg(test)]
@@ -1629,6 +1618,8 @@ mod layout_tests {
             Page::Ecml(EcmlTopic::Progress),
             Page::Ecml(EcmlTopic::Icon),
             Page::Ecml(EcmlTopic::Avatar),
+            Page::Ecml(EcmlTopic::Link),
+            Page::Component(Component::Link),
             Page::ThemeGenerator,
             Page::Home,
         ] {

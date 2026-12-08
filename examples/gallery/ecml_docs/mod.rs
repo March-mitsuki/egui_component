@@ -50,6 +50,7 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         | EcmlTopic::Text
         | EcmlTopic::Button
         | EcmlTopic::IconButton
+        | EcmlTopic::Link
         | EcmlTopic::SegmentedControl
         | EcmlTopic::Select
         | EcmlTopic::Slider
@@ -145,6 +146,7 @@ pub enum Demo {
     Text,
     Button,
     IconButton,
+    Link,
     SegmentedControl,
     Select,
     Slider,
@@ -176,7 +178,7 @@ pub enum Demo {
     TextEvents,
 }
 impl Demo {
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::Counter,
         Self::Todos,
         Self::Projects,
@@ -188,6 +190,7 @@ impl Demo {
         Self::Text,
         Self::Button,
         Self::IconButton,
+        Self::Link,
         Self::TextEdit,
         Self::TextEvents,
         Self::Switch,
@@ -218,6 +221,7 @@ impl Demo {
             EcmlTopic::Text => Self::Text,
             EcmlTopic::Button => Self::Button,
             EcmlTopic::IconButton => Self::IconButton,
+            EcmlTopic::Link => Self::Link,
             EcmlTopic::SegmentedControl => Self::SegmentedControl,
             EcmlTopic::Select => Self::Select,
             EcmlTopic::Slider => Self::Slider,
@@ -260,6 +264,7 @@ impl Demo {
             Self::Text => "text.ecml",
             Self::Button => "button.ecml",
             Self::IconButton => "icon_button.ecml",
+            Self::Link => "link.ecml",
             Self::SegmentedControl => "segmented_control.ecml",
             Self::Select => "select.ecml",
             Self::Slider => "slider.ecml",
@@ -297,6 +302,7 @@ impl Demo {
             Self::Text => include_str!("templates/text.ecml"),
             Self::Button => include_str!("templates/button.ecml"),
             Self::IconButton => include_str!("templates/icon_button.ecml"),
+            Self::Link => include_str!("templates/link.ecml"),
             Self::SegmentedControl => include_str!("templates/segmented_control.ecml"),
             Self::Select => include_str!("templates/select.ecml"),
             Self::Slider => include_str!("templates/slider.ecml"),

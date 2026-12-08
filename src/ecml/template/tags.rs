@@ -282,6 +282,36 @@ impl<'r> Compiler<'r> {
                     aria_label: self.text_attr(&e, "aria_label", true)?,
                 }
             }
+            "link" => {
+                let Some(href) = self.text_attr(&e, "href", false)?.map(required) else {
+                    return Err(self.error(&e, "", "<link> needs href, the URL it opens"));
+                };
+                let text = e.text.trim();
+                let aria_label = self.text_attr(&e, "aria_label", !text.is_empty())?;
+                if text.is_empty() && aria_label.is_none() {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "a <link> without text needs aria_label, so screen readers can name it",
+                    ));
+                }
+                Kind::Link {
+                    text: self.text(&e, "", text)?,
+                    href,
+                    open: self.value(&e, "open", LinkOpen::SameTab, &words("open", LINK_OPENS))?,
+                    variant: self.value(
+                        &e,
+                        "variant",
+                        LinkVariant::Text,
+                        &words("variant", LINK_VARIANTS),
+                    )?,
+                    size: self.value(&e, "size", ButtonSize::Md, &words("size", BUTTON_SIZES))?,
+                    color: self.optional(&e, "color", &|l| self.scale(l))?,
+                    icon_right: self.icon(&e, "icon_right", true)?,
+                    aria_label,
+                    click: self.event(&e, "@click")?,
+                }
+            }
             "avatar" => {
                 let Some(name) = self.text_attr(&e, "name", false)?.map(required) else {
                     return Err(self.error(

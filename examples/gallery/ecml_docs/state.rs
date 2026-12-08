@@ -161,6 +161,9 @@ pub fn builder() -> ecml::Builder<State> {
         .bind("sun", |_| egui_component::icon::lucide::SUN)
         .bind("moon", |_| egui_component::icon::lucide::MOON)
         .bind("list_checks", |_| egui_component::icon::lucide::LIST_CHECKS)
+        .bind("external_link", |_| {
+            egui_component::icon::lucide::EXTERNAL_LINK
+        })
         .bind("can_increment", |s| s.enabled && s.count < 10)
         .bind("has_count", |s| s.count > 0)
         .bind("at_limit", |s| s.count >= 10)

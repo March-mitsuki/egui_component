@@ -11,7 +11,9 @@
 
 ### 新功能
 
-- 新增 `markdown` feature（包含在 `full` 中），提供 `markdown` 模块，用主题和现有组件绘制 Markdown 文档。`Doc::parse(source, ParseOptions)` 解析 CommonMark 以及 GitHub 的表格、任务列表、删除线和提示块（`> [!NOTE]` 等），可选的 `key: value` 形式的 front matter，以及代码取自 `ParseOptions::include` 的 ```` ```rust file=PATH ```` 代码块。`Doc::headings()` 列出所有标题及 GitHub 风格的 slug。`markdown::render(ui, id_salt, &doc, Style::new(theme), Options::default(), map)` 负责绘制；每个块级元素（`Element::Heading`、`CodeBlock`、`BlockQuote` 等）先交给 `map`，它返回是否已经画了这个元素，类似 MDX 的 `components`；`Children::show` 绘制元素包含的内容。点击链接会写入 `Response::clicked_link`；`Options::open_anchors` 让 `#slug` 链接滚动到对应标题（与 `markdown::scroll_to_heading` 相同），`Options::open_urls` 让其他链接直接打开，两者默认都开启。详见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
+- 新增 `markdown` feature（包含在 `full` 中），提供 `markdown` 模块，用主题和现有组件绘制 Markdown 文档。`Doc::parse(source, ParseOptions)` 解析 CommonMark 以及 GitHub 的表格、任务列表、删除线和提示块（`> [!NOTE]` 等），可选的 `key: value` 形式的 front matter，以及代码取自 `ParseOptions::include` 的 ```` ```rust file=PATH ```` 代码块。`Doc::headings()` 列出所有标题及 GitHub 风格的 slug。`markdown::render(ui, id_salt, &doc, Style::new(theme), Options::default(), map)` 负责绘制；每个块级元素（`Element::Heading`、`CodeBlock`、`BlockQuote` 等）先交给 `map`，它返回是否已经画了这个元素，类似 MDX 的 `components`；`Children::show` 绘制元素包含的内容。点击链接会写入 `Response::clicked_link`；`Options::open_anchors` 让 `#slug` 链接滚动到对应标题（与 `markdown::scroll_to_heading` 相同），`Options::open_urls`（`Option<link::Target>`，默认 `Some(Target::SameTab)`）打开其他链接，设为 `None` 时交给应用处理。链接的颜色和下划线来自 `Style::link`（一个 `link::Style`）。详见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
+
+- 新增 `link` 组件：`link::render(ui, text, href, style, options)` 绘制点击后打开 `href` 的文字，屏幕阅读器将其读作链接，带手型光标和焦点环。`link::Options::open` 接受 `Some(Target::SameTab)`（默认）、`Some(Target::NewTab)`（相当于 HTML 的 `target="_blank"`），或 `None`：不打开，由应用自己处理点击；按住修饰键点击时总是在新标签页打开。两种目标只在 Web 上有区别，原生应用都在系统浏览器中打开。`link::Style::new(theme)` 是带下划线的蓝色链接，`new_subtle(theme)` 是悬停才显示下划线的弱化链接，`link::Style::button(button::Style)` 让链接使用任意按钮外观；`underline` 取 `Underline::Always`、`Hover` 或 `Never`，`icon_right` 在文字后加图标。
 
 ### ECML 行为变更
 
@@ -22,6 +24,7 @@
 - Rust 控件新增 `Cx::id()`：这个标签的 id，跨帧不变，在 View 内唯一，`e-for` 里每行各不相同。控件自己保存的 egui 状态（比如拖动源）请用它，不要用 prop 的值来生成 id，因为两个标签可能传入相同的值。
 - `<scroll_area>` 接受 `stick_to_bottom`（原先是未知属性），映射 `Options::stick_to_bottom`。它的 `View::response` 每帧保持同一个 id，所以 Rust 代码（比如按钮的 handler）可以用 `scroll_area::scroll_to_bottom` 让它滚到底部。
 - `<avatar>` 原先是未知标签，现在是元素，对应 Rust 的 `avatar` 组件：必填的 `name` 是读屏器读出的名称，`url` 加载完成之前（或没有 `url` 时）显示它的首字母；`size`（`sm`、`md`、`lg`）；Style 字段 `bg_color` 和 `text_color`；`@click` 处理点击，同时让它成为按钮。
+- `<link>` 原先是未知标签，现在是元素，即 Rust 的 `link` 组件：内容是链接文字，必填 `href`；`open`（`same_tab`、`new_tab`、`none`，默认 `same_tab`）；`variant`（`text`、`subtle`，或按钮的 `solid`、`surface`、`outline`、`ghost`，默认 `text`）；按钮外观时生效的 `size`；`color`（主题色阶）；`icon_right`；`aria_label`（没有文字时必填）；以及 `@click`，它和打开链接同时执行。
 - `<virtual_list>` 原先是未知标签，现在是元素：只绘制它里面的 `e-for` 循环（直接放置，或经过 `template`、`slot`、`e-if`）中位于外层滚动区域视口附近的行。放在其他元素里的循环会全部绘制。行高可以各不相同：每行绘制时测量，测量前按估算值。`overscan` 和 `estimated_height` 是 `f32`；`anchor`（默认 `true`）在 `<scroll_area>` 里、视口上方的行高度变化时保持视口内容不动。对应的 Rust 组件是新增的 `components::virtual_list`，在 `scroll_area::render` 里传入列表、key 闭包和行闭包使用。锚定需要本库的 `scroll_area`；在 `egui::ScrollArea` 里列表仍然虚拟化，但不做锚定。
 
 ## 0.4.0

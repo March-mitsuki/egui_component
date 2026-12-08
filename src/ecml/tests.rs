@@ -3200,6 +3200,72 @@ fn avatars_draw_the_first_letter_name_themselves_and_click_when_handled() {
 }
 
 #[test]
+fn links_open_their_href_and_run_click_handlers() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = board_view(
+        r#"<layout main_dir="left_to_right">
+            <link id="docs" href="https://example.com/{{ total }}" open="new_tab">Docs</link>
+            <link id="route" href="/settings" :open="dark ? 'same_tab' : 'none'" variant="ghost"
+                  size="sm" color="$theme.colors.red" @click="toggle">Settings</link>
+            <link id="icon" href="https://example.com" :icon_right="on" aria_label="Example site" />
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Board {
+        total: 3,
+        ..Default::default()
+    };
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let mut links: Vec<_> = access_nodes(&out)
+        .iter()
+        .filter(|n| n.role() == Role::Link)
+        .filter_map(|n| n.label().map(str::to_owned))
+        .collect();
+    links.sort();
+    assert_eq!(links, ["Docs", "Example site", "Settings"]);
+    let sm = theme().button.sm.size;
+    assert_eq!(
+        v.response("route").unwrap().rect.height(),
+        sm,
+        "a ghost button, sm"
+    );
+    // Clicks the link `id`; returns the URLs opened.
+    let click = |v: &mut View<Board>, state: &mut Board, id: &str| {
+        let pos = v.response(id).unwrap().rect.center();
+        let mut opened = vec![];
+        for pressed in [true, false] {
+            let event = Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            let out = output(&ctx, v, state, vec![Event::PointerMoved(pos), event]);
+            for command in out.platform_output.commands {
+                if let egui::OutputCommand::OpenUrl(url) = command {
+                    opened.push(url);
+                }
+            }
+        }
+        opened
+    };
+    assert_eq!(
+        click(&mut v, &mut state, "docs"),
+        [egui::OpenUrl::new_tab("https://example.com/3")]
+    );
+    assert!(click(&mut v, &mut state, "route").is_empty(), "open none");
+    assert!(state.dark, "@click runs");
+    assert_eq!(
+        click(&mut v, &mut state, "route"),
+        [egui::OpenUrl::same_tab("/settings")]
+    );
+    assert!(!state.dark);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
 fn tooltips_show_their_text_while_the_target_has_keyboard_focus() {
     let ctx = egui::Context::default();
     let mut v = board_view(
@@ -3353,6 +3419,20 @@ fn new_component_errors_have_source_locations() {
         ),
         (
             "<icon_button :icon=\"on\" aria_label=\"x\" disabled=\"true\" />",
+            "unknown attribute",
+        ),
+        ("<link>Docs</link>", "needs href"),
+        ("<link href=\"/a\" />", "needs aria_label"),
+        (
+            "<link href=\"/a\" open=\"blank\">A</link>",
+            "must be one of",
+        ),
+        (
+            "<link href=\"/a\" variant=\"big\">A</link>",
+            "must be one of",
+        ),
+        (
+            "<link href=\"/a\" disabled=\"true\">A</link>",
             "unknown attribute",
         ),
         ("<avatar />", "needs name"),

@@ -12,6 +12,20 @@ pub(in crate::ecml) enum TextSize {
     Xl,
     Heading,
 }
+/// The look of a `<link>`: the Rust `link::Style::new`, `new_subtle`, or a button's.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::ecml) enum LinkVariant {
+    Text,
+    Subtle,
+    Button(ButtonVariant),
+}
+/// A `<link>`'s `open`: the Rust `link::Options::open`, `none` opening nothing.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::ecml) enum LinkOpen {
+    SameTab,
+    NewTab,
+    None,
+}
 /// A resolved name: a root registration, or a registration of the list of the loop
 /// at `depth` in the enclosing loops (0 is the outermost).
 #[derive(Clone, Copy)]
@@ -241,6 +255,19 @@ pub(in crate::ecml) enum Kind {
         icon_size: Option<Float>,
         color: Option<Expr<ThemeColor>>,
         aria_label: Option<OptText>,
+    },
+    /// A link, like the Rust `link` component: `text` opens `href` when clicked.
+    Link {
+        text: Vec<TextPart>,
+        href: TextExpr,
+        open: Expr<LinkOpen>,
+        variant: Expr<LinkVariant>,
+        /// The button size of a button variant.
+        size: Expr<ButtonSize>,
+        color: Option<Expr<ThemeScale>>,
+        icon_right: Option<OptIcon>,
+        aria_label: Option<OptText>,
+        click: Option<Ref>,
     },
     /// A round image of a person, like the Rust `avatar` component: the first letter of
     /// `name` until `url` loads, or without one. `name` is what screen readers announce.

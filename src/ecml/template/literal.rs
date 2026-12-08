@@ -295,6 +295,19 @@ pub(super) const AVATAR_SIZES: &[(&str, AvatarSize)] = &[
     ("md", AvatarSize::Md),
     ("lg", AvatarSize::Lg),
 ];
+pub(super) const LINK_VARIANTS: &[(&str, LinkVariant)] = &[
+    ("text", LinkVariant::Text),
+    ("subtle", LinkVariant::Subtle),
+    ("solid", LinkVariant::Button(ButtonVariant::Solid)),
+    ("surface", LinkVariant::Button(ButtonVariant::Surface)),
+    ("outline", LinkVariant::Button(ButtonVariant::Outline)),
+    ("ghost", LinkVariant::Button(ButtonVariant::Ghost)),
+];
+pub(super) const LINK_OPENS: &[(&str, LinkOpen)] = &[
+    ("same_tab", LinkOpen::SameTab),
+    ("new_tab", LinkOpen::NewTab),
+    ("none", LinkOpen::None),
+];
 pub(super) const BUTTON_VARIANTS: &[(&str, ButtonVariant)] = &[
     ("solid", ButtonVariant::Solid),
     ("surface", ButtonVariant::Surface),

@@ -4,11 +4,11 @@ use super::form;
 use super::render::render;
 use super::{Error, Value};
 use crate::ecml::style;
-use crate::ecml::template::{Kind, Node, OptIcon, OptText};
+use crate::ecml::template::{Kind, LinkOpen, LinkVariant, Node, OptIcon, OptText};
 use crate::{
     components::{
-        avatar, button, checkbox, field, icon, icon_button, progress, segmented_control, select,
-        slider, switch, text, text_edit, tooltip,
+        avatar, button, checkbox, field, icon, icon_button, link, progress, segmented_control,
+        select, slider, switch, text, text_edit, tooltip,
     },
     theme::Theme,
 };
@@ -187,6 +187,78 @@ pub(super) fn icon<S: 'static>(
         options = options.aria_label(label);
     }
     Some(icon::render(ui, rt.icon(access, icon), style, options))
+}
+pub(super) fn link<S: 'static>(
+    node: &Node,
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    rt: &mut Runtime<'_, S>,
+    access: &mut Access<'_, S>,
+) -> Option<egui::Response> {
+    let Kind::Link {
+        text,
+        href,
+        open,
+        variant,
+        size,
+        color,
+        icon_right,
+        aria_label,
+        click,
+    } = &node.kind
+    else {
+        unreachable!()
+    };
+    let scale = color.as_ref().map(|c| *(rt.value(access, c).0)(theme));
+    let icon = icon_right
+        .as_ref()
+        .and_then(|expr| rt.optional_icon(access, expr));
+    let style = match rt.value(access, variant) {
+        LinkVariant::Button(variant) => {
+            let icon = match icon {
+                Some(source) => button::ButtonIcon::Some(source),
+                None => button::ButtonIcon::None,
+            };
+            let size = rt.value(access, size);
+            let style =
+                button::Style::new(theme, scale, size, variant, button::ButtonIcon::None, icon);
+            link::Style::button(style)
+        }
+        text_variant => {
+            let mut style = if text_variant == LinkVariant::Subtle {
+                link::Style::new_subtle(theme)
+            } else {
+                link::Style::new(theme)
+            };
+            // A theme scale colors the link as `button` colors its text.
+            if let Some(scale) = scale {
+                style = style.color(scale.normal()).hover_color(scale.l7);
+            }
+            if let Some(icon) = icon {
+                style = style.icon_right(icon);
+            }
+            style
+        }
+    };
+    let aria_label = rt.optional_text(access, aria_label.as_ref());
+    let open = match rt.value(access, open) {
+        LinkOpen::SameTab => Some(link::Target::SameTab),
+        LinkOpen::NewTab => Some(link::Target::NewTab),
+        LinkOpen::None => None,
+    };
+    let options = link::Options {
+        open,
+        aria_label: aria_label.as_deref(),
+    };
+    let href = rt.text_expr(access, href);
+    let response = link::render(ui, &rt.text(access, text), &href, style, options);
+    if rt.first
+        && response.clicked()
+        && let Some(click) = click
+    {
+        rt.handle(access, *click);
+    }
+    Some(response)
 }
 pub(super) fn avatar<S: 'static>(
     node: &Node,

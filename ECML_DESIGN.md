@@ -725,6 +725,9 @@ define Props {
     `width`, `animation_duration`;
   - icon `color`, a theme color like text's;
   - avatar `size` (`sm`, `md`, `lg`, default `md`);
+  - link `open` (`same_tab`, `new_tab`, `none`, default `same_tab`), `variant`
+    (`text`, `subtle`, or a button's `solid`, `surface`, `outline`, `ghost`, default
+    `text`), `color`, a color scale, and for button variants `size`;
   - layout `main_wrap`, `main_justify`, `cross_justify`,
     `take_available_width`, `take_available_height` and `disabled`;
   - the numeric attributes: layout sizes, `item_spacing.x`, `item_spacing.y` and
@@ -733,8 +736,8 @@ define Props {
     icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider
     `min`, `max`, `step`, `width`;
   - the text attributes `placeholder`, `aria_label`, `tooltip`,
-    `password_toggle_aria_label`, field's `label`, avatar's `name` and `url`, and
-    text's `font_family`
+    `password_toggle_aria_label`, field's `label`, avatar's `name` and `url`, link's `href`,
+    and text's `font_family`
     (also `label_style.font_family`);
   - every `Style` field attribute (see Style fields).
 
@@ -1050,6 +1053,14 @@ View::<State>::builder()
 
   ```html
   <avatar :url="m.avatar" name="{{ m.sender }}" size="sm" @click="m.open_profile" />
+  ```
+- A link is read as a link named by its text, or by `aria_label`, which is required
+  when it has none. Its required `href` maps to `link::render`'s `href`, and `open`
+  to `link::Options::open`: `none` opens nothing, for `@click` to route it. Without
+  `none`, `@click` runs as well as the link opens:
+
+  ```html
+  <link href="https://docs.rs/egui" open="new_tab" :icon_right="external_link">egui docs</link>
   ```
 - Other elements reject it: text is read as itself, and layouts and templates
   draw no control. A visible label names its control through `<field>` (see Field),
@@ -1692,7 +1703,7 @@ and invariants stay here. New ECML examples are only for complete application
 scenarios and are named `ecml_*`.
 
 Current adapters are layout, frame, template, slot, card, scroll_area,
-virtual_list, separator, text, button, icon_button, icon, avatar, progress,
+virtual_list, separator, text, button, icon_button, icon, avatar, link, progress,
 segmented_control, select, slider, text_edit (single-line and multiline),
 switch, checkbox, field, form, dialog and drawer,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported

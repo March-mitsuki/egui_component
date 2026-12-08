@@ -360,14 +360,14 @@ fn click_first_line(doc: &Doc, options: Options) -> Vec<Option<String>> {
 #[test]
 fn a_clicked_link_is_reported() {
     let doc = md("[Example](https://example.com) and more text");
-    let reported = click_first_line(&doc, Options::default().open_urls(false));
+    let reported = click_first_line(&doc, Options::default().open_urls(None));
     assert_eq!(
         reported,
         [None, None, Some("https://example.com".to_owned())]
     );
     // Text that is not a link reports nothing.
     let doc = md("Plain text, then [a link](https://example.com)");
-    let reported = click_first_line(&doc, Options::default().open_urls(false));
+    let reported = click_first_line(&doc, Options::default().open_urls(None));
     assert_eq!(reported, [None, None, None]);
 }
 
@@ -520,7 +520,7 @@ fn offset_after_clicking_an_anchor(options: Options) -> f32 {
 
 #[test]
 fn anchors_and_urls_open_apart() {
-    assert!(offset_after_clicking_an_anchor(Options::default().open_urls(false)) > 100.0);
+    assert!(offset_after_clicking_an_anchor(Options::default().open_urls(None)) > 100.0);
     assert_eq!(
         offset_after_clicking_an_anchor(Options::default().open_anchors(false)),
         0.0

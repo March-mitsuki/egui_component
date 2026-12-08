@@ -1,7 +1,7 @@
 use egui::{Color32, CornerRadius, Stroke};
 
 use crate::{
-    components::{checkbox, text},
+    components::{checkbox, link, text},
     font::weight::FontWeight,
     theme::Theme,
 };
@@ -43,7 +43,9 @@ pub struct Style {
     pub block_gap: f32,
     /// Space between the items of a list.
     pub item_gap: f32,
-    pub link_color: Color32,
+    /// Links among the text: their colors and underline. Their size and font are the
+    /// text's; `icon_right` and `button` are not used.
+    pub link: link::Style,
     /// Inline code's text color and background.
     pub code_color: Color32,
     pub code_bg: Color32,
@@ -85,7 +87,7 @@ impl Style {
             heading_color: colors.fg.base,
             block_gap: 10.0,
             item_gap: 4.0,
-            link_color: colors.blue.normal(),
+            link: link::Style::new(theme),
             code_color: colors.fg.base,
             code_bg: colors.bg.accent,
             code_block_fill: colors.bg.subtle,

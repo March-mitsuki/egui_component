@@ -14,7 +14,7 @@ use super::{
     parse::{Block, BlockKind, Inlines},
 };
 use crate::{
-    components::{checkbox, request, separator},
+    components::{checkbox, link, request, separator},
     consts::FONT_MANAGER,
     font::weight::FontWeight,
 };
@@ -511,47 +511,72 @@ impl<'a> Renderer<'a> {
     fn inlines(&self, ui: &mut Ui, inlines: &Inlines, base: Base, wrap: bool) -> EguiResponse {
         let style = self.style;
         let ctx = ui.ctx().clone();
-        let mut job = LayoutJob::default();
+        let link_style = &style.link;
         // Character ranges of the links, and the link's index.
         let mut links: Vec<(Range<usize>, usize)> = vec![];
         let mut chars = 0;
         for span in &inlines.spans {
-            let mut format = TextFormat::default();
-            if span.code {
-                format.font_id = FontId::new(base.size * 0.9, FontFamily::Monospace);
-                format.color = style.code_color;
-                format.background = style.code_bg;
-            } else {
-                let weight = if span.strong {
-                    FontWeight::Bold.max(base.weight)
-                } else {
-                    base.weight
-                };
-                let family =
-                    FONT_MANAGER.get_egui_font_family(&ctx, &style.text.font_family, weight, false);
-                format.font_id = FontId::new(base.size, family);
-                format.color = base.color;
-            }
-            // Slanted by egui, so emphasis shows with fonts that have no italic face.
-            format.italics = span.emphasis;
+            let n = span.text.chars().count();
             if let Some(link) = span.link {
-                format.color = style.link_color;
-                format.underline = Stroke::new(1.0, style.link_color);
-                let n = span.text.chars().count();
                 links.push((chars..chars + n, link));
             }
-            if span.strikethrough {
-                format.strikethrough = Stroke::new(1.0, format.color);
-            }
-            chars += span.text.chars().count();
-            job.append(&span.text, 0.0, format);
+            chars += n;
         }
-        job.wrap.max_width = if wrap {
-            ui.available_width()
-        } else {
-            f32::INFINITY
+        // Laid out again with the link under the pointer in its hover style.
+        let layout = |ui: &Ui, hovered: Option<usize>| {
+            let mut job = LayoutJob::default();
+            for span in &inlines.spans {
+                let mut format = TextFormat::default();
+                if span.code {
+                    format.font_id = FontId::new(base.size * 0.9, FontFamily::Monospace);
+                    format.color = style.code_color;
+                    format.background = style.code_bg;
+                } else {
+                    let weight = if span.strong {
+                        FontWeight::Bold.max(base.weight)
+                    } else {
+                        base.weight
+                    };
+                    let family = FONT_MANAGER.get_egui_font_family(
+                        &ctx,
+                        &style.text.font_family,
+                        weight,
+                        false,
+                    );
+                    format.font_id = FontId::new(base.size, family);
+                    format.color = base.color;
+                }
+                // Slanted by egui, so emphasis shows with fonts that have no italic face.
+                format.italics = span.emphasis;
+                if let Some(link) = span.link {
+                    let active = hovered == Some(link);
+                    format.color = if active {
+                        link_style.hover_color
+                    } else {
+                        link_style.color
+                    };
+                    let underline = match link_style.underline {
+                        link::Underline::Always => true,
+                        link::Underline::Hover => active,
+                        link::Underline::Never => false,
+                    };
+                    if underline {
+                        format.underline = Stroke::new(1.0, format.color);
+                    }
+                }
+                if span.strikethrough {
+                    format.strikethrough = Stroke::new(1.0, format.color);
+                }
+                job.append(&span.text, 0.0, format);
+            }
+            job.wrap.max_width = if wrap {
+                ui.available_width()
+            } else {
+                f32::INFINITY
+            };
+            ui.fonts_mut(|fonts| fonts.layout_job(job))
         };
-        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+        let galley = layout(ui, None);
 
         let mut sense = Sense::hover();
         if self.options.selectable {
@@ -568,24 +593,29 @@ impl<'a> Renderer<'a> {
         let (rect, response) = ui.allocate_exact_size(galley.size(), sense);
         let pos = rect.min;
 
+        // The index of the link at `p`.
         let link_at = |p: Pos2| {
             let index = char_at(&galley, p - pos)?;
             links
                 .iter()
                 .find(|(range, _)| range.contains(&index))
-                .map(|(_, link)| &inlines.links[*link])
+                .map(|(_, link)| *link)
         };
-        if let Some(hover) = response.hover_pos()
-            && link_at(hover).is_some()
-        {
+        let hovered = response.hover_pos().and_then(link_at);
+        if hovered.is_some() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         if response.clicked()
             && let Some(p) = response.interact_pointer_pos()
-            && let Some(url) = link_at(p)
+            && let Some(link) = link_at(p)
         {
-            self.click(ui, url);
+            self.click(ui, &inlines.links[link]);
         }
+        let galley = if hovered.is_some() {
+            layout(ui, hovered)
+        } else {
+            galley
+        };
 
         if ui.is_rect_visible(rect) {
             if self.options.selectable {
@@ -610,12 +640,8 @@ impl<'a> Renderer<'a> {
             if self.options.open_anchors {
                 scroll_to_heading(ui.ctx(), self.id, slug);
             }
-        } else if self.options.open_urls {
-            let new_tab = ui.input(|i| i.modifiers.any());
-            ui.ctx().open_url(egui::OpenUrl {
-                url: url.to_owned(),
-                new_tab,
-            });
+        } else if let Some(target) = self.options.open_urls {
+            link::open(ui, url, target);
         }
     }
 }
