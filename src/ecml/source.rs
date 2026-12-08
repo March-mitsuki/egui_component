@@ -58,11 +58,25 @@ pub(super) struct Unit {
     pub doc: parser::Document,
     /// The unit each of `doc.imports` names, in order.
     pub imports: Vec<usize>,
+    /// What each of `doc.type_imports` names, in order.
+    pub type_imports: Vec<TypeSource>,
     /// A Markdown root file's document, ECML blocks and previews; `doc` then holds only
     /// its imports.
     #[cfg(feature = "markdown")]
     pub markdown: Option<super::markdown::MarkdownUnit>,
 }
+/// Where an `import type` line takes its types from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum TypeSource {
+    /// A type file, by unit.
+    File(usize),
+    /// A package's registered enums, by index into [`Resolver::packages`].
+    Package(usize),
+    /// egui_component's own enums, `"egui_component"`.
+    BuiltIn,
+}
+/// The name `import type` gives egui_component's own enums.
+pub(super) const BUILT_IN: &str = "egui_component";
 /// A root file and every file it imports, directly or not; `units[0]` is the root. Each
 /// file appears once, so imports may form cycles.
 pub(super) struct Bundle {
@@ -174,6 +188,7 @@ impl Resolver {
                     doc: parser::parse(&text, path)?,
                     text,
                     imports: vec![],
+                    type_imports: vec![],
                     markdown: None,
                 });
             }
@@ -182,46 +197,37 @@ impl Resolver {
         while next < units.len() {
             let mut resolved = vec![];
             for import in units[next].doc.imports.clone() {
+                resolved.push(self.file(
+                    &mut units,
+                    &mut index,
+                    next,
+                    &import.path,
+                    import.offset,
+                    read,
+                )?);
+            }
+            let mut types = vec![];
+            for import in units[next].doc.type_imports.clone() {
                 let unit = &units[next];
                 let at =
                     |message: String| Error::at(&unit.name, &unit.text, import.offset, message);
-                let (package, path) = self.locate(unit, &import.path).map_err(at)?;
-                if let Some(&i) = index.get(&(package, path.clone())) {
-                    resolved.push(i);
-                    continue;
-                }
-                if units.len() == MAX_FILES {
-                    return Err(at(format!("a template imports at most {MAX_FILES} files")));
-                }
-                let (loader, name) = match package {
-                    None => (&self.app, path.clone()),
-                    Some(p) if self.packages[p].anonymous => {
-                        (&self.packages[p].loader, path.clone())
-                    }
-                    Some(p) => (
-                        &self.packages[p].loader,
-                        format!("{}/{path}", self.packages[p].name),
-                    ),
-                };
-                let (disk, result) = loader.read(&path);
-                read.push((disk, result.clone()));
-                let text = result
-                    .map_err(|m| at(format!("cannot read '{}' ({name}): {m}", import.path)))?;
-                let doc = parser::parse(&text, &name)?;
-                index.insert((package, path.clone()), units.len());
-                resolved.push(units.len());
-                units.push(Unit {
-                    name,
-                    package,
-                    path,
-                    text,
-                    doc,
-                    imports: vec![],
-                    #[cfg(feature = "markdown")]
-                    markdown: None,
+                types.push(if import.path.contains('/') {
+                    TypeSource::File(self.file(
+                        &mut units,
+                        &mut index,
+                        next,
+                        &import.path,
+                        import.offset,
+                        read,
+                    )?)
+                } else if import.path == BUILT_IN {
+                    TypeSource::BuiltIn
+                } else {
+                    TypeSource::Package(self.package(unit, &import.path).map_err(at)?)
                 });
             }
             units[next].imports = resolved;
+            units[next].type_imports = types;
             next += 1;
         }
         Ok(Bundle {
@@ -229,6 +235,52 @@ impl Resolver {
             #[cfg(feature = "markdown")]
             elements,
         })
+    }
+    /// The unit of the file `spec` names, an import written at `offset` in unit `from`,
+    /// reading and parsing it the first time.
+    fn file(
+        &self,
+        units: &mut Vec<Unit>,
+        index: &mut HashMap<(Option<usize>, String), usize>,
+        from: usize,
+        spec: &str,
+        offset: usize,
+        read: &mut Files,
+    ) -> Result<usize, Error> {
+        let unit = &units[from];
+        let at = |message: String| Error::at(&unit.name, &unit.text, offset, message);
+        let (package, path) = self.locate(unit, spec).map_err(at)?;
+        if let Some(&i) = index.get(&(package, path.clone())) {
+            return Ok(i);
+        }
+        if units.len() == MAX_FILES {
+            return Err(at(format!("a template imports at most {MAX_FILES} files")));
+        }
+        let (loader, name) = match package {
+            None => (&self.app, path.clone()),
+            Some(p) if self.packages[p].anonymous => (&self.packages[p].loader, path.clone()),
+            Some(p) => (
+                &self.packages[p].loader,
+                format!("{}/{path}", self.packages[p].name),
+            ),
+        };
+        let (disk, result) = loader.read(&path);
+        read.push((disk, result.clone()));
+        let text = result.map_err(|m| at(format!("cannot read '{spec}' ({name}): {m}")))?;
+        let doc = parser::parse(&text, &name)?;
+        index.insert((package, path.clone()), units.len());
+        units.push(Unit {
+            name,
+            package,
+            path,
+            text,
+            doc,
+            imports: vec![],
+            type_imports: vec![],
+            #[cfg(feature = "markdown")]
+            markdown: None,
+        });
+        Ok(units.len() - 1)
     }
     /// The root file: an ECML file, or with `markdown` a Markdown file.
     fn root_unit(&self, root: &str, text: String, read: &mut Files) -> Result<Unit, Error> {
@@ -238,16 +290,18 @@ impl Resolver {
             // Only the imports: the compiler draws the document from `markdown`.
             let doc = parser::Document {
                 imports,
+                type_imports: vec![],
                 props: None,
                 slots: None,
-                root: parser::Element {
+                types: vec![],
+                root: Some(parser::Element {
                     tag: "template".into(),
                     attrs: Default::default(),
                     children: vec![],
                     text: String::new(),
                     offset: 0,
                     text_offset: 0,
-                },
+                }),
             };
             return Ok(Unit {
                 name: root.to_owned(),
@@ -256,6 +310,7 @@ impl Resolver {
                 text,
                 doc,
                 imports: vec![],
+                type_imports: vec![],
                 markdown: Some(markdown),
             });
         }
@@ -268,6 +323,7 @@ impl Resolver {
             doc: parser::parse(&text, root)?,
             text,
             imports: vec![],
+            type_imports: vec![],
             #[cfg(feature = "markdown")]
             markdown: None,
         })
@@ -290,12 +346,17 @@ impl Resolver {
             return Ok((unit.package, path));
         }
         let (name, rest) = spec.split_once('/').expect("the parser checked the path");
+        Ok((Some(self.package(unit, name)?), normalize(rest)))
+    }
+    /// The package named `name` that `unit` may import from: one the application
+    /// registered, or one the unit's package depends on.
+    fn package(&self, unit: &Unit, name: &str) -> Result<usize, String> {
         let visible = match unit.package {
             None => &self.depends,
             Some(p) => &self.packages[p].depends,
         };
         match visible.iter().find(|&&i| self.packages[i].name == name) {
-            Some(&i) => Ok((Some(i), normalize(rest))),
+            Some(&i) => Ok(i),
             None => Err(match unit.package {
                 None => format!(
                     "package '{name}' is not registered; add .package({name}::package()) to the View's builder"

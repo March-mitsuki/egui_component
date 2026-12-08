@@ -2,9 +2,9 @@
 //! components, directives, and the type-checked attributes of each tag.
 use super::{
     EnumInfo, Error, Value, ValueKind,
-    parser::{Element, PropType},
+    parser::{Element, Prop, PropEntry, PropType},
     runtime::{Action, Binding, List, Validator},
-    source::Bundle,
+    source::{Bundle, TypeSource, Unit},
     style::{self, StyleNames, Ty},
     widget::{PropAccess, Widget},
 };

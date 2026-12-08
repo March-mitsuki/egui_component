@@ -29,9 +29,21 @@ impl<'r> Compiler<'r> {
     /// same type.
     pub(super) fn check_mapping(&self, name: &str, unit: usize) -> Result<(), Error> {
         let file = &self.bundle.units[unit];
+        if file.doc.root.is_none() {
+            return Err(Error::at(
+                &file.name,
+                &file.text,
+                0,
+                format!(
+                    "the <{name}> mapping is a type file, with nothing to draw; map a component file"
+                ),
+            ));
+        }
         let passed = element_props(&sample(name));
-        for prop in file.doc.props.iter().flat_map(|(props, _)| props) {
-            let at = |message: String| Error::at(&file.name, &file.text, prop.offset, message);
+        for prop in &self.units[unit].props {
+            // A prop may be spread from a type file; the error points where it is written.
+            let written = &self.bundle.units[prop.at.0];
+            let at = |message: String| Error::at(&written.name, &written.text, prop.at.1, message);
             let Some((_, arg)) = passed.iter().find(|(n, _)| *n == prop.name) else {
                 let names: Vec<_> = passed
                     .iter()
@@ -47,11 +59,7 @@ impl<'r> Compiler<'r> {
                     )
                 }));
             };
-            let declared = self.units[unit]
-                .props
-                .iter()
-                .find(|p| p.name == prop.name)
-                .map(|p| p.ty);
+            let declared = Some(prop.ty);
             let fits = matches!(
                 (arg, declared),
                 (

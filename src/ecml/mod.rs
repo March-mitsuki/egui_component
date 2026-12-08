@@ -19,3 +19,12 @@ pub use runtime::{
 pub use source::Source;
 pub use style::style_attributes;
 pub use widget::{Cx, HandlerProp, RowCx, RowWidgetBuilder, Widget, WidgetBuilder};
+
+/// The enums egui_component registers itself, which templates import with
+/// `import type { Alert } from "egui_component"`.
+pub(crate) fn built_in_enums() -> Vec<&'static EnumInfo> {
+    vec![
+        #[cfg(feature = "markdown")]
+        <crate::markdown::Alert as Enum>::INFO,
+    ]
+}

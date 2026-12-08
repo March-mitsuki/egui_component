@@ -44,7 +44,6 @@ impl<'r> Compiler<'r> {
         }
         if name.contains("::") {
             let value = self
-                .names()
                 .variant(name)
                 .map_err(|m| self.error(e, attr, self.unknown(m)))?;
             let Value::Enum(info, _) = value else {

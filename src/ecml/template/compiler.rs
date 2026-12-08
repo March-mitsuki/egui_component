@@ -100,6 +100,9 @@ pub(super) struct PropDecl<'r> {
     pub(super) name: String,
     pub(super) ty: PropTy<'r>,
     pub(super) default: Option<PropValue<'r>>,
+    /// Where it is written: the unit, which may be a type file it is spread from, and
+    /// the offset.
+    pub(super) at: (usize, usize),
 }
 /// What the compiler knows about one file before drawing anything from it.
 pub(super) struct UnitInfo<'r> {
@@ -108,6 +111,8 @@ pub(super) struct UnitInfo<'r> {
     pub(super) props: Vec<PropDecl<'r>>,
     /// `define Slots`, if written.
     pub(super) slots: Option<Vec<String>>,
+    /// The enums the file names.
+    pub(super) enums: Enums,
     pub(super) file: Rc<str>,
 }
 /// Where an instance is written, for its slots and for error locations.
@@ -202,7 +207,7 @@ pub(super) fn chain((condition, node): (Option<BoolExpr>, Node)) -> Node {
 }
 /// A prop default: a literal of the prop's type.
 pub(super) fn default_value<'r>(
-    names: &Namespace,
+    enums: &Enums,
     ty: PropTy<'r>,
     raw: &str,
 ) -> Result<PropValue<'r>, String> {
@@ -238,7 +243,7 @@ pub(super) fn default_value<'r>(
                     variant_example(info)
                 ));
             }
-            let value = names.variant(raw)?;
+            let value = variant(enums, raw)?;
             match value {
                 Value::Enum(actual, _) if actual == info => Ok(PropValue::Lit(value)),
                 _ => Err(format!("'{raw}' is not a {kind}")),
@@ -377,7 +382,7 @@ impl<'r> Compiler<'r> {
         chain: Vec<usize>,
         root: Option<(String, String)>,
     ) {
-        let element = &self.bundle.units[unit].doc.root;
+        let element = &self.bundle.units[unit].doc.root();
         let mut targets = HashMap::new();
         self.targets(unit, element, &prefix, &mut vec![], &mut targets);
         // The root's own id names the same element as the instance's id.
@@ -436,7 +441,7 @@ impl<'r> Compiler<'r> {
     /// Whether a component's root is one element with an area: not a template, a slot, a
     /// loop, or a component without one.
     pub(super) fn has_area(&self, unit: usize, seen: &mut HashSet<usize>) -> bool {
-        let root = &self.bundle.units[unit].doc.root;
+        let root = &self.bundle.units[unit].doc.root();
         if !seen.insert(unit) || root.attrs.contains_key("e-for") {
             return false;
         }
@@ -455,6 +460,10 @@ impl<'r> Compiler<'r> {
         } else {
             message
         }
+    }
+    /// `Type::Variant` as the current frame's file names it.
+    pub(super) fn variant(&self, path: &str) -> Result<Value, String> {
+        variant(&self.units[self.current().unit].enums, path)
     }
     /// The names the current frame's file sees: the application's, or its package's.
     pub(super) fn names(&self) -> &'r Namespace {

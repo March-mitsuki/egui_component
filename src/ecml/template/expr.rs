@@ -187,7 +187,7 @@ impl<'r> Compiler<'r> {
             && n.contains("::")
             && rest.trim().is_empty()
         {
-            return match self.names().variant(n)? {
+            return match self.variant(n)? {
                 Value::Enum(actual, _) if actual != info => {
                     Err(format!("'{n}' is a {}, not a {kind}", actual.name()))
                 }
@@ -416,7 +416,6 @@ impl<'r> Compiler<'r> {
             }
             Leaf::Name(name) if name.contains("::") && !name.contains('(') => {
                 let value = self
-                    .names()
                     .variant(name)
                     .map_err(|m| self.error(e, attr, self.unknown(m)))?;
                 let Value::Enum(info, _) = value else {

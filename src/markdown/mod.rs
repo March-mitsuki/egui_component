@@ -153,8 +153,10 @@ pub struct Heading {
     pub slug: String,
 }
 
-/// The kind of a GitHub alert, `> [!NOTE]` and its siblings.
+/// The kind of a GitHub alert, `> [!NOTE]` and its siblings. With the `ecml` feature,
+/// templates import it as `import type { Alert } from "egui_component"`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "ecml", derive(crate::ecml::Enum))]
 pub enum Alert {
     Note,
     Tip,

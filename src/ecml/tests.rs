@@ -345,8 +345,8 @@ fn dotted_attributes_are_strict_and_aliases_are_rejected() {
         "spacing.ecml",
     )
     .unwrap();
-    assert_eq!(parsed.root.attrs["item_spacing.x"].value, "8");
-    assert_eq!(parsed.root.attrs["item_spacing.y"].value, "12");
+    assert_eq!(parsed.root().attrs["item_spacing.x"].value, "8");
+    assert_eq!(parsed.root().attrs["item_spacing.y"].value, "12");
     for name in [".x", "item_spacing.", "item_spacing..x", "item_spacing.1"] {
         assert!(
             parser::parse(&format!("<layout {name}=\"8\"/>"), "bad.ecml").is_err(),
@@ -7991,4 +7991,252 @@ mod enums {
             .unwrap_or_default();
         assert!(message.contains("registered twice"), "{message}");
     }
+}
+
+/// Type files: `define type`, `import type` and `..` spreads, and package exports.
+mod types {
+    use super::*;
+    use crate::ecml::Package;
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq, crate::ecml::Enum)]
+    enum Tone {
+        #[default]
+        Neutral,
+        Warning,
+        Danger,
+    }
+    #[derive(Clone, Copy, Debug, PartialEq, crate::ecml::Enum)]
+    enum Size {
+        Small,
+        Large,
+    }
+
+    #[derive(Default)]
+    struct App {
+        level: Tone,
+    }
+
+    const TYPES: &str = r#"<!-- the badge's props -->
+define type Labelled {
+  label: String,
+}
+define type BadgeProps {
+  ..Labelled,
+  tone: Tone = Tone::Neutral,
+  count: u64 = 0,
+}"#;
+    const BADGE: &str = r#"import type { BadgeProps } from "./types.ecml"
+define Props { ..BadgeProps }
+<layout>
+  <text>{{ label }} {{ count }}</text>
+  <text e-if="tone == Tone::Danger">danger</text>
+</layout>"#;
+    fn badge() -> Package<App> {
+        Package::inline("egcpkg_badge")
+            .enum_type::<Tone>()
+            .enum_type::<Size>()
+            .with_file("types.ecml", TYPES)
+            .with_file("badge.ecml", BADGE)
+    }
+    fn builder() -> Builder<App> {
+        View::<App>::builder()
+            .package(badge())
+            .bind("level", |s| s.level)
+    }
+    fn load(root: &str, files: &[(&str, &str)]) -> Result<View<App>, Error> {
+        let mut source = Source::inline("app.ecml", root);
+        for (name, text) in files {
+            source = source.with_import(*name, *text);
+        }
+        builder().load(source)
+    }
+    fn error(root: &str, files: &[(&str, &str)]) -> String {
+        match load(root, files) {
+            Ok(_) => panic!("{root} loads"),
+            Err(e) => format!("{}:{}: {}", e.file, e.line, e.message),
+        }
+    }
+
+    #[test]
+    fn spreads_bring_types_resolved_where_they_are_defined() {
+        // The application's component spreads the package's props: `tone` is a Tone
+        // without an import, and naming `Tone` takes one, here renamed.
+        let wrapper = r#"import Badge from "egcpkg_badge/badge.ecml"
+import type { BadgeProps } from "egcpkg_badge/types.ecml"
+import type {
+  Tone as BadgeTone,
+} from "egcpkg_badge"
+define Props { ..BadgeProps, loud: bool = false, }
+<layout>
+  <Badge :tone="tone" :label="label" :count="count" />
+  <text e-if="loud || tone == BadgeTone::Warning">!</text>
+</layout>"#;
+        let root = r#"import Wrapper from "./wrapper.ecml"
+import Badge from "egcpkg_badge/badge.ecml"
+import type { Tone } from "egcpkg_badge"
+<layout>
+  <Wrapper label="a" />
+  <Wrapper label="b" tone="Tone::Warning" count="3" />
+  <Wrapper label="c" :tone="level" loud />
+  <Badge label="d" tone="Tone::Danger" />
+</layout>"#;
+        let ctx = egui::Context::default();
+        let mut view = load(root, &[("wrapper.ecml", wrapper)]).unwrap_or_else(|e| panic!("{e}"));
+        let mut state = App {
+            level: Tone::Danger,
+        };
+        let out = output(&ctx, &mut view, &mut state, vec![]);
+        assert_eq!(
+            texts(&out),
+            ["a 0", "b 3", "!", "c 0", "danger", "!", "d 0", "danger"]
+        );
+    }
+
+    #[test]
+    fn built_in_alert_is_imported_from_egui_component() {
+        if !cfg!(feature = "markdown") {
+            return;
+        }
+        let item = r#"import type { Alert } from "egui_component"
+define Props { kind: Option<Alert>, }
+<text e-if="kind == Alert::Warning">warning</text>"#;
+        let root = r#"import Item from "./item.ecml"
+import type { Alert } from "egui_component"
+<layout>
+  <Item />
+  <Item :kind="Alert::Warning" />
+</layout>"#;
+        let ctx = egui::Context::default();
+        let mut view = load(root, &[("item.ecml", item)]).unwrap_or_else(|e| panic!("{e}"));
+        let out = output(&ctx, &mut view, &mut App::default(), vec![]);
+        assert_eq!(texts(&out), ["warning"]);
+    }
+
+    #[test]
+    fn type_mistakes_are_load_errors() {
+        let types = ("types.ecml", "define type P { n: u64, }");
+        let item = |props: &str| {
+            format!(
+                "import type {{ P }} from \"./types.ecml\"\ndefine Props {{ {props} }}\n<text>x</text>"
+            )
+        };
+        let root = "import Item from \"./item.ecml\"\n<Item n=\"1\" />";
+        /// A root, the files it imports, and what its error says.
+        type Case<'a> = (&'a str, Vec<(&'a str, String)>, &'a str);
+        let cases: &[Case] = &[
+            (
+                "define enum E { A, B }\n<text>x</text>",
+                vec![],
+                "do not define enums",
+            ),
+            (
+                "define type T { n: u64, }\n<text>x</text>",
+                vec![],
+                "belongs in a type file",
+            ),
+            (
+                "import type { P } from \"./types.ecml\"\n<text>x</text>",
+                vec![("types.ecml", "import Item from \"./item.ecml\"\ndefine type P { n: u64, }".into())],
+                "type file imports components",
+            ),
+            (
+                "import type { P } from \"./item.ecml\"\n<text>x</text>",
+                vec![("item.ecml", "<text>x</text>".into())],
+                "is a component file",
+            ),
+            (
+                "import Types from \"./types.ecml\"\n<text>x</text>",
+                vec![(types.0, types.1.into())],
+                "is a type file",
+            ),
+            (
+                "import type { Q } from \"./types.ecml\"\n<text>x</text>",
+                vec![(types.0, types.1.into())],
+                "defines no type 'Q'; it defines P",
+            ),
+            (
+                root,
+                vec![(types.0, types.1.into()), ("item.ecml", item("..P, n: bool,"))],
+                "prop 'n' is defined twice",
+            ),
+            (
+                root,
+                vec![(types.0, types.1.into()), ("item.ecml", item("..Missing"))],
+                "unknown type 'Missing'",
+            ),
+            (
+                root,
+                vec![
+                    (types.0, types.1.into()),
+                    ("item.ecml", "import type { Tone } from \"egcpkg_badge\"\ndefine Props { ..Tone }\n<text>x</text>".into()),
+                ],
+                "'Tone' is an enum",
+            ),
+            (
+                "import type { A } from \"./types.ecml\"\n<text>x</text>",
+                vec![("types.ecml", "define type A { ..B }\ndefine type B { ..A }".into())],
+                "spreads itself: A -> B -> A",
+            ),
+            (
+                "import type { Mood } from \"egcpkg_badge\"\n<text>x</text>",
+                vec![],
+                "exports no enum 'Mood'; it exports Size, Tone",
+            ),
+            (
+                "import type { Tone } from \"egcpkg_other\"\n<text>x</text>",
+                vec![],
+                "package 'egcpkg_other' is not registered",
+            ),
+            (
+                "import type { P } from \"./types.ecml\"\n<text>x</text>",
+                vec![("types.ecml", "define type P { tone: Tone, }".into())],
+                "unknown type 'Tone'",
+            ),
+            (
+                "<text e-if=\"level == Tone::Danger\">x</text>",
+                vec![],
+                "unknown enum 'Tone'",
+            ),
+        ];
+        for (root, files, expected) in cases {
+            let files: Vec<(&str, &str)> = files.iter().map(|(n, t)| (*n, t.as_str())).collect();
+            let message = error(root, &files);
+            assert!(message.contains(expected), "{root}: {message}");
+        }
+        // A mistake in a type file points into it, even in a type nothing spreads.
+        let message = error(
+            "import type { P } from \"./types.ecml\"\n<text>x</text>",
+            &[(
+                "types.ecml",
+                "define type P { n: u64, }\ndefine type Q {\n  n: u64 = -1,\n}",
+            )],
+        );
+        assert!(message.starts_with("types.ecml:3:"), "{message}");
+        // A type file is not a root.
+        let message = match builder().load(Source::inline("types.ecml", TYPES)) {
+            Ok(_) => panic!("a type file loads as a root"),
+            Err(e) => e.message,
+        };
+        assert!(message.contains("type file"), "{message}");
+        // Two enums of one name in one file need `as`.
+        let message = View::<App>::builder()
+            .enum_type::<Size>()
+            .package(Package::inline("egcpkg_other").enum_type::<OtherSize>())
+            .load(Source::inline(
+                "app.ecml",
+                "import type { Size } from \"egcpkg_other\"\n<text>x</text>",
+            ))
+            .err()
+            .map(|e| e.message)
+            .unwrap_or_default();
+        assert!(message.contains("under another name"), "{message}");
+    }
+
+    mod other {
+        #[derive(Clone, Copy, Debug, PartialEq, crate::ecml::Enum)]
+        pub enum Size {
+            Tiny,
+        }
+    }
+    use other::Size as OtherSize;
 }

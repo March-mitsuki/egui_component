@@ -443,7 +443,7 @@ impl<'r> Compiler<'r> {
         };
         let mut chain = self.frames[caller].chain.clone();
         chain.push(unit);
-        let root_element = self.bundle.units[unit].doc.root.clone();
+        let root_element = self.bundle.units[unit].doc.root().clone();
         self.push_frame(unit, props, slots, Some(usage), prefix, chain, root);
         let node = self.component_root(root_element, format!("{path}/c"));
         self.frames.pop();
@@ -914,7 +914,7 @@ impl<'r> Compiler<'r> {
             .collect();
         self.used.insert(unit);
         self.checking_unused = true;
-        let root = self.bundle.units[unit].doc.root.clone();
+        let root = self.bundle.units[unit].doc.root().clone();
         self.push_frame(
             unit,
             props,

@@ -134,6 +134,11 @@ fn add<S>(
         enums,
         depends,
     } = package;
+    if name == super::source::BUILT_IN {
+        return Err(format!(
+            "a package cannot be named '{name}': import type uses that name for egui_component's own enums"
+        ));
+    }
     if !super::parser::package_path(&format!("{name}/x")) {
         return Err(format!(
             "invalid package name '{name}'; a package is named after its crate, in lowercase letters, digits and _"

@@ -837,7 +837,9 @@ define Props { ..BadgeProps, count: u64 }
   `import type { Size as BadgeSize } from "egcpkg_badge"` renames one, as Rust's
   `use a::Size as BadgeSize` does, when two packages export one name. Importing a
   name the target does not define or export, a type into a component's tag
-  position, or a component with `import type` is an error.
+  position, or a component with `import type` is an error. The braces may span
+  lines; the path follows on the line of `}`. No package may be named
+  `egui_component`.
 - Types are resolved where they are defined. A `define type` field's type, and a
   component's prop type, are the defining file's, so `..BadgeProps` gives a prop of
   type `Tone` to a file that never names `Tone`, and passing `:tone="tone"` on
@@ -890,12 +892,12 @@ define Props { ..BadgeProps, count: u64 }
 fields, struct values, generics, ordering enums, enums for built-in attributes,
 and passing all props on at once.
 
-**Phases.** 1 is implemented; 2 and 3 are planned. 1: Rust enums (derive,
+**Phases.** 1 and 2 are implemented; 3 is planned. 1: Rust enums (derive,
 `Builder::enum_type`, `Package::enum_type`, values, comparisons, props and widget
 props). 2: type files, `define type`, `import type` (type files, package exports,
-`as`), spreads, and the built-in `Alert` and `egui_component/markdown.ecml`. 3:
-Markdown mapping by `markdown::ElementKind`, with props that follow
-`markdown::Element` (see MARKDOWN_DESIGN.md).
+`as`), spreads, and the built-in `Alert`. 3: Markdown mapping by
+`markdown::ElementKind`, with props that follow `markdown::Element` and the type
+file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
 
 ## Dynamic styling
 

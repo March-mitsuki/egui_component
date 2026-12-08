@@ -168,7 +168,8 @@ fn markdown_refs(text: &str) -> Result<(Vec<String>, Vec<String>), String> {
     Ok((imports, files))
 }
 
-/// The paths of `import Name from "./path"` lines before the root element.
+/// The paths of `import Name from "./path"` and `import type { ... } from "./path"`
+/// lines before the root element, or in a type file.
 fn imports(text: &str) -> Result<Vec<String>, String> {
     let mut found = vec![];
     let mut rest = text;
@@ -177,7 +178,15 @@ fn imports(text: &str) -> Result<Vec<String>, String> {
         if let Some(after) = rest.strip_prefix("<!--") {
             let end = after.find("-->").ok_or("unterminated comment")?;
             rest = &after[end + 3..];
-        } else if let Some(after) = keyword(rest, "import") {
+        } else if let Some(mut after) = keyword(rest, "import") {
+            // `import type { A, B }` may break its names across lines; the path follows `}`.
+            if let Some(names) = keyword(after.trim_start(), "type")
+                .map(str::trim_start)
+                .filter(|names| names.starts_with('{'))
+            {
+                let end = names.find('}').ok_or("unterminated import type")?;
+                after = &names[end + 1..];
+            }
             let line_end = after.find('\n').unwrap_or(after.len());
             let line = &after[..line_end];
             let quote = line
@@ -247,5 +256,19 @@ fn normalize(path: &str) -> String {
         format!("/{joined}")
     } else {
         joined
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imports_include_type_files() {
+        let text = "import A from \"./a.ecml\"\nimport type {\n  P,\n  Q as R,\n} from \"./types.ecml\"\nimport type { Tone } from \"egcpkg_badge\"\ndefine type T { n: u64 = 0, }\n";
+        assert_eq!(
+            imports(text).unwrap(),
+            ["./a.ecml", "./types.ecml", "egcpkg_badge"]
+        );
     }
 }

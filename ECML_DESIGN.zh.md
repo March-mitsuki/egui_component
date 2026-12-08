@@ -439,7 +439,7 @@ define Props { ..BadgeProps, count: u64 }
 **作用域里的名字**
 
 - 一个文件能看到的只有：所在作用域注册的 enum（应用的或其所在包的），以及它用 `import type` 引入的类型。映射的 Markdown 组件属于自己的作用域，那里不注册任何 enum，所以用到的名字都要 import。
-- `import type { A, B } from "path"`：路径是文件时（相对路径或 `"<包名>/path.ecml"`），引入类型文件里的 `define type`；只写包名时（`"egcpkg_badge"`、`"egui_component"`），引入该包注册的 enum。两个包导出同名类型时，用 `import type { Size as BadgeSize } from "egcpkg_badge"` 改名，和 Rust 的 `use a::Size as BadgeSize` 一样。引入目标没有定义或导出的名字、把类型放在组件标签的位置，或用 `import type` 引入组件，都会报错。
+- `import type { A, B } from "path"`：路径是文件时（相对路径或 `"<包名>/path.ecml"`），引入类型文件里的 `define type`；只写包名时（`"egcpkg_badge"`、`"egui_component"`），引入该包注册的 enum。两个包导出同名类型时，用 `import type { Size as BadgeSize } from "egcpkg_badge"` 改名，和 Rust 的 `use a::Size as BadgeSize` 一样。引入目标没有定义或导出的名字、把类型放在组件标签的位置，或用 `import type` 引入组件，都会报错。花括号里的名字可以跨行，路径写在 `}` 所在的行。包不能命名为 `egui_component`。
 - 类型在定义处解析。`define type` 字段的类型和组件 prop 的类型都按定义它的文件解析，所以 `..BadgeProps` 会给一个从没写过 `Tone` 的文件带来 `Tone` 类型的 prop，继续用 `:tone="tone"` 往下传也不需要 import。只有要写出 `Tone` 时才需要 import：`Tone::Danger`、`tone: Tone`、`Option<Tone>`。
 
 **类型文件**
@@ -466,7 +466,7 @@ define Props { ..BadgeProps, count: u64 }
 
 **暂不计划**：在模板里定义 enum、`match`、带字段的 enum 变体、struct 值、泛型、enum 的大小比较、内置属性改用 enum，以及一次转发全部 props。
 
-**分阶段。** 第 1 阶段已实现，第 2、3 阶段在计划中。1：Rust enum（derive、`Builder::enum_type`、`Package::enum_type`、值、比较、prop 和控件 prop）。2：类型文件、`define type`、`import type`（类型文件、包的导出、`as`）、展开，以及内置的 `Alert` 和 `egui_component/markdown.ecml`。3：按 `markdown::ElementKind` 映射 Markdown，prop 跟随 `markdown::Element`（见 MARKDOWN_DESIGN.zh.md）。
+**分阶段。** 第 1、2 阶段已实现，第 3 阶段在计划中。1：Rust enum（derive、`Builder::enum_type`、`Package::enum_type`、值、比较、prop 和控件 prop）。2：类型文件、`define type`、`import type`（类型文件、包的导出、`as`）、展开，以及内置的 `Alert`。3：按 `markdown::ElementKind` 映射 Markdown，prop 跟随 `markdown::Element`，并由类型文件 `egui_component/markdown.ecml` 存放这些 prop（见 MARKDOWN_DESIGN.zh.md）。
 
 ## 动态样式
 

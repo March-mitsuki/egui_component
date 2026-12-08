@@ -1,6 +1,20 @@
 //! Names registered in Rust, and `Registry::compile`, which turns parsed files into a tree.
 use super::*;
 
+/// The enums and `define type`s one file names.
+pub(super) struct TypeScope {
+    pub(super) enums: Enums,
+    /// By the name the file uses: the defining unit, and the type's index in it.
+    pub(super) types: HashMap<String, (usize, usize)>,
+}
+/// Resolves `define type`s, each once, in the file that defines it.
+pub(super) struct Types<'r> {
+    pub(super) bundle: &'r Bundle,
+    pub(super) scopes: &'r [TypeScope],
+    pub(super) done: HashMap<(usize, usize), Vec<PropDecl<'r>>>,
+    /// The types being expanded, to report a type that spreads itself.
+    pub(super) stack: Vec<(usize, usize)>,
+}
 /// What templates may write on a registered widget's tag.
 #[derive(Clone)]
 pub(super) struct WidgetNames {
@@ -403,9 +417,32 @@ impl Registry {
         }
     }
     pub fn compile(&self, bundle: &Bundle) -> Result<Node, Error> {
+        let root = &bundle.units[0];
+        if root.doc.root.is_none() {
+            return Err(Error::at(
+                &root.name,
+                &root.text,
+                0,
+                "this is a type file, with no root element to draw; load a component file, and import the types from it",
+            ));
+        }
+        let mut scopes = vec![];
+        for (i, unit) in bundle.units.iter().enumerate() {
+            scopes.push(self.type_scope(bundle, i, unit)?);
+        }
+        let mut types = Types {
+            bundle,
+            scopes: &scopes,
+            done: HashMap::new(),
+            stack: vec![],
+        };
         let mut units = vec![];
         for (i, unit) in bundle.units.iter().enumerate() {
-            units.push(self.unit_info(bundle, i, unit)?);
+            // Every type a loaded type file defines is checked, used or not.
+            for index in 0..unit.doc.types.len() {
+                self.type_props(&mut types, i, index)?;
+            }
+            units.push(self.unit_info(&mut types, i, unit)?);
         }
         let mut compiler = Compiler {
             registry: self,
@@ -423,7 +460,7 @@ impl Registry {
             #[cfg(feature = "markdown")]
             markdown_contents: HashMap::new(),
         };
-        let root = bundle.units[0].doc.root.clone();
+        let root = bundle.units[0].doc.root().clone();
         compiler.push_frame(
             0,
             HashMap::new(),
@@ -448,18 +485,239 @@ impl Registry {
         // Check components that are imported but never drawn, as if drawn once with
         // placeholder props, so their mistakes surface before they are used.
         for unit in 1..bundle.units.len() {
-            if !compiler.used.contains(&unit) {
+            if !compiler.used.contains(&unit) && bundle.units[unit].doc.root.is_some() {
                 compiler.check_unused(unit)?;
             }
         }
         Ok(node)
     }
+    /// The enums and `define type`s file `index` names.
+    fn type_scope(&self, bundle: &Bundle, index: usize, unit: &Unit) -> Result<TypeScope, Error> {
+        let at =
+            |offset: usize, message: String| Error::at(&unit.name, &unit.text, offset, message);
+        let mut enums: Enums = self
+            .namespace(unit.package)
+            .enums
+            .iter()
+            .map(|(name, info)| (name.to_string(), *info))
+            .collect();
+        let mut types = HashMap::new();
+        for (i, def) in unit.doc.types.iter().enumerate() {
+            types.insert(def.name.clone(), (index, i));
+        }
+        for (import, source) in unit.doc.type_imports.iter().zip(&unit.type_imports) {
+            for (name, alias, offset) in &import.names {
+                match *source {
+                    TypeSource::File(target) => {
+                        let file = &bundle.units[target];
+                        if file.doc.root.is_some() {
+                            return Err(at(
+                                import.offset,
+                                format!(
+                                    "'{}' is a component file; import it with import Name from \"{}\", and its types from a type file",
+                                    import.path, import.path
+                                ),
+                            ));
+                        }
+                        let Some(i) = file.doc.types.iter().position(|t| t.name == *name) else {
+                            let defined: Vec<_> =
+                                file.doc.types.iter().map(|t| t.name.as_str()).collect();
+                            return Err(at(
+                                *offset,
+                                format!(
+                                    "'{}' defines no type '{name}'; it defines {}",
+                                    import.path,
+                                    defined.join(", ")
+                                ),
+                            ));
+                        };
+                        types.insert(alias.clone(), (target, i));
+                    }
+                    TypeSource::Package(_) | TypeSource::BuiltIn => {
+                        let exported: Vec<&'static EnumInfo> = match *source {
+                            TypeSource::Package(p) => {
+                                self.packages[p].enums.values().copied().collect()
+                            }
+                            _ => crate::ecml::built_in_enums(),
+                        };
+                        let Some(&info) = exported.iter().find(|e| e.name() == name) else {
+                            let mut names: Vec<_> = exported.iter().map(|e| e.name()).collect();
+                            names.sort();
+                            return Err(at(
+                                *offset,
+                                if names.is_empty() {
+                                    format!("'{}' exports no enums", import.path)
+                                } else {
+                                    format!(
+                                        "'{}' exports no enum '{name}'; it exports {}",
+                                        import.path,
+                                        names.join(", ")
+                                    )
+                                },
+                            ));
+                        };
+                        match enums.get(alias) {
+                            Some(&other) if other != info => {
+                                return Err(at(
+                                    *offset,
+                                    format!(
+                                        "this file already sees another enum named '{alias}'; import this one under another name: import type {{ {name} as Other{name} }}"
+                                    ),
+                                ));
+                            }
+                            _ => {
+                                enums.insert(alias.clone(), info);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (name, &(unit_of, i)) in &types {
+            if enums.contains_key(name) {
+                let offset = if unit_of == index {
+                    unit.doc.types[i].offset
+                } else {
+                    0
+                };
+                return Err(at(
+                    offset,
+                    format!(
+                        "'{name}' names both an enum and a type in this file; import one under another name with as"
+                    ),
+                ));
+            }
+        }
+        Ok(TypeScope { enums, types })
+    }
+    /// The props `define type` number `index` in file `unit` holds, spreads expanded.
+    fn type_props<'r>(
+        &'r self,
+        types: &mut Types<'r>,
+        unit: usize,
+        index: usize,
+    ) -> Result<Vec<PropDecl<'r>>, Error> {
+        if let Some(done) = types.done.get(&(unit, index)) {
+            return Ok(done.clone());
+        }
+        let bundle = types.bundle;
+        let file = &bundle.units[unit];
+        let def = &file.doc.types[index];
+        if let Some(at) = types.stack.iter().position(|&t| t == (unit, index)) {
+            let chain: Vec<_> = types.stack[at..]
+                .iter()
+                .map(|&(u, i)| bundle.units[u].doc.types[i].name.as_str())
+                .chain([def.name.as_str()])
+                .collect();
+            return Err(Error::at(
+                &file.name,
+                &file.text,
+                def.offset,
+                format!("type '{}' spreads itself: {}", def.name, chain.join(" -> ")),
+            ));
+        }
+        types.stack.push((unit, index));
+        let props = self.expand(types, unit, &def.entries);
+        types.stack.pop();
+        let props = props?;
+        types.done.insert((unit, index), props.clone());
+        Ok(props)
+    }
+    /// The props `entries` declare in file `unit`, spreads expanded in order.
+    fn expand<'r>(
+        &'r self,
+        types: &mut Types<'r>,
+        unit: usize,
+        entries: &[PropEntry],
+    ) -> Result<Vec<PropDecl<'r>>, Error> {
+        let bundle = types.bundle;
+        let file = &bundle.units[unit];
+        let at =
+            |offset: usize, message: String| Error::at(&file.name, &file.text, offset, message);
+        let mut props: Vec<PropDecl> = vec![];
+        for entry in entries {
+            let (found, spread) = match entry {
+                PropEntry::Field(prop) => (vec![self.field(types, unit, prop)?], None),
+                PropEntry::Spread { name, offset } => {
+                    let Some(&(u, i)) = types.scopes[unit].types.get(name) else {
+                        return Err(at(
+                            *offset,
+                            if types.scopes[unit].enums.contains_key(name) {
+                                format!("'{name}' is an enum; .. spreads a define type")
+                            } else {
+                                format!(
+                                    "unknown type '{name}'; import it with import type {{ {name} }} from \"./types.ecml\""
+                                )
+                            },
+                        ));
+                    };
+                    (self.type_props(types, u, i)?, Some((name, *offset)))
+                }
+            };
+            for prop in found {
+                if props.iter().any(|p| p.name == prop.name) {
+                    let (offset, via) = match spread {
+                        Some((name, offset)) => (offset, format!(", here through ..{name}")),
+                        None => (prop.at.1, String::new()),
+                    };
+                    return Err(at(
+                        offset,
+                        format!("prop '{}' is defined twice{via}", prop.name),
+                    ));
+                }
+                props.push(prop);
+            }
+        }
+        Ok(props)
+    }
+    /// One `name: Type = default` in file `unit`, resolved there.
+    fn field<'r>(
+        &'r self,
+        types: &Types<'r>,
+        unit: usize,
+        prop: &Prop,
+    ) -> Result<PropDecl<'r>, Error> {
+        let file = &types.bundle.units[unit];
+        let at =
+            |offset: usize, message: String| Error::at(&file.name, &file.text, offset, message);
+        if !identifier(&prop.name) {
+            return Err(at(
+                prop.offset,
+                format!(
+                    "invalid prop name '{}'{}",
+                    prop.name,
+                    reserved_hint(&prop.name)
+                ),
+            ));
+        }
+        let enums = &types.scopes[unit].enums;
+        let ty = self
+            .namespace(file.package)
+            .prop_type(&prop.ty, enums)
+            .map_err(|m| match file.package {
+                Some(_) if m.starts_with("unknown list") => {
+                    at(prop.offset, format!("{m}; {PACKAGE_SCOPE}"))
+                }
+                _ => at(prop.offset, m),
+            })?;
+        let default = match &prop.default {
+            None => None,
+            Some((raw, offset)) => Some(default_value(enums, ty, raw).map_err(|m| at(*offset, m))?),
+        };
+        Ok(PropDecl {
+            name: prop.name.clone(),
+            ty,
+            default,
+            at: (unit, prop.offset),
+        })
+    }
     pub(super) fn unit_info<'r>(
         &'r self,
-        bundle: &Bundle,
+        types: &mut Types<'r>,
         index: usize,
-        unit: &crate::ecml::source::Unit,
+        unit: &Unit,
     ) -> Result<UnitInfo<'r>, Error> {
+        let bundle = types.bundle;
         let at =
             |offset: usize, message: String| Error::at(&unit.name, &unit.text, offset, message);
         let mut tags = HashMap::new();
@@ -482,6 +740,15 @@ impl Registry {
                     ),
                 ));
             }
+            if bundle.units[target].doc.root.is_none() {
+                return Err(at(
+                    import.offset,
+                    format!(
+                        "'{}' is a type file, with nothing to draw; import its types with import type {{ ... }} from \"{}\"",
+                        import.path, import.path
+                    ),
+                ));
+            }
             tags.insert(import.name.clone(), target);
         }
         if index == 0 {
@@ -492,46 +759,10 @@ impl Registry {
                 return Err(at(*offset, "the root file is drawn by View::show, which fills no slots; define Slots belongs in imported files".into()));
             }
         }
-        let mut props: Vec<PropDecl> = vec![];
-        for prop in unit.doc.props.iter().flat_map(|(props, _)| props) {
-            if !identifier(&prop.name) {
-                return Err(at(
-                    prop.offset,
-                    format!(
-                        "invalid prop name '{}'{}",
-                        prop.name,
-                        reserved_hint(&prop.name)
-                    ),
-                ));
-            }
-            if props.iter().any(|p| p.name == prop.name) {
-                return Err(at(
-                    prop.offset,
-                    format!("prop '{}' is defined twice", prop.name),
-                ));
-            }
-            let ty = self
-                .namespace(unit.package)
-                .prop_type(&prop.ty)
-                .map_err(|m| match unit.package {
-                    Some(_) if m.starts_with("unknown list") => {
-                        at(prop.offset, format!("{m}; {PACKAGE_SCOPE}"))
-                    }
-                    _ => at(prop.offset, m),
-                })?;
-            let default = match &prop.default {
-                None => None,
-                Some((raw, offset)) => Some(
-                    default_value(self.namespace(unit.package), ty, raw)
-                        .map_err(|m| at(*offset, m))?,
-                ),
-            };
-            props.push(PropDecl {
-                name: prop.name.clone(),
-                ty,
-                default,
-            });
-        }
+        let props = match &unit.doc.props {
+            Some((entries, _)) => self.expand(types, index, entries)?,
+            None => vec![],
+        };
         let mut slots: Option<Vec<String>> = None;
         if let Some((declared, _)) = &unit.doc.slots {
             let mut names: Vec<String> = vec![];
@@ -546,33 +777,17 @@ impl Registry {
             }
             slots = Some(names);
         }
-        let _ = bundle;
         Ok(UnitInfo {
             tags,
             props,
             slots,
+            enums: types.scopes[index].enums.clone(),
             file: unit.name.as_str().into(),
         })
     }
 }
 impl Namespace {
-    /// `Type::Variant`: an enum's variant, as a value of that enum.
-    pub(super) fn variant(&self, path: &str) -> Result<Value, String> {
-        let (ty, variant) = path.split_once("::").unwrap_or((path, ""));
-        let Some(info) = self.enums.get(ty) else {
-            return Err(format!(
-                "unknown enum '{ty}'; register it with enum_type::<{ty}>()"
-            ));
-        };
-        match info.variants().iter().position(|v| *v == variant) {
-            Some(index) => Ok(Value::Enum(info, index)),
-            None => Err(format!(
-                "{ty} has no variant '{variant}'; its variants are {}",
-                info.variants().join(", ")
-            )),
-        }
-    }
-    pub(super) fn prop_type(&self, ty: &PropType) -> Result<PropTy<'_>, String> {
+    pub(super) fn prop_type(&self, ty: &PropType, enums: &Enums) -> Result<PropTy<'_>, String> {
         let list = |path: &str| -> Result<&ListNames, String> {
             let mut parts = path.split('.');
             let first = parts.next().unwrap_or_default();
@@ -629,14 +844,14 @@ impl Namespace {
                 "Color" => PropTy::Scale,
                 "Color32" => PropTy::Color,
                 "Validator" => PropTy::Validator,
-                _ => match self.enums.get(name) {
-                    Some(info) => PropTy::Value {
+                _ => match enums.get(name) {
+                    Some(&info) => PropTy::Value {
                         kind: ValueKind::Enum(info),
                         writable: false,
                     },
                     None => {
                         return Err(format!(
-                            "unknown type '{name}'; props take String, bool, i8, u8, i32, i64, u64, f32, icon, Color, Color32, an enum registered with enum_type, &mut T, fn(), Validator, Row<list>, List<list> or Option<T>"
+                            "unknown type '{name}'; props take String, bool, i8, u8, i32, i64, u64, f32, icon, Color, Color32, an enum in scope, &mut T, fn(), Validator, Row<list>, List<list> or Option<T>"
                         ));
                     }
                 },
@@ -658,7 +873,7 @@ impl Namespace {
             PropType::Fn => PropTy::Handler,
             PropType::Row(path) => PropTy::Row(list(path)?),
             PropType::List(path) => PropTy::List(list(path)?),
-            PropType::Option(inner) => PropTy::Option(match self.prop_type(inner)? {
+            PropType::Option(inner) => PropTy::Option(match self.prop_type(inner, enums)? {
                 PropTy::Value {
                     kind,
                     writable: false,
@@ -674,6 +889,28 @@ impl Namespace {
             }),
         })
     }
+}
+/// The enums one file names: its scope's registered ones and those it imports, by the
+/// name the file uses.
+pub(super) type Enums = HashMap<String, &'static EnumInfo>;
+/// `Type::Variant`: an enum's variant, as a value of that enum.
+pub(super) fn variant(enums: &Enums, path: &str) -> Result<Value, String> {
+    let (ty, variant) = path.split_once("::").unwrap_or((path, ""));
+    let Some(&info) = enums.get(ty) else {
+        return Err(unknown_enum(ty));
+    };
+    match info.variants().iter().position(|v| *v == variant) {
+        Some(index) => Ok(Value::Enum(info, index)),
+        None => Err(format!(
+            "{ty} has no variant '{variant}'; its variants are {}",
+            info.variants().join(", ")
+        )),
+    }
+}
+pub(super) fn unknown_enum(ty: &str) -> String {
+    format!(
+        "unknown enum '{ty}'; register it with enum_type::<{ty}>(), or import a package's with import type {{ {ty} }} from \"<package>\""
+    )
 }
 /// A registered or template name. `true`, `false` and `none` are reserved for literals.
 pub(super) fn identifier(s: &str) -> bool {
