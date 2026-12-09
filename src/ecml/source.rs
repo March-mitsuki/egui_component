@@ -45,6 +45,105 @@ impl Source {
     }
 }
 
+/// The `.ecml` and `.md` files of a folder, each as the [`Source`] that
+/// [`crate::ecml::source!`] would give it, from [`crate::ecml::sources!`]: for an
+/// application that loads many files by path, such as a documentation site's pages.
+///
+/// ```ignore
+/// let pages = ecml::sources!("content");
+/// let view = builder.load_markdown(pages.get("en/getting-started.md").unwrap())?;
+/// ```
+pub struct Sources(SourcesInner);
+enum SourcesInner {
+    /// The folder on disk, in native debug builds: files are read when asked for and
+    /// reloaded after saves.
+    #[cfg(not(target_arch = "wasm32"))]
+    Dir(PathBuf),
+    /// The embedded files, in release and WASM builds.
+    Embedded {
+        /// The folder, relative to the crate.
+        dir: &'static str,
+        /// Every file any of `roots` needs, by name relative to the crate.
+        files: &'static [(&'static str, &'static str)],
+        /// Each `.ecml` and `.md` file, by path relative to `dir`, and the indices into
+        /// `files` of itself and what it imports or shows.
+        roots: &'static [(&'static str, &'static [usize])],
+    },
+}
+impl Sources {
+    #[doc(hidden)]
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn dir(path: impl Into<PathBuf>) -> Self {
+        Self(SourcesInner::Dir(path.into()))
+    }
+    #[doc(hidden)]
+    pub const fn embedded(
+        dir: &'static str,
+        files: &'static [(&'static str, &'static str)],
+        roots: &'static [(&'static str, &'static [usize])],
+    ) -> Self {
+        Self(SourcesInner::Embedded { dir, files, roots })
+    }
+    /// The file at `path`, relative to the folder, such as `"en/getting-started.md"`.
+    /// `None` if the folder has no such `.ecml` or `.md` file.
+    pub fn get(&self, path: &str) -> Option<Source> {
+        let path = normalize(path);
+        if !(path.ends_with(".ecml") || path.ends_with(".md")) || path.starts_with("..") {
+            return None;
+        }
+        match &self.0 {
+            #[cfg(not(target_arch = "wasm32"))]
+            SourcesInner::Dir(dir) => {
+                let file = dir.join(&path);
+                file.is_file().then(|| Source::file(file))
+            }
+            SourcesInner::Embedded { dir, files, roots } => {
+                let (_, deps) = roots.iter().find(|(root, _)| *root == path)?;
+                let (name, text) = files[deps[0]];
+                let mut source = Source::inline(name, text);
+                for &dep in &deps[1..] {
+                    let (name, text) = files[dep];
+                    source = source.with_import(name, text);
+                }
+                debug_assert_eq!(normalize(&format!("{dir}/{path}")), name);
+                Some(source)
+            }
+        }
+    }
+    /// Every `.ecml` and `.md` file in the folder, by path relative to it, sorted.
+    pub fn paths(&self) -> Vec<String> {
+        match &self.0 {
+            #[cfg(not(target_arch = "wasm32"))]
+            SourcesInner::Dir(dir) => {
+                let mut found = vec![];
+                walk(dir, "", &mut found);
+                found.sort();
+                found
+            }
+            SourcesInner::Embedded { roots, .. } => {
+                roots.iter().map(|(path, _)| (*path).to_owned()).collect()
+            }
+        }
+    }
+}
+/// Every `.ecml` and `.md` file under `dir`, after `prefix`; unreadable folders are
+/// skipped.
+#[cfg(not(target_arch = "wasm32"))]
+fn walk(dir: &std::path::Path, prefix: &str, found: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = format!("{prefix}{name}");
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            walk(&entry.path(), &format!("{path}/"), found);
+        } else if name.ends_with(".ecml") || name.ends_with(".md") {
+            found.push(path);
+        }
+    }
+}
+
 /// One parsed file of a template.
 pub(super) struct Unit {
     /// The file's name as shown in errors: its path, or `package/path` in a package.

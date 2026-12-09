@@ -115,6 +115,18 @@ impl<S: 'static> Builder<S> {
         self
     }
 
+    /// How the Markdown this builder's view draws behaves: the root file of
+    /// `load_markdown`, the content of mapped elements and `<markdown>` elements. With
+    /// [`Options::open_urls`] set to `None`, links open nothing, and an application reads
+    /// them from [`View::clicked_link`], such as relative links to its other pages.
+    ///
+    /// [`Options::open_urls`]: crate::markdown::Options::open_urls
+    #[cfg(feature = "markdown")]
+    pub fn markdown_options(mut self, options: crate::markdown::Options) -> Self {
+        self.markdown_options = options;
+        self
+    }
+
     #[cfg(feature = "ecml-bench")]
     #[doc(hidden)]
     pub fn load_with_stage_observer(
@@ -202,6 +214,10 @@ impl<S: 'static> Builder<S> {
             widgets,
             enums: self.enums,
             package_scopes: flat.scopes,
+            #[cfg(feature = "markdown")]
+            markdown_options: self.markdown_options,
+            #[cfg(feature = "markdown")]
+            clicked_link: None,
             error_window: self.error_window,
             file,
             resolver,
@@ -240,6 +256,11 @@ pub struct View<S> {
     enums: Vec<&'static EnumInfo>,
     /// Each package's widgets, as ranges of `widgets`, and enums.
     package_scopes: Vec<super::package::Scope>,
+    #[cfg(feature = "markdown")]
+    markdown_options: crate::markdown::Options,
+    /// The link clicked in Markdown on the last show.
+    #[cfg(feature = "markdown")]
+    clicked_link: Option<String>,
     error_window: bool,
     instance: egui::Id,
     /// The root file's name; its imports resolve from it.
@@ -283,6 +304,8 @@ impl<S: 'static> View<S> {
             error_window: true,
             #[cfg(feature = "markdown")]
             markdown_elements: vec![],
+            #[cfg(feature = "markdown")]
+            markdown_options: Default::default(),
         }
     }
     /// The current template error, otherwise a problem found while drawing the last pass.
@@ -302,6 +325,33 @@ impl<S: 'static> View<S> {
     ) -> Option<&egui::Response> {
         self.row_responses
             .get(&(id.to_owned(), egui::Id::unique(key)))
+    }
+    /// The document of a root file loaded with [`Builder::load_markdown`], as last
+    /// compiled, so it follows reloads and [`View::replace`]: its headings for an
+    /// outline, and its front matter, such as a page title. `None` for an ECML root.
+    #[cfg(feature = "markdown")]
+    pub fn markdown(&self) -> Option<&crate::markdown::Doc> {
+        match &self.root.kind {
+            template::Kind::Markdown(markdown) => Some(&markdown.doc),
+            _ => None,
+        }
+    }
+    /// The target of the link clicked on the last show, as written, in any Markdown the
+    /// view draws: the root file, mapped elements' content and `<markdown>` elements.
+    /// Whether it also opened follows [`Builder::markdown_options`].
+    #[cfg(feature = "markdown")]
+    pub fn clicked_link(&self) -> Option<&str> {
+        self.clicked_link.as_deref()
+    }
+    /// Scrolls the Markdown root file to the heading with `slug`, from
+    /// [`markdown::Doc::headings`](crate::markdown::Doc::headings), the next time the
+    /// view is shown in the viewport of `ctx`. The view must be in a scroll area. A
+    /// clicked `[link](#slug)` does the same unless [`Builder::markdown_options`] turns
+    /// anchors off.
+    #[cfg(feature = "markdown")]
+    pub fn scroll_to_heading(&self, ctx: &egui::Context, slug: &str) {
+        let id = markdown::instance_doc_id(self.instance.with(ctx.viewport_id()));
+        crate::markdown::scroll_to_heading(ctx, id, slug);
     }
     /// Queue a replacement of the root file for the next frame; its imports are read
     /// again too. Invalid replacements preserve the current tree.
@@ -382,6 +432,10 @@ impl<S: 'static> View<S> {
             invalid: false,
             #[cfg(feature = "markdown")]
             elements: vec![],
+            #[cfg(feature = "markdown")]
+            markdown_options: self.markdown_options,
+            #[cfg(feature = "markdown")]
+            clicked_link: None,
             windows: vec![],
             window_open: false,
         };
@@ -402,8 +456,14 @@ impl<S: 'static> View<S> {
             lost_now,
             rects_now,
             focus_within_now,
+            #[cfg(feature = "markdown")]
+            clicked_link,
             ..
         } = runtime;
+        #[cfg(feature = "markdown")]
+        {
+            self.clicked_link = clicked_link;
+        }
         self.rects = rects_now;
         self.focus_within = focus_within_now;
         self.runtime_error = runtime_error;

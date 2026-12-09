@@ -17,7 +17,14 @@ use std::sync::Arc;
 /// The id the document keeps its egui state under: the same for the whole document
 /// and for the content of its mapped elements, drawn apart.
 fn doc_id<S>(rt: &Runtime<'_, S>) -> egui::Id {
-    rt.instance.with(DOC_KEY).with("ecml_markdown")
+    instance_doc_id(rt.instance)
+}
+
+/// [`doc_id`] for the view instance `instance`, for [`View::scroll_to_heading`].
+///
+/// [`View::scroll_to_heading`]: super::View::scroll_to_heading
+pub(super) fn instance_doc_id(instance: egui::Id) -> egui::Id {
+    instance.with(DOC_KEY).with("ecml_markdown")
 }
 
 pub(super) fn render_markdown<S: 'static>(
@@ -31,17 +38,23 @@ pub(super) fn render_markdown<S: 'static>(
         unreachable!()
     };
     let id = doc_id(rt);
+    let options = rt.markdown_options;
     let state = RefCell::new((rt, access));
     let map = mapping(&markdown.scope, theme, &state);
-    md::render_with_id(
-        ui,
-        id,
-        &markdown.doc,
-        md::Style::new(theme),
-        md::Options::default(),
-        &map,
-    )
-    .response
+    let drawn = md::render_with_id(ui, id, &markdown.doc, md::Style::new(theme), options, &map);
+    drop(map);
+    clicked(state, drawn)
+}
+
+/// Records the link clicked in a Markdown draw, for [`View::clicked_link`].
+///
+/// [`View::clicked_link`]: crate::ecml::View::clicked_link
+fn clicked<S>(state: State<'_, '_, '_, S>, drawn: md::Response) -> egui::Response {
+    let (rt, _) = state.into_inner();
+    if drawn.clicked_link.is_some() {
+        rt.clicked_link = drawn.clicked_link;
+    }
+    drawn.response
 }
 
 /// A mapped element's content, in its component's default slot. It is drawn by a
@@ -57,17 +70,20 @@ pub(super) fn render_content<S: 'static>(
         unreachable!()
     };
     let id = doc_id(rt);
+    let options = rt.markdown_options;
     let state = RefCell::new((rt, access));
     let map = mapping(&content.scope, theme, &state);
-    md::render_content(
+    let drawn = md::render_content(
         ui,
         id,
         &content.doc,
         content.block,
         md::Style::new(theme),
-        md::Options::default(),
+        options,
         &map,
-    )
+    );
+    drop(map);
+    clicked(state, drawn)
 }
 
 /// `<markdown>`: Markdown with no ECML inside, its elements drawn by the components
@@ -114,17 +130,12 @@ pub(super) fn render_text<S: 'static>(
             }
         }
     };
+    let options = rt.markdown_options;
     let state = RefCell::new((rt, access));
     let map = element_mapping(&text.mapped, &doc, id, theme, &state);
-    md::render_with_id(
-        ui,
-        id,
-        &doc,
-        md::Style::new(theme),
-        md::Options::default(),
-        &map,
-    )
-    .response
+    let drawn = md::render_with_id(ui, id, &doc, md::Style::new(theme), options, &map);
+    drop(map);
+    clicked(state, drawn)
 }
 
 /// A `<markdown>` element's last text, and its document if it parsed.
@@ -175,17 +186,12 @@ pub(super) fn render_slot<S: 'static>(
         drawing.id,
         Rc::clone(&drawing.mapped),
     );
+    let options = rt.markdown_options;
     let state = RefCell::new((rt, access));
     let map = element_mapping(&mapped, &doc, id, theme, &state);
-    md::render_content(
-        ui,
-        id,
-        &doc,
-        block,
-        md::Style::new(theme),
-        md::Options::default(),
-        &map,
-    )
+    let drawn = md::render_content(ui, id, &doc, block, md::Style::new(theme), options, &map);
+    drop(map);
+    clicked(state, drawn)
 }
 
 /// The mapping function that draws a `<markdown>`'s mapped elements with their

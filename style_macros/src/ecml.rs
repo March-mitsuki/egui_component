@@ -1,6 +1,7 @@
 //! `ecml::source!`: the root file in native debug builds, and in release and WASM builds the
 //! root and every file it imports, embedded. `ecml::package!`: the same for a package's
-//! folder, whose files are all embedded.
+//! folder, whose files are all embedded. `ecml::sources!`: `ecml::source!` for every
+//! `.ecml` and `.md` file in a folder.
 //!
 //! The macro reads only the import lines before each file's root element, enough to find
 //! every file to embed. The runtime parser checks everything else, including those lines,
@@ -41,6 +42,76 @@ pub fn source(input: TokenStream) -> TokenStream {
     .into()
 }
 
+pub fn sources(input: TokenStream) -> TokenStream {
+    let dir = parse_macro_input!(input as LitStr);
+    let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
+    let dir_name = normalize(&dir.value());
+    let dir_path = format!("{manifest}/{dir_name}");
+    let absolute = |name: &str| format!("{manifest}/{name}");
+    let embedded = match embed_dir(&dir_name, &dir_path, &absolute) {
+        Ok((files, roots)) => {
+            let files = files.iter().map(|name| {
+                let path = absolute(name);
+                quote! { (#name, include_str!(#path)) }
+            });
+            let roots = roots
+                .iter()
+                .map(|(path, deps)| quote! { (#path, &[#(#deps),*]) });
+            quote! {
+                ::egui_component::ecml::Sources::embedded(
+                    #dir_name,
+                    &[#(#files),*],
+                    &[#(#roots),*],
+                )
+            }
+        }
+        Err(message) => quote! { compile_error!(#message) },
+    };
+    quote! {{
+        #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
+        let sources = ::egui_component::ecml::Sources::dir(#dir_path);
+        #[cfg(any(not(debug_assertions), target_arch = "wasm32"))]
+        let sources = { #embedded };
+        sources
+    }}
+    .into()
+}
+/// Every file the `.ecml` and `.md` files under `dir_name` need, as `ecml::source!` finds
+/// them, each once, and each of those files with the indices of what it needs, itself
+/// first.
+#[allow(clippy::type_complexity)]
+fn embed_dir(
+    dir_name: &str,
+    dir_path: &str,
+    absolute: &dyn Fn(&str) -> String,
+) -> Result<(Vec<String>, Vec<(String, Vec<usize>)>), String> {
+    let mut found = vec![];
+    files_with(
+        std::path::Path::new(dir_path),
+        "",
+        &[".ecml", ".md"],
+        &mut found,
+    )
+    .map_err(|e| format!("ecml::sources!: cannot read {dir_name}: {e}"))?;
+    found.sort();
+    let mut files: Vec<String> = vec![];
+    let mut roots = vec![];
+    for path in found {
+        let deps = collect(&format!("{dir_name}/{path}"), absolute)?
+            .into_iter()
+            .map(|name| match files.iter().position(|f| *f == name) {
+                Some(index) => index,
+                None => {
+                    files.push(name);
+                    files.len() - 1
+                }
+            })
+            .collect();
+        roots.push((path, deps));
+    }
+    Ok((files, roots))
+}
+
 pub fn package(input: TokenStream) -> TokenStream {
     let dir = parse_macro_input!(input as LitStr);
     let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
@@ -68,13 +139,23 @@ pub fn package(input: TokenStream) -> TokenStream {
 }
 /// Every `.ecml` file under `dir`, as paths relative to the package folder.
 fn ecml_files(dir: &std::path::Path, prefix: &str, found: &mut Vec<String>) -> std::io::Result<()> {
+    files_with(dir, prefix, &[".ecml"], found)
+}
+/// Every file under `dir` whose name ends with one of `endings`, as paths relative to it
+/// after `prefix`.
+fn files_with(
+    dir: &std::path::Path,
+    prefix: &str,
+    endings: &[&str],
+    found: &mut Vec<String>,
+) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
         let path = format!("{prefix}{name}");
         if entry.file_type()?.is_dir() {
-            ecml_files(&entry.path(), &format!("{path}/"), found)?;
-        } else if name.ends_with(".ecml") {
+            files_with(&entry.path(), &format!("{path}/"), endings, found)?;
+        } else if endings.iter().any(|e| name.ends_with(e)) {
             found.push(path);
         }
     }
@@ -270,5 +351,45 @@ mod tests {
             imports(text).unwrap(),
             ["./a.ecml", "./types.ecml", "egcpkg_badge"]
         );
+    }
+
+    #[test]
+    fn a_folder_embeds_each_file_once_with_what_it_needs() {
+        let dir = std::env::temp_dir().join(format!("ecml_sources_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("content/en")).unwrap();
+        let write = |path: &str, text: &str| std::fs::write(dir.join(path), text).unwrap();
+        write(
+            "content/en/a.md",
+            "---\nimport Demo from \"../demo.ecml\"\n---\n\n```rust file=../../main.rs\n```\n",
+        );
+        write(
+            "content/en/b.md",
+            "---\nimport Demo from \"../demo.ecml\"\n---\n",
+        );
+        write("content/demo.ecml", "<text>x</text>");
+        write("content/notes.txt", "skipped");
+        write("main.rs", "fn main() {}");
+        let base = dir.display().to_string();
+        let absolute = |name: &str| format!("{base}/{name}");
+        let (files, roots) = embed_dir("content", &absolute("content"), &absolute).unwrap();
+        assert_eq!(
+            files,
+            [
+                "content/demo.ecml",
+                "content/en/a.md",
+                "main.rs",
+                "content/en/b.md"
+            ]
+        );
+        assert_eq!(
+            roots,
+            [
+                ("demo.ecml".to_owned(), vec![0]),
+                ("en/a.md".to_owned(), vec![1, 0, 2]),
+                ("en/b.md".to_owned(), vec![3, 0]),
+            ]
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

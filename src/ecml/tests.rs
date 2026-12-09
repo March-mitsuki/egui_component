@@ -7356,6 +7356,179 @@ mod markdown {
         assert!(view.response("new").is_some());
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn the_view_shows_its_document_and_follows_replacements() {
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .load_markdown(page("---\ntitle: First\n---\n\n# One\n\n## Two\n"))
+            .unwrap();
+        let doc = view.markdown().unwrap();
+        assert_eq!(doc.front_matter_value("title"), Some("First"));
+        let slugs: Vec<_> = doc.headings().iter().map(|h| h.slug.as_str()).collect();
+        assert_eq!(slugs, ["one", "two"]);
+        view.replace("---\ntitle: Second\n---\n\n## Three\n");
+        frame(&ctx, &mut view, &mut State::default(), vec![], false);
+        let doc = view.markdown().unwrap();
+        assert_eq!(doc.front_matter_value("title"), Some("Second"));
+        assert_eq!(doc.headings()[0].slug, "three");
+        assert!(super::view("<text>x</text>").markdown().is_none());
+    }
+
+    /// Clicks the first line of what `view` draws, then draws once more, and returns
+    /// the clicked link after the click and after the next frame.
+    fn click_first_line(mut view: View<State>) -> (Option<String>, Option<String>) {
+        let ctx = egui::Context::default();
+        let theme = theme();
+        let mut state = State::default();
+        let mut origin = Pos2::ZERO;
+        let mut reported = vec![];
+        for pressed in [None, Some(true), Some(false), None] {
+            let at = origin + egui::vec2(6.0, 8.0);
+            let events = pressed.map_or(vec![], |pressed| {
+                vec![
+                    Event::PointerMoved(at),
+                    Event::PointerButton {
+                        pos: at,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ]
+            });
+            ctx.run_ui(
+                RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    origin = ui.cursor().min;
+                    view.show(ui, &theme, &mut state);
+                },
+            )
+            .drop_without_applying_deltas();
+            reported.push(view.clicked_link().map(str::to_owned));
+        }
+        (reported[2].clone(), reported[3].clone())
+    }
+
+    #[test]
+    fn clicked_links_are_reported_from_every_markdown_the_view_draws() {
+        let options = crate::markdown::Options::default().open_urls(None);
+        // The root file.
+        let view = builder()
+            .markdown_options(options)
+            .load_markdown(page("[Go](./other.md) and more text\n"))
+            .unwrap();
+        assert_eq!(click_first_line(view), (Some("./other.md".into()), None));
+        // A mapped element's content, drawn apart in its component's slot.
+        let view = builder()
+            .markdown_options(options)
+            .markdown_element(
+                ElementKind::BlockQuote,
+                Source::inline(
+                    "quote.ecml",
+                    "define Slots { default }\n<layout><slot /></layout>",
+                ),
+            )
+            .load_markdown(page("> [Quoted](./quoted.md) and more text\n"))
+            .unwrap();
+        assert_eq!(click_first_line(view), (Some("./quoted.md".into()), None));
+        // A template's <markdown>.
+        let view = builder()
+            .markdown_options(options)
+            .load(Source::inline(
+                "test.ecml",
+                "<markdown>[Inline](./inline.md) and more text</markdown>",
+            ))
+            .unwrap();
+        assert_eq!(click_first_line(view), (Some("./inline.md".into()), None));
+    }
+
+    #[test]
+    fn scroll_to_heading_scrolls_the_root_file() {
+        let mut text = String::new();
+        for i in 0..40 {
+            text.push_str(&format!("Paragraph {i}.\n\n"));
+        }
+        text.push_str("## Target\n");
+        let mut view = builder().load_markdown(page(&text)).unwrap();
+        let ctx = egui::Context::default();
+        let theme = theme();
+        let mut state = State::default();
+        let mut offset = 0.0;
+        let mut draw = |view: &mut View<State>| {
+            // Time moves on, so the animated scroll finishes.
+            let input = RawInput {
+                time: Some(ctx.cumulative_frame_nr() as f64 * 0.5),
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| {
+                let out = egui::ScrollArea::vertical()
+                    .max_height(200.0)
+                    .show(ui, |ui| view.show(ui, &theme, &mut state));
+                offset = out.state.clamped_offset().y;
+            });
+            output.drop_without_applying_deltas();
+            offset
+        };
+        assert_eq!(draw(&mut view), 0.0);
+        view.scroll_to_heading(&ctx, "target");
+        for _ in 0..3 {
+            draw(&mut view);
+        }
+        let scrolled = draw(&mut view);
+        assert!(scrolled > 100.0, "scrolled down to the heading: {scrolled}");
+    }
+
+    #[test]
+    fn sources_gives_each_file_of_a_folder() {
+        let sources = crate::ecml::sources!("src/ecml/test_sources");
+        assert_eq!(sources.paths(), ["en/page.md", "shared/demo.ecml"]);
+        assert!(sources.get("en/missing.md").is_none());
+        assert!(
+            sources.get("shared/state.rs").is_none(),
+            "only .ecml and .md"
+        );
+        assert!(sources.get("../tests.rs").is_none());
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .load_markdown(sources.get("./en/page.md").unwrap())
+            .unwrap();
+        let mut state = State::default();
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        click(&ctx, &mut view, &mut state, "demo");
+        assert_eq!(state.count, 1);
+    }
+
+    #[test]
+    fn embedded_sources_carry_what_each_file_needs() {
+        // What `ecml::sources!` writes in release and Web builds.
+        let sources = crate::ecml::Sources::embedded(
+            "docs",
+            &[
+                (
+                    "docs/en/page.md",
+                    "---\nimport Demo from \"../demo.ecml\"\n---\n\n<Demo id=\"demo\" />\n",
+                ),
+                (
+                    "docs/demo.ecml",
+                    "<button id=\"inner\" @click=\"increment\">Go</button>",
+                ),
+            ],
+            &[("demo.ecml", &[1]), ("en/page.md", &[0, 1])],
+        );
+        assert_eq!(sources.paths(), ["demo.ecml", "en/page.md"]);
+        assert!(sources.get("en/other.md").is_none());
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .load_markdown(sources.get("en/page.md").unwrap())
+            .unwrap();
+        let mut state = State::default();
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        click(&ctx, &mut view, &mut state, "demo");
+        assert_eq!(state.count, 1);
+    }
 }
 
 /// Comparisons, `unwrap_or` and `Option<bool>`.

@@ -64,7 +64,7 @@ arbitrary fields or callable Rust functions through strings.
 | `src/ecml/markdown.rs` | With `markdown`: reading a `.md` root (front matter imports, ECML elements, previews, `file=` blocks), the elements `markdown_element` maps and their props |
 | `src/ecml/template/markdown.rs` | With `markdown`: compiling a `.md` root's ECML and the instances of mapped components |
 | `src/ecml/runtime/markdown.rs` | With `markdown`: drawing the document with its ECML in place |
-| `style_macros/src/ecml.rs` | `ecml::source!` and `ecml::package!`: find the files at compile time and embed them in release and WASM builds |
+| `style_macros/src/ecml.rs` | `ecml::source!`, `ecml::sources!` and `ecml::package!`: find the files at compile time and embed them in release and WASM builds |
 | `src/ecml/tests.rs` | Grammar, binding, layout, interaction, identity and reload regression tests |
 
 The pipeline is source → parsed files (a bundle: the root and everything it
@@ -327,6 +327,14 @@ imports: each package embeds its own files.
 With the `markdown` feature `source!` also takes a `.md` file: it follows the front
 matter's `import` lines and embeds the `file=` blocks' files, which it does not
 scan.
+
+`ecml::sources!("dir")` is `source!` for every `.ecml` and `.md` file under `dir`,
+for applications that load many files by path, such as a documentation site's
+pages. Native debug builds get a `Sources` over the folder: `get(path)` returns
+`Source::file` when the file exists, so new files need no rebuild. Release and WASM
+builds embed every file each of them needs, found as `source!` finds them, once,
+with a table of which files each one needs; `get` builds a `Source::inline` with
+just those. `paths()` lists the `.ecml` and `.md` files, relative to `dir`.
 
 `Source::inline` (plus `with_import` for the files it imports) and native
 `Source::file` provide explicit overrides. Inline names are normalized paths, and
@@ -1959,6 +1967,13 @@ View::<State>::builder()
   draws that block's children with a Markdown pass of its own.
 - Hot reload covers the `.md` file, its imports, its `file=` files and the mapped
   components; `View::replace` replaces the `.md` text.
+- An application reads the document through the View, so it follows reloads:
+  `View::markdown()` is the compiled root's `Doc` (headings for an outline, front
+  matter for a title), `View::clicked_link()` the link clicked on the last show in
+  any Markdown the View draws (the root, mapped content and `<markdown>`), and
+  `View::scroll_to_heading` sends `markdown::scroll_to_heading` to the root's id.
+  `Builder::markdown_options` is passed to every Markdown draw; with
+  `open_urls(None)` the application routes links itself.
 
 ### The markdown element
 

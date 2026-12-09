@@ -122,6 +122,7 @@ pub(super) fn flatten<S>(
     }
     // egui_component's own types, after every package's widgets so the ranges stay in
     // order; every file may import them.
+    #[cfg_attr(not(feature = "markdown"), allow(unused_mut))]
     let mut files = HashMap::new();
     #[cfg(feature = "markdown")]
     files.insert(

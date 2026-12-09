@@ -117,6 +117,16 @@ pub(super) struct Runtime<'a, S> {
     /// innermost last.
     #[cfg(feature = "markdown")]
     pub(super) elements: Vec<super::markdown::Drawing>,
+    /// How Markdown is drawn, from [`Builder::markdown_options`].
+    ///
+    /// [`Builder::markdown_options`]: super::Builder::markdown_options
+    #[cfg(feature = "markdown")]
+    pub(super) markdown_options: crate::markdown::Options,
+    /// The link clicked in Markdown on this pass, for [`View::clicked_link`].
+    ///
+    /// [`View::clicked_link`]: super::View::clicked_link
+    #[cfg(feature = "markdown")]
+    pub(super) clicked_link: Option<String>,
     /// The `<virtual_list>`s being drawn, innermost last.
     pub(super) windows: Vec<crate::components::virtual_list::Window>,
     /// The loop being reached belongs to the innermost `<virtual_list>`: nothing but

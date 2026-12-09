@@ -102,9 +102,12 @@ pub(crate) fn render_content(
     style: Style,
     options: Options,
     map: &Map<'_>,
-) -> EguiResponse {
+) -> Response {
     let Some(block) = find(&doc.blocks, block) else {
-        return ui.allocate_response(Vec2::ZERO, Sense::hover());
+        return Response {
+            response: ui.allocate_response(Vec2::ZERO, Sense::hover()),
+            clicked_link: None,
+        };
     };
     let scroll_to = ui
         .data(|d| d.get_temp::<ScrollToHeading>(id.with("scroll_to")))
@@ -126,11 +129,16 @@ pub(crate) fn render_content(
         },
         block,
     };
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = style.block_gap;
-        children.show(ui)
-    })
-    .inner
+    let response = ui
+        .vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = style.block_gap;
+            children.show(ui)
+        })
+        .inner;
+    Response {
+        response,
+        clicked_link: renderer.clicked.take(),
+    }
 }
 
 /// A block element of a [`Doc`] and the block elements inside it, for code that

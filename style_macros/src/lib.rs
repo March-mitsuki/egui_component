@@ -13,6 +13,16 @@ pub fn ecml_source(input: TokenStream) -> TokenStream {
     ecml::source(input)
 }
 
+/// [`ecml_source`] for every `.ecml` and `.md` file in a folder relative to the calling
+/// crate's `Cargo.toml`, such as a documentation site's pages: in native debug builds the
+/// folder, read when a file is asked for; in release and WASM builds every such file in
+/// it and everything each one imports or shows, embedded. Use it as
+/// `egui_component::ecml::sources!`.
+#[proc_macro]
+pub fn ecml_sources(input: TokenStream) -> TokenStream {
+    ecml::sources(input)
+}
+
 /// The ECML package in a folder relative to the calling crate's `Cargo.toml`, named after
 /// the crate (`CARGO_CRATE_NAME`): in native debug builds its files are read from the
 /// folder and reloaded after saves; in release and WASM builds every `.ecml` file in it is

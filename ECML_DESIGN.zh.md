@@ -45,7 +45,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 | `src/ecml/markdown.rs` | 开启 `markdown` 时：读取 `.md` 根文件（front matter 中的 import、ECML 元素、预览、`file=` 代码块），以及 `markdown_element` 映射的元素和它们的 prop |
 | `src/ecml/template/markdown.rs` | 开启 `markdown` 时：编译 `.md` 根文件中的 ECML 和映射组件的实例 |
 | `src/ecml/runtime/markdown.rs` | 开启 `markdown` 时：绘制文档，并在原位绘制其中的 ECML |
-| `style_macros/src/ecml.rs` | `ecml::source!` 和 `ecml::package!`：编译期找到文件，在 release 和 WASM 构建中嵌入 |
+| `style_macros/src/ecml.rs` | `ecml::source!`、`ecml::sources!` 和 `ecml::package!`：编译期找到文件，在 release 和 WASM 构建中嵌入 |
 | `src/ecml/tests.rs` | 语法、绑定、布局、交互、身份及热更新回归测试 |
 
 流程为：来源 → 解析文件（根文件及其引入的全部文件）→ 展开组件并做 schema/绑定校验 → 可渲染节点 → 现有组件调用。仅在加载或替换模板时解析，不逐帧解析。校验时将 binding 和 handler 名称解析为索引，绘制时直接使用。重组内部文件时应保留公开的 `egui_component::ecml::*` 路径。
@@ -165,6 +165,8 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 `ecml::package!("dir")` 为包做同样的事（见“包”）：它在包所在的 crate 里展开，所以 `dir` 相对包 crate 自己的 `CARGO_MANIFEST_DIR` 定位，包名取 `env!("CARGO_CRATE_NAME")`。原生 debug 构建得到 `Package::dir`，从目录读取，和应用自己的文件一样热更新，即使目录在 Cargo 的 registry 里；release 和 WASM 构建得到 `Package::inline`，嵌入 `dir` 下所有 `.ecml` 文件。`source!` 会跳过 `package/path` 形式的 import，每个包自己嵌入自己的文件。
 
 开启 `markdown` feature 时，`source!` 也接受 `.md` 文件：它跟随 front matter 中的 `import` 行，并嵌入 `file=` 代码块引用的文件（这些文件不再扫描）。
+
+`ecml::sources!("dir")` 相当于对 `dir` 下每个 `.ecml` 和 `.md` 文件使用 `source!`，用于按路径加载大量文件的应用，例如文档站点的页面。原生 debug 构建得到一个指向该文件夹的 `Sources`：文件存在时 `get(path)` 返回 `Source::file`，所以新增文件不需要重新编译。release 和 WASM 构建按 `source!` 的方式找出每个文件需要的文件，每个只嵌入一次，并附上一张表记录每个文件需要哪些文件；`get` 只用这些文件构建 `Source::inline`。`paths()` 列出所有 `.ecml` 和 `.md` 文件，路径相对于 `dir`。
 
 `Source::inline`（加上为它引入的文件调用的 `with_import`）与原生 `Source::file` 可显式覆盖。inline 的名字是规范化后的路径，import 按它解析，和文件一样。
 
@@ -986,6 +988,7 @@ View::<State>::builder()
 - ECML 元素在 Markdown 解析文件之前被扫描出来。每个元素替换为行数相同的注释，因此 Markdown 的行号以及 ECML 的行号和列号都与文件一致，两者的错误都指向文件中的位置。
 - 映射的组件像一个匿名包一样注册，以应用注册的包为依赖：它能看到自己的 prop、`$theme` 和自己 import 的东西（例如 `egui_component/markdown.ecml` 和 `Alert`），看不到应用的名字，它自己的 import 路径相对于它所在的位置。它的 prop 在 builder 加载时、任何文档使用之前就与元素的 prop 对照检查。实例在编译期按元素创建，计入实例数上限；内容作为一个内部节点传入默认 slot，该节点用一次独立的 Markdown 绘制来绘制那个块的子元素。
 - 热更新覆盖 `.md` 文件、它的 import、它的 `file=` 文件和映射的组件；`View::replace` 替换 `.md` 的文本。
+- 应用通过 View 读取文档，所以结果会随热更新变化：`View::markdown()` 是编译后根文件的 `Doc`（标题用于目录，front matter 用于标题），`View::clicked_link()` 是上一次 show 中 View 绘制的任意 Markdown（根文件、映射内容和 `<markdown>`）里被点击的链接，`View::scroll_to_heading` 向根文件的 id 发送 `markdown::scroll_to_heading`。`Builder::markdown_options` 会传给每一次 Markdown 绘制；设为 `open_urls(None)` 时由应用自己处理链接路由。
 
 ### markdown 元素
 

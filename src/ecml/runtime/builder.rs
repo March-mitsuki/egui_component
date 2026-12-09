@@ -268,6 +268,8 @@ pub struct Builder<S> {
     /// Markdown elements drawn by ECML components, for `load_markdown`.
     #[cfg(feature = "markdown")]
     pub(super) markdown_elements: Vec<(crate::markdown::ElementKind, super::Source)>,
+    #[cfg(feature = "markdown")]
+    pub(super) markdown_options: crate::markdown::Options,
 }
 impl<S: 'static> Builder<S> {
     /// A readable and writable value for `e-model`. The getter returns the value: clone a

@@ -11,12 +11,14 @@ mod tests;
 mod widget;
 
 pub use egui_component_style_macros::EcmlEnum as Enum;
-pub use egui_component_style_macros::{ecml_package as package, ecml_source as source};
+pub use egui_component_style_macros::{
+    ecml_package as package, ecml_source as source, ecml_sources as sources,
+};
 pub use package::Package;
 pub use runtime::{
     BindingValue, Builder, Enum, EnumInfo, Error, RowBuilder, Value, ValueKind, View,
 };
-pub use source::Source;
+pub use source::{Source, Sources};
 pub use style::style_attributes;
 pub use widget::{Cx, HandlerProp, RowCx, RowWidgetBuilder, Widget, WidgetBuilder};
 
