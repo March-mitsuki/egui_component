@@ -1,0 +1,6 @@
+<!-- The "#" beside a heading: records where the heading is, for the outline, and
+     scrolls to it when clicked. -->
+define Props {
+  slug: String,
+}
+<x-anchor :slug="slug" />

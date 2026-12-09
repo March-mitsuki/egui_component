@@ -1,0 +1,6 @@
+<!-- A code block: the language, a Copy button and the highlighted code. -->
+define Props {
+  lang: Option<String>,
+  code: String,
+}
+<x-code :lang="lang" :code="code" />

@@ -1021,6 +1021,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "egui-component-gallery-new"
+version = "0.1.0"
+dependencies = [
+ "console_error_panic_hook",
+ "eframe",
+ "egui_component",
+ "egui_component_router",
+ "egui_extras",
+ "ehttp",
+ "log",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "egui-component-gallery-web"
 version = "0.1.0"
 dependencies = [

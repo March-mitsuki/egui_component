@@ -1,0 +1,6 @@
+<!-- A callout's title in the page's language: note, tip, important, warning or
+     caution. -->
+define Props {
+  name: String,
+}
+<x-alert_title :name="name" />

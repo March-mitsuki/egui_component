@@ -1,0 +1,34 @@
+[package]
+name = "egui-component-gallery-new"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The rewrite of examples/gallery: pages are Markdown with ECML under content/. Its
+# sources live in src/ so Cargo does not also find src/main.rs as an example of the
+# library, whose manifest folder `ecml::sources!` would then resolve against.
+[[bin]]
+name = "gallery"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ehttp = { version = "0.7", features = ["streaming"] }
+egui_component = { path = "../..", features = ["code", "ecml", "markdown", "lucide_icon"] }
+egui_component_router = { path = "../../router" }
+egui_extras = { version = "0.37", features = ["syntect", "all_loaders"] }
+log = "0.4"
+tracing = "0.1"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+console_error_panic_hook = "0.1"
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+eframe = "0.37"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"

@@ -1,0 +1,365 @@
+//! What every page shares: the header, the sidebar, the outline, the logo, and code
+//! blocks with a Copy button.
+use crate::{
+    i18n::Locale,
+    pages::{Component, Group, Pages},
+    routes::Page,
+};
+use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke};
+use egui_component::{
+    components::{
+        button, code, icon_button, link, navigation, scroll_area, segmented_control, text,
+    },
+    font::weight::FontWeight,
+    icon::lucide,
+    theme::Theme,
+};
+
+/// The widest a page's text runs.
+pub const CONTENT_WIDTH: f32 = 780.0;
+const GITHUB: &str = "https://github.com/March-mitsuki/egui_component";
+
+/// What the header asks the app to do.
+pub enum HeaderAction {
+    Go(Page),
+    Locale(Locale),
+    ToggleDark,
+}
+
+/// The line between regions: the header's bottom, cards' borders.
+pub fn line(theme: &Theme) -> Color32 {
+    theme.colors.gray.l1
+}
+
+pub fn header(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    locale: Locale,
+    page: &Page,
+    dark: bool,
+) -> Option<HeaderAction> {
+    let mut action = None;
+    egui::Frame::NONE
+        .inner_margin(Margin::symmetric(24, 12))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let home = ui
+                    .scope(|ui| {
+                        logo(ui, theme, 28.0);
+                        text::render(
+                            ui,
+                            "egui_component",
+                            text::Style::new(theme)
+                                .size(16.0)
+                                .font_weight(FontWeight::SemiBold),
+                            text::Options::default().selectable(false),
+                        );
+                    })
+                    .response
+                    .interact(egui::Sense::click());
+                if home
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
+                    action = Some(HeaderAction::Go(Page::Home));
+                }
+                version_pill(ui, theme);
+                ui.add_space(20.0);
+                let on_components = matches!(page, Page::Component(_));
+                if nav_link(ui, theme, locale.text("nav:components"), on_components).clicked() {
+                    action = Some(HeaderAction::Go(Page::Component(Component::ALL[0])));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    link::render(
+                        ui,
+                        "GitHub",
+                        GITHUB,
+                        link::Style::new_subtle(theme),
+                        link::Options::default(),
+                    );
+                    let icon = if dark { lucide::SUN } else { lucide::MOON };
+                    if icon_button::render(
+                        ui,
+                        icon,
+                        locale.text("common:toggleDark"),
+                        icon_button::Style::new_outline_md(theme),
+                    )
+                    .clicked()
+                    {
+                        action = Some(HeaderAction::ToggleDark);
+                    }
+                    let mut chosen = locale;
+                    let choices: Vec<_> =
+                        Locale::ALL.iter().map(|l| (*l, l.short_name())).collect();
+                    let mut style = segmented_control::Style::new(theme);
+                    style.unselected = button::Style::new_ghost_sm(theme);
+                    if segmented_control::render(
+                        ui,
+                        &mut chosen,
+                        &choices,
+                        style,
+                        Default::default(),
+                    )
+                    .changed()
+                    {
+                        action = Some(HeaderAction::Locale(chosen));
+                    }
+                });
+            });
+        });
+    let rect = ui.min_rect();
+    ui.painter()
+        .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, line(theme)));
+    action
+}
+
+fn version_pill(ui: &mut egui::Ui, theme: &Theme) {
+    egui::Frame::NONE
+        .stroke(Stroke::new(1.0, line(theme)))
+        .corner_radius(CornerRadius::same(255))
+        .inner_margin(Margin::symmetric(8, 1))
+        .show(ui, |ui| {
+            text::render(
+                ui,
+                &format!("v{}", crate::versions::VERSIONS.component),
+                text::Style::new(theme)
+                    .size(12.0)
+                    .color(theme.colors.fg.subtle),
+                text::Options::default().selectable(false),
+            );
+        });
+}
+
+fn nav_link(ui: &mut egui::Ui, theme: &Theme, label: &str, current: bool) -> egui::Response {
+    let color = if current {
+        theme.colors.fg.base
+    } else {
+        theme.colors.fg.subtle
+    };
+    text::render(
+        ui,
+        label,
+        text::Style::new(theme)
+            .size(14.0)
+            .font_weight(FontWeight::Medium)
+            .color(color),
+        text::Options::default()
+            .selectable(false)
+            .sense(egui::Sense::click()),
+    )
+    .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// The logo, drawn: a rounded tile holding the rows of shapes, with the purple pill.
+pub fn logo(ui: &mut egui::Ui, theme: &Theme, size: f32) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+    let painter = ui.painter();
+    let unit = size / 100.0;
+    let at = |x: f32, y: f32, w: f32, h: f32| {
+        egui::Rect::from_min_size(rect.min + egui::vec2(x, y) * unit, egui::vec2(w, h) * unit)
+    };
+    let radius = |r: f32| CornerRadius::same((r * unit).round() as u8);
+    let (tile, shape) = (theme.colors.fg.base, theme.colors.bg.base);
+    painter.rect_filled(rect, radius(26.0), tile);
+    painter.rect_filled(at(22.0, 20.0, 18.0, 18.0), radius(6.0), shape);
+    painter.rect_filled(at(45.0, 20.0, 35.0, 18.0), radius(9.0), shape);
+    painter.rect_filled(
+        at(22.0, 42.0, 38.0, 17.0),
+        radius(8.5),
+        theme.colors.primary.l5,
+    );
+    painter.circle_filled(rect.min + egui::vec2(31.0, 72.0) * unit, 9.0 * unit, shape);
+    painter.rect_filled(at(45.0, 63.0, 35.0, 18.0), radius(6.0), shape);
+    response
+}
+
+/// A small, muted, uppercase-like label above a group.
+pub fn eyebrow(ui: &mut egui::Ui, theme: &Theme, label: &str) {
+    text::render(
+        ui,
+        label,
+        text::Style::new(theme)
+            .size(12.0)
+            .font_weight(FontWeight::SemiBold)
+            .color(theme.colors.fg.subtle),
+        text::Options::default().selectable(false),
+    );
+}
+
+/// The component pages by group; returns the one clicked.
+pub fn sidebar(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    locale: Locale,
+    pages: &mut Pages,
+    current: Option<Component>,
+) -> Option<Component> {
+    let mut clicked = None;
+    navigation::group(ui, locale.text("nav:components"), |ui| {
+        for group in Group::ALL {
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.add_space(12.0);
+                eyebrow(ui, theme, group.label(locale));
+            });
+            ui.add_space(2.0);
+            for component in Component::ALL.iter().filter(|c| c.group() == *group) {
+                let title = pages.title(locale, *component);
+                if navigation::render(
+                    ui,
+                    &title,
+                    current == Some(*component),
+                    navigation::Style::new(theme),
+                    Default::default(),
+                )
+                .clicked()
+                {
+                    clicked = Some(*component);
+                }
+            }
+        }
+    });
+    clicked
+}
+
+/// "On this page": the page's top and its level 2 headings. `current` is the slug of
+/// the section being read, `""` for the top. Returns the one clicked.
+pub fn outline(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    locale: Locale,
+    headings: &[(String, String)],
+    current: &str,
+) -> Option<String> {
+    let mut clicked = None;
+    eyebrow(ui, theme, locale.text("common:onThisPage"));
+    ui.add_space(8.0);
+    navigation::group(ui, locale.text("common:onThisPage"), |ui| {
+        let top = [(String::new(), locale.text("common:overview").to_owned())];
+        for (slug, title) in top.iter().chain(headings) {
+            let mut style = navigation::Style::new(theme);
+            style.text.size = 13.0;
+            style.height = 28.0;
+            if navigation::render(
+                ui,
+                title,
+                current == slug,
+                style,
+                navigation::Options::default().current_kind(navigation::Current::Location),
+            )
+            .clicked()
+            {
+                clicked = Some(slug.clone());
+            }
+        }
+    });
+    clicked
+}
+
+/// A Copy button for `text`, showing "Copied" for a moment after a click.
+pub fn copy_button(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    locale: Locale,
+    text: &str,
+    id: egui::Id,
+) -> egui::Response {
+    let id = id.with("copied");
+    let now = ui.input(|i| i.time);
+    let copied = ui
+        .data(|d| d.get_temp::<f64>(id))
+        .is_some_and(|at| now - at < 1.5);
+    let (icon, label) = if copied {
+        (lucide::CHECK, locale.text("common:copied"))
+    } else {
+        (lucide::COPY, locale.text("common:copy"))
+    };
+    let response = button::render(
+        ui,
+        label,
+        button::Style::new_ghost_sm(theme).icon_left(button::ButtonIcon::Some(icon)),
+        Default::default(),
+    );
+    if response.clicked() {
+        ui.ctx().copy_text(text.to_owned());
+        ui.data_mut(|d| d.insert_temp(id, now));
+    }
+    if copied {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(250));
+    }
+    response
+}
+
+/// Highlighted code that scrolls sideways when it is wide.
+pub fn code_body(ui: &mut egui::Ui, theme: &Theme, lang: &str, source: &str, id: egui::Id) {
+    egui::Frame::NONE
+        .inner_margin(Margin::symmetric(20, 16))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            scroll_area::render(
+                ui,
+                id.with("code"),
+                scroll_area::ScrollAxes::Horizontal,
+                |ui| {
+                    code::render(
+                        ui,
+                        source.trim_end(),
+                        lang,
+                        code::Style::new(theme).size(13.5),
+                        Default::default(),
+                    );
+                },
+                scroll_area::Style::new(theme),
+                Default::default(),
+            );
+        });
+}
+
+/// A code block: the language and a Copy button above the code.
+pub fn code_card(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    locale: Locale,
+    lang: Option<&str>,
+    source: &str,
+    id: egui::Id,
+) -> egui::Response {
+    egui::Frame::NONE
+        .fill(theme.colors.bg.subtle)
+        .stroke(Stroke::new(1.0, line(theme)))
+        .corner_radius(CornerRadius::same(14))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            egui::Frame::NONE
+                .inner_margin(Margin {
+                    left: 16,
+                    right: 8,
+                    top: 6,
+                    bottom: 6,
+                })
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        text::render(
+                            ui,
+                            lang.unwrap_or("text"),
+                            text::Style::new(theme)
+                                .size(12.0)
+                                .color(theme.colors.fg.subtle),
+                            text::Options::default().selectable(false),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            copy_button(ui, theme, locale, source, id);
+                        });
+                    });
+                });
+            let rect = ui.min_rect();
+            ui.painter()
+                .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, line(theme)));
+            code_body(ui, theme, lang.unwrap_or(""), source, id);
+        })
+        .response
+}

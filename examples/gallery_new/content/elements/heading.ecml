@@ -1,0 +1,13 @@
+<!-- Every heading, with an anchor from level 2 on. -->
+import type { Heading } from "egui_component/markdown.ecml"
+import Anchor from "gallery/anchor.ecml"
+define Props {
+  ..Heading
+}
+define Slots {
+  default,
+}
+<layout main_dir="left_to_right" cross_align="center" item_spacing.x="4.0">
+  <slot />
+  <Anchor e-if="level > 1" :slug="slug" />
+</layout>
