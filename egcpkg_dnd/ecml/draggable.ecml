@@ -1,0 +1,14 @@
+<!-- Content the user can drag. Dropped on a <Droppable> or <Sortable> of the same group,
+     it hands that area `payload`. Inside a <Sortable> of its group it is one of its items.
+     With a <DragHandle> inside, only the handle starts a drag. -->
+define Props {
+    payload: String,
+    group: String = "",
+    disabled: bool = false,
+}
+define Slots {
+    default,
+}
+<x-draggable :payload="payload" :group="group" :disabled="disabled">
+    <slot />
+</x-draggable>

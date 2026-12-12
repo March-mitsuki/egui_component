@@ -136,9 +136,18 @@ impl<'r> Compiler<'r> {
             children: children?,
         })
     }
-    /// A field's `validate`: a registered validator, or `alias.name` for a row's.
+    /// A field's `validate`: a registered validator, `alias.name` for a row's, or a
+    /// `Validator` prop; an unset `Option<Validator>` prop leaves the field unvalidated.
     pub(super) fn validator(&self, e: &Element) -> Result<Option<Ref>, Error> {
         let Some(a) = e.attrs.get("validate") else {
+            return Ok(None);
+        };
+        let name = a.value.trim();
+        if name == "none" {
+            return Err(self.error(e, "validate", "leave out validate for a field without one"));
+        }
+        let Some(found) = self.validator_ref(e, "validate", name, true)? else {
+            // An unset Option<Validator> prop: the field is not validated.
             return Ok(None);
         };
         if self.form.is_none() && !self.checking_unused {
@@ -148,18 +157,7 @@ impl<'r> Compiler<'r> {
                 "'validate' reports the field's error to its form, so the <field> belongs inside <form>",
             ));
         }
-        let name = a.value.trim();
-        let found = if let Some((alias, field)) = name.split_once('.') {
-            let (depth, list) = self.row_list(e, "validate", alias)?;
-            list.validators
-                .get(field)
-                .map(|&index| Ref::Row { depth, index })
-        } else {
-            self.registry.validators.get(name).map(|i| Ref::Root(*i))
-        };
-        found
-            .map(Some)
-            .ok_or_else(|| self.error(e, "validate", format!("unknown validator '{name}'")))
+        Ok(Some(found))
     }
     /// `<field label="Name"><text_edit e-model="name" /></field>`: a label and exactly one
     /// control, which is drawn every pass so the field always has its response.

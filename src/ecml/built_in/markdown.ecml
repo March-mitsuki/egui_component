@@ -1,0 +1,26 @@
+<!-- The props each mapped Markdown element passes, as markdown::Element holds them:
+     define Props { ..Heading } in a component that Builder::markdown_element maps. -->
+define type Heading {
+  level: u8,
+  slug: String,
+  text: String,
+}
+define type List {
+  ordered: bool,
+  start: u64,
+}
+define type Item {
+  task: Option<bool>,
+}
+define type CodeBlock {
+  lang: Option<String>,
+  code: String,
+}
+define type BlockQuote {
+  kind: Option<Alert>,
+}
+define type Image {
+  src: String,
+  alt: String,
+  title: Option<String>,
+}

@@ -9,6 +9,8 @@ mod builder;
 mod controls;
 mod eval;
 mod form;
+#[cfg(feature = "markdown")]
+mod markdown;
 mod modal;
 mod render;
 mod rust_widget;
@@ -29,7 +31,7 @@ use std::{
     fmt,
     sync::atomic::{AtomicU64, Ordering},
 };
-pub use value::{BindingValue, Value, ValueKind};
+pub use value::{BindingValue, Enum, EnumInfo, Value, ValueKind};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Error {
@@ -62,7 +64,88 @@ impl std::error::Error for Error {}
 
 impl<S: 'static> Builder<S> {
     pub fn load(self, source: Source) -> Result<View<S>, Error> {
-        let (file, content, loader, path) = match source {
+        self.load_inner(source, false, |_| {})
+    }
+
+    /// Loads a Markdown file with ECML in it, as `load` loads an ECML file: the front
+    /// matter's `import` lines import components, an element starting a line between
+    /// the paragraphs is ECML, and a ```` ```ecml preview ```` code block draws its code
+    /// under it. A ```` ```rust file=PATH ```` block shows the file at `PATH`, relative to
+    /// the Markdown file and read like an import. The document sees what this builder
+    /// registers, as an ECML root file does. See `MARKDOWN_DESIGN.md`.
+    #[cfg(feature = "markdown")]
+    pub fn load_markdown(self, source: Source) -> Result<View<S>, Error> {
+        self.load_inner(source, true, |_| {})
+    }
+
+    /// Draws every element of kind `element` with the ECML component in `source`, as
+    /// MDX's `components` do: in the Markdown files this builder loads and in its
+    /// templates' `<markdown>` elements, which need not mention it. One kind covers every
+    /// heading level and both list types, as [`markdown::Element`] does; the props tell
+    /// them apart. [`ElementKind::Html`] is not mapped.
+    ///
+    /// The component receives the element's fields it declares as props, with the types
+    /// below, and, if it declares a `default` slot, the element's content in it, drawn by
+    /// Markdown with each level's typography and each list's markers, so `<slot />` alone
+    /// draws the element as before. `egui_component/markdown.ecml` defines each set of
+    /// props as a type of the same name, for `define Props { ..Heading }`:
+    ///
+    /// | Kind | Props |
+    /// | --- | --- |
+    /// | `Heading` | `level: u8`, `slug: String`, `text: String` |
+    /// | `List` | `ordered: bool`, `start: u64` |
+    /// | `Item` | `task: Option<bool>` (a task list item's box) |
+    /// | `CodeBlock` | `lang: Option<String>`, `code: String` |
+    /// | `BlockQuote` | `kind: Option<Alert>`, from `import type { Alert } from "egui_component"` |
+    /// | `Image` | `src: String`, `alt: String`, `title: Option<String>` |
+    /// | `Paragraph`, `Rule`, `Table` | none |
+    ///
+    /// Like a package's files, the component sees only its props, `$theme` and what it
+    /// imports. ECML elements and previews in the document are not mapped.
+    ///
+    /// [`markdown::Element`]: crate::markdown::Element
+    /// [`ElementKind::Html`]: crate::markdown::ElementKind::Html
+    #[cfg(feature = "markdown")]
+    pub fn markdown_element(
+        mut self,
+        element: crate::markdown::ElementKind,
+        source: Source,
+    ) -> Self {
+        self.markdown_elements.push((element, source));
+        self
+    }
+
+    /// How the Markdown this builder's view draws behaves: the root file of
+    /// `load_markdown`, the content of mapped elements and `<markdown>` elements. With
+    /// [`Options::open_urls`] set to `None`, links open nothing, and an application reads
+    /// them from [`View::clicked_link`], such as relative links to its other pages.
+    ///
+    /// [`Options::open_urls`]: crate::markdown::Options::open_urls
+    #[cfg(feature = "markdown")]
+    pub fn markdown_options(mut self, options: crate::markdown::Options) -> Self {
+        self.markdown_options = options;
+        self
+    }
+
+    #[cfg(feature = "ecml-bench")]
+    #[doc(hidden)]
+    pub fn load_with_stage_observer(
+        self,
+        source: Source,
+        stage_finished: impl FnMut(&'static str),
+    ) -> Result<View<S>, Error> {
+        self.load_inner(source, false, stage_finished)
+    }
+
+    fn load_inner(
+        self,
+        source: Source,
+        markdown: bool,
+        mut stage_finished: impl FnMut(&'static str),
+    ) -> Result<View<S>, Error> {
+        #[cfg(not(feature = "markdown"))]
+        let _ = markdown;
+        let (file, content, app, path) = match source {
             Source::Inline {
                 name,
                 text,
@@ -81,34 +164,63 @@ impl<S: 'static> Builder<S> {
                 Some(path),
             ),
         };
-        let mut read = vec![(file.clone(), Ok(content.clone()))];
-        let bundle = loader.bundle(&file, content, &mut read)?;
+        let mut widgets = self.widgets;
+        #[allow(unused_mut)]
+        let mut flat = super::package::flatten(self.packages, &mut widgets)
+            .map_err(|message| Error::at(&file, "", 0, message))?;
+        #[cfg(feature = "markdown")]
+        let elements =
+            super::markdown::register_elements(self.markdown_elements, &mut flat, widgets.len())
+                .map_err(|message| Error::at(&file, "", 0, message))?;
+        let resolver = source::Resolver {
+            app,
+            depends: flat.roots,
+            packages: flat.files.into(),
+            #[cfg(feature = "markdown")]
+            markdown,
+            #[cfg(feature = "markdown")]
+            elements,
+        };
+        let mut read = vec![(path.clone(), Ok(content.clone()))];
+        stage_finished("source");
+        let bundle = resolver.bundle(&file, content, &mut read)?;
+        stage_finished("parse and imports");
         let registry = template::Registry::new(
             &self.bindings,
             &self.actions,
             &self.validators,
             &self.lists,
-            &self.widgets,
+            &widgets,
+            &self.enums,
+            &flat.scopes,
         )
         .map_err(|message| Error::at(&file, "", 0, message))?;
+        stage_finished("registry");
         let root = registry.compile(&bundle)?;
+        stage_finished("compile");
         #[cfg(not(target_arch = "wasm32"))]
-        let watcher = path.map(|path| source::Watcher::start(path, read));
+        let watcher = path.map(|path| source::Watcher::start(path, resolver.clone(), read));
         #[cfg(target_arch = "wasm32")]
         let _ = read;
         #[cfg(target_arch = "wasm32")]
         let _ = path;
         static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
-        Ok(View {
+        let view = View {
             root,
             bindings: self.bindings,
             actions: self.actions,
             validators: self.validators,
             lists: self.lists,
-            widgets: self.widgets,
+            widgets,
+            enums: self.enums,
+            package_scopes: flat.scopes,
+            #[cfg(feature = "markdown")]
+            markdown_options: self.markdown_options,
+            #[cfg(feature = "markdown")]
+            clicked_link: None,
             error_window: self.error_window,
             file,
-            loader,
+            resolver,
             error: None,
             runtime_error: None,
             autofocused: HashSet::new(),
@@ -125,7 +237,11 @@ impl<S: 'static> Builder<S> {
             pending: None,
             #[cfg(not(target_arch = "wasm32"))]
             watcher,
-        })
+        };
+        drop(registry);
+        drop(bundle);
+        stage_finished("mount and cleanup");
+        Ok(view)
     }
 }
 
@@ -137,11 +253,19 @@ pub struct View<S> {
     validators: Vec<Validator<S>>,
     lists: Vec<List<S>>,
     widgets: Vec<Widget<S>>,
+    enums: Vec<&'static EnumInfo>,
+    /// Each package's widgets, as ranges of `widgets`, and enums.
+    package_scopes: Vec<super::package::Scope>,
+    #[cfg(feature = "markdown")]
+    markdown_options: crate::markdown::Options,
+    /// The link clicked in Markdown on the last show.
+    #[cfg(feature = "markdown")]
+    clicked_link: Option<String>,
     error_window: bool,
     instance: egui::Id,
     /// The root file's name; its imports resolve from it.
     file: String,
-    loader: source::Loader,
+    resolver: source::Resolver,
     /// The last invalid template; the previous valid tree stays visible.
     error: Option<Error>,
     /// A problem found while drawing, such as a duplicate list key; recomputed each pass.
@@ -175,7 +299,13 @@ impl<S: 'static> View<S> {
             validators: vec![],
             lists: vec![],
             widgets: vec![],
+            packages: vec![],
+            enums: vec![],
             error_window: true,
+            #[cfg(feature = "markdown")]
+            markdown_elements: vec![],
+            #[cfg(feature = "markdown")]
+            markdown_options: Default::default(),
         }
     }
     /// The current template error, otherwise a problem found while drawing the last pass.
@@ -196,11 +326,38 @@ impl<S: 'static> View<S> {
         self.row_responses
             .get(&(id.to_owned(), egui::Id::unique(key)))
     }
+    /// The document of a root file loaded with [`Builder::load_markdown`], as last
+    /// compiled, so it follows reloads and [`View::replace`]: its headings for an
+    /// outline, and its front matter, such as a page title. `None` for an ECML root.
+    #[cfg(feature = "markdown")]
+    pub fn markdown(&self) -> Option<&crate::markdown::Doc> {
+        match &self.root.kind {
+            template::Kind::Markdown(markdown) => Some(&markdown.doc),
+            _ => None,
+        }
+    }
+    /// The target of the link clicked on the last show, as written, in any Markdown the
+    /// view draws: the root file, mapped elements' content and `<markdown>` elements.
+    /// Whether it also opened follows [`Builder::markdown_options`].
+    #[cfg(feature = "markdown")]
+    pub fn clicked_link(&self) -> Option<&str> {
+        self.clicked_link.as_deref()
+    }
+    /// Scrolls the Markdown root file to the heading with `slug`, from
+    /// [`markdown::Doc::headings`](crate::markdown::Doc::headings), the next time the
+    /// view is shown in the viewport of `ctx`. The view must be in a scroll area. A
+    /// clicked `[link](#slug)` does the same unless [`Builder::markdown_options`] turns
+    /// anchors off.
+    #[cfg(feature = "markdown")]
+    pub fn scroll_to_heading(&self, ctx: &egui::Context, slug: &str) {
+        let id = markdown::instance_doc_id(self.instance.with(ctx.viewport_id()));
+        crate::markdown::scroll_to_heading(ctx, id, slug);
+    }
     /// Queue a replacement of the root file for the next frame; its imports are read
     /// again too. Invalid replacements preserve the current tree.
     pub fn replace(&mut self, text: impl Into<String>) {
         self.pending = Some(source::Candidate {
-            parsed: self.loader.bundle(&self.file, text.into(), &mut vec![]),
+            parsed: self.resolver.bundle(&self.file, text.into(), &mut vec![]),
         });
     }
     pub fn show(&mut self, ui: &mut egui::Ui, theme: &Theme, state: &mut S) {
@@ -222,6 +379,8 @@ impl<S: 'static> View<S> {
                         &self.validators,
                         &self.lists,
                         &self.widgets,
+                        &self.enums,
+                        &self.package_scopes,
                     )
                     .map_err(|m| Error::at(&self.file, "", 0, m))?
                     .compile(&bundle)
@@ -271,6 +430,14 @@ impl<S: 'static> View<S> {
             validators: &self.validators,
             forms: vec![],
             invalid: false,
+            #[cfg(feature = "markdown")]
+            elements: vec![],
+            #[cfg(feature = "markdown")]
+            markdown_options: self.markdown_options,
+            #[cfg(feature = "markdown")]
+            clicked_link: None,
+            windows: vec![],
+            window_open: false,
         };
         render::render(
             &self.root,
@@ -289,8 +456,14 @@ impl<S: 'static> View<S> {
             lost_now,
             rects_now,
             focus_within_now,
+            #[cfg(feature = "markdown")]
+            clicked_link,
             ..
         } = runtime;
+        #[cfg(feature = "markdown")]
+        {
+            self.clicked_link = clicked_link;
+        }
         self.rects = rects_now;
         self.focus_within = focus_within_now;
         self.runtime_error = runtime_error;

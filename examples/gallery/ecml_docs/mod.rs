@@ -50,6 +50,7 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         | EcmlTopic::Text
         | EcmlTopic::Button
         | EcmlTopic::IconButton
+        | EcmlTopic::Link
         | EcmlTopic::SegmentedControl
         | EcmlTopic::Select
         | EcmlTopic::Slider
@@ -59,6 +60,7 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         | EcmlTopic::Drawer
         | EcmlTopic::Progress
         | EcmlTopic::Icon
+        | EcmlTopic::Avatar
         | EcmlTopic::TextEdit
         | EcmlTopic::Switch
         | EcmlTopic::Checkbox
@@ -66,6 +68,7 @@ pub fn example(topic: EcmlTopic) -> Option<(&'static str, &'static str)> {
         | EcmlTopic::Frame
         | EcmlTopic::Card
         | EcmlTopic::ScrollArea
+        | EcmlTopic::VirtualList
         | EcmlTopic::Separator
         | EcmlTopic::Conditionals
         | EcmlTopic::Styling
@@ -143,6 +146,7 @@ pub enum Demo {
     Text,
     Button,
     IconButton,
+    Link,
     SegmentedControl,
     Select,
     Slider,
@@ -152,6 +156,7 @@ pub enum Demo {
     Drawer,
     Progress,
     Icon,
+    Avatar,
     TextEdit,
     Switch,
     Checkbox,
@@ -159,6 +164,7 @@ pub enum Demo {
     Frame,
     Card,
     ScrollArea,
+    VirtualList,
     Separator,
     Todos,
     Projects,
@@ -172,7 +178,7 @@ pub enum Demo {
     TextEvents,
 }
 impl Demo {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 34] = [
         Self::Counter,
         Self::Todos,
         Self::Projects,
@@ -184,6 +190,7 @@ impl Demo {
         Self::Text,
         Self::Button,
         Self::IconButton,
+        Self::Link,
         Self::TextEdit,
         Self::TextEvents,
         Self::Switch,
@@ -197,10 +204,12 @@ impl Demo {
         Self::Drawer,
         Self::Progress,
         Self::Icon,
+        Self::Avatar,
         Self::Layout,
         Self::Frame,
         Self::Card,
         Self::ScrollArea,
+        Self::VirtualList,
         Self::Separator,
         Self::Template,
         Self::Slot,
@@ -212,6 +221,7 @@ impl Demo {
             EcmlTopic::Text => Self::Text,
             EcmlTopic::Button => Self::Button,
             EcmlTopic::IconButton => Self::IconButton,
+            EcmlTopic::Link => Self::Link,
             EcmlTopic::SegmentedControl => Self::SegmentedControl,
             EcmlTopic::Select => Self::Select,
             EcmlTopic::Slider => Self::Slider,
@@ -221,6 +231,7 @@ impl Demo {
             EcmlTopic::Drawer => Self::Drawer,
             EcmlTopic::Progress => Self::Progress,
             EcmlTopic::Icon => Self::Icon,
+            EcmlTopic::Avatar => Self::Avatar,
             EcmlTopic::TextEdit => Self::TextEdit,
             EcmlTopic::Switch => Self::Switch,
             EcmlTopic::Checkbox => Self::Checkbox,
@@ -228,6 +239,7 @@ impl Demo {
             EcmlTopic::Frame => Self::Frame,
             EcmlTopic::Card => Self::Card,
             EcmlTopic::ScrollArea => Self::ScrollArea,
+            EcmlTopic::VirtualList => Self::VirtualList,
             EcmlTopic::Separator => Self::Separator,
             EcmlTopic::Loops => Self::Todos,
             EcmlTopic::NestedLoops => Self::Projects,
@@ -252,6 +264,7 @@ impl Demo {
             Self::Text => "text.ecml",
             Self::Button => "button.ecml",
             Self::IconButton => "icon_button.ecml",
+            Self::Link => "link.ecml",
             Self::SegmentedControl => "segmented_control.ecml",
             Self::Select => "select.ecml",
             Self::Slider => "slider.ecml",
@@ -261,6 +274,7 @@ impl Demo {
             Self::Drawer => "drawer.ecml",
             Self::Progress => "progress.ecml",
             Self::Icon => "icon.ecml",
+            Self::Avatar => "avatar.ecml",
             Self::TextEdit => "text_edit.ecml",
             Self::Switch => "switch.ecml",
             Self::Checkbox => "checkbox.ecml",
@@ -268,6 +282,7 @@ impl Demo {
             Self::Frame => "frame.ecml",
             Self::Card => "card.ecml",
             Self::ScrollArea => "scroll_area.ecml",
+            Self::VirtualList => "virtual_list.ecml",
             Self::Separator => "separator.ecml",
             Self::Todos => "todos.ecml",
             Self::Projects => "projects.ecml",
@@ -287,6 +302,7 @@ impl Demo {
             Self::Text => include_str!("templates/text.ecml"),
             Self::Button => include_str!("templates/button.ecml"),
             Self::IconButton => include_str!("templates/icon_button.ecml"),
+            Self::Link => include_str!("templates/link.ecml"),
             Self::SegmentedControl => include_str!("templates/segmented_control.ecml"),
             Self::Select => include_str!("templates/select.ecml"),
             Self::Slider => include_str!("templates/slider.ecml"),
@@ -296,6 +312,7 @@ impl Demo {
             Self::Drawer => include_str!("templates/drawer.ecml"),
             Self::Progress => include_str!("templates/progress.ecml"),
             Self::Icon => include_str!("templates/icon.ecml"),
+            Self::Avatar => include_str!("templates/avatar.ecml"),
             Self::TextEdit => include_str!("templates/text_edit.ecml"),
             Self::Switch => include_str!("templates/switch.ecml"),
             Self::Checkbox => include_str!("templates/checkbox.ecml"),
@@ -303,6 +320,7 @@ impl Demo {
             Self::Frame => include_str!("templates/frame.ecml"),
             Self::Card => include_str!("templates/card.ecml"),
             Self::ScrollArea => include_str!("templates/scroll_area.ecml"),
+            Self::VirtualList => include_str!("templates/virtual_list.ecml"),
             Self::Separator => include_str!("templates/separator.ecml"),
             Self::Todos => include_str!("templates/todos.ecml"),
             Self::Projects => include_str!("templates/projects.ecml"),
@@ -380,6 +398,7 @@ impl EcmlDocs {
                         .collect(),
                 })
                 .collect(),
+                rows: (1..=10_000).collect(),
                 next_id: 200,
                 filter: "all".into(),
                 ..Default::default()

@@ -1,0 +1,39 @@
+[package]
+name = "egcpkg_dnd"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Drag, drop and sort for egui_component, from Rust and from ECML templates."
+repository = "https://github.com/March-mitsuki/egui_component"
+# Publishing waits for an egui_component release with ecml::Package.
+publish = false
+
+[features]
+default = ["ecml"]
+# The ECML package: `package()` and the files under ecml/.
+ecml = ["egui_component/ecml"]
+
+[dependencies]
+egui_component = { path = ".." }
+egui = "0.37"
+
+[dev-dependencies]
+# The examples draw lucide icons, such as the kanban's grip.
+egui_component = { path = "..", features = ["lucide_icon"] }
+egui_extras = { version = "0.37", features = ["svg"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+eframe = "0.37"
+
+[[example]]
+name = "kanban"
+path = "examples/kanban/main.rs"
+required-features = ["ecml"]
+
+[[example]]
+name = "rust_list"
+path = "examples/rust_list.rs"
+
+[[example]]
+name = "long_list"
+path = "examples/long_list.rs"

@@ -1,0 +1,22 @@
+<!-- Block quotes, and GitHub alerts such as > [!TIP] with a title. -->
+import type { BlockQuote } from "egui_component/markdown.ecml"
+import type { Alert } from "egui_component"
+import Title from "gallery/alert_title.ecml"
+define Props {
+  ..BlockQuote
+}
+define Slots {
+  default,
+}
+<frame inner_margin.left="16" inner_margin.right="16" inner_margin.top="12"
+       inner_margin.bottom="12" corner_radius="12"
+       :fill="kind == Alert::Warning || kind == Alert::Caution ? $theme.colors.orange.l0 : $theme.colors.primary.l0">
+  <layout item_spacing.y="4.0" take_available_width>
+    <Title e-if="kind == Alert::Note" name="note" />
+    <Title e-else-if="kind == Alert::Tip" name="tip" />
+    <Title e-else-if="kind == Alert::Important" name="important" />
+    <Title e-else-if="kind == Alert::Warning" name="warning" />
+    <Title e-else-if="kind == Alert::Caution" name="caution" />
+    <slot />
+  </layout>
+</frame>

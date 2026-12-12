@@ -59,8 +59,12 @@ arbitrary fields or callable Rust functions through strings.
 | `src/ecml/template/tags.rs` | Built-in tags, one arm each |
 | `src/ecml/template/containers.rs` | Tags with rules of their own for children: dialog, drawer, form, field and choices |
 | `src/ecml/template/components.rs` | Imported components, props and slots, and Rust widgets (`x-` tags) |
-| `src/ecml/source.rs` | Sources, import resolution into a bundle of files, and native background polling of every file |
-| `style_macros/src/ecml.rs` | `ecml::source!`: finds the imported files at compile time and embeds them in release and WASM builds |
+| `src/ecml/source.rs` | Sources, import resolution (the application's files and each package's) into a bundle of files, and native background polling of every file |
+| `src/ecml/package.rs` | `Package` and flattening the registered packages and their dependencies |
+| `src/ecml/markdown.rs` | With `markdown`: reading a `.md` root (front matter imports, ECML elements, previews, `file=` blocks), the elements `markdown_element` maps and their props |
+| `src/ecml/template/markdown.rs` | With `markdown`: compiling a `.md` root's ECML and the instances of mapped components |
+| `src/ecml/runtime/markdown.rs` | With `markdown`: drawing the document with its ECML in place |
+| `style_macros/src/ecml.rs` | `ecml::source!`, `ecml::sources!` and `ecml::package!`: find the files at compile time and embed them in release and WASM builds |
 | `src/ecml/tests.rs` | Grammar, binding, layout, interaction, identity and reload regression tests |
 
 The pipeline is source → parsed files (a bundle: the root and everything it
@@ -95,24 +99,35 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
   not imply nested application-state binding or automatic Rust reflection.
 - Use `e-` for directives, `:` for dynamic properties and `@` for events. Current
   expressions are registered names, text interpolation, conditions (`true`,
-  `false`, `!`, `&&`, `||`, `$contains_pointer.<id>`, `$contains_focus.<id>`), and `cond ? value : value`
-  in styling attributes (see Dynamic styling). Computations belong in Rust getters.
+  `false`, `!`, `&&`, `||`, comparisons, `$contains_pointer.<id>`,
+  `$contains_focus.<id>`), `name.unwrap_or(value)`, and `cond ? value : value` in
+  styling attributes (see Dynamic styling). Simple tests belong in the template;
+  computations belong in Rust getters.
+- Expressions follow Rust in meaning and names, and markup in spelling. As in
+  Rust: types are strict with no conversions, nothing is truthy, the one method is
+  Rust's `unwrap_or`, and `==` binds tighter than `&&` and `||`. As markup:
+  keywords are lowercase (`true`, `false`, `none`), text is in single quotes, and
+  a value is chosen with `cond ? a : b`. A value given where an `Option` is
+  expected is taken as `Some` of it, so templates never write `Some(...)`. New
+  syntax keeps both rules.
 - Reject unknown tags/attributes, duplicates, invalid values, unresolved names
   and type/capability mismatches. Never silently ignore unsupported syntax or
   perform lossy conversions.
 
 The custom grammar requires one root and quoted attribute values; only `e-else`,
-`#name` and the bool shorthand (below) are written without a value. Before the root
+`e-pre`, `#name` and the bool shorthand (below) are written without a value. Before the root
 come only comments, `import` lines and `define` blocks (see Components). It
 supports self-closing elements, text, comments, and five named entities
 (`amp`, `lt`, `gt`, `quot`, `apos`). As in HTML, an `&` that does not start
-`&name;` is literal, so conditions write `a && b` without escaping. Names use ASCII segments starting with a letter
+`&name;` is literal, so conditions write `a && b` without escaping. `<markdown>`'s
+content is raw text, as with HTML's `<script>`: it runs to `</markdown>` with no
+elements and no entities. Names use ASCII segments starting with a letter
 or underscore, followed by letters, digits, underscores or hyphens; attribute
 paths may join segments with dots, with optional `:`/`@`/`#` prefixes; among tag
 names only a Rust widget's `x-alias.name` has dots. `true`, `false` and `none` are
 reserved literals: registered bindings, handlers, lists and widgets, and `e-for`
-aliases, cannot use them. A file and everything it imports are
-limited to 256 KiB together, 256 files, and 64 element levels per file. Errors carry file, line and column;
+aliases, cannot use them. A file is limited to 256 KiB and 64 element levels, and
+a file and everything it imports, packages included, to 256 files. Errors carry file, line and column;
 text interpolation errors currently point to the containing element.
 
 ### Bool shorthand
@@ -127,8 +142,8 @@ text interpolation errors currently point to the containing element.
   default to true (such as `auto_shrink`) still need `="false"` to turn off, and
   `name="true"` and `name="false"` keep working.
 - Only bool targets take the shorthand: built-in bool attributes, component props
-  declared as `bool`, and Rust widget props declared as `bool` or `Option<bool>`
-  (where it means `Some(true)`). On any other attribute a missing value is a load
+  declared as `bool` or `Option<bool>`, and Rust widget props declared as `bool`
+  or `Option<bool>` (for an `Option<bool>` it means `Some(true)`). On any other attribute a missing value is a load
   error. `:name`, `@event`, `e-model`, `e-for`, `e-if`, `e-else-if` and `id` always
   take a value; `e-else` and `#name` are unchanged.
 - The parser records whether a value was written, so the shorthand differs from
@@ -240,7 +255,7 @@ a getter returning a value and an owned-value setter; the getter either clones a
 field or computes a value (such as "all done", whose setter applies to every row),
 so reads cost one clone at most, as before, since a `Value` owns its data; `.bind()` registers a read-only getter;
 `.on()` registers an explicit handler. Validate types without evaluating getters.
-Current values are String, bool, i8, u8, i32, i64, f32 and icons
+Current values are String, bool, i8, u8, i32, i64, u64, f32 and icons
 (`egui::ImageSource<'static>`, such as `icon::lucide::HEART`; see Icons). Each keeps
 its Rust type, with no coercion between them (see Numbers); editable controls accept String for
 text_edit, f32 for slider and bool for switch and checkbox. Getters are evaluated on demand without dependency
@@ -300,6 +315,26 @@ becomes a `compile_error!` in the embedding branch only, and a native debug buil
 reports the same problem at load through the usual error path. The macro
 packages resources, not semantic validation: `.load()` still parses/validates at
 runtime. Initial errors return `Error`; no startup error placeholder exists.
+
+`ecml::package!("dir")` does the same for a package (see "Packages"): it resolves
+`dir` against the package crate's own `CARGO_MANIFEST_DIR`, since it expands in
+that crate, and names the package `env!("CARGO_CRATE_NAME")`. Native debug builds
+get `Package::dir`, read from the folder and hot reloaded like the application's
+files, even from Cargo's registry; release and WASM builds get `Package::inline`
+with every `.ecml` file under `dir` embedded. `source!` skips `package/path`
+imports: each package embeds its own files.
+
+With the `markdown` feature `source!` also takes a `.md` file: it follows the front
+matter's `import` lines and embeds the `file=` blocks' files, which it does not
+scan.
+
+`ecml::sources!("dir")` is `source!` for every `.ecml` and `.md` file under `dir`,
+for applications that load many files by path, such as a documentation site's
+pages. Native debug builds get a `Sources` over the folder: `get(path)` returns
+`Source::file` when the file exists, so new files need no rebuild. Release and WASM
+builds embed every file each of them needs, found as `source!` finds them, once,
+with a table of which files each one needs; `get` builds a `Source::inline` with
+just those. `paths()` lists the `.ecml` and `.md` files, relative to `dir`.
 
 `Source::inline` (plus `with_import` for the files it imports) and native
 `Source::file` provide explicit overrides. Inline names are normalized paths, and
@@ -398,7 +433,7 @@ this document first.
   a template error takes precedence in `last_error()`. Rows are type-erased
   internally (`dyn Any`), and keys are cloned into an `Rc` for buffered writes and
   row events.
-- No virtualization; scrolling long lists belongs to a separately specified `scroll_area`.
+- A loop inside `<virtual_list>` draws only the rows near the view; see Virtual list.
 
 ### Identity
 
@@ -483,12 +518,13 @@ to that registration exactly as `group.name` resolves to a row binding.
 
 - `e-if` and `e-else-if` take a condition, exactly like `:disabled`:
   `cond := all ("||" all)*`, `all := term ("&&" term)*`, where a term is `true`,
-  `false`, a registered bool (root or `alias.name`), `$contains_pointer.<id>` or
-  `$contains_focus.<id>`, optionally negated with `!`. Literals let `e-if="false"`
+  `false`, a registered bool (root or `alias.name`), `name.unwrap_or(false)` on an
+  `Option<bool>`, `$contains_pointer.<id>` or `$contains_focus.<id>`, optionally
+  negated with `!`, or a comparison (see "Comparisons and unwrap_or"). Literals let `e-if="false"`
   switch a branch off while editing, and make `:disabled="true"` equal to
   `disabled="true"`. `&&` binds tighter and
-  there are no parentheses; `!` applies to one term. Comparisons and other
-  computations belong in Rust `bind` getters. `e-else` is the only bare attribute in the
+  there are no parentheses; `!` applies to one term, not to a comparison (write
+  `!=`). Other computations belong in Rust `bind` getters. `e-else` is the only bare attribute in the
   grammar and takes no value.
 - `e-else-if` and `e-else` must directly follow an `e-if` or `e-else-if` sibling
   element; comments may sit between them. A chain renders at most its first true
@@ -522,11 +558,61 @@ component's tag, `<template #name>` fills that component's slot instead (see
 Components). Unlike HTML's `<template>`, its content is always drawn. There is no
 `<>` shorthand.
 
+## Comparisons and unwrap_or
+
+```html
+<frame e-if="kind == 'warning'" ...><slot /></frame>
+<text e-if="count >= 10 && name != ''">{{ name }}: {{ count }}</text>
+<text e-if="task == none">{{ title.unwrap_or('Untitled') }}</text>
+<button :width="width.unwrap_or(96.0)">Open</button>
+```
+
+- A comparison is `a op b` with `op` one of `==`, `!=`, `<`, `<=`, `>`, `>=`. Each
+  side is a name (a binding, row binding or prop, `unwrap_or` included) or a
+  literal: `'text'`, a number, `true`, `false` or `none`; at least one side is a
+  name. Like Rust, `a < b < c` is an error (join with `&&`), and quoted text may
+  hold `||`, `&&`, `?` and the operators.
+- Both sides have one type, with no conversions: `String` with `String`, a number
+  with the same number type (a literal takes the other side's type, `count == 5`
+  for an `i32`, and must fit it), `bool` with `bool`. Icons are not compared.
+- `==` and `!=` take an `Option` side: against `none`, or a value of its type,
+  which is taken as `Some` of it (`kind == 'tip'` is false while `kind` is none),
+  or another `Option`. `none` against a side that is not an `Option` is an error:
+  it is never none.
+- `<`, `<=`, `>` and `>=` take numbers and `String`s, ordered as Rust orders them
+  (text by bytes; `NaN` compares false). An `Option` side is an error rather than
+  Rust's "none is least": write `limit.unwrap_or(0) < 3`. Bools have no order here.
+- `name.unwrap_or(value)` is `Option::unwrap_or`: the value, or `value` while it is
+  none, with the `Option`'s type. `value` is a literal of that type; computed
+  defaults belong in a Rust getter. It goes wherever a value of that type goes:
+  interpolation, `:` attributes, props, comparisons, and conditions for an
+  `Option<bool>`. On a name that is not an `Option` it is an error, and it is
+  ECML's only method: any other call is an error.
+
 Compile-time errors, with location: `e-else`/`e-else-if` without a preceding
 conditional sibling, or on the root; a value on `e-else`; an empty, unknown or
 non-bool condition; several conditional directives on one element; a
 conditional directive together with `e-for`; any other attribute or text on a
 template.
+
+## Escaping interpolation and e-pre
+
+```html
+<text>Write \{{ name }} to show a name</text>    <!-- Write {{ name }} to show a name -->
+<text>C:\\{{ dir }}</text>                       <!-- C:\ and then dir -->
+<text e-pre>{{ not interpolated }}</text>
+```
+
+- Backslashes right before `{{` escape it, as in Handlebars: each pair is one
+  backslash, and an odd one left over makes the `{{` literal. So `\{{` is `{{`
+  and `\\{{ x }}` is a backslash and then `x`. Backslashes anywhere else are
+  text. This holds wherever text interpolates: text content, text attributes,
+  String prop constants, `<markdown>` content, and `'text'` in `:` attributes,
+  where the quotes unescape first, so `'\\{{'` is `{{`.
+- `e-pre`, like Vue's `v-pre`, keeps an element's text content as written: no
+  interpolation and no escapes. It takes no value and only goes on elements with
+  text content (`text`, `button`, `link`, `checkbox`, `choice`, `markdown`); its
+  attributes and directives still work.
 
 ## Components (import, props and slots)
 
@@ -553,7 +639,9 @@ define Slots {
 
 - `import Name from "./path.ecml"`: one per line, no semicolon. Paths are relative
   to the importing file and start with `./` or `../`; they are resolved
-  lexically (no symlink resolution), so each file has one name. The name is the
+  lexically (no symlink resolution), so each file has one name. A path that
+  starts with a package name instead, as in `"egcpkg_dnd/draggable.ecml"`, names
+  a file of a registered package (see "Packages"). The name is the
   author's choice, any tag name not built in (`BUILT_INS` in `template/registry.rs`), and
   is not normalized or tied to the file name. A name imported twice in one file is
   an error.
@@ -564,15 +652,17 @@ define Slots {
   `View::show` passes no props and fills no slots.
 - A prop is `name: Type` with an optional `= literal` default; props without one
   are required. Types are explicit, as in Rust: `String`, `bool`, `i8`, `u8`,
-  `i32`, `i64`, `f32`, `icon`, `Color` (a `$theme.colors.<scale>`, as button's
+  `i32`, `i64`, `u64`, `f32`, `icon`, `Color` (a `$theme.colors.<scale>`, as button's
   `color` takes; `theme::Color` in Rust), `Color32` (one `$theme` color), `&mut T`
-  (a writable value for `e-model`), `fn()` (a handler), `Row<list>` and
-  `List<list>` (a row of, or a whole, registered list; child lists are written
-  `Row<projects.tasks>`). Defaults are literals of scalar and color types only.
+  (a writable value for `e-model`), `fn()` (a handler), `Validator` (a validator,
+  for `<field validate>`), `Row<list>` and `List<list>` (a row of, or a whole,
+  registered list; child lists are written `Row<projects.tasks>`), and `Option<T>`
+  (see below). Defaults are literals of scalar and color types only.
   `:` is reserved for types; a later optional annotation form needs no new syntax.
 - Callers pass a constant with `name="..."` (text interpolates) and anything else
-  with `:name="..."`. A `:` value is one name or literal: conditions are accepted
-  for `bool` props, and other computations belong in Rust binds. `@` attributes on
+  with `:name="..."`. A `:` value is one name (`unwrap_or` included) or literal:
+  conditions are accepted for `bool` and `Option<bool>` props, and other
+  computations belong in Rust binds. `@` attributes on
   an instance are errors; handlers are `fn()` props.
 - Props are aliases resolved at compile time, not copies. A `&mut` prop is the
   caller's writable path, a `fn()` prop the caller's handler, a `Row` prop the
@@ -582,6 +672,44 @@ define Slots {
   is passed (against the caller's registrations) and where it is used (against the
   declared type). `Row`/`List` types compare by the registered list, so a row of
   `projects.tasks` is not a `Row<todos>`.
+- A `Validator` prop is the caller's validator: a registered one, a row's
+  (`:rule="todo.title_ok"`, checked against the caller's row) or another
+  `Validator` prop, always passed by name with `:rule="..."`. The component uses
+  it only in `<field validate="rule">` or passes it on. Its signature is fixed,
+  `Result<(), String>` as `.validator` and `FormUi::field` take, so the type is a
+  name rather than a function type the author could vary.
+- `Option<T>` props follow "Optional values and none": the prop is an optional
+  target for its caller and an `Option` value inside the component. `T` is
+  `String`, `bool`, a number type, `icon`, `fn()` or `Validator`; colors (use a
+  default), `&mut`, `Row` and `List` are rejected.
+  - The caller may leave it out or pass `:name="none"`; it takes no `= default`,
+    since left out it is none. A `T` value, literal or binding is wrapped in
+    `Some`, and an `Option<T>` binding passes as it is. An `Option<bool>` takes a
+    condition, or written alone (`<Item task />`) means `Some(true)`.
+  - Inside, it goes only where an `Option` binding may: optional attributes, Rust
+    widget `Option<T>` props and other `Option` props. An `Option<fn()>` goes on
+    events (`@click="on_click"`; none draws no handler) and an `Option<Validator>`
+    on `validate` (none leaves the field unvalidated, so it need not be inside a
+    `<form>`). Interpolation, conditions, required attributes, Rust widget
+    handlers and `Validator` props reject them as they are: compare one with
+    `none` or a value, or give it a value with `unwrap_or` (see "Comparisons and
+    unwrap_or"). An `Option<bool>` is none, true or false, so it is never a
+    condition itself: write `task == true` or `task.unwrap_or(false)`.
+  - Unset props are known at compile time, so they cost nothing at runtime: the
+    attribute, event or `validate` is simply absent. Only an `Option` binding is
+    decided per pass, as on any optional attribute.
+
+```html
+define Props {
+    label: String,
+    value: &mut String,
+    rule: Option<Validator>,
+    placeholder: Option<String>,
+}
+<field :label="label" validate="rule">
+    <text_edit e-model="value" :placeholder="placeholder" />
+</field>
+```
 - Scope: a frame (the root file, or one instance) sees its own props, then the
   View's registrations. Props shadow registrations; loop aliases may not collide
   with either. Loop aliases and `$contains_*` ids resolve only in the frame that
@@ -619,6 +747,166 @@ define Slots {
   instances take `e-for`, the conditional directives, `id` and `visible`.
 
 
+## Types: enums and type files
+
+Templates name types the way Rust does. Enums are always Rust enums: the
+application, a package or egui_component registers them. Type files, written in
+ECML, hold named sets of props. A type is resolved where it is defined; a name a
+file writes is resolved in that file, as Rust's `use` works.
+
+```rust
+// In the package crate egcpkg_badge
+#[derive(Clone, Copy, PartialEq, ecml::Enum)]
+pub enum Tone { Neutral, Info, Warning, Danger }
+
+pub fn package<S: 'static>() -> Package<S> {
+    ecml::package!("ui").enum_type::<Tone>()
+}
+```
+
+```html
+<!-- egcpkg_badge/ui/types.ecml: a type file, with no root element -->
+define type BadgeProps {
+  tone: Tone = Tone::Neutral,
+  label: String,
+  icon: Option<icon>,
+  on_dismiss: Option<fn()>,
+}
+```
+
+```html
+<!-- egcpkg_badge/ui/badge.ecml: the package's files see Tone without an import -->
+import type { BadgeProps } from "./types.ecml"
+define Props { ..BadgeProps }
+<frame :fill="tone == Tone::Danger ? $theme.colors.red.l1 : $theme.colors.bg.accent">
+  <text>{{ label }}</text>
+</frame>
+```
+
+```rust
+// In the application
+#[derive(Clone, Copy, PartialEq, ecml::Enum)]
+enum Status { Draft, Published, Archived }
+
+struct State { status: Status, level: egcpkg_badge::Tone, count: u64 }
+
+View::<State>::builder()
+    .enum_type::<Status>()
+    .package(egcpkg_badge::package())
+    .bind("status", |s| s.status)
+    .bind("level", |s| s.level) // Tone is exported by a registered package
+```
+
+```html
+<!-- ui/alert_badge.ecml, in the application -->
+import Badge from "egcpkg_badge/badge.ecml"
+import type { BadgeProps } from "egcpkg_badge/types.ecml"
+import type { Tone } from "egcpkg_badge"
+define Props { ..BadgeProps, count: u64 }
+<layout>
+  <Badge :tone="tone" :label="label" :icon="icon" :on_dismiss="on_dismiss" />
+  <text e-if="tone == Tone::Danger">{{ count }}</text>
+</layout>
+```
+
+**Rust enums**
+
+- `#[derive(ecml::Enum)]` accepts an enum whose variants have no fields, without
+  generics, and implements the `ecml::Enum` trait: the type's name, its variant
+  names, and the conversion to and from a variant. The type then works wherever a
+  value type does: `bind`, `model`, row bindings, `Option<T>`, Rust widget props
+  and models (`.prop::<Status>("status")`, `cx.prop::<Status>("status")`).
+- Templates cannot define enums. A variant set that only templates use, such as a
+  component's tone, is a Rust enum too, so every enum is one type that bindings,
+  Rust widgets and templates share. `define enum` is an error that says so.
+- `Builder::enum_type::<T>()` registers an enum under its Rust name for the
+  application's files, which see it without an import, as a prelude.
+- `Package::enum_type::<T>()` registers one for a package: the package's files see
+  it without an import, and it is the package's export, which other files import
+  with `import type { T } from "<package>"`.
+- egui_component registers its own enums, such as `Alert` with the `markdown`
+  feature, as the package `egui_component`: `import type { Alert } from
+  "egui_component"`.
+- A binding, row binding or widget whose type is an enum must use one the
+  application registers or a registered package exports; otherwise loading fails
+  with an error naming `enum_type`. A package's widgets use the package's own
+  enums. Two different enums of one name in one scope are an error, and so is
+  registering one twice.
+
+**Names in scope**
+
+- A file sees: its scope's registered enums (the application's, or its package's),
+  the types it imports with `import type`, and nothing else. Mapped Markdown
+  components are files of their own scope, which registers no enums, so they
+  import what they name.
+- `import type { A, B } from "path"`: with a file path (relative, or
+  `"<package>/path.ecml"`), the `define type`s of a type file; with a package name
+  alone (`"egcpkg_badge"`, `"egui_component"`), the enums that package registers.
+  `import type { Size as BadgeSize } from "egcpkg_badge"` renames one, as Rust's
+  `use a::Size as BadgeSize` does, when two packages export one name. Importing a
+  name the target does not define or export, a type into a component's tag
+  position, or a component with `import type` is an error. The braces may span
+  lines; the path follows on the line of `}`. No package may be named
+  `egui_component`.
+- Types are resolved where they are defined. A `define type` field's type, and a
+  component's prop type, are the defining file's, so `..BadgeProps` gives a prop of
+  type `Tone` to a file that never names `Tone`, and passing `:tone="tone"` on
+  needs no import. A file imports `Tone` only to write it: `Tone::Danger`, `tone:
+  Tone`, `Option<Tone>`.
+
+**Type files**
+
+- A type file is an `.ecml` file without a root element: only comments, `import
+  type` lines and `define type` blocks. Every type in it is exported. A `define
+  type` in a file with a root element is an error, so a component file is always
+  just a component, and type files need no `export` keyword.
+- `define type Name { field: Type, ... }`: a named set of props, written like
+  `define Props`, with the same types and defaults. It is a shape, not a value:
+  there are no struct values, and `item.field` is never a type's field.
+
+**Props**
+
+- `define Props { ..BadgeProps, count: u64 }` spreads a `define type` into the
+  props, as Rust's struct update syntax writes `..base`; spreads and fields may
+  mix, and a name that appears twice is an error. A whole type is used the same
+  way, `define Props { ..BadgeProps }`; there is no `define Props = T`.
+- A prop's type may be any enum in scope, and `Option` or `&mut` of it.
+- A caller still passes props one by one; passing all of a component's props on at
+  once, as Vue's `v-bind="$props"`, is not planned for now.
+
+**Values**
+
+- A variant is written as in Rust, `Status::Published`, and has its enum's type:
+  `Status` and `Tone` never compare, and `Status::Pending` for a variant that does
+  not exist is an error listing the variants.
+- Enums take `==` and `!=`, with no order. `Option<E>` compares with `none` and a
+  variant, and `unwrap_or(E::X)` gives a default. Variants go wherever a value of
+  their type does: props (`tone="Tone::Warning"`, or `:tone="..."` for a name or
+  `none`) and Rust widget props. Like other props, an enum prop takes one value;
+  choose between values in a Rust getter.
+- An enum is never shown as text: `{{ status }}` is an error, as an icon is. Branch
+  with `e-if`, or return text from a Rust getter.
+- Built-in attributes keep their words: `size="sm"` is not an enum.
+
+**Built-in types**
+
+- With the `markdown` feature, egui_component exports the Rust enum
+  `markdown::Alert` (`Note`, `Tip`, `Important`, `Warning`, `Caution`) as
+  `import type { Alert } from "egui_component"`, and the type file
+  `egui_component/markdown.ecml` holds the props of each mapped Markdown element;
+  see MARKDOWN_DESIGN.md.
+
+**Not planned for now**: enums defined in templates, `match`, enum variants with
+fields, struct values, generics, ordering enums, enums for built-in attributes,
+and passing all props on at once.
+
+**Phases.** All three are implemented. 1: Rust enums (derive,
+`Builder::enum_type`, `Package::enum_type`, values, comparisons, props and widget
+props). 2: type files, `define type`, `import type` (type files, package exports,
+`as`), spreads, and the built-in `Alert`. 3: Markdown mapping by
+`markdown::ElementKind`, with props that follow `markdown::Element` and the type
+file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
+
 ## Dynamic styling
 
 ```html
@@ -642,8 +930,9 @@ define Slots {
   start with a `$` name such as `$contains_pointer`. The value chosen when a condition holds is a single value;
   chaining happens in the else position and the first true condition wins. Bool
   attributes (`underline`, `strikethrough`, `disabled`) take `true`/`false` or,
-  as `:name`, a condition directly. There is no arithmetic, comparison or call;
-  computations belong in Rust `bind` getters.
+  as `:name`, a condition directly. Conditions may compare and values may be
+  `name.unwrap_or(value)` (see "Comparisons and unwrap_or"); there is no
+  arithmetic or other call, and computations belong in Rust `bind` getters.
 - `$theme` is reserved. Its paths mirror the Rust `Theme` fields:
   `$theme.colors.<scale>.<foreground|l0..l9>` and
   `$theme.colors.<bg|fg>.<base|subtle|accent>` are colors, and
@@ -676,6 +965,10 @@ define Slots {
     `frame.` with frame's attributes; dialog `width`, `height`; drawer `side`,
     `width`, `animation_duration`;
   - icon `color`, a theme color like text's;
+  - avatar `size` (`sm`, `md`, `lg`, default `md`);
+  - link `open` (`same_tab`, `new_tab`, `none`, default `same_tab`), `variant`
+    (`text`, `subtle`, or a button's `solid`, `surface`, `outline`, `ghost`, default
+    `text`), `color`, a color scale, and for button variants `size`;
   - layout `main_wrap`, `main_justify`, `cross_justify`,
     `take_available_width`, `take_available_height` and `disabled`;
   - the numeric attributes: layout sizes, `item_spacing.x`, `item_spacing.y` and
@@ -684,7 +977,8 @@ define Slots {
     icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider
     `min`, `max`, `step`, `width`;
   - the text attributes `placeholder`, `aria_label`, `tooltip`,
-    `password_toggle_aria_label`, field's `label`, and text's `font_family`
+    `password_toggle_aria_label`, field's `label`, avatar's `name` and `url`, link's `href`,
+    and text's `font_family`
     (also `label_style.font_family`);
   - every `Style` field attribute (see Style fields).
 
@@ -753,7 +1047,7 @@ define Slots {
     `height`, `padding_x`, `corner_radius`, `text_size`, `icon_size`, `gap`,
     `palette.*` (an `InputPalette`, where focus is the open popup),
     `arrow_icon_size`, `arrow_icon_color`, `popup_gap` and `popup_frame.*`;
-  - progress: `track_color`, `fill_color`; slider: `height`, `track_height`,
+  - avatar: `bg_color`, `text_color`; progress: `track_color`, `fill_color`; slider: `height`, `track_height`,
     `thumb_radius`, `track_color`, `fill_color`, `thumb_color`; switch: `height`,
     `width`, `on_bg`, `off_bg`, `knob_color`; checkbox: `box_size`,
     `corner_radius`, `checked_bg`, `border_color`, `check_color`, `gap`.
@@ -787,6 +1081,9 @@ Rust code would:
   the attribute, until a later pass reads a valid value.
 - There is no arithmetic. Compute values in Rust and bind the result; a template
   only picks between literals and bindings with conditions.
+- No built-in attribute takes `i32`, `i64` or `u64`. They are value types for
+  bindings, props and Rust widget props, which interpolate, compare and pass them
+  on; a `u64` literal is nonnegative, so `-1` where one is expected fails to load.
 
 ## Text input events and focus
 
@@ -993,6 +1290,22 @@ View::<State>::builder()
   condition (see Dynamic styling).
 - An icon without `aria_label` is decorative and skipped by screen readers; with
   one it is read as an image. A progress bar's name is read with its percentage.
+- An avatar names itself with its required `name`, which maps to the `name`
+  parameter of `avatar::render`: read as an image, or as a button when `@click`
+  handles it. Its first letter is drawn until the optional `url`, any image URI
+  egui's loaders take, loads, or in place of an image that does not:
+
+  ```html
+  <avatar :url="m.avatar" name="{{ m.sender }}" size="sm" @click="m.open_profile" />
+  ```
+- A link is read as a link named by its text, or by `aria_label`, which is required
+  when it has none. Its required `href` maps to `link::render`'s `href`, and `open`
+  to `link::Options::open`: `none` opens nothing, for `@click` to route it. Without
+  `none`, `@click` runs as well as the link opens:
+
+  ```html
+  <link href="https://docs.rs/egui" open="new_tab" :icon_right="external_link">egui docs</link>
+  ```
 - Other elements reject it: text is read as itself, and layouts and templates
   draw no control. A visible label names its control through `<field>` (see Field),
   which also names a segmented_control's group; outside a field the group has no
@@ -1167,8 +1480,8 @@ segmented_control and select share these rules for their choices:
   traversal.
 - Validators are registered with `.validator(name, |s| -> Result<(), String>)`, and
   a row's with `RowBuilder::validator(name, |s, row| ...)`. They have their own
-  namespace, are used only by `validate`, and cannot be passed as props. Like
-  getters, they run every pass and must not have side effects.
+  namespace, are used only by `validate`, and reach components as `Validator`
+  props. Like getters, they run every pass and must not have side effects.
 - `<field validate="...">` must be inside a `<form>` (component expansions and slot
   contents count), or loading fails. The field goes through
   `FormUi::field_with_error`: the control is drawn, then the state is validated on
@@ -1284,10 +1597,67 @@ segmented_control and select share these rules for their choices:
   template's structure changes.
 - It returns the Response of the whole area, frame included, for
   `View::response`, `$contains_pointer` and `visible`. It has no events.
-- Programmatic scrolling (`Options::scroll_offset`) and egui's
-  `stick_to_bottom` are not supported yet: as bound values they would force the
-  position every frame, so they need one-shot commands. A Rust widget covers
-  them meanwhile.
+- `stick_to_bottom` maps to `Options::stick_to_bottom` and defaults to false;
+  it takes `:` conditions. While the view is at the bottom it stays there as the
+  content grows, in the same frame; scrolling up stops following and scrolling
+  back to the bottom resumes it. While following, a `<virtual_list>` inside does
+  not anchor: the bottom stays in view instead.
+- Wherever the area sets its offset itself (following, a request, a correction,
+  `Options::scroll_offset`), it stops egui's kinetic scrolling first, which would
+  otherwise carry the view away from that offset after a fling.
+- Its Response keeps one id every frame, so Rust can send it one-time requests
+  through `View::response(id)`: `scroll_area::scroll_to_bottom(ctx, response.id)`
+  scrolls it to the bottom the next time it is drawn. A template button runs a
+  handler, and the Rust handler code sends the request; ECML has no attribute
+  for it. Requests (`components::request`) are kept per id and request type, the
+  last one sent wins, and one not taken by the end of the next frame is dropped.
+- Scrolling to an offset (`Options::scroll_offset`) is not an attribute: as a
+  bound value it would force the position every frame. Like scrolling to the
+  bottom, it belongs in a request when it is needed.
+
+## Virtual list
+
+```html
+<scroll_area id="messages" max_height="480.0">
+    <virtual_list overscan="200.0" estimated_height="40.0">
+        <x-message e-for="message in messages" :text="message.text" />
+    </virtual_list>
+</scroll_area>
+```
+
+- It maps to `virtual_list::render`'s `Window`: the list reads the view from the
+  clip rect and draws only the rows near it; the rows out of view take their
+  space in one `add_space`, so the scrollbar spans them all. It is vertical only
+  and stacks rows top-down.
+- It virtualizes the `e-for` loops among its children, reached directly or
+  through transparent nodes: `template`, `slot` (so a component can wrap the
+  caller's loop) and `e-if`. Any other element between the list and a loop
+  takes the window, and that loop is drawn in full, as are children that are
+  not loops.
+- Rows are told apart by the loop's identity plus the row key. Each row's
+  height (cursor advance, item spacing included) is measured when drawn and
+  kept by that id; a row never drawn is estimated from the average of measured
+  rows, or `estimated_height` before any. Rows that leave the list are dropped
+  from the cache.
+- `overscan` (f32, default 120.0, at least 0.0) is how far past each edge of the
+  view rows are still drawn; `estimated_height` (f32, default 24.0). Both take
+  only constants.
+- `anchor` (default true, takes `:` conditions) keeps what is in view still when
+  rows above it change height, as CSS scroll anchoring does: a row measured for
+  the first time, or rows inserted at the top. Corrections inside the frame
+  move later rows; the rest scroll the surrounding `scroll_area` by whole
+  pixels, which applies it at the start of its next pass. Only this crate's
+  scroll area can be moved within a frame, so inside other scroll areas the
+  list does not anchor. When earlier rows were already drawn over the view, the
+  pass is discarded and redrawn with the correction.
+- The row holding keyboard focus is drawn even out of view, so it keeps focus.
+- A skipped row costs its key's identity hash and a cache lookup; it builds no
+  key, scope or widgets. It returns no Response and has no events.
+- Inside a `<scroll_area stick_to_bottom>` that follows the bottom, the list does
+  not anchor; while following it keeps the average of measured rows, so the
+  bottom the scroll area goes to stays where this pass found it.
+- Not supported: horizontal lists and `egcpkg_dnd`
+  sortables, which need every item drawn.
 
 ## Optional values and none
 
@@ -1320,13 +1690,15 @@ View::<State>::builder()
     `Some`, just as a writable path may be passed to a `T` prop.
   - An `Option<T>` binding may be used only on an optional target; it is never
     unwrapped, and using it on a required target is an error.
-  - `{{ }}` interpolation, `e-if` and condition terms reject `Option`. What to
-    show for no value, or whether it counts as true, is decided in the Rust
-    getter; ECML defines no implicit rule such as "none is false".
+  - `{{ }}` interpolation, `e-if` and condition terms reject an `Option` as it
+    is. ECML defines no implicit rule such as "none is false": the template says
+    what none means, with `== none`, a comparison with a value, or `unwrap_or`
+    (see "Comparisons and unwrap_or"), or the Rust getter decides. This is why
+    `Option<bool>` is allowed: none, true and false stay three values.
 - `.model()` may register an `Option<T>` too, but for now only select's
   `e-model` takes an `Option<String>` model (see Select); any other `e-model` or
-  `&mut` prop rejects an Option model. `Option<T>` in an ECML component's
-  `define Props` is left for later and will follow the same rules.
+  `&mut` prop rejects an Option model. ECML components declare `Option<T>` props
+  under the same rules (see "Components").
 
 ## Rust widgets (x- tags)
 
@@ -1396,15 +1768,25 @@ View::<State>::builder()
   belongs to Rust widgets alone and cannot collide with a built-in or a
   component. The parser must accept `.` in tag names (today only attribute names
   allow it).
-- Names are unique within a scope (the root, or the rows of one list); a
-  duplicate registration fails in `build`.
+- Names are unique within a scope (the root, the rows of one list, or one
+  package); a duplicate registration fails in `build`.
 
 ### Rust registration
 
 - `.widget(name, |w| w ... .show(f))`: `w` is a declaration builder.
-  `.prop::<T>(name)` and `.slots([...])` declare the interface and `.show(f)`
-  supplies the drawing function, returning the finished declaration. Without props
-  or slots, write `|w| w.show(f)`.
+  `.prop::<T>(name)`, `.model::<T>(name)`, `.handler::<H>(name)` and `.slots([...])`
+  declare the interface and `.show(f)` supplies the drawing function, returning
+  the finished declaration. Without props or slots, write `|w| w.show(f)`.
+  - `.prop::<T>` is a value, an ECML component's `T`.
+  - `.model::<T>` is a writable path, an ECML component's `&mut T`: `T` is a
+    String, bool or number, never an `Option`.
+  - `.handler::<H>` is the caller's handler: `H` is `fn()` or `Option<fn()>`, as
+    in an ECML component's `define Props`. A tag must pass a `fn()` and may leave
+    out an `Option<fn()>` or pass it `none`; a component's `Option<fn()>` prop
+    passes through, set or not.
+
+  Model and handler props let a widget change the caller's data without knowing
+  the state type, which a package's widgets need (see "Packages").
 - `f: Fn(&mut egui::Ui, &mut Cx<S>) -> egui::Response`. It is `Fn` rather than
   `FnMut`, so one widget may nest inside its own slot; use `Cell`/`RefCell` or egui
   memory for inner mutable state. `Cx` provides:
@@ -1414,15 +1796,32 @@ View::<State>::builder()
     and run with the event handlers after the traversal, in tree order, only in
     each frame's first pass, so a multi-pass frame never repeats them.
   - `theme() -> &Theme`: the theme passed to `View::show`.
-  - `prop::<T>(name) -> T`: the value the template passed. `T` must match the
-    declaration exactly (compared by `TypeId`); an undeclared name or a wrong type
-    is a bug in the Rust code and panics, naming the declared type.
+  - `prop::<T>(name) -> T`: the value the template passed, for a value or model
+    prop. `T` must match the declaration exactly (compared by `TypeId`); an
+    undeclared name or a wrong type is a bug in the Rust code and panics, naming
+    the declared type.
+  - `set::<T>(name, value)`: writes a model prop, as an `e-model` control writes
+    its binding: at once outside loops, buffered until the loop ends inside one,
+    and only in each frame's first pass.
+  - `call(name)`: runs a handler prop, like `@click`: after the traversal, in tree
+    order, only in each frame's first pass. An unset `Option<fn()>` runs nothing.
+  - `has_handler(name) -> bool`: whether the tag passed a handler; always true for
+    a `fn()`. A widget leaves out work only the handler needs.
   - `slot(name, ui) -> egui::Response`: draws the content the caller filled in,
     inside `ui`; an unfilled slot draws nothing and returns an empty Response.
+  - `has_slot(name) -> bool`: whether the caller filled the slot, so the widget
+    can leave out the room around an empty one. A component's `<slot>` passed on
+    to the widget counts as filled only if the component's own caller filled it,
+    and content under `e-if` only while its branch for the current values draws
+    something. Undeclared names panic, as in `slot`.
   - `invalid() -> bool`: true while the widget is the control of a
     `<field validate="...">` that shows its error, like the `invalid` that
     `FormUi::field` passes to its closure; false otherwise. Controls in its slots
     do not inherit it.
+  - `id() -> egui::Id`: an id for the tag, the same every frame, unique within
+    the View and per row inside `e-for`, for egui state the widget keeps (a drag
+    source, a popup). It is derived from the element's ECML identity but differs
+    from the id of the `Ui` the widget is drawn in.
 - A row widget's drawing function receives a `RowCx<S, T, K>`, which works as a
   `Cx<S>` and adds `row() -> &T` (the row's data) and `key() -> &K` (the same key
   path the row `.on()` receives).
@@ -1430,7 +1829,8 @@ View::<State>::builder()
   checker enforces.
 - A prop type `T` is one of the existing value types or its `Option` (see
   "Optional values and none"). Theme colors, scales and variants cannot be props;
-  a widget that needs them reads `cx.theme()` itself.
+  a widget that needs them reads `cx.theme()` itself. An `Option<bool>` prop takes
+  a condition (`Some` of it), `none`, or an `Option<bool>` name as it is.
 
 ### Template attributes
 
@@ -1448,7 +1848,9 @@ View::<State>::builder()
 - Props: `name="..."` is a constant and `:name="..."` an expression, with the
   grammar and type checks of "Dynamic styling"; optional props accept `none`. A
   missing required prop or an undeclared prop is a load error. Constants of
-  String props support `{{ }}` interpolation.
+  String props support `{{ }}` interpolation. Model and handler props are always
+  written `:name="..."` with a name, as on an ECML component: a writable binding,
+  row binding or `&mut` prop, or a handler, row handler or `fn()` prop.
 - Slots follow the ECML component rules: direct children fill `default` and
   `<template #x>` fills `x`; only declared slots may be filled. A widget that
   declares no slots takes no children.
@@ -1477,6 +1879,134 @@ View::<State>::builder()
 - Hot reload replaces only the template tree; registered widgets and their
   closures are kept.
 
+## Packages
+
+A package is ECML components published in a crate of their own, with the Rust
+widgets they use. Applications mix packages from several crates with their own
+files, as React and Vue applications mix npm packages. Package crates are named
+`egcpkg_<name>` (`egcpkg_dnd`) so they are easy to find; `egcpkg_dnd` in this
+repository is the reference package, and `e2e/ecml_packages` tests packages
+across crates.
+
+```rust
+// In the package crate: its .ecml files live in ecml/.
+pub fn package<S: 'static>() -> Package<S> {
+    ecml::package!("ecml")
+        .widget("draggable", |w| w.prop::<String>("payload").slots(["default"]).show(...))
+        .depends(other_package::package()) // its files may import other_package/...
+}
+
+// In the application.
+View::<State>::builder()
+    .package(egcpkg_dnd::package())
+    .load(ecml::source!("ui/board.ecml"))
+```
+
+```html
+import Draggable from "egcpkg_dnd/draggable.ecml"
+```
+
+- Resolution: Cargo already finds, versions and builds the crate, and
+  `.package(...)` hands its files to the View, so the runtime never searches the
+  disk. An import path that does not start with `./` or `../` is
+  `package/path`: the first segment is a package name, and the rest a path inside
+  it. Error names show package files as `package/path`.
+- Names: a package is named after its crate's `CARGO_CRATE_NAME`, the spelling
+  `use` takes (`egcpkg_dnd`, even when the crate is published as `egcpkg-dnd`).
+- Scope: a package's files see their own props, the package's own widgets, its
+  dependencies' files and `$theme`; never the application's bindings, handlers,
+  validators, lists, enums or widgets, which an unknown-name error points out. Callers
+  pass data in as props, validators included (`Validator` props, so a package's
+  inputs take part in the application's forms), so a package works in any
+  application, and its widgets
+  are generic over the state type and reach the caller through model and handler
+  props. Widget names are per package, so two packages, or a package and the
+  application, may each register `x-droppable`.
+- Visibility: the application's files import the packages it registers;
+  a package's files import their own files (relative paths may not leave the
+  package) and the packages it `.depends` on, as Rust code `use`s only declared
+  dependencies.
+- Dependencies come with their package. The View flattens them, keeping one copy
+  of each name: the same files, widget names and dependencies are the same
+  package; anything else is a load error, which usually means Cargo builds two
+  versions of it. Registering one package twice is an error.
+- Not in v1: packages registering bindings, handlers, validators or lists (they
+  depend on the state type), and package component props of type `Row<list>` or
+  `List<list>` (they name the application's lists). Generic row props can come
+  later.
+
+## Markdown
+
+With the `markdown` feature, `Builder::load_markdown(source)` loads a `.md` file as
+the root instead of an `.ecml` file, and `Builder::markdown_element(kind, source)`
+maps a kind of Markdown element (`markdown::ElementKind`) to an ECML component for
+it. The contracts are in
+[Contributing to Markdown](MARKDOWN_DESIGN.md), layer 2; in short:
+
+```rust
+View::<State>::builder()
+    .bind("count", |s| s.count)
+    .markdown_element(markdown::ElementKind::Heading, ecml::source!("docs/heading.ecml"))
+    .load_markdown(ecml::source!("docs/page.md"))
+```
+
+- The document is one root file: its ECML elements, previews and imported
+  components use the builder's names and share one id space, so two elements
+  anywhere in it may not take the same `id`. The document itself is drawn by
+  `markdown`, with its `Style::new(theme)`.
+- ECML elements are found by a scan before Markdown parses the file. Each is
+  replaced by a comment of the same lines, so Markdown's lines and ECML's line and
+  column stay those of the file; errors from either point into it.
+- A mapped component is registered like an anonymous package with the
+  application's packages as dependencies: it sees its props, `$theme` and what it
+  imports (such as `egui_component/markdown.ecml` and `Alert`), not the
+  application's names, and its own import paths resolve next to it. Its props are
+  checked against the element's when the builder loads, before any document uses
+  them. Instances are created per element at compile time and count toward the
+  instance limit; the content goes to the default slot as an internal node that
+  draws that block's children with a Markdown pass of its own.
+- Hot reload covers the `.md` file, its imports, its `file=` files and the mapped
+  components; `View::replace` replaces the `.md` text.
+- An application reads the document through the View, so it follows reloads:
+  `View::markdown()` is the compiled root's `Doc` (headings for an outline, front
+  matter for a title), `View::clicked_link()` the link clicked on the last show in
+  any Markdown the View draws (the root, mapped content and `<markdown>`), and
+  `View::scroll_to_heading` sends `markdown::scroll_to_heading` to the root's id.
+  `Builder::markdown_options` is passed to every Markdown draw; with
+  `open_urls(None)` the application routes links itself.
+
+### The markdown element
+
+`<markdown>` draws Markdown written in a template, with `markdown`'s
+`Style::new(theme)`:
+
+```html
+<markdown>{{ m.text }}</markdown>
+<markdown>
+  ## Shortcuts
+
+  Press `Ctrl` + `S` to save {{ name }}.
+</markdown>
+```
+
+- Its content is raw text up to `</markdown>`, so `<`, `&` and comments are
+  Markdown's. The indent every nonblank line shares and blank lines at either end
+  go, as with `indoc!`.
+- `{{ }}` interpolates, and the values are Markdown: `{{ m.text }}` draws a
+  message's Markdown, not its source. `\{{` and `e-pre` escape as in text.
+- Content without interpolation is parsed when the template loads; its errors (a
+  `file=` code block, which `<markdown>` does not show, or a bad front matter)
+  point into the template. Content with interpolation is parsed again only when
+  the text it makes changes, and if it cannot be parsed it shows as plain text.
+- HTML inside is not ECML, but the elements `markdown_element` maps are drawn by
+  their components, as in a `.md` root, whether the content is written or
+  interpolated. Mappings are loaded and checked for every root the builder loads.
+- The content is only known while drawing, so each `<markdown>` compiles one
+  instance of each mapped component, counted toward the instance limit, and draws it
+  for every such element: its props read the element being drawn, and its default
+  slot draws that element's content. Each element drawn gets an identity of its
+  own, from its block, for the egui state inside.
+
 ## Extending ECML
 
 For a new component/property, define its name, type, defaults, supported dynamic
@@ -1491,10 +2021,10 @@ designed here first and moves to the gallery once implemented; runtime contracts
 and invariants stay here. New ECML examples are only for complete application
 scenarios and are named `ecml_*`.
 
-Current adapters are layout, frame, template, slot, card, scroll_area, separator,
-text, button, icon_button, icon, progress, segmented_control, select, slider,
-text_edit (single-line and multiline), switch, checkbox, field, form, dialog and
-drawer,
+Current adapters are layout, frame, template, slot, card, scroll_area,
+virtual_list, separator, text, button, icon_button, icon, avatar, link, progress,
+segmented_control, select, slider, text_edit (single-line and multiline),
+switch, checkbox, field, form, dialog and drawer,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported
 components and Rust widgets as `x-` tags. Events are `@click`, the text_edit
 events, the text click events, and `@click`, `@double_click` and

@@ -1,0 +1,123 @@
+use egui::{Color32, CornerRadius, Stroke};
+
+use crate::{
+    components::{checkbox, link, scroll_area, text},
+    font::weight::FontWeight,
+    theme::Theme,
+};
+
+use super::Alert;
+
+/// The colors of GitHub alerts, one per [`Alert`] kind: the bar and the title.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AlertColors {
+    pub note: Color32,
+    pub tip: Color32,
+    pub important: Color32,
+    pub warning: Color32,
+    pub caution: Color32,
+}
+
+impl AlertColors {
+    pub fn get(&self, kind: Alert) -> Color32 {
+        match kind {
+            Alert::Note => self.note,
+            Alert::Tip => self.tip,
+            Alert::Important => self.important,
+            Alert::Warning => self.warning,
+            Alert::Caution => self.caution,
+        }
+    }
+}
+
+/// Visual styling of [`render`](super::render), built from the theme.
+#[derive(Clone)]
+pub struct Style {
+    /// Body text: paragraphs, list items, table cells.
+    pub text: text::Style,
+    /// Sizes of `h1` to `h6`.
+    pub heading_sizes: [f32; 6],
+    pub heading_weight: FontWeight,
+    pub heading_color: Color32,
+    /// Space between blocks.
+    pub block_gap: f32,
+    /// Space between the items of a list.
+    pub item_gap: f32,
+    /// Links among the text: their colors and underline. Their size and font are the
+    /// text's; `icon_right` and `button` are not used.
+    pub link: link::Style,
+    /// Inline code's text color and background.
+    pub code_color: Color32,
+    pub code_bg: Color32,
+    /// Code blocks.
+    pub code_block_fill: Color32,
+    pub code_block_padding: f32,
+    pub code_block_corner_radius: CornerRadius,
+    pub code_size: f32,
+    /// The bar on the left of a block quote.
+    pub quote_bar_color: Color32,
+    pub quote_bar_width: f32,
+    pub quote_color: Color32,
+    pub alert_colors: AlertColors,
+    /// Width of a list's marker column, nested lists included.
+    pub list_indent: f32,
+    pub marker_color: Color32,
+    /// The read-only checkbox of a task list item.
+    pub checkbox: checkbox::Style,
+    pub table_stroke: Stroke,
+    /// The horizontal scroll areas of code blocks and tables that are wider than the
+    /// document.
+    pub scroll_area: scroll_area::Style,
+    /// The source of raw HTML, drawn as text.
+    pub html_color: Color32,
+}
+
+impl Style {
+    pub fn new(theme: &Theme) -> Self {
+        let size = theme.text_size;
+        let colors = &theme.colors;
+        Self {
+            text: text::Style::new(theme),
+            heading_sizes: [
+                size.xl * 1.6,
+                size.xl * 1.25,
+                size.xl,
+                size.lg,
+                size.md,
+                size.sm,
+            ],
+            heading_weight: FontWeight::Bold,
+            heading_color: colors.fg.base,
+            block_gap: 10.0,
+            item_gap: 4.0,
+            link: link::Style::new(theme),
+            code_color: colors.fg.base,
+            code_bg: colors.bg.accent,
+            code_block_fill: colors.bg.subtle,
+            code_block_padding: 12.0,
+            code_block_corner_radius: CornerRadius::same(theme.corner_radius.md as u8),
+            code_size: size.sm,
+            quote_bar_color: colors.gray.l3,
+            quote_bar_width: 3.0,
+            quote_color: colors.fg.subtle,
+            alert_colors: AlertColors {
+                note: colors.blue.normal(),
+                tip: colors.green.normal(),
+                important: colors.primary.normal(),
+                warning: colors.yellow.normal(),
+                caution: colors.red.normal(),
+            },
+            list_indent: 24.0,
+            marker_color: colors.fg.subtle,
+            checkbox: checkbox::Style::new_sm(theme),
+            table_stroke: Stroke::new(1.0, colors.gray.l3),
+            scroll_area: scroll_area::Style::new(theme),
+            html_color: colors.fg.subtle,
+        }
+    }
+
+    /// The size of an `h{level}` heading.
+    pub fn heading_size(&self, level: u8) -> f32 {
+        self.heading_sizes[(level.clamp(1, 6) - 1) as usize]
+    }
+}

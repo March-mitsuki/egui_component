@@ -1,7 +1,7 @@
 use crate::i18n::Locale;
 use eframe::egui;
 use egui_component::{
-    components::{button, code, icon, scroll_area, text, tooltip},
+    components::{code, icon, link, scroll_area, text, tooltip},
     icon::ICONS,
     icon::lucide,
     theme::Theme,
@@ -87,22 +87,13 @@ pub fn show_lucide(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
             text::Style::new(theme),
             Default::default(),
         );
-        // ui.hyperlink_to(
-        //     locale.text("demo.icon:lucideBrowse"),
-        //     "https://lucide.dev/icons/",
-        // );
-        if button::render(
+        link::render(
             ui,
             locale.text("demo.icon:lucideBrowse"),
-            button::Style::new_ghost_md(theme)
-                .icon_right(button::ButtonIcon::Some(lucide::EXTERNAL_LINK)),
-            Default::default(),
-        )
-        .clicked()
-        {
-            ui.ctx()
-                .open_url(egui::OpenUrl::new_tab("https://lucide.dev/icons/"));
-        }
+            "https://lucide.dev/icons/",
+            link::Style::new(theme).icon_right(lucide::EXTERNAL_LINK),
+            link::Options::default().open(Some(link::Target::NewTab)),
+        );
 
         // ui.code(crate::versions::VERSIONS.lucide_installation.as_str());
         code::render(

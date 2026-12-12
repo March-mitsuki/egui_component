@@ -117,6 +117,24 @@ impl Numeric for i64 {
         digits.parse().ok()
     }
 }
+impl Numeric for u64 {
+    fn from_value(value: &Value) -> Option<Self> {
+        match value {
+            Value::U64(v) => Some(*v),
+            _ => None,
+        }
+    }
+    fn into_value(self) -> Value {
+        Value::U64(self)
+    }
+    const KIND: ValueKind = ValueKind::U64;
+    const FLOAT: bool = false;
+    const EXAMPLE: &'static str = "4";
+    const RANGE: &'static str = "a nonnegative 64-bit integer";
+    fn parse(digits: &str) -> Option<Self> {
+        digits.parse().ok()
+    }
+}
 pub(super) const SUFFIXES: &[&str] = &[
     "i128", "isize", "u128", "usize", "i16", "i32", "i64", "u16", "u32", "u64", "f32", "f64", "i8",
     "u8",
@@ -290,6 +308,24 @@ pub(super) const BUTTON_SIZES: &[(&str, ButtonSize)] = &[
     ("md", ButtonSize::Md),
     ("lg", ButtonSize::Lg),
 ];
+pub(super) const AVATAR_SIZES: &[(&str, AvatarSize)] = &[
+    ("sm", AvatarSize::Sm),
+    ("md", AvatarSize::Md),
+    ("lg", AvatarSize::Lg),
+];
+pub(super) const LINK_VARIANTS: &[(&str, LinkVariant)] = &[
+    ("text", LinkVariant::Text),
+    ("subtle", LinkVariant::Subtle),
+    ("solid", LinkVariant::Button(ButtonVariant::Solid)),
+    ("surface", LinkVariant::Button(ButtonVariant::Surface)),
+    ("outline", LinkVariant::Button(ButtonVariant::Outline)),
+    ("ghost", LinkVariant::Button(ButtonVariant::Ghost)),
+];
+pub(super) const LINK_OPENS: &[(&str, LinkOpen)] = &[
+    ("same_tab", LinkOpen::SameTab),
+    ("new_tab", LinkOpen::NewTab),
+    ("none", LinkOpen::None),
+];
 pub(super) const BUTTON_VARIANTS: &[(&str, ButtonVariant)] = &[
     ("solid", ButtonVariant::Solid),
     ("surface", ButtonVariant::Surface),
@@ -347,9 +383,21 @@ pub(super) fn leaf(s: &str) -> Option<(Leaf<'_>, &str)> {
             .map_or(s.len(), |i| i + 1);
         Some((Leaf::Theme(&s[..end]), &s[end..]))
     } else if s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
-        let end = s
-            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
-            .unwrap_or(s.len());
+        // `Type::Variant` is one name, as in Rust.
+        let mut end = 0;
+        while let Some(c) = s[end..].chars().next() {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '.' {
+                end += 1;
+            } else if s[end..].starts_with("::") {
+                end += 2;
+            } else {
+                break;
+            }
+        }
+        // A call, `name.unwrap_or(...)`, is part of the name.
+        if s[end..].starts_with('(') {
+            end = super::expr::find_top(&s[end + 1..], ")").map_or(s.len(), |i| end + i + 2);
+        }
         Some((Leaf::Name(&s[..end]), &s[end..]))
     } else {
         None

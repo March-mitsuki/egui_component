@@ -5,7 +5,7 @@
 欢迎为 egui_component 提交错误修复、组件、文档、翻译和可复现的问题报告。
 较大的 API 调整或新功能，请先通过 issue 讨论并确认范围。
 
-修改 ECML 时，请同时阅读 [ECML 贡献者设计指南](ECML_DESIGN.zh.md)，了解该 feature 的目标、边界与行为约定。
+修改 ECML 时，请同时阅读 [ECML 贡献者设计指南](ECML_DESIGN.zh.md)，了解该 feature 的目标、边界与行为约定。修改 Markdown 时，请阅读 [Markdown 贡献者设计指南](MARKDOWN_DESIGN.zh.md)。
 
 ## 分支与合并规则
 
@@ -48,7 +48,8 @@ git push origin dev
 
 发布总是从 `main` 进行，不在 `dev` 上进行。这样发布的提交和版本 tag 是同一个提交，并且属于 `main`：
 
-1. 在 `dev` 上运行 `uv run publish.py bump <版本号>` 和 `uv run publish.py check`，
+1. 在 `dev` 上运行[检查与代码约定](#检查与代码约定)中的全部检查，包括 `egcpkg_*` 包的测试。
+   然后运行 `uv run publish.py bump <版本号>` 和 `uv run publish.py check`，
    补全该版本的 changelog，然后提交。
 2. 创建 `dev → main` 的 PR，使用 **Squash and merge** 合并。
 3. 更新本地 `main`，在 `main` 上按 `publish.py` 文档字符串中的步骤发布
@@ -126,7 +127,15 @@ cargo fmt --all -- --check
 cargo check --workspace --all-targets --all-features
 cargo test --workspace --all-features
 cargo test --example gallery
+cargo test -p egcpkg_dnd --all-targets
+cargo test -p egcpkg_message_scroll --all-targets
 ```
+
+`egcpkg_*` 包不随主 crate 发布，但它们像应用一样使用主 crate。它们的示例测试驱动完整的应用，
+例如在滚动惯性尚未结束时让聊天回到最新消息，能发现主 crate 自身测试遗漏的回归。
+`cargo test --workspace` 只运行这些包的库测试，因此还需运行最后两条命令测试它们的示例，
+发布前必须运行。这些示例及其测试使用 `examples/assets/NotoSansCJK-VF.otf.ttc` 中的 CJK 字体，
+从而与实际运行的应用以相同方式排版文字；缺少该文件时回退到 egui 自带字体。
 
 Web 相关修改还需运行 `trunk build`，并在浏览器中验证受影响页面。
 UI 修改应检查明暗主题、窄窗口和相关交互状态，并在 PR 中附截图或简短录屏。

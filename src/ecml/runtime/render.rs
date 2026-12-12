@@ -6,7 +6,7 @@ use super::{Error, controls, form, modal, rust_widget};
 use crate::ecml::style;
 use crate::ecml::template::{self, Kind, Node, Ref};
 use crate::{
-    components::{card, scroll_area, separator},
+    components::{card, scroll_area, separator, virtual_list},
     theme::Theme,
 };
 use std::{any::Any, rc::Rc};
@@ -56,6 +56,12 @@ pub(super) fn render<S: 'static>(
         _ => {}
     }
     let focus_before = std::mem::take(&mut rt.focus_inside);
+    // A loop stays in reach of its `<virtual_list>`; any other element closes it off.
+    let window_open = if matches!(node.kind, Kind::For { .. }) {
+        rt.window_open
+    } else {
+        std::mem::take(&mut rt.window_open)
+    };
     let size_id = rt.instance.with(&node.key).with("ecml_wrap_size");
     let wrapping = ui.layout().main_wrap();
     if wrapping {
@@ -80,11 +86,14 @@ pub(super) fn render<S: 'static>(
                 Kind::Frame { .. } => frame(node, ui, theme, rt, access),
                 Kind::Card { .. } => card(node, ui, theme, rt, access),
                 Kind::ScrollArea { .. } => scroll_area(node, ui, theme, rt, access),
+                Kind::VirtualList { .. } => virtual_list(node, ui, theme, rt, access),
                 Kind::Separator { .. } => separator(node, ui, theme, rt, access),
                 Kind::Text { .. } => controls::text(node, ui, theme, rt, access),
                 Kind::Button { .. } => controls::button(node, ui, theme, rt, access),
                 Kind::IconButton { .. } => controls::icon_button(node, ui, theme, rt, access),
                 Kind::Icon { .. } => controls::icon(node, ui, theme, rt, access),
+                Kind::Link { .. } => controls::link(node, ui, theme, rt, access),
+                Kind::Avatar { .. } => controls::avatar(node, ui, theme, rt, access),
                 Kind::Progress { .. } => controls::progress(node, ui, theme, rt, access),
                 Kind::SegmentedControl { .. } => {
                     controls::segmented_control(node, ui, theme, rt, access)
@@ -97,6 +106,20 @@ pub(super) fn render<S: 'static>(
                 Kind::Field { .. } => controls::field(node, ui, theme, rt, access),
                 Kind::Form { .. } => form::render_form(node, ui, theme, rt, access),
                 Kind::Widget { .. } => rust_widget::render(node, ui, theme, rt, access),
+                #[cfg(feature = "markdown")]
+                Kind::Markdown(_) => Some(super::markdown::render_markdown(
+                    node, ui, theme, rt, access,
+                )),
+                #[cfg(feature = "markdown")]
+                Kind::MarkdownContent(_) => {
+                    Some(super::markdown::render_content(node, ui, theme, rt, access))
+                }
+                #[cfg(feature = "markdown")]
+                Kind::MarkdownText(_) => {
+                    Some(super::markdown::render_text(node, ui, theme, rt, access))
+                }
+                #[cfg(feature = "markdown")]
+                Kind::MarkdownSlot => Some(super::markdown::render_slot(ui, theme, rt, access)),
             };
             if response.as_ref().is_some_and(egui::Response::has_focus) {
                 rt.focus_inside = true;
@@ -107,6 +130,7 @@ pub(super) fn render<S: 'static>(
             response
         },
     );
+    rt.window_open = window_open;
     if wrapping {
         wrap_after(ui, size_id, scope.response.rect.size());
     }
@@ -140,21 +164,35 @@ pub(super) fn repeat<'s, S: 'static>(
     frames: &[Frame<'s>],
 ) -> Option<String> {
     let base = rt.instance;
-    let duplicate = (list.rows)(state, parent_item, parent_path, &mut |item, key| {
+    // In a `<virtual_list>`, rows away from the view only take their space.
+    let windowed = std::mem::take(&mut rt.window_open);
+    let looped = base.with(&node.key);
+    let duplicate = (list.rows)(state, parent_item, parent_path, &mut |item, id, key| {
         // Row identity: loop identity plus key, so rows keep state when moved.
-        rt.instance = base.with(&node.key).with(key.id);
+        rt.instance = looped.with(id);
+        let row = rt.instance;
+        if windowed && window(rt).skip(ui, row) {
+            return;
+        }
         rt.rows.push(rt.instance);
         let mut frames = frames.to_vec();
         frames.push(Frame {
             item,
-            key,
+            key: key(),
             lists: path.clone(),
             parent,
         });
         render(body, ui, theme, rt, &mut Access::Rows { state, frames });
         rt.rows.pop();
+        if windowed {
+            window(rt).drawn(ui, row);
+        }
     });
     rt.instance = base;
+    if windowed {
+        window(rt).finish_rows(ui);
+    }
+    rt.window_open = windowed;
     duplicate
 }
 
@@ -184,6 +222,8 @@ pub(super) fn for_each<S: 'static>(
             (path.into(), Some(depth))
         }
         Ref::Close | Ref::Form { .. } => unreachable!("lists are never built-ins"),
+        #[cfg(feature = "markdown")]
+        Ref::Element(_) => unreachable!("element props are values"),
     };
     let target = list_at(lists, &path);
     let duplicate = match access {
@@ -416,11 +456,14 @@ pub(super) fn scroll_area<S: 'static>(
         max_height,
         min_height,
         auto_shrink,
+        stick_to_bottom,
         children,
     } = &node.kind
     else {
         unreachable!()
     };
+    let options =
+        scroll_area::Options::default().stick_to_bottom(rt.boolean(access, stick_to_bottom));
     let mut style = if *with_frame {
         scroll_area::Style::new_with_frame(theme)
     } else {
@@ -447,21 +490,64 @@ pub(super) fn scroll_area<S: 'static>(
     };
     // The element's identity keeps the scroll position with the element.
     let id = rt.instance.with(&node.key).with("ecml_scroll_area");
-    let inner = ui.scope(|ui| {
-        scroll_area::render(
-            ui,
-            id,
-            axes,
-            |ui| {
-                for child in children {
-                    render(child, ui, theme, rt, access);
-                }
-            },
-            style,
-            Default::default(),
-        )
-    });
-    Some(inner.response)
+    // Its response keeps one id, so Rust can send it requests such as
+    // `scroll_area::scroll_to_bottom`.
+    Some(scroll_area::render(
+        ui,
+        id,
+        axes,
+        |ui| {
+            for child in children {
+                render(child, ui, theme, rt, access);
+            }
+        },
+        style,
+        options,
+    ))
+}
+/// The innermost `<virtual_list>` being drawn.
+fn window<'a, S>(rt: &'a mut Runtime<'_, S>) -> &'a mut virtual_list::Window {
+    rt.windows
+        .last_mut()
+        .expect("loops reach a window only in a virtual_list")
+}
+
+/// Draws the children; their loops draw only the rows near the view (see `repeat`).
+pub(super) fn virtual_list<S: 'static>(
+    node: &Node,
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    rt: &mut Runtime<'_, S>,
+    access: &mut Access<'_, S>,
+) -> Option<egui::Response> {
+    let Kind::VirtualList {
+        overscan,
+        estimated_height,
+        anchor,
+        children,
+    } = &node.kind
+    else {
+        unreachable!()
+    };
+    let mut options = virtual_list::Options::default().anchor(rt.boolean(access, anchor));
+    if let Some(overscan) = overscan.as_ref().and_then(|v| rt.optional_float(access, v)) {
+        options = options.overscan(overscan);
+    }
+    if let Some(height) = estimated_height
+        .as_ref()
+        .and_then(|v| rt.optional_float(access, v))
+    {
+        options = options.estimated_height(height);
+    }
+    rt.windows.push(virtual_list::Window::begin(ui, options));
+    rt.window_open = true;
+    for child in children {
+        render(child, ui, theme, rt, access);
+    }
+    rt.window_open = false;
+    let window = rt.windows.pop().expect("pushed above");
+    window.end(ui);
+    None
 }
 pub(super) fn separator<S: 'static>(
     node: &Node,

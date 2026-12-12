@@ -5,8 +5,8 @@ use super::builder::{Binding, List, RowKey, Validator, list_at};
 use super::{Error, Value};
 use crate::ecml::style::{self, Schema};
 use crate::ecml::template::{
-    BoolExpr, Expr, Float, Kind, Node, Num, OptIcon, OptText, Ref, StyleExpr, StyleSets, TextExpr,
-    TextPart, TextSize, TextStyle,
+    BoolExpr, CmpOp, Expr, Float, Kind, Node, Num, Operand, OptIcon, OptText, Ref, StyleExpr,
+    StyleSets, TextExpr, TextPart, TextSize, TextStyle,
 };
 use crate::ecml::widget::Widget;
 use crate::{components::text, theme::Theme};
@@ -113,6 +113,25 @@ pub(super) struct Runtime<'a, S> {
     pub(super) forms: Vec<(egui::Id, crate::form::FormUi)>,
     /// Whether the control being drawn is in a field showing its error.
     pub(super) invalid: bool,
+    /// The Markdown elements a `<markdown>` is drawing with mapped components,
+    /// innermost last.
+    #[cfg(feature = "markdown")]
+    pub(super) elements: Vec<super::markdown::Drawing>,
+    /// How Markdown is drawn, from [`Builder::markdown_options`].
+    ///
+    /// [`Builder::markdown_options`]: super::Builder::markdown_options
+    #[cfg(feature = "markdown")]
+    pub(super) markdown_options: crate::markdown::Options,
+    /// The link clicked in Markdown on this pass, for [`View::clicked_link`].
+    ///
+    /// [`View::clicked_link`]: super::View::clicked_link
+    #[cfg(feature = "markdown")]
+    pub(super) clicked_link: Option<String>,
+    /// The `<virtual_list>`s being drawn, innermost last.
+    pub(super) windows: Vec<crate::components::virtual_list::Window>,
+    /// The loop being reached belongs to the innermost `<virtual_list>`: nothing but
+    /// transparent nodes (chains, fragments, slots) stands between them.
+    pub(super) window_open: bool,
 }
 impl<S: 'static> Runtime<'_, S> {
     pub(super) fn get(&self, access: &Access<'_, S>, r: Ref) -> Value {
@@ -122,6 +141,8 @@ impl<S: 'static> Runtime<'_, S> {
                 let frame = access.frame(depth);
                 (list_at(self.lists, &frame.lists).bindings[index].get)(access.state(), frame.item)
             }
+            #[cfg(feature = "markdown")]
+            Ref::Element(name) => super::markdown::element_prop(self, name),
             Ref::Close | Ref::Form { .. } => unreachable!("built-in handlers are only handlers"),
         }
     }
@@ -137,6 +158,8 @@ impl<S: 'static> Runtime<'_, S> {
                 )
             }
             Ref::Close | Ref::Form { .. } => unreachable!("validators are never built-ins"),
+            #[cfg(feature = "markdown")]
+            Ref::Element(_) => unreachable!("element props are values"),
         }
     }
     pub(super) fn write(&mut self, access: &mut Access<'_, S>, r: Ref, value: Value) {
@@ -170,6 +193,8 @@ impl<S: 'static> Runtime<'_, S> {
             (Ref::Close | Ref::Form { .. }, _) => {
                 unreachable!("built-in handlers are only handlers")
             }
+            #[cfg(feature = "markdown")]
+            (Ref::Element(_), _) => unreachable!("element props are read-only"),
         }
     }
     pub(super) fn commit(&mut self, state: &mut S) {
@@ -227,6 +252,8 @@ impl<S: 'static> Runtime<'_, S> {
                     key: frame.key.path.clone(),
                 }
             }
+            #[cfg(feature = "markdown")]
+            Ref::Element(_) => unreachable!("element props are values"),
         });
     }
     /// Makes an explicitly identified element's response available to `View::response`.
@@ -296,6 +323,49 @@ impl<S: 'static> Runtime<'_, S> {
             }
             BoolExpr::Any(terms) => terms.iter().any(|t| self.boolean(access, t)),
             BoolExpr::All(terms) => terms.iter().all(|t| self.boolean(access, t)),
+            BoolExpr::Compare(c) => {
+                let (left, right) = (
+                    self.operand(access, &c.left),
+                    self.operand(access, &c.right),
+                );
+                let holds = match c.op {
+                    CmpOp::Eq => left == right,
+                    CmpOp::Ne => left != right,
+                    op => {
+                        use std::cmp::Ordering::*;
+                        let order = match (&left, &right) {
+                            (Value::String(a), Value::String(b)) => Some(a.cmp(b)),
+                            (Value::I8(a), Value::I8(b)) => Some(a.cmp(b)),
+                            (Value::U8(a), Value::U8(b)) => Some(a.cmp(b)),
+                            (Value::I32(a), Value::I32(b)) => Some(a.cmp(b)),
+                            (Value::I64(a), Value::I64(b)) => Some(a.cmp(b)),
+                            (Value::U64(a), Value::U64(b)) => Some(a.cmp(b)),
+                            (Value::F32(a), Value::F32(b)) => a.partial_cmp(b),
+                            _ => unreachable!("ordering is checked to take numbers and text"),
+                        };
+                        // NaN compares false either way, as in Rust.
+                        match op {
+                            CmpOp::Lt => order == Some(Less),
+                            CmpOp::Le => matches!(order, Some(Less | Equal)),
+                            CmpOp::Gt => order == Some(Greater),
+                            _ => matches!(order, Some(Greater | Equal)),
+                        }
+                    }
+                };
+                holds ^ c.negate
+            }
+        }
+    }
+    pub(super) fn operand(&self, access: &Access<'_, S>, operand: &Operand) -> Value {
+        match operand {
+            Operand::Lit(v) => v.clone(),
+            Operand::Ref(r) => self.get(access, *r),
+            Operand::Or(r, default) => match self.get(access, *r) {
+                Value::None => default.clone(),
+                value => value,
+            },
+            Operand::Text(parts) => Value::String(self.text(access, parts)),
+            Operand::Bool(expr) => Value::Bool(self.boolean(access, expr)),
         }
     }
     /// The value an expression picks this pass.
@@ -333,6 +403,10 @@ impl<S: 'static> Runtime<'_, S> {
             Num::Lit(v) => Some(v),
             Num::Bind(r) => match self.get(access, r) {
                 Value::None => None,
+                value => Some(T::from_value(value)),
+            },
+            Num::Or(r, default) => match self.get(access, r) {
+                Value::None => Some(default),
                 value => Some(T::from_value(value)),
             },
             Num::None => None,
@@ -395,6 +469,10 @@ impl<S: 'static> Runtime<'_, S> {
                 TextPart::Literal(s) => text.push_str(s),
                 TextPart::Binding(r) => match self.get(access, *r) {
                     Value::None => return None,
+                    value => text.push_str(&value.to_string()),
+                },
+                TextPart::Or(r, default) => match self.get(access, *r) {
+                    Value::None => text.push_str(default),
                     value => text.push_str(&value.to_string()),
                 },
             }
@@ -476,6 +554,8 @@ impl<S: 'static> Runtime<'_, S> {
                             (path.into(), Some(depth))
                         }
                         Ref::Close | Ref::Form { .. } => unreachable!("lists are never built-ins"),
+                        #[cfg(feature = "markdown")]
+                        Ref::Element(_) => unreachable!("element props are values"),
                     };
                     let target = list_at(self.lists, &path);
                     let body = std::slice::from_ref(&**body);
@@ -488,11 +568,11 @@ impl<S: 'static> Runtime<'_, S> {
                         None => (state, None),
                     };
                     // Duplicate keys only repeat rows; the loop shows the first anyway.
-                    let _ = (target.rows)(state, parent_item, parent_path, &mut |item, key| {
+                    let _ = (target.rows)(state, parent_item, parent_path, &mut |item, _, key| {
                         let mut frames = frames.to_vec();
                         frames.push(Frame {
                             item,
-                            key,
+                            key: key(),
                             lists: path.clone(),
                             parent,
                         });
@@ -558,6 +638,10 @@ impl<S: 'static> Runtime<'_, S> {
             .map(|p| match p {
                 TextPart::Literal(s) => s.clone(),
                 TextPart::Binding(r) => self.get(access, *r).to_string(),
+                TextPart::Or(r, default) => match self.get(access, *r) {
+                    Value::None => default.clone(),
+                    value => value.to_string(),
+                },
             })
             .collect()
     }

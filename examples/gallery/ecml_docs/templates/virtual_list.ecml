@@ -1,0 +1,11 @@
+<!-- A virtual_list draws only the rows of its e-for loop that are near the view of the
+     scroll area around it. There are 10,000 rows here; scroll and only about twenty are
+     drawn. Rows may differ in height: each is measured when it is drawn. -->
+<scroll_area id="rows_scroll" with_frame min_height="240.0" max_height="240.0" auto_shrink.x="false">
+    <virtual_list>
+        <layout e-for="row in rows" id="row">
+            <text>Row {{ row.number }}</text>
+            <text e-if="row.detailed" color="$theme.colors.fg.subtle">Every fourth row has a second line.</text>
+        </layout>
+    </virtual_list>
+</scroll_area>

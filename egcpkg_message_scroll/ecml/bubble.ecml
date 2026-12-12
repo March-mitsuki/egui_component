@@ -1,0 +1,14 @@
+<!-- A framed message body, as wide as its content up to a share of the room. `mine`
+     picks the user's own colors; pass the Message's. #reaction hangs on its bottom
+     edge. -->
+define Props {
+    mine: bool = false,
+}
+define Slots {
+    default,
+    reaction,
+}
+<x-bubble :mine="mine">
+    <slot />
+    <template #reaction><slot name="reaction" /></template>
+</x-bubble>

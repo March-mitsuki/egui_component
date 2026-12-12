@@ -12,6 +12,7 @@ pub mod form;
 pub mod icon;
 pub mod icon_button;
 pub mod icon_menu_button;
+pub mod link;
 pub mod menu_button;
 pub mod navigation;
 pub mod scroll_area;
@@ -23,6 +24,7 @@ pub mod text_edit;
 pub mod theme_generator;
 pub mod toast;
 pub mod tooltip;
+pub mod virtual_list;
 
 pub mod color_picker;
 pub mod segmented_control;

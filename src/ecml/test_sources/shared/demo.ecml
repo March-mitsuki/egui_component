@@ -1,0 +1,1 @@
+<button id="inner" @click="increment">Go</button>

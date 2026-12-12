@@ -18,10 +18,12 @@ pub mod field;
 pub mod icon;
 pub mod icon_button;
 pub mod icon_menu_button;
+pub mod link;
 pub mod menu_button;
 pub mod modal;
 pub mod navigation;
 pub mod progress;
+pub mod request;
 pub mod scroll_area;
 pub mod segmented_control;
 pub mod select;
@@ -32,6 +34,7 @@ pub mod text;
 pub mod text_edit;
 pub mod tooltip;
 pub mod utils;
+pub mod virtual_list;
 pub mod window;
 
 #[cfg(feature = "calendar")]

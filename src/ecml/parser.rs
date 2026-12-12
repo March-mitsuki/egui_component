@@ -3,6 +3,21 @@ use super::Error;
 use std::collections::BTreeMap;
 
 pub(super) const MAX_BYTES: usize = 256 * 1024;
+/// `package/path`: a package's crate name (lowercase, digits and `_`), then a path within
+/// the package that does not leave it.
+pub(super) fn package_path(path: &str) -> bool {
+    let Some((name, rest)) = path.split_once('/') else {
+        return false;
+    };
+    name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && !rest.is_empty()
+        && rest
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
 
 #[derive(Clone, Debug)]
 pub(super) struct Attribute {
@@ -20,6 +35,9 @@ pub(super) struct Element {
     pub children: Vec<Element>,
     pub text: String,
     pub offset: usize,
+    /// Where the text content starts in the file.
+    #[cfg_attr(not(feature = "markdown"), allow(dead_code))]
+    pub text_offset: usize,
 }
 
 /// `import Name from "./path.ecml"`: `name` becomes a tag in the importing file.
@@ -42,6 +60,8 @@ pub(super) enum PropType {
     Row(String),
     /// `List<todos>`: a whole registered list, for e-for.
     List(String),
+    /// `Option<T>`: a prop the caller may leave out or set to `none`.
+    Option(Box<PropType>),
 }
 #[derive(Clone, Debug)]
 pub(super) struct Prop {
@@ -51,20 +71,52 @@ pub(super) struct Prop {
     pub default: Option<(String, usize)>,
     pub offset: usize,
 }
+/// One entry of `define Props` or `define type`: a prop, or `..Type` spreading a type's.
+#[derive(Clone, Debug)]
+pub(super) enum PropEntry {
+    Field(Prop),
+    Spread { name: String, offset: usize },
+}
+/// `define type Name { ... }`: a named set of props, in a type file.
+#[derive(Clone, Debug)]
+pub(super) struct TypeDef {
+    pub name: String,
+    pub entries: Vec<PropEntry>,
+    pub offset: usize,
+}
+/// `import type { A, B as C } from "path"`.
+#[derive(Clone, Debug)]
+pub(super) struct TypeImport {
+    /// Each name as exported, the name this file uses for it, and where it is written.
+    pub names: Vec<(String, String, usize)>,
+    /// A file path, as component imports write them, or a package's name alone.
+    pub path: String,
+    pub offset: usize,
+}
 #[derive(Clone, Debug)]
 pub(super) struct Slot {
     pub name: String,
     pub offset: usize,
 }
-/// One file: the statements before the root element, and the root.
+/// One file: the statements before the root element, and the root. A type file has no
+/// root, only `import type` lines and `define type` blocks.
 #[derive(Clone, Debug)]
 pub(super) struct Document {
     pub imports: Vec<Import>,
+    pub type_imports: Vec<TypeImport>,
     /// `define Props { ... }`, if written.
-    pub props: Option<(Vec<Prop>, usize)>,
+    pub props: Option<(Vec<PropEntry>, usize)>,
     /// `define Slots { ... }`, if written.
     pub slots: Option<(Vec<Slot>, usize)>,
-    pub root: Element,
+    pub types: Vec<TypeDef>,
+    /// `None` for a type file.
+    pub root: Option<Element>,
+}
+impl Document {
+    /// The root of a component file; type files are never drawn.
+    pub fn root(&self) -> &Element {
+        self.root.as_ref().expect("a component file")
+    }
 }
 
 pub(super) fn parse(source: &str, file: &str) -> Result<Document, Error> {
@@ -77,18 +129,36 @@ pub(super) fn parse(source: &str, file: &str) -> Result<Document, Error> {
         return Err(p.error("template exceeds 256 KiB"));
     }
     let mut imports: Vec<Import> = vec![];
+    let mut type_imports: Vec<TypeImport> = vec![];
     let mut props = None;
     let mut slots = None;
+    let mut types: Vec<TypeDef> = vec![];
+    // Every name the file brings in or defines, for duplicates.
+    let mut names: Vec<String> = vec![];
+    let mut taken = |p: &mut Parser, name: &str, offset: usize| {
+        if names.iter().any(|n| n == name) {
+            p.pos = offset;
+            return Err(p.error(format!(
+                "'{name}' is imported twice, or imported and defined; a file names each type and component once"
+            )));
+        }
+        names.push(name.to_owned());
+        Ok(())
+    };
     loop {
         p.space();
         if p.take("<!--") {
             p.comment()?;
         } else if p.word("import") {
-            let import = p.import()?;
-            if imports.iter().any(|i| i.name == import.name) {
-                p.pos = import.offset;
-                return Err(p.error(format!("'{}' is imported twice", import.name)));
+            if let Some(import) = p.type_import()? {
+                for (_, alias, offset) in &import.names {
+                    taken(&mut p, alias, *offset)?;
+                }
+                type_imports.push(import);
+                continue;
             }
+            let import = p.import()?;
+            taken(&mut p, &import.name.clone(), import.offset)?;
             imports.push(import);
         } else if p.word("define") {
             let offset = p.pos - "define".len();
@@ -102,16 +172,62 @@ pub(super) fn parse(source: &str, file: &str) -> Result<Document, Error> {
                     p.pos = offset;
                     return Err(p.error(format!("define {what} is written twice")));
                 }
+                "type" => {
+                    let at = p.pos;
+                    let name = p.identifier("a type name")?;
+                    taken(&mut p, &name, at)?;
+                    p.space();
+                    let entries = p.props()?;
+                    types.push(TypeDef {
+                        name,
+                        entries,
+                        offset,
+                    });
+                }
+                "enum" => {
+                    p.pos = offset;
+                    return Err(p.error(
+                        "templates do not define enums; write it in Rust with #[derive(ecml::Enum)] and register it with enum_type",
+                    ));
+                }
                 _ => {
                     p.pos = offset;
                     return Err(p.error(format!(
-                        "unknown definition 'define {what}'; ECML has define Props and define Slots"
+                        "unknown definition 'define {what}'; ECML has define Props, define Slots and define type"
                     )));
                 }
             }
         } else {
             break;
         }
+    }
+    if p.pos == source.len() && !types.is_empty() {
+        // A type file: no root, so nothing to draw.
+        let stray = imports
+            .first()
+            .map(|i| (i.offset, "imports components"))
+            .or(props.as_ref().map(|(_, o)| (*o, "defines Props")))
+            .or(slots.as_ref().map(|(_, o)| (*o, "defines Slots")));
+        if let Some((offset, what)) = stray {
+            p.pos = offset;
+            return Err(p.error(format!(
+                "this type file {what}, which only a component file, with a root element, does"
+            )));
+        }
+        return Ok(Document {
+            imports,
+            type_imports,
+            props,
+            slots,
+            types,
+            root: None,
+        });
+    }
+    if let Some(def) = types.first() {
+        p.pos = def.offset;
+        return Err(p.error(
+            "define type belongs in a type file, which has no root element; move it to its own file and import it with import type",
+        ));
     }
     if !p.rest().starts_with('<') {
         return Err(p.error(
@@ -131,10 +247,43 @@ pub(super) fn parse(source: &str, file: &str) -> Result<Document, Error> {
     }
     Ok(Document {
         imports,
+        type_imports,
         props,
         slots,
-        root,
+        types,
+        root: Some(root),
     })
+}
+
+/// The element starting at `offset` in `source`, an ECML block of a Markdown file, and
+/// the offset just past it. Offsets and errors are those of the whole file.
+#[cfg(feature = "markdown")]
+pub(super) fn element_at(
+    source: &str,
+    file: &str,
+    offset: usize,
+) -> Result<(Element, usize), Error> {
+    let mut p = Parser {
+        source,
+        file,
+        pos: offset,
+    };
+    let element = p.element(0)?;
+    Ok((element, p.pos))
+}
+
+/// The `import` line starting at `offset` in `source`, in a Markdown file's front matter.
+#[cfg(feature = "markdown")]
+pub(super) fn import_at(source: &str, file: &str, offset: usize) -> Result<Import, Error> {
+    let mut p = Parser {
+        source,
+        file,
+        pos: offset,
+    };
+    if !p.word("import") {
+        return Err(p.error("expected import"));
+    }
+    p.import()
 }
 
 struct Parser<'a> {
@@ -264,12 +413,71 @@ impl Parser<'_> {
         self.blank()?;
         let at = self.pos;
         let path = self.string()?;
-        if !(path.starts_with("./") || path.starts_with("../")) {
+        if !(path.starts_with("./") || path.starts_with("../") || package_path(&path)) {
             self.pos = at;
             return Err(self.error(format!(
-                "import paths are relative to this file and start with ./ or ../, as in \"./{path}\""
+                "import paths start with ./ or ../ for a file next to this one, as in \"./{path}\", or with a package name, as in \"egcpkg_dnd/list.ecml\""
             )));
         }
+        self.line_end("import")?;
+        Ok(Import { name, path, offset })
+    }
+    /// `import type { A, B as C } from "path"`, after `import`; `None`, with nothing
+    /// taken, for a component import.
+    fn type_import(&mut self) -> Result<Option<TypeImport>, Error> {
+        let offset = self.pos - "import".len();
+        let start = self.pos;
+        self.blank()?;
+        if !self.word("type") {
+            self.pos = start;
+            return Ok(None);
+        }
+        self.space();
+        if !self.rest().starts_with('{') {
+            self.pos = start;
+            return Ok(None);
+        }
+        let names = self.entries(|p| {
+            let at = p.pos;
+            let name = p.identifier("a type name")?;
+            p.gap()?;
+            let alias = if p.word("as") {
+                p.gap()?;
+                p.identifier("a name after 'as'")?
+            } else {
+                name.clone()
+            };
+            Ok((name, alias, at))
+        })?;
+        if names.is_empty() {
+            return Err(self.error("import type names at least one type"));
+        }
+        self.blank()?;
+        if !self.word("from") {
+            return Err(self.error("expected 'from' after the imported types"));
+        }
+        self.blank()?;
+        let at = self.pos;
+        let path = self.string()?;
+        let package = path.starts_with(|c: char| c.is_ascii_lowercase())
+            && path
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+        if !(path.starts_with("./") || path.starts_with("../") || package_path(&path) || package) {
+            self.pos = at;
+            return Err(self.error(format!(
+                "import type takes a type file, as in \"./types.ecml\" or \"egcpkg_ui/types.ecml\", or a package's name for the enums it registers, as in \"egcpkg_ui\"; found \"{path}\""
+            )));
+        }
+        self.line_end("import")?;
+        Ok(Some(TypeImport {
+            names,
+            path,
+            offset,
+        }))
+    }
+    /// The end of a statement's line.
+    fn line_end(&mut self, what: &str) -> Result<(), Error> {
         while let Some(c) = self
             .rest()
             .chars()
@@ -279,14 +487,18 @@ impl Parser<'_> {
             self.pos += c.len_utf8();
         }
         if !(self.rest().is_empty() || self.take("\n")) {
-            return Err(self.error("write one import per line, without a semicolon"));
+            return Err(self.error(format!("write one {what} per line, without a semicolon")));
         }
-        Ok(Import { name, path, offset })
+        Ok(())
     }
-    /// `{ name: Type = default, ... }`; a trailing comma is optional.
-    fn props(&mut self) -> Result<Vec<Prop>, Error> {
+    /// `{ name: Type = default, ..Spread, ... }`; a trailing comma is optional.
+    fn props(&mut self) -> Result<Vec<PropEntry>, Error> {
         self.entries(|p| {
             let offset = p.pos;
+            if p.take("..") {
+                let name = p.identifier("a type name after '..'")?;
+                return Ok(PropEntry::Spread { name, offset });
+            }
             let name = p.identifier("a prop name")?;
             p.gap()?;
             if !p.take(":") {
@@ -303,12 +515,12 @@ impl Parser<'_> {
             } else {
                 None
             };
-            Ok(Prop {
+            Ok(PropEntry::Field(Prop {
                 name,
                 ty,
                 default,
                 offset,
-            })
+            }))
         })
     }
     /// `{ default, header, ... }`; a trailing comma is optional.
@@ -384,6 +596,19 @@ impl Parser<'_> {
                 } else {
                     PropType::List(path)
                 })
+            }
+            "Option" => {
+                self.space();
+                if !self.take("<") {
+                    return Err(self.error("expected Option<T>, such as Option<String>"));
+                }
+                self.space();
+                let inner = self.prop_type()?;
+                self.space();
+                if !self.take(">") {
+                    return Err(self.error("expected '>'"));
+                }
+                Ok(PropType::Option(Box::new(inner)))
             }
             _ => {
                 if self.rest().starts_with('<') {
@@ -475,6 +700,7 @@ impl Parser<'_> {
                     children: vec![],
                     text: String::new(),
                     offset,
+                    text_offset: self.pos,
                 });
             }
             if self.take(">") {
@@ -487,9 +713,10 @@ impl Parser<'_> {
             let name = self.name(true)?;
             let after_name = self.pos;
             self.space();
-            if name == "e-else" || name.starts_with('#') {
-                // Bare attributes: e-else ends a conditional chain, and `#name` names the
-                // slot a <template> fills. Neither has a value.
+            if name == "e-else" || name == "e-pre" || name.starts_with('#') {
+                // Bare attributes: e-else ends a conditional chain, e-pre keeps the text
+                // content literal, and `#name` names the slot a <template> fills. None has
+                // a value.
                 if self.rest().starts_with('=') {
                     return Err(self.error(format!("{name} takes no value")));
                 }
@@ -563,6 +790,16 @@ impl Parser<'_> {
         }
         let mut children = vec![];
         let mut text = String::new();
+        let text_offset = self.pos;
+        if tag == "markdown" {
+            // Raw text, like HTML's <script>: Markdown is read as written, up to the
+            // closing tag, so `<`, `&` and comments belong to it.
+            let Some(count) = self.rest().find("</markdown") else {
+                return Err(self.error("missing </markdown>"));
+            };
+            text.push_str(&self.rest()[..count]);
+            self.pos += count;
+        }
         loop {
             if self.take("</") {
                 let closing = self.tag()?;
@@ -591,6 +828,7 @@ impl Parser<'_> {
             children,
             text,
             offset,
+            text_offset,
         })
     }
 }

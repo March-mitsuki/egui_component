@@ -32,7 +32,7 @@ impl<'r> Compiler<'r> {
             ));
         }
         let (list, names) = self.list_ref(&e, "e-for", list)?;
-        let registry: &'r Registry = self.registry;
+        let registry: &'r Namespace = self.names();
         if registry.bindings.contains_key(alias)
             || registry.actions.contains_key(alias)
             || registry.lists.contains_key(alias)
@@ -77,9 +77,13 @@ impl<'r> Compiler<'r> {
         })
     }
     pub(super) fn root(&mut self, e: Element) -> Result<Node, Error> {
+        self.root_at(e, "0".into())
+    }
+    /// A root element under `path`: a Markdown file has one per ECML block.
+    pub(super) fn root_at(&mut self, e: Element, path: String) -> Result<Node, Error> {
         match self.directive(&e)? {
             Some("e-if") => {
-                let branch = self.branch(e, "0".into())?;
+                let branch = self.branch(e, path)?;
                 Ok(chain(branch))
             }
             Some(d) => Err(self.error(
@@ -87,7 +91,7 @@ impl<'r> Compiler<'r> {
                 d,
                 format!("{d} must follow an element with e-if or e-else-if; the root has none"),
             )),
-            None => self.node(e, "0".into(), true),
+            None => self.node(e, path, true),
         }
     }
     /// A component's root: like the file root, but it may repeat with e-for.
@@ -183,7 +187,26 @@ impl<'r> Compiler<'r> {
         e.attrs.remove(directive);
         Ok((condition, self.node(e, path, false)?))
     }
-    pub(super) fn node(&mut self, e: Element, path: String, root: bool) -> Result<Node, Error> {
+    pub(super) fn node(&mut self, mut e: Element, path: String, root: bool) -> Result<Node, Error> {
+        #[cfg(feature = "markdown")]
+        if e.tag == crate::ecml::markdown::CONTENT_TAG {
+            return Ok(self.markdown_content(&e, path));
+        }
+        if e.attrs.contains_key("e-pre") {
+            if !TEXT_TAGS.contains(&e.tag.as_str()) {
+                return Err(self.error(
+                    &e,
+                    "e-pre",
+                    format!(
+                        "e-pre keeps text content as written, so it belongs on {}, not <{}>",
+                        TEXT_TAGS.join(", "),
+                        e.tag
+                    ),
+                ));
+            }
+            e.attrs.remove("e-pre");
+            e.text = escape_interpolation(&e.text);
+        }
         match self.choices {
             Some(owner) if !matches!(e.tag.as_str(), "choice" | "template") => {
                 return Err(self.error(
@@ -244,12 +267,16 @@ impl<'r> Compiler<'r> {
             "scroll_area" => &[
                 "with_frame", "scroll_axes", "max_height", ":max_height", "min_height", ":min_height",
                 "auto_shrink", ":auto_shrink", "auto_shrink.x", ":auto_shrink.x", "auto_shrink.y", ":auto_shrink.y",
+                "stick_to_bottom", ":stick_to_bottom",
             ],
+            "virtual_list" => &["overscan", ":overscan", "estimated_height", ":estimated_height", "anchor", ":anchor"],
             "separator" => &["ratio", ":ratio"],
             "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "font_family", ":font_family", "selectable", ":selectable", "@click", "@double_click"],
             "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
             "icon_button" => &["icon", ":icon", "size", ":size", "variant", ":variant", "color", ":color", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
             "icon" => &["icon", ":icon", "box_size", ":box_size", "icon_size", ":icon_size", "color", ":color", "aria_label", ":aria_label"],
+            "link" => &["href", ":href", "open", ":open", "variant", ":variant", "size", ":size", "color", ":color", "icon_right", ":icon_right", "aria_label", ":aria_label", "@click"],
+            "avatar" => &["name", ":name", "url", ":url", "size", ":size", "@click"],
             "progress" => &["value", ":value", "width", ":width", "height", ":height", "aria_label", ":aria_label"],
             "segmented_control" => &["disabled", ":disabled", "e-model"],
             "choice" => &["value", ":value"],
@@ -280,6 +307,12 @@ impl<'r> Compiler<'r> {
                 "label_style.strikethrough", ":label_style.strikethrough", "label_style.truncate", ":label_style.truncate",
                 "label_style.font_family", ":label_style.font_family",
             ],
+            #[cfg(feature = "markdown")]
+            "markdown" => &[],
+            #[cfg(not(feature = "markdown"))]
+            "markdown" => {
+                return Err(self.error(&e, "", "<markdown> needs egui_component's markdown feature"));
+            }
             "dialog" => &[
                 "e-model", "title", ":title", "aria_label", ":aria_label", "close_aria_label", ":close_aria_label",
                 "close_on_escape", ":close_on_escape", "close_on_backdrop", ":close_on_backdrop",
@@ -291,7 +324,7 @@ impl<'r> Compiler<'r> {
                 "backdrop_color", ":backdrop_color", "side", ":side", "width", ":width",
                 "animation_duration", ":animation_duration",
             ],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, separator, text, button, icon_button, icon, progress, segmented_control, select, slider, text_edit, switch, checkbox, field, form, dialog, drawer (no aliases), and the names this file imports", e.tag))),
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, virtual_list, separator, text, button, icon_button, link, icon, avatar, progress, segmented_control, select, slider, text_edit, switch, checkbox, field, form, dialog, drawer (no aliases), and the names this file imports", e.tag))),
         };
         if matches!(e.tag.as_str(), "dialog" | "drawer")
             && let Some(attr) = ["visible", ":visible"]
@@ -359,6 +392,7 @@ impl<'r> Compiler<'r> {
                     | "template"
                     | "card"
                     | "scroll_area"
+                    | "virtual_list"
                     | "segmented_control"
                     | "select"
                     | "field"
@@ -371,16 +405,17 @@ impl<'r> Compiler<'r> {
             return Err(self.error(
                 &e,
                 "",
-                "only layout, frame, template, slot, card, scroll_area, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, and field accepts one control",
+                "only layout, frame, template, slot, card, scroll_area, virtual_list, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, and field accepts one control",
             ));
         }
-        if !matches!(e.tag.as_str(), "text" | "button" | "checkbox" | "choice")
-            && !e.text.trim().is_empty()
-        {
+        if !TEXT_TAGS.contains(&e.tag.as_str()) && !e.text.trim().is_empty() {
             return Err(self.error(
                 &e,
                 "",
-                "text content is only allowed inside text, button, checkbox and choice",
+                format!(
+                    "text content is only allowed inside {}",
+                    TEXT_TAGS.join(", ")
+                ),
             ));
         }
         let style = match schema {
@@ -400,4 +435,24 @@ impl<'r> Compiler<'r> {
             kind,
         })
     }
+}
+
+/// The tags that take text content, with interpolation.
+const TEXT_TAGS: [&str; 6] = ["text", "button", "link", "checkbox", "choice", "markdown"];
+
+/// `text` escaped so that interpolation reads it back unchanged: every `{{` gets one more
+/// backslash, and the backslashes before it are doubled.
+fn escape_interpolation(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("{{") {
+        let before = &rest[..start];
+        let slashes = before.len() - before.trim_end_matches('\\').len();
+        out.push_str(before);
+        out.extend(std::iter::repeat_n('\\', slashes + 1));
+        out.push_str("{{");
+        rest = &rest[start + 2..];
+    }
+    out.push_str(rest);
+    out
 }

@@ -135,9 +135,20 @@ impl<'r> Compiler<'r> {
                         flag_or("auto_shrink.x", shrink.clone())?,
                         flag_or("auto_shrink.y", shrink)?,
                     ],
+                    stick_to_bottom: flag_or("stick_to_bottom", BoolExpr::Literal(false))?,
                     children: self.children(e.children, &path)?,
                 }
             }
+            "virtual_list" => Kind::VirtualList {
+                overscan: self.optional_length(&e, "overscan")?,
+                estimated_height: self.optional_length(&e, "estimated_height")?,
+                anchor: if e.attrs.contains_key("anchor") || e.attrs.contains_key(":anchor") {
+                    self.flag(&e, "anchor")?
+                } else {
+                    BoolExpr::Literal(true)
+                },
+                children: self.children(e.children, &path)?,
+            },
             "card" => Kind::Card {
                 size: self.value(
                     &e,
@@ -187,6 +198,8 @@ impl<'r> Compiler<'r> {
                     double_click,
                 }
             }
+            #[cfg(feature = "markdown")]
+            "markdown" => self.markdown_text(&e, &path)?,
             "button" => {
                 let size = self.value(&e, "size", ButtonSize::Md, &words("size", BUTTON_SIZES))?;
                 let variant = self.value(
@@ -269,6 +282,51 @@ impl<'r> Compiler<'r> {
                     icon_size: self.length(&e, "icon_size")?,
                     color: self.optional(&e, "color", &|l| self.color(l))?,
                     aria_label: self.text_attr(&e, "aria_label", true)?,
+                }
+            }
+            "link" => {
+                let Some(href) = self.text_attr(&e, "href", false)?.map(required) else {
+                    return Err(self.error(&e, "", "<link> needs href, the URL it opens"));
+                };
+                let text = e.text.trim();
+                let aria_label = self.text_attr(&e, "aria_label", !text.is_empty())?;
+                if text.is_empty() && aria_label.is_none() {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "a <link> without text needs aria_label, so screen readers can name it",
+                    ));
+                }
+                Kind::Link {
+                    text: self.text(&e, "", text)?,
+                    href,
+                    open: self.value(&e, "open", LinkOpen::SameTab, &words("open", LINK_OPENS))?,
+                    variant: self.value(
+                        &e,
+                        "variant",
+                        LinkVariant::Text,
+                        &words("variant", LINK_VARIANTS),
+                    )?,
+                    size: self.value(&e, "size", ButtonSize::Md, &words("size", BUTTON_SIZES))?,
+                    color: self.optional(&e, "color", &|l| self.scale(l))?,
+                    icon_right: self.icon(&e, "icon_right", true)?,
+                    aria_label,
+                    click: self.event(&e, "@click")?,
+                }
+            }
+            "avatar" => {
+                let Some(name) = self.text_attr(&e, "name", false)?.map(required) else {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "<avatar> needs name, its first letter drawn without an image and read by screen readers",
+                    ));
+                };
+                Kind::Avatar {
+                    name,
+                    url: self.text_attr(&e, "url", true)?,
+                    size: self.value(&e, "size", AvatarSize::Md, &words("size", AVATAR_SIZES))?,
+                    click: self.event(&e, "@click")?,
                 }
             }
             "progress" => Kind::Progress {

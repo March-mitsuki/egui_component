@@ -40,8 +40,12 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 | `src/ecml/template/tags.rs` | 内置标签，每个标签一个分支 |
 | `src/ecml/template/containers.rs` | 有专门子元素规则的标签：dialog、drawer、form、field 和 choice |
 | `src/ecml/template/components.rs` | 引入的组件、props 与 slot，以及 Rust 控件（`x-` 标签） |
-| `src/ecml/source.rs` | 来源、把 import 解析成文件集合，以及原生后台轮询每一个文件 |
-| `style_macros/src/ecml.rs` | `ecml::source!`：编译期找到所有被引入的文件，在 release 和 WASM 构建中嵌入 |
+| `src/ecml/source.rs` | 来源、把 import（应用自己的文件和各个包的文件）解析成文件集合，以及原生后台轮询每一个文件 |
+| `src/ecml/package.rs` | `Package`，以及展开已注册的包和它们的依赖 |
+| `src/ecml/markdown.rs` | 开启 `markdown` 时：读取 `.md` 根文件（front matter 中的 import、ECML 元素、预览、`file=` 代码块），以及 `markdown_element` 映射的元素和它们的 prop |
+| `src/ecml/template/markdown.rs` | 开启 `markdown` 时：编译 `.md` 根文件中的 ECML 和映射组件的实例 |
+| `src/ecml/runtime/markdown.rs` | 开启 `markdown` 时：绘制文档，并在原位绘制其中的 ECML |
+| `style_macros/src/ecml.rs` | `ecml::source!`、`ecml::sources!` 和 `ecml::package!`：编译期找到文件，在 release 和 WASM 构建中嵌入 |
 | `src/ecml/tests.rs` | 语法、绑定、布局、交互、身份及热更新回归测试 |
 
 流程为：来源 → 解析文件（根文件及其引入的全部文件）→ 展开组件并做 schema/绑定校验 → 可渲染节点 → 现有组件调用。仅在加载或替换模板时解析，不逐帧解析。校验时将 binding 和 handler 名称解析为索引，绘制时直接使用。重组内部文件时应保留公开的 `egui_component::ecml::*` 路径。
@@ -54,10 +58,11 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 - 保留 egui 字段名和 snake_case。结构化属性使用 `item_spacing.x` 这样的点号路径，不使用 `gap_x`、`item_spacing_x`。
 - 组件 `Style` 的字段以 Rust 字段路径作为属性名，例如 `palette.hover_bg`、`popup_frame.stroke.width`（见“Style 字段”）。嵌套的 `text::Style` 是例外：field 和 checkbox 上的 `label_style.size`、`:label_style.color` 接受 `<text>` 的属性，取值相同。写了的字段覆盖标签预设构造出的样式，没写的保持不变。
 - 解析器保留完整属性名；schema 显式定义每个支持路径的类型、默认值及映射。UI 点号属性不等于嵌套状态绑定或任意 Rust 反射。
-- 指令使用 `e-`，动态属性使用 `:`，事件使用 `@`。当前表达式仅包含已注册名称、文本插值、条件（`true`、`false`、`!`、`&&`、`||`、`$contains_pointer.<id>`、`$contains_focus.<id>`），以及样式属性中的 `cond ? value : value`（见“动态样式”）；计算放在 Rust getter 中。
+- 指令使用 `e-`，动态属性使用 `:`，事件使用 `@`。当前表达式仅包含已注册名称、文本插值、条件（`true`、`false`、`!`、`&&`、`||`、比较、`$contains_pointer.<id>`、`$contains_focus.<id>`）、`name.unwrap_or(value)`，以及样式属性中的 `cond ? value : value`（见“动态样式”）。简单的判断写在模板里，计算放在 Rust getter 中。
+- 表达式的语义和名字跟随 Rust，拼写跟随标记语言。跟随 Rust：类型严格、不做隐式转换、没有真假值（truthiness）、唯一的方法是 Rust 的 `unwrap_or`、`==` 比 `&&` 和 `||` 优先。跟随标记语言：关键字小写（`true`、`false`、`none`），文本用单引号，用 `cond ? a : b` 选择值。需要 `Option` 的地方给出一个值时，它被当作 `Some(值)`，所以模板里从不写 `Some(...)`。新语法同样遵守这两条。
 - 未知标签/属性、重复项、非法值、未注册名称和类型/读写能力不匹配必须报错，不得静默忽略未支持语法或进行有损转换。
 
-自定义语法要求一个根节点，属性值必须带引号；不带值的只有 `e-else`、`#name` 和 bool 简写（见下文）。根节点之前只能写注释、`import` 行和 `define` 块（见“组件”）。支持自闭合节点、文本、注释，以及五种具名实体（`amp`、`lt`、`gt`、`quot`、`apos`）。与 HTML 相同，不构成 `&名称;` 的 `&` 按字面处理，所以条件里的 `a && b` 不需要转义。名称段使用 ASCII 字母或下划线开头，后续允许字母、数字、下划线和连字符；属性路径可用点号连接名称段，并可带 `:`/`@`/`#` 前缀；标签名只有 Rust 控件的 `x-alias.name` 可以带点号。`true`、`false` 和 `none` 是保留的字面量：已注册的 binding、handler、list、控件以及 `e-for` 的别名都不能使用这些名字。一个文件及其引入的全部文件合计上限 256 KiB、最多 256 个文件，每个文件最多 64 层节点。错误包含文件、行、列；文本插值错误目前定位到所属节点。
+自定义语法要求一个根节点，属性值必须带引号；不带值的只有 `e-else`、`e-pre`、`#name` 和 bool 简写（见下文）。根节点之前只能写注释、`import` 行和 `define` 块（见“组件”）。支持自闭合节点、文本、注释，以及五种具名实体（`amp`、`lt`、`gt`、`quot`、`apos`）。与 HTML 相同，不构成 `&名称;` 的 `&` 按字面处理，所以条件里的 `a && b` 不需要转义。`<markdown>` 的内容和 HTML 的 `<script>` 一样是原始文本：一直读到 `</markdown>`，不含元素，也不解码实体。名称段使用 ASCII 字母或下划线开头，后续允许字母、数字、下划线和连字符；属性路径可用点号连接名称段，并可带 `:`/`@`/`#` 前缀；标签名只有 Rust 控件的 `x-alias.name` 可以带点号。`true`、`false` 和 `none` 是保留的字面量：已注册的 binding、handler、list、控件以及 `e-for` 的别名都不能使用这些名字。每个文件上限 256 KiB、最多 64 层节点；一个文件及其引入的全部文件（包括包里的文件）最多 256 个。错误包含文件、行、列；文本插值错误目前定位到所属节点。
 
 ### bool 简写
 
@@ -67,7 +72,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 ```
 
 - 与 HTML 和 Vue 相同，只写名字、不写值的 bool 属性等于 `name="true"`；不写就是该属性的默认值。默认为 true 的属性（如 `auto_shrink`）仍需写 `="false"` 关闭，`name="true"` 和 `name="false"` 照常可用。
-- 只有 bool 目标接受简写：内置 bool 属性、组件中声明为 `bool` 的 prop，以及 Rust 控件中声明为 `bool` 或 `Option<bool>` 的 prop（简写即 `Some(true)`）。其他属性省略值会在加载时报错。`:name`、`@event`、`e-model`、`e-for`、`e-if`、`e-else-if` 和 `id` 不能省略值；`e-else` 和 `#name` 不变。
+- 只有 bool 目标接受简写：内置 bool 属性，以及组件和 Rust 控件中声明为 `bool` 或 `Option<bool>` 的 prop（对 `Option<bool>` 来说简写即 `Some(true)`）。其他属性省略值会在加载时报错。`:name`、`@event`、`e-model`、`e-for`、`e-if`、`e-else-if` 和 `id` 不能省略值；`e-else` 和 `#name` 不变。
 - 解析器记录属性是否写了值，所以简写与 `name=""` 不同：空字符串对文字属性仍是合法值。
 
 ## 布局约定
@@ -130,7 +135,7 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 
 状态属于调用方。View 保存访问器和 handler，不持有字段的长期可变引用，也不维护整个应用状态的 JSON 副本。`.model()` 注册返回值的 getter 与接收拥有值的 setter；getter 可以 clone 一个字段，也可以返回计算值（如"全部完成"，其 setter 作用于每一行）。`Value` 拥有自己的数据，所以读取最多一次 clone，与改为返回值之前相同；`.bind()` 注册只读 getter；`.on()` 显式注册 handler。类型校验不得依赖执行 getter。
 
-当前值类型为 String、bool、i8、u8、i32、i64、f32 和图标（`egui::ImageSource<'static>`，例如 `icon::lucide::HEART`，见“图标”）。各类型保持自己的 Rust 类型，彼此之间不做转换（见“数值”）；可编辑控件分别要求 text_edit 的 String、slider 的 f32，以及 switch 和 checkbox 的 bool。getter 按需执行，没有依赖追踪和缓存，不应产生业务副作用。setter 只应同步更新状态；外部副作用放在显式 handler 中，handler 不应执行阻塞绘制的长任务。
+当前值类型为 String、bool、i8、u8、i32、i64、u64、f32 和图标（`egui::ImageSource<'static>`，例如 `icon::lucide::HEART`，见“图标”）。各类型保持自己的 Rust 类型，彼此之间不做转换（见“数值”）；可编辑控件分别要求 text_edit 的 String、slider 的 f32，以及 switch 和 checkbox 的 bool。getter 按需执行，没有依赖追踪和缓存，不应产生业务副作用。setter 只应同步更新状态；外部副作用放在显式 handler 中，handler 不应执行阻塞绘制的长任务。
 
 `Theme` 是 `View::show` 的参数而不是状态：宿主每次调用都会传入它，`$theme` 路径读取收到的那个主题，所以切换明暗主题不需要重新编译。模板不能替换主题。要让界面切换主题，就注册一个 bool（开关用 `.model("dark", ...)`，按钮用一个翻转它的 handler），由宿主根据这个 bool 选择主题，并同步更新 egui 自身的 visuals。两个示例都是这样做的。不计划提供 runtime 辅助：这只是几行应用代码，而且主题和 egui context 本来就归宿主所有。
 
@@ -156,6 +161,12 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 | WASM，无论是否开启 debug assertions | 编译期嵌入，同上 |
 
 `source!` 是 `style_macros` 中的 proc macro。它在编译期读取每个文件的序言，按和运行时相同的字面规则跟随 import，为每个文件生成一次 `Source::with_import`，得到一个 inline source；每个文件都是一个 `include_str!`，因此修改任何一个都会重新编译。它只扫描 import 行，除此之外不重复任何语法；读不到或扫描失败的文件只会在嵌入分支里变成 `compile_error!`，原生 debug 构建则在加载时通过常规的错误路径报告同样的问题。宏负责资源打包，不负责语义校验；`.load()` 仍在运行时解析和校验。首次失败返回 `Error`，目前没有启动错误占位视图。
+
+`ecml::package!("dir")` 为包做同样的事（见“包”）：它在包所在的 crate 里展开，所以 `dir` 相对包 crate 自己的 `CARGO_MANIFEST_DIR` 定位，包名取 `env!("CARGO_CRATE_NAME")`。原生 debug 构建得到 `Package::dir`，从目录读取，和应用自己的文件一样热更新，即使目录在 Cargo 的 registry 里；release 和 WASM 构建得到 `Package::inline`，嵌入 `dir` 下所有 `.ecml` 文件。`source!` 会跳过 `package/path` 形式的 import，每个包自己嵌入自己的文件。
+
+开启 `markdown` feature 时，`source!` 也接受 `.md` 文件：它跟随 front matter 中的 `import` 行，并嵌入 `file=` 代码块引用的文件（这些文件不再扫描）。
+
+`ecml::sources!("dir")` 相当于对 `dir` 下每个 `.ecml` 和 `.md` 文件使用 `source!`，用于按路径加载大量文件的应用，例如文档站点的页面。原生 debug 构建得到一个指向该文件夹的 `Sources`：文件存在时 `get(path)` 返回 `Source::file`，所以新增文件不需要重新编译。release 和 WASM 构建按 `source!` 的方式找出每个文件需要的文件，每个只嵌入一次，并附上一张表记录每个文件需要哪些文件；`get` 只用这些文件构建 `Source::inline`。`paths()` 列出所有 `.ecml` 和 `.md` 文件，路径相对于 `dir`。
 
 `Source::inline`（加上为它引入的文件调用的 `with_import`）与原生 `Source::file` 可显式覆盖。inline 的名字是规范化后的路径，import 按它解析，和文件一样。
 
@@ -210,7 +221,7 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 - 因此同一 pass 中，写回之后、同一循环内的节点仍读到旧值。写回会请求重绘，下一 pass 显示新值；这是已接受的取舍，用于避免可变借用冲突和逐行重新查找。
 - 点击仍在整棵树遍历结束后按组件树顺序执行，行事件携带克隆的 key。原有"每帧最多一次提交"和后续 pass 只读的约定不变。
 - 重复 key 无法在编译期发现。运行时只渲染首个出现的行，跳过其后重复行，并通过错误窗口和 `last_error()` 报告列表名与重复 key，不得静默。该运行时错误每个 pass 重新计算，key 恢复唯一后自动清除；`last_error()` 优先返回模板错误。内部以 `dyn Any` 擦除行类型，缓冲写回和行事件中的 key 克隆进 `Rc`。
-- 不做虚拟化；长列表的滚动由独立约定的 `scroll_area` 负责。
+- 放在 `<virtual_list>` 里的循环只绘制视口附近的行，见“Virtual list”。
 
 ### 身份
 
@@ -270,7 +281,7 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 </layout>
 ```
 
-- `e-if` 和 `e-else-if` 接收一个条件，规则与 `:disabled` 相同：`cond := all ("||" all)*`，`all := term ("&&" term)*`，其中 term 是 `true`、`false`、已注册的 bool（根名称或 `别名.名称`）、`$contains_pointer.<id>` 或 `$contains_focus.<id>`，可用 `!` 取反。有了字面量，编辑时可以用 `e-if="false"` 临时关闭一个分支，`:disabled="true"` 也与 `disabled="true"` 等价。`&&` 优先级更高，不支持括号；`!` 只作用于一个 term。比较等计算放在 Rust 的 `bind` getter 中。`e-else` 是语法中唯一不带值的属性。
+- `e-if` 和 `e-else-if` 接收一个条件，规则与 `:disabled` 相同：`cond := all ("||" all)*`，`all := term ("&&" term)*`，其中 term 是 `true`、`false`、已注册的 bool（根名称或 `别名.名称`）、`Option<bool>` 上的 `name.unwrap_or(false)`、`$contains_pointer.<id>` 或 `$contains_focus.<id>`，可用 `!` 取反，或者是一个比较（见“比较与 unwrap_or”）。有了字面量，编辑时可以用 `e-if="false"` 临时关闭一个分支，`:disabled="true"` 也与 `disabled="true"` 等价。`&&` 优先级更高，不支持括号；`!` 只作用于一个 term，不能用在比较前（写 `!=`）。其他计算放在 Rust 的 `bind` getter 中。`e-else` 是语法中唯一不带值的属性。
 - `e-else-if` 和 `e-else` 必须紧跟在带 `e-if` 或 `e-else-if` 的兄弟元素之后，中间只允许注释。一条分支链最多渲染第一个为真的分支，`e-else` 结束分支链。
 - 条件在每个 pass 绘制到分支链时求值一次。循环外的写回是立即的，后面的条件在同一 pass 就能看到；循环内的写回是缓冲的，条件要到下一 pass 才看到。pass 之间模板结构不变，只有选中的分支会变。
 - 隐藏的分支不绘制、不占空间，`View::response(id)` 对其中节点返回 `None`。每个分支都是独立的模板元素，有自己的结构路径，因此切换分支不会改变兄弟节点的自动 ID。隐藏与移除一样不保证清除 egui 记忆，获得焦点的控件被隐藏时会失去焦点。显式 ID 仍在所在文件内唯一，跨分支也不得重复。
@@ -280,6 +291,32 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 `template` 与 `layout` 一样是内置保留结构：它只分组，不创建布局。子元素直接绘制到父级 Ui 中，继承父级方向和间距，因此横向 layout 中的 template 会让子元素留在同一行。它只接受 `id` 以及 `e-if`、`e-else-if`、`e-else`、`e-for` 指令，不接受文本内容。`id` 用于循环中标识 template（行身份 = template 身份 + key）；子元素仍使用各自的显式 ID 或结构路径。template 可以作为根节点，因此一个文件可以向宿主 Ui 绘制多个顶层元素。直接写在组件标签里时，`<template #name>` 改为填充该组件的 slot（见“组件”）。和 HTML 的 `<template>` 不同，它的内容总会被绘制。不提供 `<>` 简写。
 
 以下情况必须报错并给出位置：`e-else`/`e-else-if` 前面没有条件兄弟元素，或用于根节点；`e-else` 带值；条件为空、未注册或不是 bool；同一元素上有多个条件指令；条件指令与 `e-for` 同时使用；template 上有其他属性或文本。
+
+## 比较与 unwrap_or
+
+```html
+<frame e-if="kind == 'warning'" ...><slot /></frame>
+<text e-if="count >= 10 && name != ''">{{ name }}: {{ count }}</text>
+<text e-if="task == none">{{ title.unwrap_or('Untitled') }}</text>
+<button :width="width.unwrap_or(96.0)">Open</button>
+```
+
+- 比较写作 `a op b`，`op` 是 `==`、`!=`、`<`、`<=`、`>`、`>=` 之一。每一边是一个名字（binding、行 binding 或 prop，包括 `unwrap_or`）或字面量：`'text'`、数字、`true`、`false` 或 `none`；至少一边是名字。和 Rust 一样，`a < b < c` 会报错（用 `&&` 连接），引号中的文本可以包含 `||`、`&&`、`?` 和运算符。
+- 两边类型相同，不做转换：`String` 和 `String`，数字和同一种数字类型（字面量取另一边的类型，例如 `i32` 上的 `count == 5`，且必须在范围内），`bool` 和 `bool`。图标不能比较。
+- `==` 和 `!=` 接受 `Option`：和 `none` 比；和它类型的值比，这个值被当作 `Some(值)`（`kind` 为 none 时 `kind == 'tip'` 为假）；或者和另一个 `Option` 比。不是 `Option` 的一边和 `none` 比较会报错：它永远不是 none。
+- `<`、`<=`、`>`、`>=` 接受数字和 `String`，顺序与 Rust 相同（文本按字节比较；`NaN` 的比较结果为假）。`Option` 会报错，而不是采用 Rust 的"none 最小"：写成 `limit.unwrap_or(0) < 3`。bool 在这里没有顺序。
+- `name.unwrap_or(value)` 就是 `Option::unwrap_or`：有值时取值，none 时取 `value`，类型是 `Option` 里的类型。`value` 是该类型的字面量；需要计算的默认值放在 Rust getter 里。它可以用在该类型的值能用的任何地方：插值、`:` 属性、prop、比较，以及 `Option<bool>` 的条件。用在不是 `Option` 的名字上会报错；它是 ECML 唯一的方法，其他调用都会报错。
+
+## 插值转义与 e-pre
+
+```html
+<text>Write \{{ name }} to show a name</text>    <!-- Write {{ name }} to show a name -->
+<text>C:\\{{ dir }}</text>                       <!-- C:\ 后接 dir -->
+<text e-pre>{{ not interpolated }}</text>
+```
+
+- 和 Handlebars 一样，紧挨在 `{{` 前的反斜杠用来转义：每两个算一个反斜杠，剩下一个时这个 `{{` 按字面显示。所以 `\{{` 是 `{{`，`\\{{ x }}` 是一个反斜杠后接 `x`。其他位置的反斜杠都是普通文本。所有会插值的地方都是这样：文本内容、文本属性、String prop 常量、`<markdown>` 的内容，以及 `:` 属性里的 `'text'`；后者先去掉引号里的转义，所以要写 `'\\{{'` 才得到 `{{`。
+- `e-pre` 和 Vue 的 `v-pre` 一样，让元素的文本内容保持原样：不插值，也不处理转义。它不带值，只能写在有文本内容的元素上（`text`、`button`、`link`、`checkbox`、`choice`、`markdown`）；元素的属性和指令照常生效。
 
 ## 组件（import、props 与 slot）
 
@@ -303,11 +340,28 @@ define Slots {
 </layout>
 ```
 
-- `import Name from "./path.ecml"`：一行一个，不加分号。路径相对于写 import 的文件，以 `./` 或 `../` 开头，按字面规范化（不解析符号链接），因此每个文件只有一个名字。名字由作者决定，只要不是内置标签（见 `template/registry.rs` 的 `BUILT_INS`）即可，不做规范化，也不要求和文件名一致。同一个文件里重复导入同一个名字会报错。
+- `import Name from "./path.ecml"`：一行一个，不加分号。路径相对于写 import 的文件，以 `./` 或 `../` 开头，按字面规范化（不解析符号链接），因此每个文件只有一个名字。以包名开头的路径（如 `"egcpkg_dnd/draggable.ecml"`）指向已注册的包里的文件（见“包”）。名字由作者决定，只要不是内置标签（见 `template/registry.rs` 的 `BUILT_INS`）即可，不做规范化，也不要求和文件名一致。同一个文件里重复导入同一个名字会报错。
 - `define Props { ... }` 和 `define Slots { ... }`：每种最多一个，和 import 的先后顺序不限；其他 `define` 名字一律报错，把这个关键字留给以后的块。各项用逗号分隔，结尾逗号可写可不写，块内可以写注释。根文件两者都不能声明，因为 `View::show` 既不传 props 也不填 slot。
-- prop 写成 `name: Type`，可以跟 `= 字面量` 作为默认值；没有默认值的 prop 是必填的。类型必须显式写出，和 Rust 一样：`String`、`bool`、`i8`、`u8`、`i32`、`i64`、`f32`、`icon`、`Color`（`$theme.colors.<scale>` 色阶，和 button 的 `color` 一样，对应 Rust 的 `theme::Color`）、`Color32`（一个 `$theme` 颜色）、`&mut T`（供 `e-model` 写入的值）、`fn()`（handler）、`Row<list>` 和 `List<list>`（已注册列表的一行或整个列表；子列表写成 `Row<projects.tasks>`）。默认值只能是标量和颜色类型的字面量。`:` 留给类型使用，以后加可选的类型标注不需要新语法。
-- 调用方用 `name="..."` 传常量（文本支持插值），其他值用 `:name="..."`。`:` 的值只能是一个名字或字面量：`bool` prop 可以接收条件，其他计算放在 Rust 的 bind 里。实例上写 `@` 属性会报错，handler 通过 `fn()` prop 传入。
+- prop 写成 `name: Type`，可以跟 `= 字面量` 作为默认值；没有默认值的 prop 是必填的。类型必须显式写出，和 Rust 一样：`String`、`bool`、`i8`、`u8`、`i32`、`i64`、`u64`、`f32`、`icon`、`Color`（`$theme.colors.<scale>` 色阶，和 button 的 `color` 一样，对应 Rust 的 `theme::Color`）、`Color32`（一个 `$theme` 颜色）、`&mut T`（供 `e-model` 写入的值）、`fn()`（handler）、`Validator`（校验函数，供 `<field validate>` 使用）、`Row<list>` 和 `List<list>`（已注册列表的一行或整个列表；子列表写成 `Row<projects.tasks>`），以及 `Option<T>`（见下文）。默认值只能是标量和颜色类型的字面量。`:` 留给类型使用，以后加可选的类型标注不需要新语法。
+- 调用方用 `name="..."` 传常量（文本支持插值），其他值用 `:name="..."`。`:` 的值只能是一个名字（包括 `unwrap_or`）或字面量：`bool` 和 `Option<bool>` prop 可以接收条件，其他计算放在 Rust 的 bind 里。实例上写 `@` 属性会报错，handler 通过 `fn()` prop 传入。
 - prop 是编译期解析的别名，而不是副本。`&mut` prop 就是调用方的可写路径，`fn()` prop 是调用方的 handler，`Row` prop 是调用方的循环行（它的 `Ref::Row` 深度），`bool` prop 是调用方的条件。可写路径可以传给 `T` prop，就像 `&mut` 可以当 `&` 用；传给 `&mut T` 的必须是可写路径。类型在传入处（按调用方的注册）和使用处（按声明的类型）都严格检查。`Row`/`List` 类型按注册的列表比较，所以 `projects.tasks` 的行不是 `Row<todos>`。
+- `Validator` prop 是调用方的校验函数：注册的校验函数、行校验函数（`:rule="todo.title_ok"`，按调用方的行校验），或者另一个 `Validator` prop，总是用 `:rule="..."` 传名字。组件里只能用在 `<field validate="rule">` 上，或者继续往下传。它的签名是固定的，和 `.validator`、`FormUi::field` 一样是 `Result<(), String>`，所以类型写成一个名字，而不是作者可以随意改写的函数类型。
+- `Option<T>` prop 沿用“可选值与 none”：对调用方它是可选目标，在组件里它是 `Option` 值。`T` 可以是 `String`、`bool`、数字类型、`icon`、`fn()` 或 `Validator`；颜色（用默认值）、`&mut`、`Row` 和 `List` 会报错。
+  - 调用方可以不写，也可以写 `:name="none"`；它不能写 `= 默认值`，因为不写就是 none。传 `T` 的值、字面量或 binding 时自动包成 `Some`，`Option<T>` 的 binding 原样传入。`Option<bool>` 接受条件，只写名字（`<Item task />`）表示 `Some(true)`。
+  - 组件里，它只能用在 `Option` binding 能用的地方：可选属性、Rust 控件的 `Option<T>` prop 和其他 `Option` prop。`Option<fn()>` 用在事件上（`@click="on_click"`，none 时没有 handler），`Option<Validator>` 用在 `validate` 上（none 时字段不校验，所以也不必放在 `<form>` 里）。插值、条件、必填属性、Rust 控件的 handler 和 `Validator` prop 都不直接接受它：要和 `none` 或某个值比较，或者用 `unwrap_or` 给它一个值（见“比较与 unwrap_or”）。`Option<bool>` 是 none、true、false 三个值，所以它本身不是条件：写 `task == true` 或 `task.unwrap_or(false)`。
+  - 没有传的 prop 在编译期就已确定，运行时没有开销：对应的属性、事件或 `validate` 直接不存在。只有 `Option` binding 要每个 pass 判断，和其他可选属性一样。
+
+```html
+define Props {
+    label: String,
+    value: &mut String,
+    rule: Option<Validator>,
+    placeholder: Option<String>,
+}
+<field :label="label" validate="rule">
+    <text_edit e-model="value" :placeholder="placeholder" />
+</field>
+```
 - 作用域：一个 frame（根文件或一个实例）先看自己的 props，再看 View 的注册项。prop 会遮蔽同名注册项；循环别名不能和两者重名。循环别名和 `$contains_*` 的 id 只在写它们的 frame 中解析；组件看不到调用方的循环变量，只能通过 props 拿到。
 - 身份：每个实例都会给它内部写的 id 加前缀，所以实例之间不会冲突。标签上写了 id 时，前缀是 `<id>.`，而且组件的根元素使用标签上的 id，因此调用方的 `$contains_pointer.<id>` 和 `View::response("<id>")` 看到的是根元素，`View::response("<id>.<inner>")` 看到的是其中的元素。没有 id 时，前缀是实例的结构路径。结构路径在实例路径之下延伸，所以自动 ID 和其他元素一样跟随它。根元素是 template、slot、循环或这类组件的组件，没有自己的区域。
 - slot：`<slot />` 绘制默认 slot，`<slot name="x">` 绘制 slot `x`，都必须在 `define Slots` 中声明。调用方直接写的子元素填充 `default`；标签里直接写的 `<template #x>` 填充 `x`，并且不能带其他属性。填充未声明的 slot、同一个 slot 填两次、零散内容和 `<template #default>` 混用，都会报错。slot 的内容在调用方的 frame 中编译，使用调用方的名字、别名和 id，循环深度也是调用方的；`<slot>` 的子元素是后备内容，在组件的 frame 中编译。每个 slot 最多绘制一次，且不能在组件的 `e-for` 里，这样调用方的 id 保持唯一，slot 内容也不会按行重复。作用域 slot（组件把数据传给内容）留作未来工作，届时给 `define Slots` 的条目加参数即可。
@@ -315,6 +369,106 @@ define Slots {
 - 组件内部的错误指向组件自己的文件，并依次附上每一层实例的位置：`(in <TodoRow> at todos.ecml:12:9)`。没有任何文件绘制的组件会用占位 props 编译一次，所以错误在首次使用前就会报出来。
 - 组件的根元素可以写 `e-for`（View 的根仍然不行）；实例可以写 `e-for`、条件指令、`id` 和 `visible`。
 
+
+## 类型：enum 与类型文件
+
+模板按 Rust 的方式命名类型。enum 一律是 Rust enum，由应用、包或 egui_component 注册；用 ECML 写的类型文件存放具名的 props 集合。类型在定义处解析；文件里写出的名字在该文件里解析，和 Rust 的 `use` 一样。
+
+```rust
+// 包 crate egcpkg_badge 里
+#[derive(Clone, Copy, PartialEq, ecml::Enum)]
+pub enum Tone { Neutral, Info, Warning, Danger }
+
+pub fn package<S: 'static>() -> Package<S> {
+    ecml::package!("ui").enum_type::<Tone>()
+}
+```
+
+```html
+<!-- egcpkg_badge/ui/types.ecml：类型文件，没有根元素 -->
+define type BadgeProps {
+  tone: Tone = Tone::Neutral,
+  label: String,
+  icon: Option<icon>,
+  on_dismiss: Option<fn()>,
+}
+```
+
+```html
+<!-- egcpkg_badge/ui/badge.ecml：包里的文件不用 import 就能看到 Tone -->
+import type { BadgeProps } from "./types.ecml"
+define Props { ..BadgeProps }
+<frame :fill="tone == Tone::Danger ? $theme.colors.red.l1 : $theme.colors.bg.accent">
+  <text>{{ label }}</text>
+</frame>
+```
+
+```rust
+// 应用里
+#[derive(Clone, Copy, PartialEq, ecml::Enum)]
+enum Status { Draft, Published, Archived }
+
+struct State { status: Status, level: egcpkg_badge::Tone, count: u64 }
+
+View::<State>::builder()
+    .enum_type::<Status>()
+    .package(egcpkg_badge::package())
+    .bind("status", |s| s.status)
+    .bind("level", |s| s.level) // Tone 由已注册的包导出
+```
+
+```html
+<!-- ui/alert_badge.ecml，应用里 -->
+import Badge from "egcpkg_badge/badge.ecml"
+import type { BadgeProps } from "egcpkg_badge/types.ecml"
+import type { Tone } from "egcpkg_badge"
+define Props { ..BadgeProps, count: u64 }
+<layout>
+  <Badge :tone="tone" :label="label" :icon="icon" :on_dismiss="on_dismiss" />
+  <text e-if="tone == Tone::Danger">{{ count }}</text>
+</layout>
+```
+
+**Rust enum**
+
+- `#[derive(ecml::Enum)]` 接受变体不带字段、没有泛型的 enum，并实现 `ecml::Enum` trait：类型名、各变体名，以及和变体之间的转换。之后这个类型就能用在任何值类型能用的地方：`bind`、`model`、行 binding、`Option<T>`、Rust 控件的 prop 和 model（`.prop::<Status>("status")`、`cx.prop::<Status>("status")`）。
+- 模板不能定义 enum。只有模板用到的变体集合（例如组件的 tone）也写成 Rust enum，这样每个 enum 都是 binding、Rust 控件和模板共用的同一个类型。`define enum` 会报错并说明这一点。
+- `Builder::enum_type::<T>()` 以 Rust 类型名为应用的文件注册 enum，应用的文件不用 import 就能看到，相当于 prelude。
+- `Package::enum_type::<T>()` 为包注册 enum：包里的文件不用 import 就能看到；它同时是包的导出，其他文件用 `import type { T } from "<包名>"` 引入。
+- egui_component 以包 `egui_component` 的身份注册自己的 enum，例如 `markdown` feature 下的 `Alert`：`import type { Alert } from "egui_component"`。
+- binding、行 binding 或控件用到的 enum，必须由应用注册或由已注册的包导出，否则加载报错并提示 `enum_type`。包的控件用包自己的 enum。同一作用域里两个不同的 enum 同名会报错，同一个 enum 注册两次也会报错。
+
+**作用域里的名字**
+
+- 一个文件能看到的只有：所在作用域注册的 enum（应用的或其所在包的），以及它用 `import type` 引入的类型。映射的 Markdown 组件属于自己的作用域，那里不注册任何 enum，所以用到的名字都要 import。
+- `import type { A, B } from "path"`：路径是文件时（相对路径或 `"<包名>/path.ecml"`），引入类型文件里的 `define type`；只写包名时（`"egcpkg_badge"`、`"egui_component"`），引入该包注册的 enum。两个包导出同名类型时，用 `import type { Size as BadgeSize } from "egcpkg_badge"` 改名，和 Rust 的 `use a::Size as BadgeSize` 一样。引入目标没有定义或导出的名字、把类型放在组件标签的位置，或用 `import type` 引入组件，都会报错。花括号里的名字可以跨行，路径写在 `}` 所在的行。包不能命名为 `egui_component`。
+- 类型在定义处解析。`define type` 字段的类型和组件 prop 的类型都按定义它的文件解析，所以 `..BadgeProps` 会给一个从没写过 `Tone` 的文件带来 `Tone` 类型的 prop，继续用 `:tone="tone"` 往下传也不需要 import。只有要写出 `Tone` 时才需要 import：`Tone::Danger`、`tone: Tone`、`Option<Tone>`。
+
+**类型文件**
+
+- 类型文件是没有根元素的 `.ecml` 文件：只能写注释、`import type` 行和 `define type` 块，其中每个类型都会导出。在有根元素的文件里写 `define type` 会报错，所以组件文件永远只是组件，类型文件也不需要 `export` 关键字。
+- `define type Name { field: Type, ... }`：具名的一组 props，写法和 `define Props` 相同，类型和默认值也相同。它是形状，不是值：没有 struct 值，`item.field` 也永远不是类型的字段。
+
+**Props**
+
+- `define Props { ..BadgeProps, count: u64 }` 把一个 `define type` 展开到 props 里，和 Rust 结构体更新语法的 `..base` 一样；展开和字段可以混写，同一个名字出现两次会报错。整组使用也是这样写：`define Props { ..BadgeProps }`；没有 `define Props = T`。
+- prop 的类型可以是作用域里的任何 enum，以及它的 `Option` 和 `&mut`。
+- 调用方仍然逐个传 prop；像 Vue 的 `v-bind="$props"` 那样一次转发全部 props，暂不计划。
+
+**值**
+
+- 变体写法与 Rust 相同，`Status::Published`，类型就是它所属的 enum：`Status` 和 `Tone` 永远不能比较；写了不存在的变体（如 `Status::Pending`）会报错并列出所有变体。
+- enum 只支持 `==` 和 `!=`，没有顺序。`Option<E>` 可以和 `none` 以及变体比较，并用 `unwrap_or(E::X)` 给出默认值。变体可以用在其类型的值能用的任何地方：prop（`tone="Tone::Warning"`，或用 `:tone="..."` 传名字或 `none`）和 Rust 控件的 prop。和其他 prop 一样，enum prop 只接受一个值；要在几个值之间选择，就在 Rust getter 里计算。
+- enum 永远不会显示为文本：`{{ status }}` 和图标一样会报错。用 `e-if` 分支，或在 Rust getter 里返回文本。
+- 内置属性保持原来的单词：`size="sm"` 不是 enum。
+
+**内置类型**
+
+- 开启 `markdown` feature 时，egui_component 导出 Rust enum `markdown::Alert`（`Note`、`Tip`、`Important`、`Warning`、`Caution`），用 `import type { Alert } from "egui_component"` 引入；类型文件 `egui_component/markdown.ecml` 存放各个映射 Markdown 元素的 props，见 MARKDOWN_DESIGN.zh.md。
+
+**暂不计划**：在模板里定义 enum、`match`、带字段的 enum 变体、struct 值、泛型、enum 的大小比较、内置属性改用 enum，以及一次转发全部 props。
+
+**分阶段。** 三个阶段都已实现。1：Rust enum（derive、`Builder::enum_type`、`Package::enum_type`、值、比较、prop 和控件 prop）。2：类型文件、`define type`、`import type`（类型文件、包的导出、`as`）、展开，以及内置的 `Alert`。3：按 `markdown::ElementKind` 映射 Markdown，prop 跟随 `markdown::Element`，并由类型文件 `egui_component/markdown.ecml` 存放这些 prop（见 MARKDOWN_DESIGN.zh.md）。
 
 ## 动态样式
 
@@ -326,7 +480,7 @@ define Slots {
 ```
 
 - 样式属性可以是常量，也可以加 `:` 前缀写表达式。常量是一个裸单词（`variant="ghost"`）、一个主题路径（`color="$theme.colors.gray.l6"`）或一个数字（`width="120.0"`）。同一元素不能同时写 `name` 和 `:name`。
-- 表达式语法刻意保持很小：`expr := value | cond "?" value ":" expr`。`value` 是带引号的单词（`'ghost'`，因为属性本身用双引号，所以用单引号）、主题路径、数字（`4`、`8.0`），或类型与属性相符的已注册 binding（`my_icon`、`todo.indent`）；`cond` 是与 `e-if` 相同的条件（用 `&&` 和 `||` 连接的 term）。不含 `?` 的表达式就是一个值；含 `?` 时条件在前，条件可以以 `$contains_pointer` 这类 `$` 名字开头。条件成立时取的值只能是单个值，连写发生在 else 位置，取第一个为真的条件。bool 属性（`underline`、`strikethrough`、`disabled`）接受 `true`/`false`，写成 `:name` 时直接写条件。不支持算术、比较和函数调用，计算放在 Rust 的 `bind` getter 里。
+- 表达式语法刻意保持很小：`expr := value | cond "?" value ":" expr`。`value` 是带引号的单词（`'ghost'`，因为属性本身用双引号，所以用单引号）、主题路径、数字（`4`、`8.0`），或类型与属性相符的已注册 binding（`my_icon`、`todo.indent`）；`cond` 是与 `e-if` 相同的条件（用 `&&` 和 `||` 连接的 term）。不含 `?` 的表达式就是一个值；含 `?` 时条件在前，条件可以以 `$contains_pointer` 这类 `$` 名字开头。条件成立时取的值只能是单个值，连写发生在 else 位置，取第一个为真的条件。bool 属性（`underline`、`strikethrough`、`disabled`）接受 `true`/`false`，写成 `:name` 时直接写条件。条件可以包含比较，值可以是 `name.unwrap_or(value)`（见“比较与 unwrap_or”）；不支持算术和其他调用，计算放在 Rust 的 `bind` getter 里。
 - `$theme` 是保留关键字，路径与 Rust 的 `Theme` 字段一致：`$theme.colors.<色阶>.<foreground|l0..l9>` 和 `$theme.colors.<bg|fg>.<base|subtle|accent>` 是颜色，`$theme.colors.<色阶>` 是整个色阶（用于 button 的 `color`）。色阶有 primary、gray、red、green、blue、yellow、orange。路径在编译模板时与一张固定的表匹配（不做反射），绘制时在传给 `View::show` 的 Theme 里取值，所以切换明暗主题不需要重新编译。其他 `Theme` 字段暂未开放。
 - 每个值都在编译期按属性检查类型：单词必须是该属性的可选值之一，颜色必须是颜色路径，色阶必须是色阶路径，数字必须是属性对应的 egui 类型，binding 的类型必须与属性的值类型一致。图标、数值和文字可以来自 binding；Rust 绑定暂时不能返回颜色或 variant。
 - 目前支持以下属性，均可写常量或 `:` 表达式：
@@ -339,9 +493,11 @@ define Slots {
   - field 的 `direction`、`label_width`，以及 `label_style.` 加与 checkbox 相同的属性和 `truncate`；
   - dialog 和 drawer 的 `close_on_escape`、`close_on_backdrop`、`backdrop_color`，以及 `frame.` 加 frame 的属性；dialog 的 `width`、`height`；drawer 的 `side`、`width`、`animation_duration`；
   - icon 的 `color`，与 text 一样是主题颜色；
+  - avatar 的 `size`（`sm`、`md`、`lg`，默认 `md`）；
+  - link 的 `open`（`same_tab`、`new_tab`、`none`，默认 `same_tab`）、`variant`（`text`、`subtle`，或按钮的 `solid`、`surface`、`outline`、`ghost`，默认 `text`）、色阶 `color`，以及按钮外观时的 `size`；
   - layout 的 `main_wrap`、`main_justify`、`cross_justify`、`take_available_width`、`take_available_height` 和 `disabled`；
   - 数值属性：layout 的尺寸、`item_spacing.x`、`item_spacing.y` 和 `opacity`；frame 的边距、`corner_radius` 和 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size`；select 的 `width`、`popup_max_height`；slider 的 `min`、`max`、`step`、`width`；field 的 `label_width`；
-  - 文字属性 `placeholder`、`aria_label`、`tooltip`、`password_toggle_aria_label`、field 的 `label`，以及 text 的 `font_family`（也可写 `label_style.font_family`）；
+  - 文字属性 `placeholder`、`aria_label`、`tooltip`、`password_toggle_aria_label`、field 的 `label`、avatar 的 `name` 和 `url`、link 的 `href`，以及 text 的 `font_family`（也可写 `label_style.font_family`）；
   - 所有 `Style` 字段属性（见“Style 字段”）。
 
   button、icon_button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。`label_style.size` 为 `heading` 时与 text 一样，取 heading 预设的字号和字重。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。`font_family` 是在 `FontManager` 中注册的字体族名；与 Rust 一样，未注册的字体族用默认字体绘制，因为字体可能在模板加载之后才注册。
@@ -365,7 +521,7 @@ define Slots {
   - frame：`Frame` 的全部字段，基于 `Frame::new()`；card、field、dialog 和 drawer：`frame.*`；scroll_area：`outer_frame.*` 和 `inner_frame.*`（内容的边距是 `inner_frame.inner_margin`）；
   - button：`padding_x`、`height`、`corner_radius`、`text_size`、`icon_size`、`gap`、`content_align` 和 `palette.*`（`normal_bg`、`hover_bg`、`active_bg`、`text_color`、`stroke`）；icon_button：`width`、`height`、`icon_size`、`corner_radius`、`palette.*`；segmented_control：`selected.*` 和 `unselected.*`，各是一套 button 的字段；
   - text_edit：`padding_x`、`height`、`corner_radius`、`text_size`、`palette.*`（`InputPalette`：`normal_bg`、`hover_bg`、`focus_bg`、`text_color`、`placeholder_color`、`border_stroke`、`hover_stroke`、`focus_stroke`、`invalid_stroke`）和 `password_toggle_style.*`（一套 icon_button 的字段）；select：`height`、`padding_x`、`corner_radius`、`text_size`、`icon_size`、`gap`、`palette.*`（`InputPalette`，弹层打开视为聚焦）、`arrow_icon_size`、`arrow_icon_color`、`popup_gap` 和 `popup_frame.*`；
-  - progress：`track_color`、`fill_color`；slider：`height`、`track_height`、`thumb_radius`、`track_color`、`fill_color`、`thumb_color`；switch：`height`、`width`、`on_bg`、`off_bg`、`knob_color`；checkbox：`box_size`、`corner_radius`、`checked_bg`、`border_color`、`check_color`、`gap`。
+  - avatar：`bg_color`、`text_color`；progress：`track_color`、`fill_color`；slider：`height`、`track_height`、`thumb_radius`、`track_color`、`fill_color`、`thumb_color`；switch：`height`、`width`、`on_bg`、`off_bg`、`knob_color`；checkbox：`box_size`、`corner_radius`、`checked_bg`、`border_color`、`check_color`、`gap`。
 - Style 字段不是样式表，只作用于所写的元素。复用请封装成组件（见“动态样式”），应用级的默认值放在 `Theme` 里。
 
 ## 数值
@@ -382,6 +538,7 @@ define Slots {
 - binding 的类型必须与字段完全一致：边距注册为 `i8`，圆角注册为 `u8`，宽度注册为 `f32`。在边距上使用 `i32` 或 `i64` 的 binding 会在加载时报错，并写明需要的类型。类型转换和截断放在 Rust getter 里（`(h / 2.0).clamp(-128.0, 127.0) as i8`）。
 - egui 有进一步限制的字段也会检查：尺寸、间距和 Style 字段中的长度（包括 `stroke.width`）必须是有限非负数，`ratio`、`opacity` 和 progress 的 `value` 必须在 0.0 到 1.0 之间。超出范围的字面量无法加载。binding 的值超出范围时，绘制时会截断到合法值（NaN 取最小值），并通过 `last_error()` 在该属性的位置报告，直到之后某个 pass 读到合法值为止。
 - 不支持算术。在 Rust 里计算好再 bind 结果；模板只能用条件在字面量和 binding 之间选择。
+- 没有内置属性接受 `i32`、`i64` 或 `u64`。它们是 binding、prop 和 Rust 控件 prop 的值类型，可以插值、比较和继续传递；`u64` 字面量不能为负，所以在需要 `u64` 的地方写 `-1` 会在加载时报错。
 ## 文本输入事件与焦点
 
 ```html
@@ -477,6 +634,16 @@ View::<State>::builder()
 - button、checkbox、switch、icon、progress、select、slider 和 text_edit 上的 `aria_label` 映射到组件的 `Options::aria_label`，icon_button 上的映射到 `icon_button::render` 的 `aria_label` 参数，所以在 icon_button 上必填。它是读屏器读出的名称，替代可见文字，与 HTML 的 `aria-label` 相同，不会被绘制。可见文字不够明确（很多行都是“Delete”）或没有可见文字（没有内容的 checkbox、switch、没有可见标签的输入框）时使用。text_edit 的 `placeholder` 不是名称：它作为占位文字提供给读屏器，输入内容后就不再显示。select 的名称会和当前选中的文字一起读出，选中的文字仍是它的值。
 - 它与 `placeholder` 一样支持插值，`:aria_label` 可以按条件在几段文字之间选择（见“动态样式”）。
 - 没有 `aria_label` 的 icon 是装饰性的，读屏器会跳过；有名称时作为图像读出。进度条的名称会和百分比一起读出。
+- avatar 用必填的 `name` 作为名称，映射到 `avatar::render` 的 `name` 参数：作为图像读出，有 `@click` 处理时作为按钮读出。可选的 `url` 可以是 egui 加载器支持的任意图片 URI；加载完成之前，或图片加载失败时，显示名字的首字母：
+
+  ```html
+  <avatar :url="m.avatar" name="{{ m.sender }}" size="sm" @click="m.open_profile" />
+  ```
+- link 读作链接，名称是它的文字；没有文字时必须写 `aria_label`。必填的 `href` 映射到 `link::render` 的 `href`，`open` 映射到 `link::Options::open`：`none` 不打开，由 `@click` 自己处理；其他情况下 `@click` 与打开链接同时执行：
+
+  ```html
+  <link href="https://docs.rs/egui" open="new_tab" :icon_right="external_link">egui docs</link>
+  ```
 - 其他元素不接受它：text 本身就会被读出，layout 和 template 不绘制控件。可见标签通过 `<field>` 为控件命名（见“Field”），也能为 segmented_control 整组命名；不在 field 里时整组没有名称，每个选项按自己的文字读出。其他 ARIA 属性留作未来工作。
 
 ## Tooltip
@@ -575,7 +742,7 @@ segmented_control 和 select 的选项使用同一套规则：
 ```
 
 - 映射到 `crate::form`，相当于 `Form::show_with_data`：状态本身就是草稿，控件照常通过 `e-model` 写入，View 不另存一份草稿。重置后恢复草稿是 Rust 的事，所以 `@reset` 交给应用处理。`FormState` 存在 egui memory 里，key 是表单的 ECML 身份（循环里再加上行 key）加上 `"ecml_form"`。`FormUi` 持有自己的 `FormState`，所以运行时在遍历期间把正在绘制的表单放在一个栈上。
-- 校验函数用 `.validator(name, |s| -> Result<(), String>)` 注册，行的校验函数用 `RowBuilder::validator(name, |s, row| ...)` 注册。它们有自己的命名空间，只有 `validate` 会用到，不能作为 prop 传递。和 getter 一样，校验函数每个 pass 都会执行，不应有副作用。
+- 校验函数用 `.validator(name, |s| -> Result<(), String>)` 注册，行的校验函数用 `RowBuilder::validator(name, |s, row| ...)` 注册。它们有自己的命名空间，只有 `validate` 会用到，通过 `Validator` prop 传给组件。和 getter 一样，校验函数每个 pass 都会执行，不应有副作用。
 - `<field validate="...">` 必须写在 `<form>` 里（组件展开和 slot 内容都算），否则加载报错。字段按 `FormUi::field_with_error` 处理：先画出控件，再在同一个 pass 校验状态。key 是 field 的 ECML 身份，所以循环里的每一行各自校验。field 显示错误时，错误文字画在 field 下方；字段里的 text_edit 或 select 会和模板里写的 `is_invalid` 取「或」后标红，Rust 控件则通过 `cx.invalid()` 得知。被 `e-if` 隐藏的字段不参与校验。
 - `$submit` 和 `$reset` 是内置处理函数，用法与 `$close` 相同。直接写在 `@` 属性上时，不带 id 的写法必须在 `<form>` 里，作用于所在的表单；带 id 的写法 `$submit.<id>` 和 `$reset.<id>` 可以写在任何地方，但 id 必须指向同一帧（同一文件）里的 `<form>`，规则与 `$contains_pointer.<id>` 相同，循环里只能指向同一行。处理函数在遍历时执行：如果目标表单正在绘制（按钮在表单里），这一 pass 就生效；否则写入 memory 中的 `FormState`，等表单下一次显示时生效。
 - 只有帧的第一个 pass 会把 `FormState` 写回 memory，`@submit` 和 `@reset` 也只在第一个 pass 排队。这样，第一个 pass 末尾才发出的请求会留到下一帧的第一个 pass 处理，不会被不执行 handler 的后续 pass 消耗掉。`submit_on_enter` 映射到 `Form::submit_on_enter`，默认 `true`。表单不能嵌套。
@@ -626,7 +793,30 @@ segmented_control 和 select 的选项使用同一套规则：
 - 子元素绘制在滚动内容中，按 egui 默认从上往下排列；需要其他方向时在里面写 `<layout>`。
 - 身份：滚动位置保存在 egui memory 中，`id_salt` 是元素的 ECML 身份（显式 id 或结构路径，循环中再加行 key），所以滚动位置跟随元素。修改模板结构时，显式 id 能保留滚动位置。
 - 返回整个滚动区域（含外框）的 Response，供 `View::response`、`$contains_pointer` 和 `visible` 使用。没有事件。
-- 程序控制滚动（`Options::scroll_offset`）和 egui 的 `stick_to_bottom` 暂不支持：作为绑定值时每帧都会强制设置位置，需要设计成一次性的命令。需要时可以用 Rust 控件。
+- `stick_to_bottom` 映射 `Options::stick_to_bottom`，默认 false，可以写 `:` 条件。视口在底部时，内容变高后在同一帧里继续停在底部；往上滚动就不再跟随，滚回底部又恢复跟随。跟随时，里面的 `<virtual_list>` 不做锚定，而是保持底部在视口内。
+- 滚动区域自己设置偏移时（跟随底部、请求、锚定修正、`Options::scroll_offset`），会先停掉 egui 的惯性滚动；否则快速滑动之后，惯性会把视口从这个位置带走。
+- 它的 Response 每帧保持同一个 id，所以 Rust 可以通过 `View::response(id)` 给它发一次性请求：`scroll_area::scroll_to_bottom(ctx, response.id)` 在它下一次绘制时滚到底部。模板里的按钮运行 handler，由 Rust 的 handler 代码发出请求；ECML 没有对应的属性。请求（`components::request`）按 id 和请求类型保存，同一种请求以最后一次为准，到下一帧结束还没被取走就丢弃。
+- 滚到指定位置（`Options::scroll_offset`）不是属性：作为绑定值时每帧都会强制设置位置。需要时和滚到底部一样做成请求。
+
+## Virtual list
+
+```html
+<scroll_area id="messages" max_height="480.0">
+    <virtual_list overscan="200.0" estimated_height="40.0">
+        <x-message e-for="message in messages" :text="message.text" />
+    </virtual_list>
+</scroll_area>
+```
+
+- 映射到 `virtual_list::render` 的 `Window`：列表从 clip rect 读取视口，只绘制视口附近的行；视口外的行用一次 `add_space` 占位，所以滚动条覆盖所有行。只支持纵向，行从上往下排列。
+- 它虚拟化子元素中的 `e-for` 循环，可以直接放置，也可以经过透明节点：`template`、`slot`（所以组件可以包住调用方的循环）和 `e-if`。列表和循环之间的其他元素会拿走窗口，那个循环会全部绘制；不是循环的子元素也照常绘制。
+- 行由循环的身份加行 key 区分。每行绘制时测量高度（光标前进量，包括 item spacing），按这个 id 保存；从未绘制的行按已测量行的平均值估算，还没有任何测量时用 `estimated_height`。离开列表的行会从缓存中移除。
+- `overscan`（f32，默认 120.0，至少 0.0）表示视口上下各多绘制多远；`estimated_height`（f32，默认 24.0）。两者都只接受常量。
+- `anchor`（默认 true，可以写 `:` 条件）在视口上方的行高度变化时保持视口内容不动，与 CSS 的 scroll anchoring 相同：比如某行第一次被测量，或在顶部插入行。帧内的修正移动后面的行；其余部分以整像素滚动外层 `scroll_area`，由它在下一次 pass 开始时应用。只有本库的滚动区域能在帧内移动，所以在其他滚动区域里列表不做锚定。如果前面的行已经画进了视口，本次 pass 会被丢弃，带着修正重新绘制。
+- 持有键盘焦点的行即使在视口外也会绘制，以保留焦点。
+- 跳过的行只花费 key 的身份哈希和一次缓存查找，不构造 key、scope 或控件。没有返回的 Response，也没有事件。
+- 在跟随底部的 `<scroll_area stick_to_bottom>` 里，列表不做锚定；跟随期间保持已测量行的平均高度不变，这样滚动区域要去的底部就是本次 pass 算出的位置。
+- 暂不支持：横向列表，以及需要绘制全部条目的 `egcpkg_dnd` sortable。
 
 ## 可选值与 none
 
@@ -647,8 +837,8 @@ View::<State>::builder()
 - 类型规则保持严格，放宽只有一个方向：
   - `T` 的 binding 或字面量可以用在可选目标上，自动包成 `Some`，就像可写路径可以传给 `T` prop。
   - `Option<T>` 的 binding 只能用在可选目标上，不会自动解包；用在必填目标上会报错。
-  - `{{ }}` 插值、`e-if` 和条件中的 term 不接受 `Option`：没有值时显示什么、条件算真还是假，在 Rust getter 里决定，ECML 不定义"空值为假"之类的隐式规则。
-- `.model()` 也可以注册 `Option<T>`，但目前只有 select 的 `e-model` 接受 `Option<String>` model（见“Select”）；其他 `e-model` 和 `&mut` prop 使用 Option model 会报错。ECML 组件的 `define Props` 支持 `Option<T>` 留作以后，届时沿用同样的规则。
+  - `{{ }}` 插值、`e-if` 和条件中的 term 不直接接受 `Option`。ECML 不定义"空值为假"之类的隐式规则：由模板用 `== none`、和值比较或 `unwrap_or`（见“比较与 unwrap_or”）说明 none 的含义，或者由 Rust getter 决定。正因如此才允许 `Option<bool>`：none、true、false 始终是三个值。
+- `.model()` 也可以注册 `Option<T>`，但目前只有 select 的 `e-model` 接受 `Option<String>` model（见“Select”）；其他 `e-model` 和 `&mut` prop 使用 Option model 会报错。ECML 组件的 `define Props` 按同样的规则声明 `Option<T>` prop（见“组件”）。
 
 ## Rust 控件（x- 标签）
 
@@ -710,21 +900,31 @@ View::<State>::builder()
 
 - 标签写作 `x-<名字>`，名字是注册名（snake_case，如 `x-line_chart`）；行控件写作 `x-<别名>.<名字>`，与 `@click="todo.remove"` 相同。`x-` 是前缀，不属于名字。
 - 内置标签不含 `-`；import 的名字目前允许 `-`，所以新增一条规则：以 `x-` 开头的 import 名字在加载时报错。这样 `x-` 前缀只属于 Rust 控件，不会与内置标签或组件重名。parser 需要允许标签名中出现 `.`（目前只有属性名允许）。
-- 注册名在同一作用域（根或同一个列表的行）内唯一，重复注册会在 `build` 时报错。
+- 注册名在同一作用域（根、同一个列表的行或同一个包）内唯一，重复注册会在 `build` 时报错。
 
 ### Rust 注册
 
-- `.widget(name, |w| w ... .show(f))`：`w` 是一个声明构建器，`.prop::<T>(name)`、`.slots([...])` 声明接口，`.show(f)` 给出绘制函数，返回完成的声明。没有 props 或 slot 时直接写 `|w| w.show(f)`。
+- `.widget(name, |w| w ... .show(f))`：`w` 是一个声明构建器，`.prop::<T>(name)`、`.model::<T>(name)`、`.handler::<H>(name)`、`.slots([...])` 声明接口，`.show(f)` 给出绘制函数，返回完成的声明。没有 props 或 slot 时直接写 `|w| w.show(f)`。
+  - `.prop::<T>` 是值，对应 ECML 组件的 `T`。
+  - `.model::<T>` 是可写路径，对应 ECML 组件的 `&mut T`；`T` 是 String、bool 或数字，不能是 `Option`。
+  - `.handler::<H>` 是调用方的 handler：`H` 是 `fn()` 或 `Option<fn()>`，与 ECML 组件 `define Props` 的写法相同。标签必须传 `fn()`；`Option<fn()>` 可以不写或传 `none`；组件的 `Option<fn()>` prop 无论有没有传都可以直接传下去。
+
+  有了 model 和 handler prop，控件不需要知道状态类型也能修改调用方的数据，包里的控件需要这一点（见“包”）。
 - `f: Fn(&mut egui::Ui, &mut Cx<S>) -> egui::Response`。它是 `Fn` 而不是 `FnMut`，所以同一个控件可以嵌套在自己的 slot 里；需要内部可变状态时用 `Cell`/`RefCell`，或存在 egui memory 里。`Cx` 提供：
   - `state() -> &S`：读取状态。循环里的列表迭代器借用着状态，所以任何位置都只能读。
   - `update(impl FnOnce(&mut S) + 'static)`：修改状态。修改排在队列里，和事件 handler 一起在遍历结束后按树顺序、只在每帧第一个 pass 执行，因此多 pass 时不会重复执行。
   - `theme() -> &Theme`：传给 `View::show` 的主题。
-  - `prop::<T>(name) -> T`：读取模板传入的值。`T` 必须与声明完全一致（按 `TypeId` 比较）；名字未声明或类型不符是 Rust 代码的错误，直接 panic 并写明声明的类型。
+  - `prop::<T>(name) -> T`：读取模板为值 prop 或 model prop 传入的值。`T` 必须与声明完全一致（按 `TypeId` 比较）；名字未声明或类型不符是 Rust 代码的错误，直接 panic 并写明声明的类型。
+  - `set::<T>(name, value)`：写入 model prop，和 `e-model` 控件写它的 binding 一样：循环外立即写入，循环内缓冲到循环结束，并且只在每帧第一个 pass 写。
+  - `call(name)`：运行 handler prop，和 `@click` 一样在遍历结束后按树顺序、只在每帧第一个 pass 执行。没有传的 `Option<fn()>` 什么也不做。
+  - `has_handler(name) -> bool`：标签是否传了 handler；`fn()` 总是 true。控件可以据此省掉只有 handler 才需要的工作。
   - `slot(name, ui) -> egui::Response`：在 `ui` 中绘制调用方填入的内容；没有填写时什么都不画，返回一个空的 Response。
+  - `has_slot(name) -> bool`：调用方是否填了这个 slot，控件可以据此省掉空 slot 周围的空间。组件把自己的 `<slot>` 转交给控件时，只有组件自己的调用方填了，才算填了；`e-if` 下的内容，只有按当前的值选中的分支画了东西时才算填了。名字未声明时和 `slot` 一样 panic。
   - `invalid() -> bool`：控件是 `<field validate="...">` 的控件，且该字段正在显示错误时为 true，相当于 `FormUi::field` 传给闭包的 `invalid`；其他情况为 false。slot 里的控件不会继承它。
+  - `id() -> egui::Id`：这个标签的 id，每帧相同，在 View 内唯一，`e-for` 里每行各不相同，用于控件自己保存的 egui 状态（拖动源、弹出层等）。它由元素的 ECML 身份派生，但和绘制控件所用 `Ui` 的 id 不同。
 - 行控件的绘制函数收到 `RowCx<S, T, K>`，它可以当作 `Cx<S>` 使用，另外提供 `row() -> &T`（这一行的数据）和 `key() -> &K`（与行的 `.on()` 收到的 key 路径相同）。
 - `state()` 返回的借用与 `slot()` 不能同时存在，由借用检查器保证。
-- prop 的类型 `T` 是现有值类型之一或它的 `Option`（见"可选值与 none"）。主题颜色、色阶和 variant 不能作为 prop，控件需要时通过 `cx.theme()` 自己读取。
+- prop 的类型 `T` 是现有值类型之一或它的 `Option`（见"可选值与 none"）。主题颜色、色阶和 variant 不能作为 prop，控件需要时通过 `cx.theme()` 自己读取。`Option<bool>` prop 接受条件（作为 `Some(值)`）、`none`，或原样传入的 `Option<bool>` 名字。
 
 ### 模板属性
 
@@ -732,7 +932,7 @@ View::<State>::builder()
 - `disabled`/`:disabled`：用 `ui.add_enabled_ui` 包住整个控件，slot 内容也随之禁用。
 - `tooltip`/`:tooltip`：对返回的 Response 调用 `tooltip::render`，规则与 button 相同。
 - 事件：`@click`、`@double_click`、`@secondary_click`，分别对应返回的 Response 的 `clicked()`、`double_clicked()`、`secondary_clicked()`，名字跟随 egui。handler 无参数，可以是根或行 handler，与其他事件一样在遍历结束后按树顺序、只在每帧第一个 pass 执行。
-- props：`name="..."` 是常量，`:name="..."` 是表达式，语法与类型检查同"动态样式"，可选 prop 可以写 `none`。必填 prop 未写、写了未声明的 prop，都在加载时报错。String prop 的常量支持 `{{ }}` 插值。
+- props：`name="..."` 是常量，`:name="..."` 是表达式，语法与类型检查同"动态样式"，可选 prop 可以写 `none`。必填 prop 未写、写了未声明的 prop，都在加载时报错。String prop 的常量支持 `{{ }}` 插值。model 和 handler prop 和 ECML 组件一样，总是写成 `:name="..."` 并传一个名字：可写的 binding、行 binding 或 `&mut` prop，或者 handler、行 handler 或 `fn()` prop。
 - slot：规则与 ECML 组件相同。直接写的子元素填充 `default`，`<template #x>` 填充 `x`；只能填充声明过的 slot。没有声明 slot 的控件不能有子元素。
 - `$contains_pointer.<id>`、`$contains_focus.<id>` 和 `View::response("<id>")` 使用返回的 Response。
 
@@ -744,11 +944,76 @@ View::<State>::builder()
 - slot 内容在调用方的 frame 中编译，使用调用方的名字、别名、id 和循环深度；其中的 `e-model` 写回和 handler 遵守 ECML 的常规约定。每个 slot 每帧最多绘制一次，以保证 id 唯一；重复绘制或绘制未声明的 slot 是 Rust 代码的错误，直接 panic。
 - 热更新只替换模板树，注册的控件和其中的闭包保留。
 
+## 包
+
+包是发布在独立 crate 里的 ECML 组件，连同它们用到的 Rust 控件。应用可以把多个 crate 的包和自己的文件混在一起用，就像 React 和 Vue 应用混用 npm 包。包 crate 统一命名为 `egcpkg_<name>`（如 `egcpkg_dnd`），方便查找；本仓库的 `egcpkg_dnd` 是参考实现，`e2e/ecml_packages` 测试跨 crate 的包。
+
+```rust
+// 包 crate 里：.ecml 文件放在 ecml/ 下。
+pub fn package<S: 'static>() -> Package<S> {
+    ecml::package!("ecml")
+        .widget("draggable", |w| w.prop::<String>("payload").slots(["default"]).show(...))
+        .depends(other_package::package()) // 它的文件可以 import other_package/...
+}
+
+// 应用里。
+View::<State>::builder()
+    .package(egcpkg_dnd::package())
+    .load(ecml::source!("ui/board.ecml"))
+```
+
+```html
+import Draggable from "egcpkg_dnd/draggable.ecml"
+```
+
+- 解析：查找、版本选择和编译都由 Cargo 完成，`.package(...)` 再把包的文件交给 View，所以运行时从不搜索磁盘。不以 `./` 或 `../` 开头的 import 路径就是 `package/path`：第一段是包名，其余是包内路径。错误信息里包的文件显示为 `package/path`。
+- 包名：取包 crate 的 `CARGO_CRATE_NAME`，也就是 `use` 时的写法（即使 crate 以 `egcpkg-dnd` 发布，包名也是 `egcpkg_dnd`）。
+- 作用域：包里的文件只能看到自己的 props、本包的控件、依赖包的文件和 `$theme`，看不到应用的 binding、handler、validator、list、enum 和控件，名字找不到时报错会说明这一点。数据由调用方通过 props 传入，校验函数也一样（`Validator` prop，所以包里的输入控件能参与应用的表单），所以包能用在任何应用里；包的控件对状态类型泛型，通过 model 和 handler prop 访问调用方。控件名按包隔离，两个包，或者包和应用，都可以各自注册 `x-droppable`。
+- 可见性：应用的文件可以 import 应用注册的包；包的文件可以 import 包内自己的文件（相对路径不能越出包）和它 `.depends` 的包，就像 Rust 代码只能 `use` 声明过的依赖。
+- 依赖随包一起注册。View 把它们展开，同名的只留一份：文件、控件名和依赖都相同就是同一个包，否则加载时报错，这通常说明 Cargo 编译了它的两个版本。同一个包注册两次也会报错。
+- v1 不支持：包注册 binding、handler、validator 或 list（它们依赖状态类型），以及包组件使用 `Row<list>`、`List<list>` 类型的 prop（它们引用的是应用的 list）。泛型的行 prop 可以以后再加。
+
+## Markdown
+
+开启 `markdown` feature 时，`Builder::load_markdown(source)` 以 `.md` 文件代替 `.ecml` 文件作为根文件加载，`Builder::markdown_element(kind, source)` 则为它把一种 Markdown 元素（`markdown::ElementKind`）映射为 ECML 组件。约定写在 [Markdown 贡献指南](MARKDOWN_DESIGN.zh.md) 的第二层；简而言之：
+
+```rust
+View::<State>::builder()
+    .bind("count", |s| s.count)
+    .markdown_element(markdown::ElementKind::Heading, ecml::source!("docs/heading.ecml"))
+    .load_markdown(ecml::source!("docs/page.md"))
+```
+
+- 文档是一个根文件：其中的 ECML 元素、预览和引入的组件使用 builder 上的名字，并共用一个 id 空间，所以文档中任意两个元素不能使用相同的 `id`。文档本身由 `markdown` 以 `Style::new(theme)` 绘制。
+- ECML 元素在 Markdown 解析文件之前被扫描出来。每个元素替换为行数相同的注释，因此 Markdown 的行号以及 ECML 的行号和列号都与文件一致，两者的错误都指向文件中的位置。
+- 映射的组件像一个匿名包一样注册，以应用注册的包为依赖：它能看到自己的 prop、`$theme` 和自己 import 的东西（例如 `egui_component/markdown.ecml` 和 `Alert`），看不到应用的名字，它自己的 import 路径相对于它所在的位置。它的 prop 在 builder 加载时、任何文档使用之前就与元素的 prop 对照检查。实例在编译期按元素创建，计入实例数上限；内容作为一个内部节点传入默认 slot，该节点用一次独立的 Markdown 绘制来绘制那个块的子元素。
+- 热更新覆盖 `.md` 文件、它的 import、它的 `file=` 文件和映射的组件；`View::replace` 替换 `.md` 的文本。
+- 应用通过 View 读取文档，所以结果会随热更新变化：`View::markdown()` 是编译后根文件的 `Doc`（标题用于目录，front matter 用于标题），`View::clicked_link()` 是上一次 show 中 View 绘制的任意 Markdown（根文件、映射内容和 `<markdown>`）里被点击的链接，`View::scroll_to_heading` 向根文件的 id 发送 `markdown::scroll_to_heading`。`Builder::markdown_options` 会传给每一次 Markdown 绘制；设为 `open_urls(None)` 时由应用自己处理链接路由。
+
+### markdown 元素
+
+`<markdown>` 用 `markdown` 的 `Style::new(theme)` 绘制写在模板里的 Markdown：
+
+```html
+<markdown>{{ m.text }}</markdown>
+<markdown>
+  ## Shortcuts
+
+  Press `Ctrl` + `S` to save {{ name }}.
+</markdown>
+```
+
+- 内容是直到 `</markdown>` 的原始文本，所以 `<`、`&` 和注释都属于 Markdown。和 `indoc!` 一样，去掉所有非空行共同的缩进以及首尾的空行。
+- `{{ }}` 会插值，插入的值按 Markdown 解析：`{{ m.text }}` 绘制消息的 Markdown，而不是它的源码。`\{{` 和 `e-pre` 的转义规则与文本相同。
+- 没有插值的内容在模板加载时解析，错误（`<markdown>` 不显示文件，所以 `file=` 代码块会报错；或者格式不对的 front matter）指向模板中的位置。有插值的内容只在生成的文本变化时重新解析，无法解析时按纯文本显示。
+- 里面的 HTML 不是 ECML，但 `markdown_element` 映射的元素和 `.md` 根文件中一样由对应组件绘制，内容无论是直接写的还是插值的都一样。builder 加载任何根文件时都会加载并检查这些映射。
+- 内容要到绘制时才知道，所以每个 `<markdown>` 为每个映射的组件编译一个实例（计入实例数上限），并用它绘制所有这种元素：实例的 prop 读取正在绘制的元素，默认 slot 绘制该元素的内容。每个被绘制的元素按它的块获得自己的身份，用于其中的 egui 状态。
+
 ## 扩展 ECML
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。组件的 `Style` 字段加到 `src/ecml/style.rs` 中该组件的 schema 里，编译器、运行时和 `style_attributes` 共用这份 schema。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、frame、template、slot、card、scroll_area、separator、text、button、icon_button、icon、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、template、slot、card、scroll_area、virtual_list、separator、text、button、icon_button、icon、avatar、link、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 

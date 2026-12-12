@@ -62,6 +62,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 | `code` | Syntax-highlighted `code` component (adds `syntect`) |
 | `lucide_icon` | The complete Lucide SVG icon set |
 | `ecml` | Experimental ECML markup runtime |
+| `markdown` | Markdown documents drawn with the theme, with element mapping (adds `pulldown-cmark`); see [MARKDOWN_DESIGN.md](MARKDOWN_DESIGN.md) |
 | `full` | All of the above |
 
 ```toml
@@ -196,6 +197,16 @@ The faces of a CJK collection such as Noto Sans CJK cover the same characters bu
 File and system font loading are native-only; Web applications should supply font bytes. Provide existing application fonts through `FontManager::with_base_fonts` or `set_base_fonts`, then let that manager handle subsequent Context font updates.
 
 The gallery's **Text** page demonstrates font switching, fallback, and loading fonts from a URL.
+
+### Markdown (optional)
+
+Enable the `markdown` feature to draw Markdown documents with the theme and components.
+
+```sh
+cargo run --features markdown --example md_hello_world
+```
+
+More examples: `md_component_mapping` draws chosen elements its own way, as MDX's `components` do (also needs the `code` feature); `md_live_editor` previews a document as it is typed; `md_outline` adds an outline and routes links between pages; `md_includes` shows code blocks read from files the compiler checks; `md_ecml` (also needs the `ecml` feature) loads a `.md` file with ECML in it through `Builder::load_markdown`; `ecml_md_mapping` (also needs `ecml`) draws Markdown in an ECML template with `<markdown>`, its headings, quotes and list items drawn by ECML components mapped with `Builder::markdown_element`. See [MARKDOWN_DESIGN.md](MARKDOWN_DESIGN.md) for the design.
 
 ### ECML (optional)
 

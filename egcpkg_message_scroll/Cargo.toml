@@ -1,0 +1,43 @@
+[package]
+name = "egcpkg_message_scroll"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "A chat for egui_component: a message list that follows the bottom, messages, bubbles and a composer, from Rust and from ECML templates."
+repository = "https://github.com/March-mitsuki/egui_component"
+# Publishing waits for an egui_component release with ecml::Package.
+publish = false
+
+[features]
+default = ["ecml"]
+# The ECML package: `package()` and the files under ecml/.
+ecml = ["egui_component/ecml"]
+
+[dependencies]
+egui_component = { path = ".." }
+egui = "0.37"
+
+[dev-dependencies]
+egui_component = { path = "..", features = ["lucide_icon", "markdown"] }
+egui_extras = { version = "0.37", features = ["svg"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+eframe = "0.37"
+
+[[example]]
+name = "hello_world"
+path = "examples/hello_world.rs"
+
+[[example]]
+name = "ecml_hello_world"
+path = "examples/ecml_hello_world/main.rs"
+required-features = ["ecml"]
+
+[[example]]
+name = "chat"
+path = "examples/chat/main.rs"
+required-features = ["ecml"]
+
+[[example]]
+name = "rust_chat"
+path = "examples/rust_chat.rs"

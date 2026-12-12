@@ -12,6 +12,20 @@ pub(in crate::ecml) enum TextSize {
     Xl,
     Heading,
 }
+/// The look of a `<link>`: the Rust `link::Style::new`, `new_subtle`, or a button's.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::ecml) enum LinkVariant {
+    Text,
+    Subtle,
+    Button(ButtonVariant),
+}
+/// A `<link>`'s `open`: the Rust `link::Options::open`, `none` opening nothing.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::ecml) enum LinkOpen {
+    SameTab,
+    NewTab,
+    None,
+}
 /// A resolved name: a root registration, or a registration of the list of the loop
 /// at `depth` in the enclosing loops (0 is the outermost).
 #[derive(Clone, Copy)]
@@ -21,6 +35,10 @@ pub(in crate::ecml) enum Ref {
         depth: usize,
         index: usize,
     },
+    /// A prop of the Markdown element a template's `<markdown>` is drawing, which only
+    /// its mapped component reads. It is only ever a value.
+    #[cfg(feature = "markdown")]
+    Element(&'static str),
     /// The built-in `$close` handler, which closes the enclosing dialog or drawer. It is
     /// only ever a handler, never a value.
     Close,
@@ -50,6 +68,37 @@ pub(in crate::ecml) enum BoolExpr {
     /// `a || b`, and `a && b`, which binds tighter.
     Any(Vec<BoolExpr>),
     All(Vec<BoolExpr>),
+    /// `a == b`, `a < b` and the other comparisons, between values of one type.
+    Compare(Box<Comparison>),
+}
+/// A comparison, checked when loading: both sides have one type, ordering takes
+/// numbers and text only, and `none` or an `Option` side only `==` and `!=`.
+#[derive(Clone)]
+pub(in crate::ecml) struct Comparison {
+    pub left: Operand,
+    pub op: CmpOp,
+    pub right: Operand,
+    pub negate: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::ecml) enum CmpOp {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+/// One side of a comparison.
+#[derive(Clone)]
+pub(in crate::ecml) enum Operand {
+    /// A literal; [`Value::None`] for `none` or an unset `Option` prop.
+    Lit(Value),
+    Ref(Ref),
+    /// `name.unwrap_or(value)`.
+    Or(Ref, Value),
+    Text(Vec<TextPart>),
+    Bool(Box<BoolExpr>),
 }
 /// An attribute value: a constant, or `cond ? then : otherwise` from a `:` attribute.
 #[derive(Clone)]
@@ -75,6 +124,8 @@ pub(super) fn required<T>(expr: Expr<Option<T>>) -> Expr<T> {
 pub(in crate::ecml) enum Num<T> {
     Lit(T),
     Bind(Ref),
+    /// `name.unwrap_or(value)` on an `Option` binding.
+    Or(Ref, T),
     None,
 }
 /// An `f32` attribute that egui restricts further, such as a nonnegative width. Literals
@@ -122,6 +173,8 @@ pub(in crate::ecml) type OptIcon = Expr<Option<Ref>>;
 pub(in crate::ecml) enum TextPart {
     Literal(String),
     Binding(Ref),
+    /// `name.unwrap_or(value)`: the binding, or the default when it holds no value.
+    Or(Ref, String),
 }
 pub(in crate::ecml) struct Node {
     pub key: String,
@@ -183,6 +236,16 @@ pub(in crate::ecml) enum Kind {
         max_height: Option<Float>,
         min_height: Option<Float>,
         auto_shrink: [BoolExpr; 2],
+        /// `Options::stick_to_bottom`.
+        stick_to_bottom: BoolExpr,
+        children: Vec<Node>,
+    },
+    /// Children whose `e-for` loops draw only the rows near the view of the enclosing
+    /// scroll area, like the Rust `virtual_list` component.
+    VirtualList {
+        overscan: Option<Float>,
+        estimated_height: Option<Float>,
+        anchor: BoolExpr,
         children: Vec<Node>,
     },
     /// A line across the parent's main axis, like the Rust `separator` component.
@@ -231,6 +294,27 @@ pub(in crate::ecml) enum Kind {
         icon_size: Option<Float>,
         color: Option<Expr<ThemeColor>>,
         aria_label: Option<OptText>,
+    },
+    /// A link, like the Rust `link` component: `text` opens `href` when clicked.
+    Link {
+        text: Vec<TextPart>,
+        href: TextExpr,
+        open: Expr<LinkOpen>,
+        variant: Expr<LinkVariant>,
+        /// The button size of a button variant.
+        size: Expr<ButtonSize>,
+        color: Option<Expr<ThemeScale>>,
+        icon_right: Option<OptIcon>,
+        aria_label: Option<OptText>,
+        click: Option<Ref>,
+    },
+    /// A round image of a person, like the Rust `avatar` component: the first letter of
+    /// `name` until `url` loads, or without one. `name` is what screen readers announce.
+    Avatar {
+        name: TextExpr,
+        url: Option<OptText>,
+        size: Expr<AvatarSize>,
+        click: Option<Ref>,
     },
     /// A progress bar, like the Rust `progress` component; no `value` is indeterminate.
     Progress {
@@ -334,6 +418,20 @@ pub(in crate::ecml) enum Kind {
     },
     /// A dialog or drawer: drawn over the screen, taking no space in its parent.
     Modal(Box<ModalNode>),
+    /// A Markdown root file: its document, ECML blocks and previews.
+    #[cfg(feature = "markdown")]
+    Markdown(Box<crate::ecml::markdown::MarkdownNode>),
+    /// A mapped Markdown element's content, in its component's default slot.
+    #[cfg(feature = "markdown")]
+    MarkdownContent(Box<crate::ecml::markdown::ContentNode>),
+    /// `<markdown>`: Markdown written in the template, parsed once if it interpolates
+    /// nothing.
+    #[cfg(feature = "markdown")]
+    MarkdownText(Box<crate::ecml::markdown::MarkdownText>),
+    /// In a component a `<markdown>` maps an element to: the content of the element
+    /// being drawn, in the default slot.
+    #[cfg(feature = "markdown")]
+    MarkdownSlot,
     Switch {
         model: Ref,
         size: Expr<&'static str>,
@@ -421,10 +519,18 @@ pub(in crate::ecml) struct Multiline {
 pub(in crate::ecml) enum WidgetProp {
     Text(OptText),
     Bool(BoolExpr),
+    /// An `Option<bool>` prop given an `Option<bool>` binding or prop.
+    OptBool(Operand),
     I8(Expr<Num<i8>>),
     U8(Expr<Num<u8>>),
     I32(Expr<Num<i32>>),
     I64(Expr<Num<i64>>),
+    U64(Expr<Num<u64>>),
     F32(Expr<Num<f32>>),
     Icon(OptIcon),
+    Enum(Operand),
+    /// A `&mut` prop: the caller's writable binding.
+    Model(Ref),
+    /// A `fn()` prop: the caller's handler.
+    Handler(Ref),
 }

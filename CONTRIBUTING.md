@@ -6,7 +6,7 @@ Contributions to egui_component are welcome: bug fixes, components, documentatio
 translations, and reproducible bug reports. Discuss substantial API changes or new
 features in an issue before implementation so the scope can be agreed upon.
 
-For ECML changes, also read the [ECML contributor design guide](ECML_DESIGN.md) for feature-specific goals, boundaries, and behavioral contracts.
+For ECML changes, also read the [ECML contributor design guide](ECML_DESIGN.md) for feature-specific goals, boundaries, and behavioral contracts. For Markdown changes, read the [Markdown contributor design guide](MARKDOWN_DESIGN.md).
 
 ## Branches and merge policy
 
@@ -52,8 +52,11 @@ releases and publishing; contributors do not need to run `publish.py`.
 Releases are cut from `main`, never from `dev`, so the published commit and the
 release tag are the same commit and that commit belongs to `main`:
 
-1. On `dev`, run `uv run publish.py bump <version>` and `uv run publish.py check`,
-   finish the changelog entries for the version, and commit the result.
+1. On `dev`, run all the checks in
+   [Checks and coding expectations](#checks-and-coding-expectations), the `egcpkg_*`
+   package tests included. Then run `uv run publish.py bump <version>` and
+   `uv run publish.py check`, finish the changelog entries for the version, and
+   commit the result.
 2. Open a `dev → main` PR and **Squash and merge** it.
 3. Update local `main` and publish from it, following the steps in the docstring
    of `publish.py` (router, then style_macros, then the main crate):
@@ -137,7 +140,18 @@ cargo fmt --all -- --check
 cargo check --workspace --all-targets --all-features
 cargo test --workspace --all-features
 cargo test --example gallery
+cargo test -p egcpkg_dnd --all-targets
+cargo test -p egcpkg_message_scroll --all-targets
 ```
+
+The `egcpkg_*` packages are not published with the main crate, but they use it the
+way an app does. Their example tests drive whole apps, such as the chat returning to
+its latest message while a scroll's momentum is still running, and catch main-crate
+regressions its own tests miss. `cargo test --workspace` runs only the packages'
+library tests, so run the last two commands for their examples too, and always before
+a release. These examples and their tests use the CJK font in
+`examples/assets/NotoSansCJK-VF.otf.ttc`, so they lay out text as the running apps do;
+without the file, they fall back to egui's fonts.
 
 For Web changes, also run `trunk build` and exercise the affected page in a
 browser. For UI changes, check light/dark themes, narrow windows, and relevant

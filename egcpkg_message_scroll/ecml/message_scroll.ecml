@@ -1,0 +1,25 @@
+<!-- A header, a message list that follows the bottom, and a footer, filling the space
+     they are given. The default slot is the list's: put the messages in it with e-for,
+     and only those near the view are drawn. Scrolled up, a button over the list's
+     bottom edge goes back to the latest message; #jump replaces it, shown in its place
+     while the list is not at the bottom. `on_reach_top` runs each time the list reaches
+     its top: insert older messages before the others, and the view stays put.
+     `padding_x` and `padding_y` are the room around the messages. -->
+define Props {
+    on_reach_top: Option<fn()>,
+    jump_label: String = "Scroll to the latest message",
+    padding_x: i32 = 20,
+    padding_y: i32 = 16,
+}
+define Slots {
+    default,
+    header,
+    footer,
+    jump,
+}
+<x-message_scroll :on_reach_top="on_reach_top" :jump_label="jump_label" :padding_x="padding_x" :padding_y="padding_y">
+    <template #header><slot name="header" /></template>
+    <virtual_list estimated_height="48.0"><slot /></virtual_list>
+    <template #footer><slot name="footer" /></template>
+    <template #jump><slot name="jump" /></template>
+</x-message_scroll>

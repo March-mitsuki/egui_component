@@ -59,6 +59,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 | `code` | 带语法高亮的 `code` 组件（引入 `syntect`） |
 | `lucide_icon` | 完整的 Lucide SVG 图标集 |
 | `ecml` | 实验性的 ECML 标记语言运行时 |
+| `markdown` | 用主题绘制 Markdown 文档，可映射元素（引入 `pulldown-cmark`），见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md) |
 | `full` | 以上全部 |
 
 ```toml
@@ -191,6 +192,16 @@ Noto Sans CJK 这类中日韩字体合集，各个字形覆盖的字符相同，
 文件和系统字体加载仅支持原生平台；Web 应用请传入字体字节。应用已有的字体可通过 `FontManager::with_base_fonts` 或 `set_base_fonts` 提供，之后统一由该管理器更新 Context 字体。
 
 Gallery 的 **Text** 页面提供字体切换、缺字回退和字体 URL 加载示例。
+
+### Markdown（可选）
+
+启用 `markdown` feature，可用主题和组件绘制 Markdown 文档。
+
+```sh
+cargo run --features markdown --example md_hello_world
+```
+
+更多例子：`md_component_mapping` 像 MDX 的 `components` 一样自己绘制指定元素（还需要 `code` feature）；`md_live_editor` 边输入边预览；`md_outline` 加上目录，并由应用处理页面之间的链接；`md_includes` 让代码块显示编译器检查过的文件；`md_ecml`（还需要 `ecml` feature）用 `Builder::load_markdown` 加载写有 ECML 的 `.md` 文件；`ecml_md_mapping`（还需要 `ecml` feature）在 ECML 模板里用 `<markdown>` 绘制 Markdown，其中的标题、引用和列表项由 `Builder::markdown_element` 映射的 ECML 组件绘制。设计说明见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
 
 ### ECML（可选）
 

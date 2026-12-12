@@ -1,0 +1,13 @@
+define Props {
+  label: String,
+}
+<card>
+  <layout item_spacing.y="8.0">
+    <text font_weight="bold">{{ label }}</text>
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+      <button variant="outline" size="sm" @click="increment">+1</button>
+      <button variant="ghost" size="sm" @click="reset">Reset</button>
+      <text>{{ count }}</text>
+    </layout>
+  </layout>
+</card>

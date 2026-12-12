@@ -1,0 +1,14 @@
+<layout item_spacing.y="16.0">
+    <layout main_dir="left_to_right" item_spacing.x="12.0">
+        <button>Solid</button>
+        <button variant="surface">Surface</button>
+        <button variant="outline">Outline</button>
+        <button variant="ghost">Ghost</button>
+    </layout>
+    <layout main_dir="left_to_right" item_spacing.x="12.0">
+        <button variant="outline" disabled="true">Disabled</button>
+        <button loading="true">Loading</button>
+        <button size="sm">Small</button>
+        <button size="lg">Large</button>
+    </layout>
+</layout>

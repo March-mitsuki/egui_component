@@ -1,0 +1,8 @@
+<!-- Inside a <Draggable>: only this content starts a drag. The rest of the Draggable
+     stays usable, so it may hold other Draggables, such as a column holding its cards. -->
+define Slots {
+    default,
+}
+<x-drag_handle>
+    <slot />
+</x-drag_handle>

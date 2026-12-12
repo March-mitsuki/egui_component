@@ -1,0 +1,11 @@
+[package]
+name = "ecml_packages_e2e"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "End-to-end tests of ECML packages across crates: a package depending on egcpkg_dnd, and an application using both."
+
+[dependencies]
+egui_component = { path = "../..", features = ["ecml"] }
+egcpkg_dnd = { path = "../../egcpkg_dnd" }
+egui = "0.37"

@@ -1,0 +1,19 @@
+import type { Item } from "egui_component/markdown.ecml"
+define Props {
+  ..Item
+}
+define Slots {
+  default,
+}
+<layout main_dir="left_to_right" item_spacing.x="8.0">
+  <frame e-if="task == true" inner_margin.left="6" inner_margin.right="6" corner_radius="4"
+         fill="$theme.colors.green.l1">
+    <text size="xs" color="$theme.colors.green.l6">done</text>
+  </frame>
+  <frame e-else-if="task == false" inner_margin.left="6" inner_margin.right="6" corner_radius="4"
+         fill="$theme.colors.gray.l2">
+    <text size="xs" color="$theme.colors.fg.subtle">todo</text>
+  </frame>
+  <text e-else color="$theme.colors.fg.subtle">•</text>
+  <slot />
+</layout>

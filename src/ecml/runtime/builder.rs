@@ -1,5 +1,6 @@
 //! Registrations: bindings, handlers, lists and widgets, and the builders that collect them.
 use super::{BindingValue, Value, ValueKind};
+use crate::ecml::package::Package;
 use crate::ecml::widget::{RowWidgetBuilder, Widget, WidgetBuilder};
 use std::{any::Any, collections::HashSet, fmt, hash::Hash, marker::PhantomData, rc::Rc};
 
@@ -34,16 +35,20 @@ pub(in crate::ecml) struct RowValidator<S> {
 pub(super) struct RowKey {
     pub(super) own: Rc<dyn Any>,
     pub(super) path: Rc<dyn Any>,
+    /// The row's identity; tests use it to find a row's responses.
+    #[cfg(test)]
     pub(super) id: egui::Id,
 }
 /// Rows of a list for one parent (the state for root lists, else the parent row and its
 /// key path): calls back once per unique key and returns the first duplicate key, if any.
+/// Each call gets the row's identity and makes its full key only if asked, so a row a
+/// `<virtual_list>` skips costs no allocation.
 type Rows<S> = Box<
     dyn for<'s> Fn(
         &'s S,
         &'s dyn Any,
         Option<&dyn Any>,
-        &mut dyn FnMut(&'s dyn Any, RowKey),
+        &mut dyn FnMut(&'s dyn Any, egui::Id, &dyn Fn() -> RowKey),
     ) -> Option<String>,
 >;
 /// Locates a row by its own key in its parent (the state, or the parent row).
@@ -101,13 +106,15 @@ impl<S: 'static> List<S> {
                         duplicate.get_or_insert_with(|| format!("{k:?}"));
                         continue;
                     }
-                    let row = RowKey {
-                        id: egui::Id::unique(&k),
+                    let id = egui::Id::unique(&k);
+                    let row = || RowKey {
+                        #[cfg(test)]
+                        id,
                         path: Rc::new(path(parent_path, &k)),
                         own: Rc::new(k.clone()),
                     };
+                    each(item, id, &row);
                     seen.insert(k);
-                    each(item, row);
                 }
                 duplicate
             }),
@@ -255,7 +262,14 @@ pub struct Builder<S> {
     pub(super) validators: Vec<Validator<S>>,
     pub(super) lists: Vec<List<S>>,
     pub(super) widgets: Vec<Widget<S>>,
+    pub(super) packages: Vec<Package<S>>,
+    pub(super) enums: Vec<&'static super::EnumInfo>,
     pub(super) error_window: bool,
+    /// Markdown elements drawn by ECML components, for `load_markdown`.
+    #[cfg(feature = "markdown")]
+    pub(super) markdown_elements: Vec<(crate::markdown::ElementKind, super::Source)>,
+    #[cfg(feature = "markdown")]
+    pub(super) markdown_options: crate::markdown::Options,
 }
 impl<S: 'static> Builder<S> {
     /// A readable and writable value for `e-model`. The getter returns the value: clone a
@@ -343,6 +357,20 @@ impl<S: 'static> Builder<S> {
     ) -> Self {
         self.widgets
             .push(declare(WidgetBuilder::new()).named(name.into()));
+        self
+    }
+    /// An enum the application's templates name as a type and write as `Type::Variant`,
+    /// such as `status == Status::Published`. Derive [`ecml::Enum`](crate::ecml::Enum)
+    /// for it. Every enum a binding, list or widget uses is registered here.
+    pub fn enum_type<T: super::Enum>(mut self) -> Self {
+        self.enums.push(T::INFO);
+        self
+    }
+    /// A package whose files the application's templates import as
+    /// `import Name from "package/path.ecml"`, usually `.package(egcpkg_name::package())`.
+    /// Its dependencies come with it, once however many packages need them.
+    pub fn package(mut self, package: Package<S>) -> Self {
+        self.packages.push(package);
         self
     }
     /// Whether `show` draws the built-in floating window for replacement errors (default

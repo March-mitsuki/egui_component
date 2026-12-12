@@ -1,0 +1,50 @@
+import MessageScroll from "egcpkg_message_scroll/message_scroll.ecml"
+import Message from "egcpkg_message_scroll/message.ecml"
+import Bubble from "egcpkg_message_scroll/bubble.ecml"
+import MessageComposer from "egcpkg_message_scroll/message_composer.ecml"
+
+<card frame.inner_margin="0" frame.corner_radius="24">
+    <MessageScroll id="chat" :on_reach_top="load_older">
+        <template #header>
+            <frame inner_margin="20" inner_margin.right="16">
+                <layout main_dir="left_to_right" cross_align="center">
+                    <layout item_spacing.y="4.0">
+                        <text size="lg">New Chat</text>
+                        <text color="$theme.colors.gray.l5">How can I help you today?</text>
+                    </layout>
+                    <layout main_dir="right_to_left" cross_align="center">
+                        <icon_button :icon="refresh" variant="outline" corner_radius="255" aria_label="New chat" @click="clear" />
+                    </layout>
+                </layout>
+            </frame>
+            <separator />
+        </template>
+
+        <!-- The empty state, then the messages: mine in a bubble, replies as plain text
+             beside an avatar. Mine leave the avatar slot empty, and take no column for it. -->
+        <layout e-if="empty" cross_align="center" item_spacing.y="12.0">
+            <layout height="72.0" />
+            <icon :icon="dashed" box_size="48.0" icon_size="28.0" />
+            <text size="xl" font_weight="bold">Good morning!</text>
+            <text color="$theme.colors.gray.l5">What are we working on today? Press send to start a new conversation.</text>
+            <button variant="ghost" @click="load_long">Or open a chat with 10,000 messages</button>
+        </layout>
+        <Message e-for="m in messages" :mine="m.mine" :continued="m.continued">
+            <template #avatar><avatar e-if="!m.mine" name="Assistant" /></template>
+            <Bubble e-if="m.mine" mine>
+                <text>{{ m.text }}</text>
+            </Bubble>
+            <markdown e-else>{{ m.text }}</markdown>
+        </Message>
+
+        <template #footer>
+            <frame inner_margin="16" inner_margin.top="0">
+                <MessageComposer :model="draft" :on_send="send" placeholder="Send a message..." :disabled="streaming">
+                    <template #actions>
+                        <icon_button :icon="plus" variant="outline" corner_radius="255" aria_label="Attach" @click="attach" />
+                    </template>
+                </MessageComposer>
+            </frame>
+        </template>
+    </MessageScroll>
+</card>

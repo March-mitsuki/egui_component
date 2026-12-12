@@ -345,8 +345,8 @@ fn dotted_attributes_are_strict_and_aliases_are_rejected() {
         "spacing.ecml",
     )
     .unwrap();
-    assert_eq!(parsed.root.attrs["item_spacing.x"].value, "8");
-    assert_eq!(parsed.root.attrs["item_spacing.y"].value, "12");
+    assert_eq!(parsed.root().attrs["item_spacing.x"].value, "8");
+    assert_eq!(parsed.root().attrs["item_spacing.y"].value, "12");
     for name in [".x", "item_spacing.", "item_spacing..x", "item_spacing.1"] {
         assert!(
             parser::parse(&format!("<layout {name}=\"8\"/>"), "bad.ecml").is_err(),
@@ -2516,7 +2516,7 @@ fn layout_card_and_separator_errors_have_source_locations() {
         ("<separator ratio=\"2.0\" />", "must be from 0.0 to 1.0"),
         (
             "<separator><text /></separator>",
-            "only layout, frame, template, slot, card, scroll_area, form, dialog, drawer and components",
+            "only layout, frame, template, slot, card, scroll_area, virtual_list, form, dialog, drawer and components",
         ),
         (
             "<layout direction=\"left_to_right\" />",
@@ -3151,6 +3151,121 @@ fn icon_buttons_take_icon_bindings_name_themselves_and_click() {
 }
 
 #[test]
+fn avatars_draw_the_first_letter_name_themselves_and_click_when_handled() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = board_view(
+        r#"<layout main_dir="left_to_right">
+            <avatar id="ann" name="ann {{ total }}" size="lg" />
+            <avatar id="bob" :name="dark ? 'Bob' : 'Bea'" :url="none" bg_color="$theme.colors.primary.l3" @click="toggle" />
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Board {
+        total: 3,
+        ..Default::default()
+    };
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let lg = theme().avatar.lg.size;
+    assert_eq!(v.response("ann").unwrap().rect.size(), egui::vec2(lg, lg));
+    let md = theme().avatar.md.size;
+    assert_eq!(v.response("bob").unwrap().rect.size(), egui::vec2(md, md));
+    let shapes = text_shapes(&out);
+    assert!(
+        shapes.contains_key("A") && shapes.contains_key("B"),
+        "{:?}",
+        shapes.keys()
+    );
+    let nodes = access_nodes(&out);
+    let named = |role: Role, name: &str| {
+        nodes
+            .iter()
+            .any(|n| n.role() == role && n.label() == Some(name))
+    };
+    assert!(
+        named(Role::Image, "ann 3"),
+        "an avatar is an image named after the person"
+    );
+    assert!(
+        named(Role::Button, "Bea"),
+        "a button once @click handles it"
+    );
+    let pos = v.response("bob").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert!(state.dark);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(access_nodes(&out).iter().any(|n| n.label() == Some("Bob")));
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn links_open_their_href_and_run_click_handlers() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = board_view(
+        r#"<layout main_dir="left_to_right">
+            <link id="docs" href="https://example.com/{{ total }}" open="new_tab">Docs</link>
+            <link id="route" href="/settings" :open="dark ? 'same_tab' : 'none'" variant="ghost"
+                  size="sm" color="$theme.colors.red" @click="toggle">Settings</link>
+            <link id="icon" href="https://example.com" :icon_right="on" aria_label="Example site" />
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Board {
+        total: 3,
+        ..Default::default()
+    };
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let mut links: Vec<_> = access_nodes(&out)
+        .iter()
+        .filter(|n| n.role() == Role::Link)
+        .filter_map(|n| n.label().map(str::to_owned))
+        .collect();
+    links.sort();
+    assert_eq!(links, ["Docs", "Example site", "Settings"]);
+    let sm = theme().button.sm.size;
+    assert_eq!(
+        v.response("route").unwrap().rect.height(),
+        sm,
+        "a ghost button, sm"
+    );
+    // Clicks the link `id`; returns the URLs opened.
+    let click = |v: &mut View<Board>, state: &mut Board, id: &str| {
+        let pos = v.response(id).unwrap().rect.center();
+        let mut opened = vec![];
+        for pressed in [true, false] {
+            let event = Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            let out = output(&ctx, v, state, vec![Event::PointerMoved(pos), event]);
+            for command in out.platform_output.commands {
+                if let egui::OutputCommand::OpenUrl(url) = command {
+                    opened.push(url);
+                }
+            }
+        }
+        opened
+    };
+    assert_eq!(
+        click(&mut v, &mut state, "docs"),
+        [egui::OpenUrl::new_tab("https://example.com/3")]
+    );
+    assert!(click(&mut v, &mut state, "route").is_empty(), "open none");
+    assert!(state.dark, "@click runs");
+    assert_eq!(
+        click(&mut v, &mut state, "route"),
+        [egui::OpenUrl::same_tab("/settings")]
+    );
+    assert!(!state.dark);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
 fn tooltips_show_their_text_while_the_target_has_keyboard_focus() {
     let ctx = egui::Context::default();
     let mut v = board_view(
@@ -3306,6 +3421,23 @@ fn new_component_errors_have_source_locations() {
             "<icon_button :icon=\"on\" aria_label=\"x\" disabled=\"true\" />",
             "unknown attribute",
         ),
+        ("<link>Docs</link>", "needs href"),
+        ("<link href=\"/a\" />", "needs aria_label"),
+        (
+            "<link href=\"/a\" open=\"blank\">A</link>",
+            "must be one of",
+        ),
+        (
+            "<link href=\"/a\" variant=\"big\">A</link>",
+            "must be one of",
+        ),
+        (
+            "<link href=\"/a\" disabled=\"true\">A</link>",
+            "unknown attribute",
+        ),
+        ("<avatar />", "needs name"),
+        ("<avatar name=\"a\" size=\"xl\" />", "must be one of"),
+        ("<avatar name=\"a\" bg_color=\"red\" />", "is not a color"),
         ("<icon />", "needs :icon"),
         ("<icon :icon=\"on\" color=\"red\" />", "is not a color"),
         ("<progress value=\"1.5\" />", "must be from 0.0 to 1.0"),
@@ -3917,8 +4049,14 @@ fn required_targets_reject_none_and_option_bindings() {
     );
     fails(r#"<separator :ratio="ratio" />"#, option);
     fails(r#"<text>{{ label }}</text>"#, option);
-    fails(r#"<text e-if="flag">x</text>"#, option);
-    fails(r#"<button :disabled="flag">x</button>"#, option);
+    fails(
+        r#"<text e-if="flag">x</text>"#,
+        "compare it, as in flag == true",
+    );
+    fails(
+        r#"<button :disabled="flag">x</button>"#,
+        "compare it, as in flag == true",
+    );
     fails(r#"<icon :icon="icon" />"#, option);
     fails(
         r#"<button :icon_left="icon" :aria_label="busy ? none : 'Go'" />"#,
@@ -4202,7 +4340,7 @@ fn rust_widget_tags_are_checked_against_their_declaration() {
 }
 
 #[test]
-#[should_panic(expected = "declares prop 'max' as f32, but it is read as i32")]
+#[should_panic(expected = "declares prop 'max' as f32, but it is used as i32")]
 fn reading_a_prop_with_another_type_panics() {
     let ctx = egui::Context::default();
     let mut v = View::<Gadgets>::builder()
@@ -5506,6 +5644,9 @@ struct Signup {
     rows: Vec<Todo>,
 }
 fn signup(template: &str) -> Result<View<Signup>, Error> {
+    signup_builder().load(Source::inline("form.ecml", template))
+}
+fn signup_builder() -> Builder<Signup> {
     View::<Signup>::builder()
         .model("name", |s| s.name.clone(), |s, v| s.name = v)
         .model("confirm", |s| s.confirm.clone(), |s, v| s.confirm = v)
@@ -5545,7 +5686,6 @@ fn signup(template: &str) -> Result<View<Signup>, Error> {
                     })
             },
         )
-        .load(Source::inline("form.ecml", template))
 }
 /// Whether the last frame drew an invalid border and an error message.
 fn shows_error(ctx: &egui::Context, v: &mut View<Signup>, state: &mut Signup) -> bool {
@@ -5773,4 +5913,2573 @@ fn a_rust_widget_learns_whether_its_field_shows_an_error() {
         frame(&ctx, &mut v, &mut state, vec![], false);
     }
     assert_eq!(seen.get(), Some(false), "a fixed field is valid again");
+}
+
+/// A component wrapping a validated field: the caller chooses the rule.
+const CHECKED: &str = r#"define Props {
+    label: String,
+    value: &mut String,
+    rule: Validator,
+}
+<field :label="label" validate="rule"><text_edit e-model="value" /></field>"#;
+
+#[test]
+fn validator_props_check_fields_inside_components() {
+    let ctx = egui::Context::default();
+    let mut v = files(
+        signup_builder(),
+        &[
+            (
+                "form.ecml",
+                r#"import Checked from "./checked.ecml"
+import Relay from "./relay.ecml"
+<form id="f" @submit="save">
+    <Checked label="Name" :value="name" :rule="required" />
+    <layout e-for="row in rows">
+        <Relay :value="row.title" :rule="row.titled" />
+    </layout>
+    <button id="submit" @click="$submit">Save</button>
+</form>"#,
+            ),
+            ("checked.ecml", CHECKED),
+            (
+                "relay.ecml",
+                r#"import Checked from "./checked.ecml"
+define Props {
+    value: &mut String,
+    rule: Validator,
+}
+<Checked label="Title" :value="value" :rule="rule" />"#,
+            ),
+        ],
+    )
+    .unwrap();
+    let mut state = Signup {
+        rows: vec![todo(1, "One"), todo(2, "")],
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let submit = v.response("submit").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, submit);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(state.saved, 0);
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let shown = texts(&out);
+    assert!(shown.iter().any(|t| t == "Name is required"), "{shown:?}");
+    assert_eq!(
+        shown.iter().filter(|t| *t == "Title is required").count(),
+        1,
+        "a row validator passed down two components checks its own row"
+    );
+    state.name = "Alice".into();
+    state.rows[1].title = "Two".into();
+    let submit = v.response("submit").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, submit);
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(state.saved, 1);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn option_props_are_none_when_left_out_and_some_when_passed() {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let record = seen.clone();
+    let builder = signup_builder()
+        .bind("nick", |s: &Signup| {
+            (!s.confirm.is_empty()).then(|| s.confirm.clone())
+        })
+        .widget("probe", move |w| {
+            let record = record.clone();
+            w.prop::<Option<String>>("label").show(move |ui, cx| {
+                record.borrow_mut().push(cx.prop::<Option<String>>("label"));
+                ui.label("probe")
+            })
+        });
+    let ctx = egui::Context::default();
+    let mut v = files(
+        builder,
+        &[
+            (
+                "form.ecml",
+                r#"import Opt from "./opt.ecml"
+<layout>
+    <Opt id="a" />
+    <Opt id="b" label="Hi {{ name }}" :width="200.0" :on_click="save" />
+    <Opt id="c" :label="nick" :on_click="none" :rule="none" />
+    <form><Opt id="d" :rule="required" /></form>
+</layout>"#,
+            ),
+            (
+                "opt.ecml",
+                r#"define Props {
+    label: Option<String>,
+    width: Option<f32>,
+    on_click: Option<fn()>,
+    rule: Option<Validator>,
+}
+<layout>
+    <x-probe :label="label" />
+    <button id="button" :width="width" :tooltip="label" @click="on_click">B</button>
+    <field label="Name" validate="rule"><text_edit e-model="name" /></field>
+</layout>"#,
+            ),
+        ],
+    )
+    .unwrap();
+    let mut state = Signup {
+        name: "Ann".into(),
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(
+        seen.borrow()[..4],
+        [None, Some("Hi Ann".into()), None, None],
+        "left out or none is None; text is Some; an empty Option binding is None"
+    );
+    let width =
+        |v: &View<Signup>, id: &str| v.response(&format!("{id}.button")).unwrap().rect.width();
+    assert_eq!(width(&v, "b"), 200.0);
+    assert!(
+        width(&v, "a") < 200.0,
+        "an unset width sizes the button by its text"
+    );
+    for id in ["a", "c", "b"] {
+        let at = v.response(&format!("{id}.button")).unwrap().rect.center();
+        click_at(&ctx, &mut v, &mut state, at);
+    }
+    assert_eq!(state.saved, 1, "only the instance given a handler runs one");
+
+    state.confirm = "Nan".into();
+    seen.borrow_mut().clear();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(
+        seen.borrow()[2],
+        Some("Nan".into()),
+        "an Option binding passes through"
+    );
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn validator_and_option_prop_mistakes_are_load_errors() {
+    let load = |props: &str, body: &str, root: &str| {
+        files(
+            signup_builder().widget("act", |w| {
+                w.handler::<fn()>("on").show(|ui, _| ui.label("act"))
+            }),
+            &[
+                (
+                    "form.ecml",
+                    &format!("import C from \"./c.ecml\"\n<form>\n{root}\n</form>"),
+                ),
+                ("c.ecml", &format!("define Props {{ {props} }}\n{body}")),
+            ],
+        )
+        .err()
+        .map(|e| e.message)
+        .unwrap_or_default()
+    };
+    let field = r#"<field label="N" validate="rule"><text_edit e-model="name" /></field>"#;
+    for (props, body, root, message) in [
+        (
+            "rule: Validator",
+            field,
+            r#"<C rule="required" />"#,
+            "pass a validator with :rule",
+        ),
+        (
+            "rule: Validator",
+            field,
+            r#"<C :rule="save" />"#,
+            "unknown validator 'save'",
+        ),
+        (
+            "rule: Validator",
+            field,
+            r#"<C :rule="none" />"#,
+            "declare it as Option<Validator>",
+        ),
+        (
+            "rule: Validator",
+            field,
+            r#"<C />"#,
+            "needs prop 'rule' (Validator)",
+        ),
+        (
+            "on: fn()",
+            r#"<button @click="on">B</button>"#,
+            r#"<C :on="required" />"#,
+            "unknown handler 'required'",
+        ),
+        (
+            "rule: Validator",
+            r#"<button @click="rule">B</button>"#,
+            r#"<C :rule="required" />"#,
+            "prop 'rule' is Validator, not fn()",
+        ),
+        (
+            "on: fn()",
+            r#"<field label="N" validate="on"><text_edit e-model="name" /></field>"#,
+            r#"<C :on="save" />"#,
+            "prop 'on' is fn(), not Validator",
+        ),
+        (
+            "label: Option<String>",
+            r#"<text>{{ label }}</text>"#,
+            "<C />",
+            "only optional attributes and Option props accept",
+        ),
+        (
+            "label: Option<String>",
+            r#"<button :aria_label="label">B</button>"#,
+            r#"<C :label="1" />"#,
+            "not text",
+        ),
+        (
+            "label: Option<i32>",
+            r#"<button :width="label">B</button>"#,
+            "<C />",
+            "has type i32",
+        ),
+        (
+            "on: Option<fn()>",
+            r#"<x-act :on="on" />"#,
+            r#"<C :on="save" />"#,
+            "Option<fn()>, which may be none",
+        ),
+        (
+            "rule: Option<Validator>",
+            r#"<button @click="rule">B</button>"#,
+            "<C />",
+            "prop 'rule' is Option<Validator>, not fn()",
+        ),
+        (
+            "flag: Option<bool>",
+            "<text e-if=\"flag\">x</text>",
+            "<C />",
+            "compare it, as in flag == true",
+        ),
+        (
+            "tint: Option<Color>",
+            "<layout />",
+            "<C />",
+            "Option<Color> is not a prop type",
+        ),
+        (
+            "n: Option<&mut i32>",
+            "<layout />",
+            "<C />",
+            "Option<&mut i32> is not a prop type",
+        ),
+        (
+            "n: Option<i32> = 4",
+            "<layout />",
+            "<C />",
+            "left out, it is none",
+        ),
+        ("n: Option<i32", "<layout />", "<C />", "expected '>'"),
+    ] {
+        let got = load(props, body, root);
+        assert!(got.contains(message), "{props} / {body} / {root}: {got}");
+    }
+    // An unset Option<Validator> leaves the field unvalidated, so no form is needed.
+    let ok = files(
+        signup_builder(),
+        &[
+            ("form.ecml", "import C from \"./c.ecml\"\n<C />"),
+            (
+                "c.ecml",
+                &format!("define Props {{ rule: Option<Validator> }}\n{field}"),
+            ),
+        ],
+    );
+    assert!(ok.is_ok(), "{:?}", ok.err());
+    let error = files(
+        signup_builder(),
+        &[
+            (
+                "form.ecml",
+                "import C from \"./c.ecml\"\n<C :rule=\"required\" />",
+            ),
+            (
+                "c.ecml",
+                &format!("define Props {{ rule: Option<Validator> }}\n{field}"),
+            ),
+        ],
+    )
+    .err()
+    .unwrap();
+    assert!(error.message.contains("belongs inside <form>"), "{error}");
+}
+
+#[derive(Default)]
+struct Steps {
+    count: i32,
+    rows: Vec<(u32, i32)>,
+    maxed: Vec<String>,
+}
+/// `<x-stepper>` writes its `&mut` prop and runs its `fn()` prop on reaching 2.
+fn stepper(w: WidgetBuilder<Steps>) -> Widget<Steps> {
+    w.model::<i32>("value")
+        .handler::<fn()>("on_max")
+        .show(|ui, cx| {
+            let value = cx.prop::<i32>("value");
+            let response = ui.button(format!("Step {value}"));
+            if response.clicked() {
+                cx.set("value", value + 1);
+                if value + 1 == 2 {
+                    cx.call("on_max");
+                }
+            }
+            response
+        })
+}
+fn steps() -> Builder<Steps> {
+    View::<Steps>::builder()
+        .model("count", |s| s.count, |s, v| s.count = v)
+        .on("maxed", |s| s.maxed.push("root".into()))
+        .widget("stepper", stepper)
+        .list(
+            "rows",
+            |s| Box::new(s.rows.iter()),
+            |s, id| s.rows.iter_mut().find(|r| r.0 == *id),
+            |r| r.0,
+            |row| {
+                row.model("n", |r| r.1, |r, v| r.1 = v)
+                    .on("maxed", |s, id: &u32| s.maxed.push(format!("row {id}")))
+            },
+        )
+}
+
+#[test]
+fn rust_widgets_take_optional_handlers_and_see_which_slots_are_filled() {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let record = seen.clone();
+    let mut v = files(
+        steps().widget("opt", move |w| {
+            let record = record.clone();
+            w.handler::<Option<fn()>>("on")
+                .slots(["default"])
+                .show(move |ui, cx| {
+                    record
+                        .borrow_mut()
+                        .push((cx.has_handler("on"), cx.has_slot("default")));
+                    let response = ui.button("opt");
+                    cx.slot("default", ui);
+                    if response.clicked() {
+                        cx.call("on");
+                    }
+                    response
+                })
+        }),
+        &[
+            (
+                "opt.ecml",
+                r#"import C from "./c.ecml"
+<layout>
+    <x-opt id="a" />
+    <x-opt id="b" :on="maxed"><text>filled</text></x-opt>
+    <x-opt id="c" :on="none" />
+    <C id="d" />
+    <C id="e" :on="maxed" />
+</layout>"#,
+            ),
+            (
+                "c.ecml",
+                "define Props {\n    on: Option<fn()>,\n}\n<x-opt :on=\"on\" />",
+            ),
+        ],
+    )
+    .unwrap();
+    let ctx = egui::Context::default();
+    let mut state = Steps::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(
+        seen.borrow()[..5],
+        [
+            (false, false),
+            (true, true),
+            (false, false),
+            (false, false),
+            (true, false)
+        ],
+        "left out, none and an unset Option<fn()> prop are no handler"
+    );
+    for id in ["a", "b", "c", "d", "e"] {
+        let at = v
+            .response(id)
+            .unwrap_or_else(|| panic!("{id}"))
+            .rect
+            .center();
+        click_at(&ctx, &mut v, &mut state, at);
+    }
+    assert_eq!(
+        state.maxed,
+        ["root", "root"],
+        "only the handlers passed run"
+    );
+}
+
+#[test]
+fn rust_widgets_get_a_stable_id_per_tag_and_per_row() {
+    let ids = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let record = ids.clone();
+    let mut v = steps()
+        .widget("probe", move |w| {
+            let record = record.clone();
+            w.show(move |ui, cx| {
+                record.borrow_mut().push(cx.id());
+                ui.label("probe")
+            })
+        })
+        .load(Source::inline(
+            "ids.ecml",
+            r#"<layout>
+                <x-probe />
+                <x-probe />
+                <layout e-for="row in rows"><x-probe /></layout>
+            </layout>"#,
+        ))
+        .unwrap();
+    let ctx = egui::Context::default();
+    let mut state = Steps {
+        rows: vec![(1, 0), (2, 0)],
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let first: Vec<_> = ids.borrow_mut().drain(..).collect();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(first.len(), 4);
+    assert_eq!(*ids.borrow(), first, "the same every frame");
+    let unique: std::collections::HashSet<_> = first.iter().collect();
+    assert_eq!(unique.len(), 4, "one per tag and per row");
+}
+
+#[test]
+fn rust_widgets_write_mut_props_and_run_fn_props() {
+    let ctx = egui::Context::default();
+    let mut v = steps()
+        .load(
+            Source::inline(
+                "steps.ecml",
+                r#"import Wrapped from "./wrapped.ecml"
+                <layout>
+                    <x-stepper id="root" :value="count" :on_max="maxed" />
+                    <Wrapped id="wrapped" :value="count" :on_max="maxed" />
+                    <layout e-for="row in rows">
+                        <x-stepper id="row" :value="row.n" :on_max="row.maxed" />
+                    </layout>
+                </layout>"#,
+            )
+            .with_import(
+                "wrapped.ecml",
+                r#"define Props { value: &mut i32, on_max: fn() }
+                <x-stepper id="inner" :value="value" :on_max="on_max" />"#,
+            ),
+        )
+        .unwrap();
+    let mut state = Steps {
+        rows: vec![(7, 0)],
+        ..Default::default()
+    };
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    let pos = v.response("root").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert_eq!(state.count, 1, "one write despite two passes");
+    assert!(state.maxed.is_empty());
+    let pos = v.response("wrapped").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert_eq!(state.count, 2, "a &mut prop passes the path through");
+    assert_eq!(
+        state.maxed,
+        ["root"],
+        "a fn() prop runs the caller's handler"
+    );
+    let pos = v.row_response("row", &7u32).unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert_eq!(state.rows, [(7, 2)], "row writes reach the row");
+    assert_eq!(state.maxed, ["root", "row 7"]);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn rust_widget_mut_and_fn_props_are_checked_at_load() {
+    let load = |template: &str| {
+        steps()
+            .load(Source::inline("steps.ecml", template))
+            .err()
+            .expect("an error")
+            .message
+    };
+    let message = load(r#"<x-stepper value="count" :on_max="maxed" />"#);
+    assert!(
+        message.contains("needs prop 'value' (&mut i32); pass a name with :value"),
+        "{message}"
+    );
+    let message = load(r#"<x-stepper :value="count" />"#);
+    assert!(message.contains("needs prop 'on_max' (fn())"), "{message}");
+    let message = load(r#"<x-stepper :value="nope" :on_max="maxed" />"#);
+    assert!(message.contains("nope"), "{message}");
+    let message = load(r#"<x-stepper :value="count" :on_max="nope" />"#);
+    assert!(message.contains("unknown handler 'nope'"), "{message}");
+    let error = View::<Steps>::builder()
+        .widget("bad", |w| {
+            w.model::<Option<i32>>("v").show(|ui, _| ui.label(""))
+        })
+        .load(Source::inline("steps.ecml", "<text>x</text>"))
+        .err()
+        .expect("an Option model");
+    assert!(
+        error
+            .message
+            .contains("model prop 'v' on widget 'bad' is an Option"),
+        "{error}"
+    );
+}
+
+/// A widget that draws `label`, so tests see which namespace a tag resolved in.
+fn badge(label: &'static str) -> impl FnOnce(WidgetBuilder<Steps>) -> Widget<Steps> {
+    move |w| w.show(move |ui, _| ui.label(label))
+}
+/// `egcpkg_a`: a card drawing its own `<x-badge>` and a stepper over the caller's model.
+fn package_a() -> Package<Steps> {
+    Package::inline("egcpkg_a")
+        .widget("badge", badge("a badge"))
+        .widget("step", stepper)
+        .with_file(
+            "card.ecml",
+            r#"import Title from "./parts/title.ecml"
+            define Props { value: &mut i32, on_max: fn() }
+            <layout>
+                <Title />
+                <x-badge />
+                <x-step id="step" :value="value" :on_max="on_max" />
+            </layout>"#,
+        )
+        .with_file("parts/title.ecml", "<text>A title</text>")
+}
+fn package_view(packages: Vec<Package<Steps>>, root: &str) -> Result<View<Steps>, Error> {
+    packages
+        .into_iter()
+        .fold(
+            steps().widget("badge", badge("app badge")),
+            Builder::package,
+        )
+        .load(Source::inline("app.ecml", root))
+}
+
+#[test]
+fn package_files_see_their_own_widgets_and_reach_the_app_through_props() {
+    let ctx = egui::Context::default();
+    let mut v = package_view(
+        vec![package_a()],
+        r#"import Card from "egcpkg_a/card.ecml"
+        <layout>
+            <x-badge />
+            <Card id="card" :value="count" :on_max="maxed" />
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Steps::default();
+    let texts = text_shapes(&output(&ctx, &mut v, &mut state, vec![]));
+    for text in ["app badge", "a badge", "A title"] {
+        assert!(texts.contains_key(text), "{text}");
+    }
+    let pos = v.response("card.step").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert_eq!(state.count, 2);
+    assert_eq!(state.maxed, ["root"]);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn package_dependencies_are_shared_once_and_visible_only_where_declared() {
+    let b = || Package::inline("egcpkg_b").with_file("note.ecml", "<text>B note</text>");
+    let a = package_a().depends(b()).with_file(
+        "uses_b.ecml",
+        r#"import Note from "egcpkg_b/note.ecml"
+            <Note />"#,
+    );
+    let ctx = egui::Context::default();
+    // The application registers b too, and imports it directly as well.
+    let mut v = package_view(
+        vec![a, b()],
+        r#"import UsesB from "egcpkg_a/uses_b.ecml"
+        import Note from "egcpkg_b/note.ecml"
+        <layout><UsesB /><Note /></layout>"#,
+    )
+    .unwrap();
+    let mut state = Steps::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(text_shapes(&out).contains_key("B note"));
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn package_mistakes_are_reported_at_load() {
+    let error = |packages: Vec<Package<Steps>>, root: &str| {
+        package_view(packages, root).err().expect("an error")
+    };
+    let card = r#"import Card from "egcpkg_a/card.ecml"
+        <Card :value="count" :on_max="maxed" />"#;
+
+    let e = error(vec![], card);
+    assert!(
+        e.message
+            .contains("package 'egcpkg_a' is not registered; add .package(egcpkg_a::package())"),
+        "{e}"
+    );
+
+    for (file, text, expected) in [
+        ("leak.ecml", "<text>{{ count }}</text>", "count"),
+        (
+            "leak.ecml",
+            "<x-stepper :value=\"v\" :on_max=\"m\" />",
+            "unknown Rust widget 'stepper'",
+        ),
+        (
+            "leak.ecml",
+            "import Out from \"../outside.ecml\"\n<Out />",
+            "'../outside.ecml' leaves package 'egcpkg_a'",
+        ),
+        (
+            "leak.ecml",
+            "import N from \"egcpkg_b/note.ecml\"\n<N />",
+            "package 'egcpkg_a' does not depend on 'egcpkg_b'",
+        ),
+    ] {
+        let a = package_a().with_file(file, text);
+        let b = Package::inline("egcpkg_b").with_file("note.ecml", "<text>B</text>");
+        let e = error(
+            vec![a, b],
+            r#"import Leak from "egcpkg_a/leak.ecml"
+            <Leak />"#,
+        );
+        assert_eq!(e.file, "egcpkg_a/leak.ecml", "{e}");
+        assert!(e.message.contains(expected), "{e}");
+    }
+
+    // A dependency is not the application's to import unless it registers it.
+    let a =
+        package_a().depends(Package::inline("egcpkg_b").with_file("note.ecml", "<text>B</text>"));
+    let e = error(vec![a], "import N from \"egcpkg_b/note.ecml\"\n<N />");
+    assert!(
+        e.message.contains("package 'egcpkg_b' is not registered"),
+        "{e}"
+    );
+
+    let one = Package::inline("egcpkg_b").with_file("note.ecml", "<text>1</text>");
+    let two = Package::inline("egcpkg_b").with_file("note.ecml", "<text>2</text>");
+    let e = error(vec![package_a().depends(one), two], "<text>x</text>");
+    assert!(
+        e.message
+            .contains("two different packages are named 'egcpkg_b'"),
+        "{e}"
+    );
+
+    let e = error(vec![package_a(), package_a()], "<text>x</text>");
+    assert!(
+        e.message.contains("package 'egcpkg_a' is registered twice"),
+        "{e}"
+    );
+
+    let e = error(vec![Package::inline("Bad-Name")], "<text>x</text>");
+    assert!(e.message.contains("invalid package name 'Bad-Name'"), "{e}");
+
+    let e = error(vec![], "import X from \"/abs.ecml\"\n<X />");
+    assert!(e.message.contains("or with a package name"), "{e}");
+}
+
+#[test]
+fn package_files_on_disk_reload_after_saves() {
+    use std::{
+        fs,
+        time::{Duration, Instant},
+    };
+    let dir = std::env::temp_dir().join(format!("ecml-package-test-{}", std::process::id()));
+    let package = dir.join("egcpkg_disk");
+    fs::create_dir_all(&package).unwrap();
+    fs::write(package.join("note.ecml"), "<text>old note</text>").unwrap();
+    let root = dir.join("app.ecml");
+    fs::write(
+        &root,
+        "import Note from \"egcpkg_disk/note.ecml\"\n<Note />",
+    )
+    .unwrap();
+    let mut view = steps()
+        .package(Package::dir("egcpkg_disk", &package))
+        .load(Source::file(&root))
+        .unwrap();
+    let ctx = egui::Context::default();
+    let mut state = Steps::default();
+    let out = output(&ctx, &mut view, &mut state, vec![]);
+    assert!(text_shapes(&out).contains_key("old note"));
+    fs::write(package.join("note.ecml"), "<text>new note</text>").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        std::thread::sleep(Duration::from_millis(50));
+        let out = output(&ctx, &mut view, &mut state, vec![]);
+        if text_shapes(&out).contains_key("new note") {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the package file reloads");
+    }
+    fs::write(package.join("note.ecml"), "<input/>").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while view.last_error().is_none() {
+        std::thread::sleep(Duration::from_millis(50));
+        output(&ctx, &mut view, &mut state, vec![]);
+        assert!(Instant::now() < deadline, "the broken save is reported");
+    }
+    assert_eq!(view.last_error().unwrap().file, "egcpkg_disk/note.ecml");
+    drop(view);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+fn many_todos(n: u32) -> Todos {
+    Todos {
+        todos: (0..n).map(|i| todo(i, &format!("t{i}"))).collect(),
+        ..Default::default()
+    }
+}
+const VIRTUAL: &str = r#"<scroll_area id="list" max_height="200.0">
+    <text>Above</text>
+    <virtual_list>
+        <layout e-for="todo in todos" id="row" main_dir="left_to_right">
+            <text>{{ todo.probe }}</text>
+            <button id="select" @click="todo.select">{{ todo.label }}</button>
+        </layout>
+    </virtual_list>
+</scroll_area>"#;
+fn drawn_rows(view: &View<Todos>, n: u32) -> Vec<u32> {
+    (0..n)
+        .filter(|k| view.row_response("select", k).is_some())
+        .collect()
+}
+/// A trackpad scroll of `dy` points over the list, which moves the content up for `dy` < 0.
+fn scroll(ctx: &egui::Context, view: &mut View<Todos>, state: &mut Todos, dy: f32) {
+    let over = view.response("list").unwrap().rect.center();
+    for _ in 0..10 {
+        frame(
+            ctx,
+            view,
+            state,
+            vec![
+                Event::PointerMoved(over),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, dy / 10.0),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Trackpad,
+                    modifiers: Default::default(),
+                },
+            ],
+            false,
+        );
+    }
+    for _ in 0..30 {
+        frame(ctx, view, state, vec![], false);
+    }
+}
+
+#[test]
+fn virtual_list_loops_draw_only_the_rows_near_the_view() {
+    let ctx = egui::Context::default();
+    let mut view = todo_view(VIRTUAL);
+    let mut state = many_todos(1000);
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    state.seen.borrow_mut().clear();
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    let rows = drawn_rows(&view, 1000);
+    assert!(rows.len() < 30, "drew {} rows", rows.len());
+    assert_eq!(rows[0], 0);
+    // The rows out of view were not drawn, so their bindings were not read.
+    assert_eq!(state.seen.borrow().len(), rows.len());
+    // Drawn rows handle events.
+    row_click(&ctx, &mut view, &mut state, "select", 3);
+    assert_eq!(state.selected, Some(3));
+    assert!(view.last_error().is_none());
+}
+
+#[test]
+fn virtual_list_rows_follow_the_scroll() {
+    let ctx = egui::Context::default();
+    let mut view = todo_view(VIRTUAL);
+    let mut state = many_todos(1000);
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    let list = view.response("list").unwrap().rect;
+    scroll(&ctx, &mut view, &mut state, -3000.0);
+    let rows = drawn_rows(&view, 1000);
+    assert!(!rows.contains(&0) && rows.len() < 30, "{rows:?}");
+    // The rows drawn are those in view, in order and in place.
+    let tops: Vec<_> = rows
+        .iter()
+        .map(|k| view.row_response("select", k).unwrap().rect.top())
+        .collect();
+    assert!(tops.windows(2).all(|t| t[0] < t[1]), "{tops:?}");
+    assert!(rows.iter().any(|k| {
+        let rect = view.row_response("select", k).unwrap().rect;
+        list.y_range().contains(rect.top()) && list.y_range().contains(rect.bottom())
+    }));
+    row_click(&ctx, &mut view, &mut state, "select", rows[rows.len() / 2]);
+    assert_eq!(state.selected, Some(rows[rows.len() / 2]));
+}
+
+#[test]
+fn a_scroll_area_follows_the_bottom_and_takes_requests_through_its_response() {
+    let ctx = egui::Context::default();
+    let template = VIRTUAL.replace(
+        r#"<scroll_area id="list" max_height="200.0">"#,
+        r#"<scroll_area id="list" max_height="200.0" stick_to_bottom>"#,
+    );
+    let mut view = todo_view(&template);
+    let mut state = many_todos(1000);
+    let last_row_bottom = |view: &View<Todos>| {
+        view.row_response("select", &999)
+            .map(|r| r.rect.bottom() - view.response("list").unwrap().rect.bottom())
+    };
+    for _ in 0..2 {
+        frame(&ctx, &mut view, &mut state, vec![], false);
+    }
+    let bottom = last_row_bottom(&view).expect("the last row is drawn");
+    assert!(bottom.abs() < 8.0, "the last row ends the view: {bottom}");
+
+    scroll(&ctx, &mut view, &mut state, 3000.0);
+    assert_eq!(last_row_bottom(&view), None, "scrolled up");
+    let id = view.response("list").unwrap().id;
+    crate::components::scroll_area::scroll_to_bottom(&ctx, id);
+    for _ in 0..2 {
+        frame(&ctx, &mut view, &mut state, vec![], false);
+    }
+    assert_eq!(last_row_bottom(&view), Some(bottom), "back at the bottom");
+}
+
+#[test]
+fn virtual_list_reaches_loops_through_templates_but_not_into_elements() {
+    let ctx = egui::Context::default();
+    let mut view = groups()
+        .load(Source::inline(
+            "groups.ecml",
+            r#"<scroll_area max_height="200.0">
+                <virtual_list>
+                    <template e-for="group in groups">
+                        <text>{{ group.name }}</text>
+                        <layout e-for="item in group.items" id="item">
+                            <button id="remove" @click="item.remove">{{ item.label }}</button>
+                        </layout>
+                    </template>
+                </virtual_list>
+            </scroll_area>"#,
+        ))
+        .unwrap();
+    // A first group taller than the view, then many short ones.
+    let mut groups = vec![("big".to_owned(), (0..40).map(|i| item(i, "big")).collect())];
+    groups.extend((1..300).map(|g| (format!("g{g}"), vec![item(1000 + g, "small")])));
+    let mut state = Groups {
+        groups,
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    // The groups loop is the list's: groups far below are not drawn.
+    assert!(view.row_response("remove", &1299).is_none());
+    // A group's own loop is in an element, so it draws all its rows.
+    assert!((0..40).all(|i| view.row_response("remove", &i).is_some()));
+    assert!(view.last_error().is_none());
+}
+
+#[test]
+fn virtual_list_in_a_package_component_reaches_the_loop_in_its_slot() {
+    let ctx = egui::Context::default();
+    let package = Package::inline("egcpkg_v").with_file(
+        "list.ecml",
+        "define Slots { default, }\n<virtual_list><slot /></virtual_list>",
+    );
+    let mut view = todos()
+        .package(package)
+        .load(Source::inline(
+            "todos.ecml",
+            r#"import List from "egcpkg_v/list.ecml"
+            <scroll_area max_height="200.0">
+                <List>
+                    <layout e-for="todo in todos" id="row" main_dir="left_to_right">
+                        <button id="select" @click="todo.select">{{ todo.label }}</button>
+                    </layout>
+                </List>
+            </scroll_area>"#,
+        ))
+        .unwrap();
+    let mut state = many_todos(1000);
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    let rows = drawn_rows(&view, 1000);
+    assert!(rows.len() < 30 && rows[0] == 0, "{rows:?}");
+}
+
+#[test]
+fn virtual_list_attributes_are_checked() {
+    let fails = |template: &str, needs: &str| {
+        let error = todos()
+            .load(Source::inline("v.ecml", template))
+            .err()
+            .unwrap_or_else(|| panic!("{template} loads"));
+        assert!(error.message.contains(needs), "{error}");
+    };
+    fails(
+        r#"<virtual_list overscan="-1.0" />"#,
+        "'overscan' must be at least 0.0",
+    );
+    fails(
+        r#"<virtual_list anchor="maybe" />"#,
+        "'anchor' must be one of true, false",
+    );
+    fails(
+        r#"<virtual_list size="2" />"#,
+        "unknown attribute 'size' on <virtual_list>",
+    );
+    assert!(
+        todos()
+            .load(Source::inline(
+                "v.ecml",
+                r#"<virtual_list overscan="40.0" estimated_height="32.0" anchor="false" />"#,
+            ))
+            .is_ok()
+    );
+}
+
+#[test]
+fn a_slot_whose_e_if_draws_nothing_this_frame_is_not_filled() {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let record = seen.clone();
+    let mut v = files(
+        steps()
+            .bind("big", |s| s.count > 1)
+            .widget("opt", move |w| {
+                let record = record.clone();
+                w.slots(["jump"]).show(move |ui, cx| {
+                    record.borrow_mut().push(cx.has_slot("jump"));
+                    cx.slot("jump", ui);
+                    ui.label("x")
+                })
+            }),
+        &[(
+            "opt.ecml",
+            r#"<x-opt><template #jump><text e-if="big">j</text></template></x-opt>"#,
+        )],
+    )
+    .unwrap();
+    let ctx = egui::Context::default();
+    let mut state = Steps::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    state.count = 2;
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(*seen.borrow(), [false, true]);
+}
+
+#[test]
+fn a_slot_a_component_forwards_unfilled_is_not_filled() {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let record = seen.clone();
+    let mut v = files(
+        steps().widget("opt", move |w| {
+            let record = record.clone();
+            w.slots(["jump"]).show(move |ui, cx| {
+                record.borrow_mut().push(cx.has_slot("jump"));
+                cx.slot("jump", ui);
+                ui.label("x")
+            })
+        }),
+        &[
+            (
+                "opt.ecml",
+                r#"import C from "./c.ecml"
+<layout>
+    <C />
+    <C><template #jump><text>j</text></template></C>
+</layout>"#,
+            ),
+            (
+                "c.ecml",
+                "define Slots {\n    jump,\n}\n<x-opt><template #jump><slot name=\"jump\" /></template></x-opt>",
+            ),
+        ],
+    )
+    .unwrap();
+    let ctx = egui::Context::default();
+    let mut state = Steps::default();
+    frame(&ctx, &mut v, &mut state, vec![], false);
+    assert_eq!(seen.borrow()[..2], [false, true]);
+}
+
+#[cfg(feature = "markdown")]
+mod markdown {
+    use super::*;
+    use crate::markdown::ElementKind;
+
+    fn page(text: &str) -> Source {
+        Source::inline("docs/page.md", text)
+    }
+
+    #[test]
+    fn ecml_between_paragraphs_uses_the_builders_names() {
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .load_markdown(page(
+                "# Counter\n\nClick it:\n\n<layout>\n  <button id=\"add\" @click=\"increment\">Add</button>\n\n  <text>{{ count }}</text>\n</layout>\n\nDone.\n",
+            ))
+            .unwrap();
+        let mut state = State::default();
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        click(&ctx, &mut view, &mut state, "add");
+        assert_eq!(state.count, 1);
+    }
+
+    #[test]
+    fn front_matter_imports_components_next_to_the_file() {
+        let ctx = egui::Context::default();
+        let source = page(
+            "---\ntitle: Demo\nimport Demo from \"./demos/demo.ecml\"\n---\n\n<Demo id=\"demo\" />\n",
+        )
+        .with_import(
+            "docs/demos/demo.ecml",
+            "<button id=\"inner\" @click=\"increment\">Go</button>",
+        );
+        let mut view = builder().load_markdown(source).unwrap();
+        let mut state = State::default();
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        click(&ctx, &mut view, &mut state, "demo");
+        assert_eq!(state.count, 1);
+    }
+
+    #[test]
+    fn previews_draw_their_code_and_ids_stay_unique_across_blocks() {
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .load_markdown(page(
+                "```ecml preview\n<button id=\"go\" @click=\"increment\">Go</button>\n```\n\n```ecml\n<button id=\"shown\">Only code</button>\n```\n",
+            ))
+            .unwrap();
+        let mut state = State::default();
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        assert!(
+            view.response("shown").is_none(),
+            "plain ecml blocks are code"
+        );
+        click(&ctx, &mut view, &mut state, "go");
+        assert_eq!(state.count, 1);
+
+        let error = builder()
+            .load_markdown(page(
+                "<text id=\"a\">x</text>\n\n```ecml preview\n<text id=\"a\">y</text>\n```\n",
+            ))
+            .err()
+            .unwrap();
+        assert_eq!((error.line, error.column), (4, 7), "{error}");
+    }
+
+    #[test]
+    fn errors_point_into_the_markdown_file() {
+        let error = builder()
+            .load_markdown(page(
+                "# Title\n\nSome text.\n\n<layout>\n  <buton />\n</layout>\n",
+            ))
+            .err()
+            .unwrap();
+        assert_eq!(
+            (error.file.as_str(), error.line, error.column),
+            ("docs/page.md", 6, 3),
+            "{error}"
+        );
+        let error = builder()
+            .load_markdown(page("Text.\n\n```rust file=missing.rs\n```\n"))
+            .err()
+            .unwrap();
+        assert_eq!(error.line, 3, "{error}");
+        assert!(error.message.contains("docs/missing.rs"), "{error}");
+        let error = builder()
+            .load_markdown(page("---\nimport Demo from \"demo.ecml\"\n---\n"))
+            .err()
+            .unwrap();
+        assert_eq!((error.line, error.column), (2, 18), "{error}");
+    }
+
+    #[test]
+    fn files_are_included_relative_to_the_markdown_file() {
+        let source = page("```rust file=../src/lib.rs\n```\n")
+            .with_import("src/lib.rs", "pub fn answer() -> i32 { 42 }\n");
+        assert!(builder().load_markdown(source).is_ok());
+    }
+
+    #[test]
+    fn replace_reads_markdown_again() {
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .load_markdown(page("<button id=\"old\">Old</button>\n"))
+            .unwrap();
+        let mut state = State::default();
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        view.replace("# New\n\n<button id=\"new\">New</button>\n");
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        assert!(view.response("new").is_some(), "{:?}", view.last_error());
+        assert!(view.response("old").is_none());
+    }
+
+    const HEADING: &str = "import type { Heading } from \"egui_component/markdown.ecml\"\ndefine Props { ..Heading }\ndefine Slots { default, }\n<layout>\n  <text>h{{ level }} #{{ slug }}</text>\n  <slot />\n</layout>";
+
+    #[test]
+    fn mapped_elements_get_their_props_and_content() {
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .markdown_element(ElementKind::Heading, Source::inline("h2.ecml", HEADING))
+            .markdown_element(
+                ElementKind::BlockQuote,
+                Source::inline(
+                    "quote.ecml",
+                    "import type { BlockQuote } from \"egui_component/markdown.ecml\"\nimport type { Alert } from \"egui_component\"\ndefine Props { ..BlockQuote }\ndefine Slots { default, }\n<card>\n  <text e-if=\"kind == Alert::Tip\">tip</text>\n  <text e-else-if=\"kind == none\">quote</text>\n  <slot />\n</card>",
+                ),
+            )
+            .load_markdown(page(
+                "# Title\n\n## Getting started\n\n> [!TIP]\n> Press it:\n>\n> More text.\n\n> Plain.\n",
+            ))
+            .unwrap();
+        let mut state = State::default();
+        let shown = texts(&output(&ctx, &mut view, &mut state, vec![]));
+        for text in [
+            "h1 #title",
+            "Title",
+            "h2 #getting-started",
+            "Getting started",
+            "tip",
+            "Press it:",
+            "More text.",
+            "quote",
+            "Plain.",
+        ] {
+            assert!(shown.iter().any(|t| t == text), "{text:?} in {shown:?}");
+        }
+    }
+
+    const ITEM: &str = "define Props { task: Option<bool>, }\ndefine Slots { default, }\n<layout main_dir=\"left_to_right\">\n  <text e-if=\"task == true\">done</text>\n  <text e-else-if=\"task == false\">todo</text>\n  <slot />\n</layout>";
+
+    #[test]
+    fn markdown_elements_map_dynamic_content() {
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .markdown_element(ElementKind::Heading, Source::inline("h2.ecml", HEADING))
+            .markdown_element(ElementKind::Item, Source::inline("li.ecml", ITEM))
+            .markdown_element(
+                ElementKind::List,
+                Source::inline(
+                    "ul.ecml",
+                    "define Slots { default, }\n<layout>\n  <slot />\n  <text>end of list</text>\n</layout>",
+                ),
+            )
+            .load(Source::inline(
+                "page.ecml",
+                "<layout>\n  <markdown>{{ name }}</markdown>\n</layout>",
+            ))
+            .unwrap();
+        let mut state = State {
+            name: "## Getting started\n\n- [x] shipped\n- [ ] next\n  - plain\n".into(),
+            ..Default::default()
+        };
+        let shown = texts(&output(&ctx, &mut view, &mut state, vec![]));
+        for text in [
+            "h2 #getting-started",
+            "Getting started",
+            "done",
+            "shipped",
+            "todo",
+            "next",
+            "plain",
+            "end of list",
+        ] {
+            assert!(shown.iter().any(|t| t == text), "{text:?} in {shown:?}");
+        }
+        assert_eq!(
+            shown.iter().filter(|t| *t == "end of list").count(),
+            2,
+            "the nested list is mapped too: {shown:?}"
+        );
+        state.name = "## Next steps".into();
+        let shown = texts(&output(&ctx, &mut view, &mut state, vec![]));
+        assert!(shown.iter().any(|t| t == "h2 #next-steps"), "{shown:?}");
+        assert!(!shown.iter().any(|t| t == "done"), "{shown:?}");
+    }
+
+    #[test]
+    fn markdown_elements_map_static_content() {
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .markdown_element(ElementKind::Heading, Source::inline("h2.ecml", HEADING))
+            .load(Source::inline(
+                "page.ecml",
+                "<markdown>\n  ## Fixed title\n\n  Text.\n</markdown>",
+            ))
+            .unwrap();
+        let mut state = State::default();
+        let shown = texts(&output(&ctx, &mut view, &mut state, vec![]));
+        assert!(shown.iter().any(|t| t == "h2 #fixed-title"), "{shown:?}");
+        assert!(shown.iter().any(|t| t == "Text."), "{shown:?}");
+        // Mappings are checked for templates too, whether or not they draw Markdown.
+        let error = builder()
+            .markdown_element(
+                ElementKind::Heading,
+                Source::inline("h2.ecml", "define Props { level: String, }\n<text>x</text>"),
+            )
+            .load(Source::inline("page.ecml", "<text>no markdown</text>"))
+            .err()
+            .unwrap();
+        assert!(error.message.contains("passes 'level' as u8"), "{error}");
+    }
+
+    #[test]
+    fn mapped_props_follow_the_element_fields() {
+        let list = "import type { List } from \"egui_component/markdown.ecml\"\ndefine Props { ..List }\ndefine Slots { default, }\n<layout>\n  <text e-if=\"ordered\">ordered from {{ start }}</text>\n  <text e-else>bullets</text>\n  <slot />\n</layout>";
+        let quote = "import type { BlockQuote } from \"egui_component/markdown.ecml\"\nimport type { Alert } from \"egui_component\"\ndefine Props { ..BlockQuote }\ndefine Slots { default, }\n<layout>\n  <text e-if=\"kind == Alert::Warning\">warning</text>\n  <text e-else-if=\"kind == none\">quote</text>\n  <text e-else>alert</text>\n  <slot />\n</layout>";
+        let heading = "import type { Heading } from \"egui_component/markdown.ecml\"\ndefine Props { ..Heading }\n<text e-if=\"level == 2\">section: {{ text }}</text>";
+        let text = "## Steps\n\n3. three\n4. four\n\n- dot\n\n> [!WARNING]\n> Careful.\n\n> Plain.\n\n> [!NOTE]\n> Noted.\n";
+        let expected = [
+            "section: Steps",
+            "ordered from 3",
+            "three",
+            "bullets",
+            "dot",
+            "warning",
+            "Careful.",
+            "quote",
+            "Plain.",
+            "alert",
+            "Noted.",
+        ];
+        let mapped = || {
+            builder()
+                .markdown_element(ElementKind::List, Source::inline("list.ecml", list))
+                .markdown_element(ElementKind::BlockQuote, Source::inline("quote.ecml", quote))
+                .markdown_element(
+                    ElementKind::Heading,
+                    Source::inline("heading.ecml", heading),
+                )
+        };
+        let ctx = egui::Context::default();
+        // A Markdown root, whose props are known when it loads, and a `<markdown>` of
+        // a value, whose props are read while it draws.
+        let mut root = mapped().load_markdown(page(text)).unwrap();
+        let mut dynamic = mapped()
+            .load(Source::inline(
+                "page.ecml",
+                "<markdown>{{ name }}</markdown>",
+            ))
+            .unwrap();
+        let mut state = State {
+            name: text.into(),
+            ..Default::default()
+        };
+        for view in [&mut root, &mut dynamic] {
+            let shown = texts(&output(&ctx, view, &mut state, vec![]));
+            let mut at = 0;
+            for text in expected {
+                let found = shown[at..].iter().position(|t| t == text);
+                assert!(found.is_some(), "{text:?} after {at} in {shown:?}");
+                at += found.unwrap() + 1;
+            }
+        }
+    }
+
+    #[test]
+    fn ecml_inside_mapped_content_runs() {
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .markdown_element(
+                ElementKind::Item,
+                Source::inline(
+                    "li.ecml",
+                    "define Props { task: Option<bool>, }\ndefine Slots { default, }\n<layout main_dir=\"left_to_right\">\n  <text>item</text>\n  <text e-if=\"task == true\">done</text>\n  <text e-else-if=\"task == false\">todo</text>\n  <slot />\n</layout>",
+                ),
+            )
+            .load_markdown(page(
+                "- [x] shipped\n- [ ] next\n- plain\n\n  <button id=\"go\" @click=\"increment\">Go</button>\n",
+            ))
+            .unwrap();
+        let mut state = State::default();
+        let shown = texts(&output(&ctx, &mut view, &mut state, vec![]));
+        for text in ["done", "shipped", "todo", "next", "plain"] {
+            assert!(shown.iter().any(|t| t == text), "{text:?} in {shown:?}");
+        }
+        click(&ctx, &mut view, &mut state, "go");
+        assert_eq!(state.count, 1);
+    }
+
+    #[test]
+    fn a_mapping_without_a_default_slot_drops_the_content() {
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .markdown_element(
+                ElementKind::CodeBlock,
+                Source::inline(
+                    "pre.ecml",
+                    "define Props { lang: Option<String>, code: String, }\n<text>code: {{ code }}</text>",
+                ),
+            )
+            .markdown_element(ElementKind::Heading, Source::inline("h1.ecml", "<text>Heading</text>"))
+            .load_markdown(page("# Hidden\n\n```rust\nfn main() {}\n```\n"))
+            .unwrap();
+        let mut state = State::default();
+        let shown = texts(&output(&ctx, &mut view, &mut state, vec![]));
+        assert!(shown.iter().any(|t| t == "code: fn main() {}"), "{shown:?}");
+        assert!(shown.iter().any(|t| t == "Heading"), "{shown:?}");
+        assert!(!shown.iter().any(|t| t == "Hidden"), "{shown:?}");
+    }
+
+    #[test]
+    fn mapped_components_import_files_next_to_them() {
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .markdown_element(
+                ElementKind::Heading,
+                Source::inline(
+                    "docs/map/h1.ecml",
+                    "import Mark from \"./mark.ecml\"\ndefine Slots { default, }\n<layout>\n  <Mark />\n  <slot />\n</layout>",
+                )
+                .with_import("docs/map/mark.ecml", "<text>mark</text>"),
+            )
+            .load_markdown(page("# Title\n"))
+            .unwrap();
+        let mut state = State::default();
+        let shown = texts(&output(&ctx, &mut view, &mut state, vec![]));
+        assert!(shown.iter().any(|t| t == "mark"), "{shown:?}");
+        assert!(shown.iter().any(|t| t == "Title"), "{shown:?}");
+    }
+
+    #[test]
+    fn mappings_are_checked_against_the_element() {
+        let load = |element: ElementKind, file: &str| {
+            builder()
+                .markdown_element(element, Source::inline("map.ecml", file))
+                .load_markdown(page("# Hi\n"))
+                .err()
+                .unwrap()
+        };
+        let error = load(
+            ElementKind::Heading,
+            "define Props { level: i64, }\n<text />",
+        );
+        assert_eq!(
+            (error.file.as_str(), error.line, error.column),
+            ("map.ecml", 1, 16),
+            "{error}"
+        );
+        assert!(error.message.contains("'level' as u8"), "{error}");
+        let error = load(
+            ElementKind::Heading,
+            "define Props { lang: String, }\n<text />",
+        );
+        assert!(
+            error
+                .message
+                .contains("level: u8, slug: String, text: String"),
+            "{error}"
+        );
+        let error = load(ElementKind::Rule, "define Props { x: String, }\n<text />");
+        assert!(error.message.contains("passes no props"), "{error}");
+        let error = load(ElementKind::Html, "<text />");
+        assert!(error.message.contains("raw HTML is not mapped"), "{error}");
+        let error = load(
+            ElementKind::List,
+            "define Props { ordered: Option<bool>, }\n<text />",
+        );
+        assert!(error.message.contains("'ordered' as bool"), "{error}");
+        let error = load(
+            ElementKind::BlockQuote,
+            "define Props { kind: Option<String>, }\n<text />",
+        );
+        assert!(error.message.contains("'kind' as Option<Alert>"), "{error}");
+        let error = builder()
+            .markdown_element(ElementKind::Paragraph, Source::inline("a.ecml", "<text />"))
+            .markdown_element(ElementKind::Paragraph, Source::inline("b.ecml", "<text />"))
+            .load_markdown(page("Hi\n"))
+            .err()
+            .unwrap();
+        assert!(error.message.contains("registered twice"), "{error}");
+        let error = builder()
+            .markdown_element(ElementKind::Item, Source::inline("li.ecml", "<buton />"))
+            .load_markdown(page("# Hi\n\n> - one\n"))
+            .err()
+            .unwrap();
+        assert_eq!(error.file, "li.ecml", "{error}");
+        assert!(
+            error.message.contains("in <Item> at docs/page.md:3:3"),
+            "{error}"
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn the_watcher_reloads_markdown_and_included_files() {
+        use std::{fs, time::Duration};
+        let dir = std::env::temp_dir().join(format!("ecml-markdown-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let root = dir.join("page.md");
+        fs::write(
+            &root,
+            "<text id=\"old\">old</text>\n\n```rust file=code.rs\n```\n",
+        )
+        .unwrap();
+        fs::write(dir.join("code.rs"), "fn old() {}\n").unwrap();
+        let mut view = builder().load_markdown(Source::file(&root)).unwrap();
+        let ctx = egui::Context::default();
+        let mut state = State::default();
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        assert!(view.response("old").is_some());
+        let mut reload = |check: &dyn Fn(&View<State>) -> bool| {
+            for _ in 0..40 {
+                std::thread::sleep(Duration::from_millis(50));
+                frame(&ctx, &mut view, &mut state, vec![], false);
+                if check(&view) {
+                    return true;
+                }
+            }
+            false
+        };
+        fs::write(
+            &root,
+            "<text id=\"new\">new</text>\n\n```rust file=code.rs\n```\n",
+        )
+        .unwrap();
+        assert!(reload(&|v| v.response("new").is_some()));
+        // The included file is watched too: removing it is an error, and the last
+        // valid page stays.
+        fs::remove_file(dir.join("code.rs")).unwrap();
+        assert!(reload(&|v| v.last_error().is_some()));
+        assert!(view.response("new").is_some());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_view_shows_its_document_and_follows_replacements() {
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .load_markdown(page("---\ntitle: First\n---\n\n# One\n\n## Two\n"))
+            .unwrap();
+        let doc = view.markdown().unwrap();
+        assert_eq!(doc.front_matter_value("title"), Some("First"));
+        let slugs: Vec<_> = doc.headings().iter().map(|h| h.slug.as_str()).collect();
+        assert_eq!(slugs, ["one", "two"]);
+        view.replace("---\ntitle: Second\n---\n\n## Three\n");
+        frame(&ctx, &mut view, &mut State::default(), vec![], false);
+        let doc = view.markdown().unwrap();
+        assert_eq!(doc.front_matter_value("title"), Some("Second"));
+        assert_eq!(doc.headings()[0].slug, "three");
+        assert!(super::view("<text>x</text>").markdown().is_none());
+    }
+
+    /// Clicks the first line of what `view` draws, then draws once more, and returns
+    /// the clicked link after the click and after the next frame.
+    fn click_first_line(mut view: View<State>) -> (Option<String>, Option<String>) {
+        let ctx = egui::Context::default();
+        let theme = theme();
+        let mut state = State::default();
+        let mut origin = Pos2::ZERO;
+        let mut reported = vec![];
+        for pressed in [None, Some(true), Some(false), None] {
+            let at = origin + egui::vec2(6.0, 8.0);
+            let events = pressed.map_or(vec![], |pressed| {
+                vec![
+                    Event::PointerMoved(at),
+                    Event::PointerButton {
+                        pos: at,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ]
+            });
+            ctx.run_ui(
+                RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    origin = ui.cursor().min;
+                    view.show(ui, &theme, &mut state);
+                },
+            )
+            .drop_without_applying_deltas();
+            reported.push(view.clicked_link().map(str::to_owned));
+        }
+        (reported[2].clone(), reported[3].clone())
+    }
+
+    #[test]
+    fn clicked_links_are_reported_from_every_markdown_the_view_draws() {
+        let options = crate::markdown::Options::default().open_urls(None);
+        // The root file.
+        let view = builder()
+            .markdown_options(options)
+            .load_markdown(page("[Go](./other.md) and more text\n"))
+            .unwrap();
+        assert_eq!(click_first_line(view), (Some("./other.md".into()), None));
+        // A mapped element's content, drawn apart in its component's slot.
+        let view = builder()
+            .markdown_options(options)
+            .markdown_element(
+                ElementKind::BlockQuote,
+                Source::inline(
+                    "quote.ecml",
+                    "define Slots { default }\n<layout><slot /></layout>",
+                ),
+            )
+            .load_markdown(page("> [Quoted](./quoted.md) and more text\n"))
+            .unwrap();
+        assert_eq!(click_first_line(view), (Some("./quoted.md".into()), None));
+        // A template's <markdown>.
+        let view = builder()
+            .markdown_options(options)
+            .load(Source::inline(
+                "test.ecml",
+                "<markdown>[Inline](./inline.md) and more text</markdown>",
+            ))
+            .unwrap();
+        assert_eq!(click_first_line(view), (Some("./inline.md".into()), None));
+    }
+
+    #[test]
+    fn scroll_to_heading_scrolls_the_root_file() {
+        let mut text = String::new();
+        for i in 0..40 {
+            text.push_str(&format!("Paragraph {i}.\n\n"));
+        }
+        text.push_str("## Target\n");
+        let mut view = builder().load_markdown(page(&text)).unwrap();
+        let ctx = egui::Context::default();
+        let theme = theme();
+        let mut state = State::default();
+        let mut offset = 0.0;
+        let mut draw = |view: &mut View<State>| {
+            // Time moves on, so the animated scroll finishes.
+            let input = RawInput {
+                time: Some(ctx.cumulative_frame_nr() as f64 * 0.5),
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| {
+                let out = egui::ScrollArea::vertical()
+                    .max_height(200.0)
+                    .show(ui, |ui| view.show(ui, &theme, &mut state));
+                offset = out.state.clamped_offset().y;
+            });
+            output.drop_without_applying_deltas();
+            offset
+        };
+        assert_eq!(draw(&mut view), 0.0);
+        view.scroll_to_heading(&ctx, "target");
+        for _ in 0..3 {
+            draw(&mut view);
+        }
+        let scrolled = draw(&mut view);
+        assert!(scrolled > 100.0, "scrolled down to the heading: {scrolled}");
+    }
+
+    #[test]
+    fn sources_gives_each_file_of_a_folder() {
+        let sources = crate::ecml::sources!("src/ecml/test_sources");
+        assert_eq!(sources.paths(), ["en/page.md", "shared/demo.ecml"]);
+        assert!(sources.get("en/missing.md").is_none());
+        assert!(
+            sources.get("shared/state.rs").is_none(),
+            "only .ecml and .md"
+        );
+        assert!(sources.get("../tests.rs").is_none());
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .load_markdown(sources.get("./en/page.md").unwrap())
+            .unwrap();
+        let mut state = State::default();
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        click(&ctx, &mut view, &mut state, "demo");
+        assert_eq!(state.count, 1);
+    }
+
+    #[test]
+    fn embedded_sources_carry_what_each_file_needs() {
+        // What `ecml::sources!` writes in release and Web builds.
+        let sources = crate::ecml::Sources::embedded(
+            "docs",
+            &[
+                (
+                    "docs/en/page.md",
+                    "---\nimport Demo from \"../demo.ecml\"\n---\n\n<Demo id=\"demo\" />\n",
+                ),
+                (
+                    "docs/demo.ecml",
+                    "<button id=\"inner\" @click=\"increment\">Go</button>",
+                ),
+            ],
+            &[("demo.ecml", &[1]), ("en/page.md", &[0, 1])],
+        );
+        assert_eq!(sources.paths(), ["demo.ecml", "en/page.md"]);
+        assert!(sources.get("en/other.md").is_none());
+        let ctx = egui::Context::default();
+        let mut view = builder()
+            .load_markdown(sources.get("en/page.md").unwrap())
+            .unwrap();
+        let mut state = State::default();
+        frame(&ctx, &mut view, &mut state, vec![], false);
+        click(&ctx, &mut view, &mut state, "demo");
+        assert_eq!(state.count, 1);
+    }
+}
+
+/// Comparisons, `unwrap_or` and `Option<bool>`.
+mod expressions {
+    use super::*;
+
+    #[derive(Default)]
+    struct Exp {
+        name: String,
+        count: i32,
+        width: f32,
+        label: Option<String>,
+        limit: Option<i32>,
+        flag: Option<bool>,
+        on: bool,
+        big: u64,
+        maybe_big: Option<u64>,
+        seen: std::cell::RefCell<Vec<String>>,
+    }
+    fn exp_builder() -> Builder<Exp> {
+        View::<Exp>::builder()
+            .bind("name", |s| s.name.clone())
+            .bind("count", |s| s.count)
+            .bind("width", |s| s.width)
+            .bind("label", |s| s.label.clone())
+            .bind("limit", |s| s.limit)
+            .bind("flag", |s| s.flag)
+            .bind("on", |s| s.on)
+            .bind("big", |s| s.big)
+            .bind("maybe_big", |s| s.maybe_big)
+    }
+    fn load(template: &str) -> Result<View<Exp>, Error> {
+        exp_builder().load(Source::inline("exp.ecml", template))
+    }
+    fn shown(template: &str, state: &mut Exp) -> Vec<String> {
+        let ctx = egui::Context::default();
+        let mut view = load(template).unwrap_or_else(|e| panic!("{e}"));
+        texts(&output(&ctx, &mut view, state, vec![]))
+    }
+    fn error(template: &str) -> String {
+        match load(template) {
+            Ok(_) => panic!("{template} loads"),
+            Err(e) => e.message,
+        }
+    }
+
+    #[test]
+    fn comparisons_test_values_of_one_type() {
+        let template = r#"<layout>
+  <text e-if="name == 'ada'">eq</text>
+  <text e-if="name != 'ada'">ne</text>
+  <text e-if="count > 2 && count <= 5">mid</text>
+  <text e-if="10 > count">small</text>
+  <text e-if="name < 'b'">early</text>
+  <text e-if="!(name == 'x') || on" >never</text>
+</layout>"#;
+        assert!(error(template).contains("no parentheses"));
+        let template = template.replace(r#"  <text e-if="!(name == 'x') || on" >never</text>"#, "");
+        let mut state = Exp {
+            name: "ada".into(),
+            count: 3,
+            ..Default::default()
+        };
+        assert_eq!(
+            shown(&template, &mut state),
+            ["eq", "mid", "small", "early"]
+        );
+        state.name = "bob".into();
+        state.count = 6;
+        assert_eq!(shown(&template, &mut state), ["ne", "small"]);
+        state.count = 10;
+        assert_eq!(shown(&template, &mut state), ["ne"]);
+    }
+
+    #[test]
+    fn quotes_may_hold_operators_and_negation_wraps_a_comparison() {
+        let mut state = Exp {
+            name: "a || b ? c".into(),
+            ..Default::default()
+        };
+        let template = r#"<layout>
+  <text e-if="name == 'a || b ? c' && !on">quoted</text>
+  <text :color="name == 'x ? y' ? $theme.colors.red.l5 : $theme.colors.gray.l9">color</text>
+  <text>{{ label.unwrap_or('it''s: none') }}</text>
+</layout>"#;
+        let message = error(template);
+        assert!(
+            message.contains("unwrap_or"),
+            "doubled quotes are not an escape: {message}"
+        );
+        let template = template.replace("'it''s: none'", r"'it\'s ? none'");
+        assert_eq!(
+            shown(&template, &mut state),
+            ["quoted", "color", "it's ? none"]
+        );
+    }
+
+    #[test]
+    fn options_compare_with_none_and_values() {
+        let template = r#"<layout>
+  <text e-if="label == none">no label</text>
+  <text e-if="label == 'hi'">hi</text>
+  <text e-if="'hi' != label">not hi</text>
+  <text e-if="flag == true">yes</text>
+  <text e-if="flag == false">no</text>
+  <text e-if="flag != none">set</text>
+  <text e-if="limit.unwrap_or(0) < 3">under</text>
+  <text e-if="flag.unwrap_or(true)">default true</text>
+</layout>"#;
+        let mut state = Exp::default();
+        assert_eq!(
+            shown(template, &mut state),
+            ["no label", "not hi", "under", "default true"]
+        );
+        state.label = Some("hi".into());
+        state.flag = Some(false);
+        state.limit = Some(5);
+        assert_eq!(shown(template, &mut state), ["hi", "no", "set"]);
+        state.flag = Some(true);
+        assert_eq!(
+            shown(template, &mut state),
+            ["hi", "yes", "set", "default true"]
+        );
+    }
+
+    #[test]
+    fn unwrap_or_gives_options_a_value() {
+        let template = r#"<layout>
+  <text>{{ label.unwrap_or('untitled') }} / {{ limit.unwrap_or(-1) }}</text>
+  <button :aria_label="label.unwrap_or('none')">{{ flag.unwrap_or(false) }}</button>
+</layout>"#;
+        let mut state = Exp::default();
+        assert_eq!(shown(template, &mut state), ["untitled / -1", "false"]);
+        state.label = Some("Notes".into());
+        state.limit = Some(4);
+        state.flag = Some(true);
+        assert_eq!(shown(template, &mut state), ["Notes / 4", "true"]);
+        // Numeric attributes take it too.
+        assert!(load(r#"<layout :item_spacing.x="limit.unwrap_or(4)" />"#).is_err());
+        let ctx = egui::Context::default();
+        let mut view = exp_builder()
+            .bind("gap", |s: &Exp| (s.count > 0).then_some(s.width))
+            .load(Source::inline(
+                "exp.ecml",
+                r#"<layout :item_spacing.x="gap.unwrap_or(4.0)"><text>a</text></layout>"#,
+            ))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut state = Exp::default();
+        output(&ctx, &mut view, &mut state, vec![]);
+        assert!(view.last_error().is_none());
+    }
+
+    #[test]
+    fn mistakes_name_the_rule() {
+        let cases = [
+            (
+                r#"<text e-if="name == 3">x</text>"#,
+                "cannot compare name, a String, with the number 3",
+            ),
+            (
+                r#"<text e-if="name == count">x</text>"#,
+                "cannot compare String with i32",
+            ),
+            (r#"<text e-if="count < 1 < 2">x</text>"#, "do not chain"),
+            (r#"<text e-if="name = 'a'">x</text>"#, "compare with =="),
+            (r#"<text e-if="!name == 'a'">x</text>"#, "write name != 'a'"),
+            (r#"<text e-if="'a' == 'b'">x</text>"#, "two literals"),
+            (r#"<text e-if="count == none">x</text>"#, "never none"),
+            (r#"<text e-if="limit < 3">x</text>"#, "limit.unwrap_or(0)"),
+            (r#"<text e-if="label > none">x</text>"#, "no order"),
+            (r#"<text e-if="count > none">x</text>"#, "never none"),
+            (r#"<text e-if="on < true">x</text>"#, "bools have no order"),
+            (r#"<text e-if="flag">x</text>"#, "flag == true"),
+            (r#"<text e-if="count == 300_u8">x</text>"#, "i32"),
+            (r#"<text>{{ name.unwrap_or('x') }}</text>"#, "not an Option"),
+            (
+                r#"<text>{{ label.len() }}</text>"#,
+                "one method is unwrap_or",
+            ),
+            (r#"<text>{{ label.unwrap_or(3) }}</text>"#, "unwrap_or"),
+            (r#"<text>{{ label.unwrap_or(name) }}</text>"#, "Rust getter"),
+            (r#"<text>{{ label }}</text>"#, "Option<String>"),
+        ];
+        for (template, expected) in cases {
+            let message = error(template);
+            assert!(message.contains(expected), "{template}: {message}");
+        }
+    }
+
+    #[test]
+    fn rust_widgets_take_option_bool_names_and_none() {
+        let ctx = egui::Context::default();
+        let mut view = exp_builder()
+            .widget("w", |w| {
+                w.prop::<Option<bool>>("maybe").show(|ui, cx| {
+                    let seen = format!("{:?}", cx.prop::<Option<bool>>("maybe"));
+                    cx.state().seen.borrow_mut().push(seen);
+                    ui.label("w")
+                })
+            })
+            .load(Source::inline(
+                "exp.ecml",
+                r#"<layout><x-w :maybe="flag" /><x-w :maybe="none" /><x-w :maybe="on && count > 0" /></layout>"#,
+            ))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut state = Exp {
+            flag: Some(false),
+            on: true,
+            count: 1,
+            ..Default::default()
+        };
+        output(&ctx, &mut view, &mut state, vec![]);
+        assert_eq!(*state.seen.borrow(), ["Some(false)", "None", "Some(true)"]);
+    }
+
+    #[test]
+    fn u64_is_a_value_type() {
+        let component = r#"define Props { n: u64 = 3, }
+<text>n={{ n }}</text>"#;
+        let root = r#"import Item from "./item.ecml"
+<layout>
+  <text>{{ big }}</text>
+  <text e-if="big > 10 && big != 5u64">large</text>
+  <text>{{ maybe_big.unwrap_or(7) }}</text>
+  <text e-if="maybe_big == none">unset</text>
+  <Item />
+  <Item n="18446744073709551615" />
+  <Item :n="big" />
+  <x-w :n="big" />
+</layout>"#;
+        let ctx = egui::Context::default();
+        let mut view = exp_builder()
+            .widget("w", |w| {
+                w.prop::<u64>("n").show(|ui, cx| {
+                    let n = cx.prop::<u64>("n");
+                    cx.state().seen.borrow_mut().push(n.to_string());
+                    ui.label("w")
+                })
+            })
+            .load(Source::inline("exp.ecml", root).with_import("item.ecml", component))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut state = Exp {
+            big: u64::MAX,
+            ..Default::default()
+        };
+        let out = output(&ctx, &mut view, &mut state, vec![]);
+        assert_eq!(
+            texts(&out),
+            [
+                "18446744073709551615",
+                "large",
+                "7",
+                "unset",
+                "n=3",
+                "n=18446744073709551615",
+                "n=18446744073709551615",
+                "w",
+            ]
+        );
+        assert_eq!(*state.seen.borrow(), ["18446744073709551615"]);
+
+        let message = error(r#"<text e-if="big == -1">x</text>"#);
+        assert!(message.contains("u64"), "{message}");
+        let message = error(r#"<text e-if="big == count">x</text>"#);
+        assert!(
+            message.contains("u64") && message.contains("i32"),
+            "{message}"
+        );
+        let message = error(r#"<text e-if="big == 1_i64">x</text>"#);
+        assert!(message.contains("i64"), "{message}");
+    }
+
+    #[test]
+    fn option_bool_props_keep_none_apart_from_false() {
+        let component = r#"define Props { task: Option<bool>, }
+<layout>
+  <text e-if="task == none">plain</text>
+  <text e-else-if="task == true">done</text>
+  <text e-else>todo</text>
+</layout>"#;
+        let root = r#"import Item from "./item.ecml"
+<layout>
+  <Item />
+  <Item :task="none" />
+  <Item task />
+  <Item task="false" />
+  <Item :task="flag" />
+  <Item :task="on && count > 1" />
+</layout>"#;
+        let ctx = egui::Context::default();
+        let mut view = exp_builder()
+            .load(Source::inline("exp.ecml", root).with_import("item.ecml", component))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut state = Exp {
+            on: true,
+            count: 2,
+            flag: Some(false),
+            ..Default::default()
+        };
+        let out = output(&ctx, &mut view, &mut state, vec![]);
+        assert_eq!(
+            texts(&out),
+            ["plain", "plain", "done", "todo", "todo", "done"]
+        );
+        state.flag = None;
+        let out = output(&ctx, &mut view, &mut state, vec![]);
+        assert_eq!(texts(&out)[4], "plain");
+
+        let bare = exp_builder().load(Source::inline("exp.ecml", root).with_import(
+            "item.ecml",
+            "define Props { task: Option<bool>, }\n<text e-if=\"task\">x</text>",
+        ));
+        let message = bare.err().unwrap().message;
+        assert!(message.contains("task == true"), "{message}");
+    }
+
+    #[test]
+    fn backslashes_escape_interpolation() {
+        let mut state = Exp {
+            name: "ada".into(),
+            ..Default::default()
+        };
+        let template = r#"<layout>
+  <text>\{{ name }}</text>
+  <text>\\{{ name }}</text>
+  <text>\\\{{ name }}</text>
+  <text>a\b {{ name }}</text>
+</layout>"#;
+        assert_eq!(
+            shown(template, &mut state),
+            ["{{ name }}", r"\ada", r"\{{ name }}", r"a\b ada"]
+        );
+    }
+
+    #[test]
+    fn e_pre_keeps_text_content_as_written() {
+        let mut state = Exp {
+            name: "ada".into(),
+            ..Default::default()
+        };
+        let template = r#"<layout>
+  <text e-pre>{{ name }} \{{ name }} \\</text>
+  <text e-pre e-if="on">hidden</text>
+  <button e-pre :aria_label="name">{{ x }}</button>
+</layout>"#;
+        assert_eq!(
+            shown(template, &mut state),
+            [r"{{ name }} \{{ name }} \\", "{{ x }}"]
+        );
+        let message = error("<layout e-pre><text>x</text></layout>");
+        assert!(message.contains("e-pre keeps text content"), "{message}");
+        let message = error(r#"<text e-pre="true">x</text>"#);
+        assert!(message.contains("e-pre takes no value"), "{message}");
+    }
+
+    #[cfg(feature = "markdown")]
+    fn joined(template: &str, state: &mut Exp) -> String {
+        shown(template, state).join("|")
+    }
+
+    #[cfg(feature = "markdown")]
+    #[test]
+    fn markdown_reads_its_content_raw_and_dedented() {
+        let mut state = Exp::default();
+        let template = "<layout>\n  <markdown>\n    # Title\n\n    A <b>bold</b> plain line.\n\n    ```\n      inner\n    ```\n  </markdown>\n</layout>";
+        let text = joined(template, &mut state);
+        assert!(text.contains("Title"), "{text}");
+        assert!(text.contains("<b>"), "HTML stays Markdown's: {text}");
+        assert!(text.contains("  inner"), "the shared indent goes: {text}");
+        assert!(!text.contains("```"), "the fence is a fence: {text}");
+    }
+
+    #[cfg(feature = "markdown")]
+    #[test]
+    fn markdown_interpolates_markdown_and_reparses_on_change() {
+        let ctx = egui::Context::default();
+        let mut view = load("<markdown>Hi {{ name }}, \\{{ kept }}</markdown>").unwrap();
+        let mut state = Exp {
+            name: "**ada**".into(),
+            ..Default::default()
+        };
+        let text = texts(&output(&ctx, &mut view, &mut state, vec![])).join("|");
+        assert!(text.contains("Hi ada, {{ kept }}"), "{text}");
+        state.name = "`bob`".into();
+        let text = texts(&output(&ctx, &mut view, &mut state, vec![])).join("|");
+        assert!(text.contains("bob") && !text.contains('`'), "{text}");
+        // A document Markdown cannot parse shows as written.
+        state.name = "---\nnot a pair\n---".into();
+        let text = texts(&output(&ctx, &mut view, &mut state, vec![])).join("|");
+        assert!(text.contains("not a pair"), "{text}");
+        assert!(text.contains("---"), "{text}");
+    }
+
+    #[cfg(feature = "markdown")]
+    #[test]
+    fn markdown_errors_point_into_the_template() {
+        let error = load("<layout>\n  <markdown>\n    Text.\n\n    ```rust file=x.rs\n    ```\n  </markdown>\n</layout>")
+            .err()
+            .unwrap();
+        assert_eq!((error.line, error.column), (5, 5), "{error}");
+        assert!(error.message.contains("shows no files"), "{error}");
+        let message = error_of("<markdown>x</markdown");
+        assert!(message.contains("expected </markdown>"), "{message}");
+        let message = error_of("<markdown>x");
+        assert!(message.contains("missing </markdown>"), "{message}");
+    }
+
+    #[cfg(feature = "markdown")]
+    fn error_of(template: &str) -> String {
+        error(template)
+    }
+}
+
+/// Rust enums: `#[derive(ecml::Enum)]`, `enum_type`, variants, comparisons and props.
+mod enums {
+    use super::*;
+    use crate::ecml::{BindingValue, Enum, Value, ValueKind};
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq, crate::ecml::Enum)]
+    enum Status {
+        #[default]
+        Draft,
+        Published,
+        Archived,
+    }
+    #[derive(Clone, Copy, Debug, PartialEq, crate::ecml::Enum)]
+    enum Side {
+        Left,
+        Right,
+    }
+
+    #[derive(Default)]
+    struct Post {
+        status: Status,
+        next: Option<Status>,
+        seen: std::cell::RefCell<Vec<String>>,
+    }
+    fn post_builder() -> Builder<Post> {
+        View::<Post>::builder()
+            .enum_type::<Status>()
+            .enum_type::<Side>()
+            .model("status", |s| s.status, |s, v| s.status = v)
+            .bind("next", |s| s.next)
+            .on("publish", |s| s.status = Status::Published)
+            .widget("w", |w| {
+                w.prop::<Status>("status")
+                    .prop::<Option<Side>>("side")
+                    .show(|ui, cx| {
+                        let status = cx.prop::<Status>("status");
+                        let side = cx.prop::<Option<Side>>("side");
+                        cx.state()
+                            .seen
+                            .borrow_mut()
+                            .push(format!("{status:?} {side:?}"));
+                        ui.label("w")
+                    })
+            })
+    }
+    fn error(template: &str) -> String {
+        match post_builder().load(Source::inline("post.ecml", template)) {
+            Ok(_) => panic!("{template} loads"),
+            Err(e) => e.message,
+        }
+    }
+
+    #[test]
+    fn derive_describes_the_enum() {
+        assert_eq!(Status::INFO.name(), "Status");
+        assert_eq!(Status::INFO.variants(), ["Draft", "Published", "Archived"]);
+        assert_eq!(Status::Archived.variant(), 2);
+        assert_eq!(Status::from_variant(1), Status::Published);
+        assert_eq!(Status::KIND, ValueKind::Enum(Status::INFO));
+        assert_eq!(Status::Archived.into_value(), Value::Enum(Status::INFO, 2));
+        assert_eq!(Value::Enum(Status::INFO, 2).to_string(), "Status::Archived");
+        assert_eq!(
+            Status::from_value(Value::Enum(Status::INFO, 0)),
+            Status::Draft
+        );
+        assert_eq!(<Option<Status>>::from_value(Value::None), None::<Status>);
+        assert_ne!(ValueKind::Enum(Status::INFO), ValueKind::Enum(Side::INFO));
+    }
+
+    #[test]
+    fn variants_compare_and_pass_as_props() {
+        let component = r#"define Props { status: Status = Status::Draft, side: Option<Side>, }
+<layout>
+  <text e-if="status == Status::Published">live</text>
+  <text e-else>not live</text>
+  <text e-if="side == none">no side</text>
+  <text e-else-if="side == Side::Left">left</text>
+  <text e-else>right</text>
+</layout>"#;
+        let root = r#"import Item from "./item.ecml"
+<layout>
+  <text e-if="status != Status::Archived">kept</text>
+  <text e-if="next == none">no next</text>
+  <text e-if="next.unwrap_or(Status::Draft) == Status::Draft">next is a draft</text>
+  <Item />
+  <Item status="Status::Published" side="Side::Left" />
+  <Item :status="status" :side="Side::Right" />
+  <x-w status="Status::Archived" />
+  <x-w :status="status" :side="Side::Left" />
+  <button @click="publish">publish</button>
+</layout>"#;
+        let ctx = egui::Context::default();
+        let mut view = post_builder()
+            .load(Source::inline("post.ecml", root).with_import("item.ecml", component))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut state = Post::default();
+        let out = output(&ctx, &mut view, &mut state, vec![]);
+        assert_eq!(
+            texts(&out),
+            [
+                "kept",
+                "no next",
+                "next is a draft",
+                "not live",
+                "no side",
+                "live",
+                "left",
+                "not live",
+                "right",
+                "w",
+                "w",
+                "publish",
+            ]
+        );
+        assert_eq!(*state.seen.borrow(), ["Archived None", "Draft Some(Left)"]);
+
+        state.status = Status::Published;
+        state.next = Some(Status::Archived);
+        state.seen.borrow_mut().clear();
+        let out = output(&ctx, &mut view, &mut state, vec![]);
+        assert_eq!(
+            texts(&out),
+            [
+                "kept", "not live", "no side", "live", "left", "live", "right", "w", "w",
+                "publish",
+            ]
+        );
+        assert_eq!(
+            *state.seen.borrow(),
+            ["Archived None", "Published Some(Left)"]
+        );
+    }
+
+    #[test]
+    fn widget_models_and_packages_take_enums() {
+        let ctx = egui::Context::default();
+        let mut view = View::<Post>::builder()
+            .enum_type::<Status>()
+            .model("status", |s| s.status, |s, v| s.status = v)
+            .widget("next", |w| {
+                w.model::<Status>("status").show(|ui, cx| {
+                    let response = ui.button("next");
+                    if response.clicked() {
+                        let index = (cx.prop::<Status>("status").variant() + 1) % 3;
+                        cx.set("status", Status::from_variant(index));
+                    }
+                    response
+                })
+            })
+            .load(Source::inline(
+                "post.ecml",
+                r#"<x-next id="n" :status="status" />"#,
+            ))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut state = Post::default();
+        output(&ctx, &mut view, &mut state, vec![]);
+        let center = view.response("n").expect("drawn").rect.center();
+        click_at(&ctx, &mut view, &mut state, center);
+        assert_eq!(state.status, Status::Published);
+
+        // A package sees its own enums, not the application's.
+        let package = |register: bool| {
+            let package = crate::ecml::Package::inline("egcpkg_badge").with_file(
+                "badge.ecml",
+                "define Props { side: Side = Side::Left, }\n<text e-if=\"side == Side::Left\">left</text>",
+            );
+            if register {
+                package.enum_type::<Side>()
+            } else {
+                package
+            }
+        };
+        let root = r#"import Badge from "egcpkg_badge/badge.ecml"
+<Badge />"#;
+        let mut view = post_builder()
+            .package(package(true))
+            .load(Source::inline("post.ecml", root))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let out = output(&ctx, &mut view, &mut Post::default(), vec![]);
+        assert_eq!(texts(&out), ["left"]);
+        // The application binds an enum a registered package exports without
+        // registering it, and its files still do not see the name.
+        let mut view = View::<Post>::builder()
+            .package(package(true))
+            .bind("side", |_| Side::Right)
+            .load(Source::inline("post.ecml", root))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let out = output(&ctx, &mut view, &mut Post::default(), vec![]);
+        assert_eq!(texts(&out), ["left"]);
+        let message = View::<Post>::builder()
+            .package(package(true))
+            .bind("side", |_| Side::Right)
+            .load(Source::inline(
+                "post.ecml",
+                r#"<text e-if="side == Side::Left">x</text>"#,
+            ))
+            .err()
+            .map(|e| e.message)
+            .unwrap_or_default();
+        assert!(message.contains("unknown enum 'Side'"), "{message}");
+        let message = View::<Post>::builder()
+            .package(package(false))
+            .bind("side", |_| Side::Right)
+            .load(Source::inline("post.ecml", "<text>x</text>"))
+            .err()
+            .map(|e| e.message)
+            .unwrap_or_default();
+        assert!(message.contains("nor a package exports"), "{message}");
+        let message = post_builder()
+            .package(package(false))
+            .load(Source::inline("post.ecml", root))
+            .err()
+            .map(|e| e.message)
+            .unwrap_or_default();
+        assert!(message.contains("unknown type 'Side'"), "{message}");
+    }
+
+    #[test]
+    fn enum_mistakes_are_load_errors() {
+        let message = error(r#"<text e-if="status == Status::Pending">x</text>"#);
+        assert!(
+            message.contains("no variant 'Pending'")
+                && message.contains("Draft, Published, Archived"),
+            "{message}"
+        );
+        let message = error(r#"<text e-if="status == Side::Left">x</text>"#);
+        assert!(
+            message.contains("Status") && message.contains("Side"),
+            "{message}"
+        );
+        let message = error(r#"<text>{{ status }}</text>"#);
+        assert!(message.contains("cannot be shown as text"), "{message}");
+        let message = error(r#"<text>{{ Status::Draft }}</text>"#);
+        assert!(message.contains("cannot be shown as text"), "{message}");
+        let message = error(r#"<text e-if="status < Status::Archived">x</text>"#);
+        assert!(message.contains("no order"), "{message}");
+        let message = error(r#"<text e-if="status == Mood::Happy">x</text>"#);
+        assert!(message.contains("enum_type::<Mood>()"), "{message}");
+        let message = error(r#"<text e-if="status == 1">x</text>"#);
+        assert!(message.contains("number"), "{message}");
+        let message = error(r#"<x-w status="Published" />"#);
+        assert!(message.contains("Status::Draft"), "{message}");
+        let message = error(r#"<x-w :status="Side::Left" />"#);
+        assert!(
+            message.contains("Side") && message.contains("Status"),
+            "{message}"
+        );
+
+        let item = |props: &str| {
+            post_builder()
+                .load(
+                    Source::inline(
+                        "post.ecml",
+                        r#"import Item from "./item.ecml"
+<Item />"#,
+                    )
+                    .with_import(
+                        "item.ecml",
+                        format!("define Props {{ {props} }}\n<text>x</text>"),
+                    ),
+                )
+                .err()
+                .map(|e| e.message)
+                .unwrap_or_default()
+        };
+        let message = item("mood: Mood,");
+        assert!(message.contains("unknown type 'Mood'"), "{message}");
+        let message = item("status: Status = Draft,");
+        assert!(message.contains("Status::Draft"), "{message}");
+        let message = item("status: Status = Side::Left,");
+        assert!(message.contains("not a Status"), "{message}");
+
+        // Every enum a registration uses is registered.
+        let message = View::<Post>::builder()
+            .bind("status", |s| s.status)
+            .load(Source::inline("post.ecml", "<text>x</text>"))
+            .err()
+            .map(|e| e.message)
+            .unwrap_or_default();
+        assert!(
+            message.contains("binding 'status'") && message.contains(".enum_type::<Status>()"),
+            "{message}"
+        );
+        let message = View::<Post>::builder()
+            .enum_type::<Status>()
+            .enum_type::<Status>()
+            .load(Source::inline("post.ecml", "<text>x</text>"))
+            .err()
+            .map(|e| e.message)
+            .unwrap_or_default();
+        assert!(message.contains("registered twice"), "{message}");
+    }
+}
+
+/// Type files: `define type`, `import type` and `..` spreads, and package exports.
+mod types {
+    use super::*;
+    use crate::ecml::Package;
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq, crate::ecml::Enum)]
+    enum Tone {
+        #[default]
+        Neutral,
+        Warning,
+        Danger,
+    }
+    #[derive(Clone, Copy, Debug, PartialEq, crate::ecml::Enum)]
+    enum Size {
+        Small,
+        Large,
+    }
+
+    #[derive(Default)]
+    struct App {
+        level: Tone,
+    }
+
+    const TYPES: &str = r#"<!-- the badge's props -->
+define type Labelled {
+  label: String,
+}
+define type BadgeProps {
+  ..Labelled,
+  tone: Tone = Tone::Neutral,
+  count: u64 = 0,
+}"#;
+    const BADGE: &str = r#"import type { BadgeProps } from "./types.ecml"
+define Props { ..BadgeProps }
+<layout>
+  <text>{{ label }} {{ count }}</text>
+  <text e-if="tone == Tone::Danger">danger</text>
+</layout>"#;
+    fn badge() -> Package<App> {
+        Package::inline("egcpkg_badge")
+            .enum_type::<Tone>()
+            .enum_type::<Size>()
+            .with_file("types.ecml", TYPES)
+            .with_file("badge.ecml", BADGE)
+    }
+    fn builder() -> Builder<App> {
+        View::<App>::builder()
+            .package(badge())
+            .bind("level", |s| s.level)
+    }
+    fn load(root: &str, files: &[(&str, &str)]) -> Result<View<App>, Error> {
+        let mut source = Source::inline("app.ecml", root);
+        for (name, text) in files {
+            source = source.with_import(*name, *text);
+        }
+        builder().load(source)
+    }
+    fn error(root: &str, files: &[(&str, &str)]) -> String {
+        match load(root, files) {
+            Ok(_) => panic!("{root} loads"),
+            Err(e) => format!("{}:{}: {}", e.file, e.line, e.message),
+        }
+    }
+
+    #[test]
+    fn spreads_bring_types_resolved_where_they_are_defined() {
+        // The application's component spreads the package's props: `tone` is a Tone
+        // without an import, and naming `Tone` takes one, here renamed.
+        let wrapper = r#"import Badge from "egcpkg_badge/badge.ecml"
+import type { BadgeProps } from "egcpkg_badge/types.ecml"
+import type {
+  Tone as BadgeTone,
+} from "egcpkg_badge"
+define Props { ..BadgeProps, loud: bool = false, }
+<layout>
+  <Badge :tone="tone" :label="label" :count="count" />
+  <text e-if="loud || tone == BadgeTone::Warning">!</text>
+</layout>"#;
+        let root = r#"import Wrapper from "./wrapper.ecml"
+import Badge from "egcpkg_badge/badge.ecml"
+import type { Tone } from "egcpkg_badge"
+<layout>
+  <Wrapper label="a" />
+  <Wrapper label="b" tone="Tone::Warning" count="3" />
+  <Wrapper label="c" :tone="level" loud />
+  <Badge label="d" tone="Tone::Danger" />
+</layout>"#;
+        let ctx = egui::Context::default();
+        let mut view = load(root, &[("wrapper.ecml", wrapper)]).unwrap_or_else(|e| panic!("{e}"));
+        let mut state = App {
+            level: Tone::Danger,
+        };
+        let out = output(&ctx, &mut view, &mut state, vec![]);
+        assert_eq!(
+            texts(&out),
+            ["a 0", "b 3", "!", "c 0", "danger", "!", "d 0", "danger"]
+        );
+    }
+
+    #[test]
+    fn built_in_alert_is_imported_from_egui_component() {
+        if !cfg!(feature = "markdown") {
+            return;
+        }
+        let item = r#"import type { Alert } from "egui_component"
+define Props { kind: Option<Alert>, }
+<text e-if="kind == Alert::Warning">warning</text>"#;
+        let root = r#"import Item from "./item.ecml"
+import type { Alert } from "egui_component"
+<layout>
+  <Item />
+  <Item :kind="Alert::Warning" />
+</layout>"#;
+        let ctx = egui::Context::default();
+        let mut view = load(root, &[("item.ecml", item)]).unwrap_or_else(|e| panic!("{e}"));
+        let out = output(&ctx, &mut view, &mut App::default(), vec![]);
+        assert_eq!(texts(&out), ["warning"]);
+    }
+
+    #[test]
+    fn type_mistakes_are_load_errors() {
+        let types = ("types.ecml", "define type P { n: u64, }");
+        let item = |props: &str| {
+            format!(
+                "import type {{ P }} from \"./types.ecml\"\ndefine Props {{ {props} }}\n<text>x</text>"
+            )
+        };
+        let root = "import Item from \"./item.ecml\"\n<Item n=\"1\" />";
+        /// A root, the files it imports, and what its error says.
+        type Case<'a> = (&'a str, Vec<(&'a str, String)>, &'a str);
+        let cases: &[Case] = &[
+            (
+                "define enum E { A, B }\n<text>x</text>",
+                vec![],
+                "do not define enums",
+            ),
+            (
+                "define type T { n: u64, }\n<text>x</text>",
+                vec![],
+                "belongs in a type file",
+            ),
+            (
+                "import type { P } from \"./types.ecml\"\n<text>x</text>",
+                vec![("types.ecml", "import Item from \"./item.ecml\"\ndefine type P { n: u64, }".into())],
+                "type file imports components",
+            ),
+            (
+                "import type { P } from \"./item.ecml\"\n<text>x</text>",
+                vec![("item.ecml", "<text>x</text>".into())],
+                "is a component file",
+            ),
+            (
+                "import Types from \"./types.ecml\"\n<text>x</text>",
+                vec![(types.0, types.1.into())],
+                "is a type file",
+            ),
+            (
+                "import type { Q } from \"./types.ecml\"\n<text>x</text>",
+                vec![(types.0, types.1.into())],
+                "defines no type 'Q'; it defines P",
+            ),
+            (
+                root,
+                vec![(types.0, types.1.into()), ("item.ecml", item("..P, n: bool,"))],
+                "prop 'n' is defined twice",
+            ),
+            (
+                root,
+                vec![(types.0, types.1.into()), ("item.ecml", item("..Missing"))],
+                "unknown type 'Missing'",
+            ),
+            (
+                root,
+                vec![
+                    (types.0, types.1.into()),
+                    ("item.ecml", "import type { Tone } from \"egcpkg_badge\"\ndefine Props { ..Tone }\n<text>x</text>".into()),
+                ],
+                "'Tone' is an enum",
+            ),
+            (
+                "import type { A } from \"./types.ecml\"\n<text>x</text>",
+                vec![("types.ecml", "define type A { ..B }\ndefine type B { ..A }".into())],
+                "spreads itself: A -> B -> A",
+            ),
+            (
+                "import type { Mood } from \"egcpkg_badge\"\n<text>x</text>",
+                vec![],
+                "exports no enum 'Mood'; it exports Size, Tone",
+            ),
+            (
+                "import type { Tone } from \"egcpkg_other\"\n<text>x</text>",
+                vec![],
+                "package 'egcpkg_other' is not registered",
+            ),
+            (
+                "import type { P } from \"./types.ecml\"\n<text>x</text>",
+                vec![("types.ecml", "define type P { tone: Tone, }".into())],
+                "unknown type 'Tone'",
+            ),
+            (
+                "<text e-if=\"level == Tone::Danger\">x</text>",
+                vec![],
+                "unknown enum 'Tone'",
+            ),
+        ];
+        for (root, files, expected) in cases {
+            let files: Vec<(&str, &str)> = files.iter().map(|(n, t)| (*n, t.as_str())).collect();
+            let message = error(root, &files);
+            assert!(message.contains(expected), "{root}: {message}");
+        }
+        // A mistake in a type file points into it, even in a type nothing spreads.
+        let message = error(
+            "import type { P } from \"./types.ecml\"\n<text>x</text>",
+            &[(
+                "types.ecml",
+                "define type P { n: u64, }\ndefine type Q {\n  n: u64 = -1,\n}",
+            )],
+        );
+        assert!(message.starts_with("types.ecml:3:"), "{message}");
+        // A type file is not a root.
+        let message = match builder().load(Source::inline("types.ecml", TYPES)) {
+            Ok(_) => panic!("a type file loads as a root"),
+            Err(e) => e.message,
+        };
+        assert!(message.contains("type file"), "{message}");
+        // Two enums of one name in one file need `as`.
+        let message = View::<App>::builder()
+            .enum_type::<Size>()
+            .package(Package::inline("egcpkg_other").enum_type::<OtherSize>())
+            .load(Source::inline(
+                "app.ecml",
+                "import type { Size } from \"egcpkg_other\"\n<text>x</text>",
+            ))
+            .err()
+            .map(|e| e.message)
+            .unwrap_or_default();
+        assert!(message.contains("under another name"), "{message}");
+    }
+
+    mod other {
+        #[derive(Clone, Copy, Debug, PartialEq, crate::ecml::Enum)]
+        pub enum Size {
+            Tiny,
+        }
+    }
+    use other::Size as OtherSize;
 }

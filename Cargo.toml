@@ -15,6 +15,7 @@ homepage = "https://github.com/March-mitsuki/egui_component"
 include = [
     "/src/**",
     "/tests/*.rs",
+    "/benches/**/*.rs",
     "/assets/**",
     "/examples/*.rs",
     "/examples/ecml_*/**",
@@ -27,26 +28,42 @@ include = [
     "/CHANGELOG.md",
     "/CHANGELOG.zh.md",
     "/LICENSE",
+    "/CONTRIBUTING.md",
+    "/CONTRIBUTING.zh.md",
+    "/ECML_DESIGN.md",
+    "/ECML_DESIGN.zh.md",
+    "/MARKDOWN_DESIGN.md",
+    "/MARKDOWN_DESIGN.zh.md",
 ]
 
 [workspace]
-members = ["style_macros", "examples/gallery/web", "router", "examples/router"]
+members = ["style_macros", "examples/gallery/web", "examples/gallery_new", "router", "examples/router", "egcpkg_dnd", "egcpkg_message_scroll", "e2e/ecml_packages"]
 resolver = "3"
 
 [features]
 default = []
 # Enables every optional feature.
-full = ["lucide_icon", "ecml", "calendar", "code"]
+full = ["lucide_icon", "ecml", "calendar", "code", "markdown"]
 lucide_icon = []
 ecml = []
+# Instrumentation for the repository's ECML benchmarks.
+ecml-bench = ["ecml"]
 # Calendar and date picker components; pulls in the `time` date library.
 calendar = ["dep:time"]
 # Syntax-highlighted code component; pulls in `syntect` through egui_extras.
 code = ["egui_extras/syntect"]
+# Markdown documents: parsing, rendering and component mapping; pulls in `pulldown-cmark`.
+markdown = ["dep:pulldown-cmark"]
 
 [[example]]
 name = "router"
 path = "examples/router/src/main.rs"
+
+[[bench]]
+name = "ecml"
+path = "benches/ecml/main.rs"
+harness = false
+required-features = ["ecml"]
 
 [dependencies]
 egui_component_style_macros = { version = "0.4.0", path = "style_macros" } # internal
@@ -59,6 +76,7 @@ parking_lot = "0.12"
 ttf-parser = "0.25"
 web-time = "1"
 time = { version = "0.3", default-features = false, features = ["std"], optional = true }
+pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 
 egui = { version = "0.37", features = ["serde"] }
 # Built-in icons are SVG, so the SVG loader is always enabled. Apps choose any
@@ -105,3 +123,38 @@ required-features = ["ecml"]
 name = "ecml_7guis"
 path = "examples/ecml_7guis/main.rs"
 required-features = ["ecml"]
+
+[[example]]
+name = "md_hello_world"
+path = "examples/md_hello_world/main.rs"
+required-features = ["markdown"]
+
+[[example]]
+name = "md_component_mapping"
+path = "examples/md_component_mapping/main.rs"
+required-features = ["markdown", "code"]
+
+[[example]]
+name = "md_live_editor"
+path = "examples/md_live_editor/main.rs"
+required-features = ["markdown"]
+
+[[example]]
+name = "md_outline"
+path = "examples/md_outline/main.rs"
+required-features = ["markdown"]
+
+[[example]]
+name = "md_includes"
+path = "examples/md_includes/main.rs"
+required-features = ["markdown"]
+
+[[example]]
+name = "md_ecml"
+path = "examples/md_ecml/main.rs"
+required-features = ["markdown", "ecml"]
+
+[[example]]
+name = "ecml_md_mapping"
+path = "examples/ecml_md_mapping/main.rs"
+required-features = ["markdown", "ecml"]

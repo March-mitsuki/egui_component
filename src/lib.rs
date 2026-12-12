@@ -12,3 +12,5 @@ pub mod toast;
 
 #[cfg(feature = "ecml")]
 pub mod ecml;
+#[cfg(feature = "markdown")]
+pub mod markdown;

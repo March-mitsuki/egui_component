@@ -1,0 +1,7 @@
+<!-- Fenced code blocks, with a Copy button. -->
+import type { CodeBlock } from "egui_component/markdown.ecml"
+import Code from "gallery/code.ecml"
+define Props {
+  ..CodeBlock
+}
+<Code :lang="lang" :code="code" />

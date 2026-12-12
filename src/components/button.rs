@@ -544,6 +544,19 @@ pub(super) fn render_inner(
     options: Options<'_>,
     tab_stop: bool,
 ) -> egui::Response {
+    draw(ui, text, style, options, tab_stop, egui::Role::Button)
+}
+
+/// Draws a button that screen readers announce as `role`, such as a link that looks
+/// like a button.
+pub(super) fn draw(
+    ui: &mut Ui,
+    text: &str,
+    style: Style,
+    options: Options<'_>,
+    tab_stop: bool,
+    role: egui::Role,
+) -> egui::Response {
     let mut font_id = egui::TextStyle::Button.resolve(ui.style());
     font_id.size = style.text_size;
 
@@ -632,7 +645,7 @@ pub(super) fn render_inner(
     let rect = response.rect;
     response.widget_info(|| {
         egui::WidgetInfo::labeled(
-            egui::Role::Button,
+            role,
             options.state == ButtonState::None && ui.is_enabled(),
             options.aria_label.unwrap_or(text),
         )

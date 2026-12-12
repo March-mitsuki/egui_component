@@ -22,13 +22,19 @@ impl<'r> Compiler<'r> {
                 names.clone(),
             )
         } else {
-            let Some(names) = self.registry.widgets.get(name) else {
+            let Some(names) = self.names().widgets.get(name) else {
                 return Err(self.error(
                     &e,
                     "",
-                    format!(
-                        "unknown Rust widget '{name}'; register it with .widget(\"{name}\", ...)"
-                    ),
+                    if self.bundle.units[self.current().unit].package.is_some() {
+                        format!(
+                            "unknown Rust widget '{name}'; register it on the Package with .widget(\"{name}\", ...), since {PACKAGE_SCOPE}"
+                        )
+                    } else {
+                        format!(
+                            "unknown Rust widget '{name}'; register it with .widget(\"{name}\", ...)"
+                        )
+                    },
                 ));
             };
             (Ref::Root(names.index), names.clone())
@@ -48,9 +54,10 @@ impl<'r> Compiler<'r> {
         for attr in e.attrs.keys() {
             let prop = attr.strip_prefix(':').unwrap_or(attr);
             if !COMMON.contains(&attr.as_str())
-                && !names.props.iter().any(|(name, _, _)| name == prop)
+                && !names.props.iter().any(|(name, _, _, _)| name == prop)
             {
-                let declared: Vec<&str> = names.props.iter().map(|(n, _, _)| n.as_str()).collect();
+                let declared: Vec<&str> =
+                    names.props.iter().map(|(n, _, _, _)| n.as_str()).collect();
                 let hint = if declared.is_empty() {
                     "it declares no props".to_owned()
                 } else {
@@ -65,14 +72,52 @@ impl<'r> Compiler<'r> {
         }
         self.bare(&e, &|attr| {
             ["visible", "disabled"].contains(&attr)
-                || names
-                    .props
-                    .iter()
-                    .any(|(name, kind, _)| name == attr && *kind == ValueKind::Bool)
+                || names.props.iter().any(|(name, kind, _, access)| {
+                    name == attr && *kind == ValueKind::Bool && *access == PropAccess::Read
+                })
         })?;
         let mut props = vec![];
-        for (name, kind, optional) in &names.props {
+        for (name, kind, optional, access) in &names.props {
             let (name, optional) = (name.as_str(), *optional);
+            if *access != PropAccess::Read {
+                let dynamic = format!(":{name}");
+                let Some(attr) = e.attrs.get(&dynamic) else {
+                    if optional && !e.attrs.contains_key(name) {
+                        props.push(None);
+                        continue;
+                    }
+                    let what = match access {
+                        PropAccess::Write => format!("&mut {kind}"),
+                        _ => "fn()".into(),
+                    };
+                    let hint = if e.attrs.contains_key(name) {
+                        format!("; pass a name with :{name}=\"...\"")
+                    } else {
+                        String::new()
+                    };
+                    return Err(self.error(
+                        &e,
+                        name,
+                        format!("<{}> needs prop '{name}' ({what}){hint}", e.tag),
+                    ));
+                };
+                let value = attr.value.trim();
+                props.push(match access {
+                    PropAccess::Write => Some(WidgetProp::Model(self.binding(
+                        &e,
+                        &dynamic,
+                        value,
+                        Some(*kind),
+                        true,
+                        false,
+                    )?)),
+                    _ if optional => self
+                        .optional_action(&e, &dynamic, value, true)?
+                        .map(WidgetProp::Handler),
+                    _ => Some(WidgetProp::Handler(self.action(&e, &dynamic, value)?)),
+                });
+                continue;
+            }
             if !e.attrs.contains_key(name) && !e.attrs.contains_key(&format!(":{name}")) {
                 if optional {
                     props.push(None);
@@ -89,7 +134,49 @@ impl<'r> Compiler<'r> {
                 ValueKind::String => {
                     WidgetProp::Text(self.text_attr(&e, name, optional)?.expect(written))
                 }
-                ValueKind::Bool => WidgetProp::Bool(self.flag(&e, name)?),
+                ValueKind::Bool => {
+                    // An optional one also takes none and an Option<bool> name.
+                    let dynamic = format!(":{name}");
+                    let lone = e.attrs.get(&dynamic).and_then(|a| {
+                        leaf(a.value.trim()).and_then(|(l, rest)| match l {
+                            Leaf::Name(n) if rest.trim().is_empty() => Some(n.to_owned()),
+                            _ => None,
+                        })
+                    });
+                    match lone {
+                        Some(n) if optional && n == "none" => {
+                            props.push(None);
+                            continue;
+                        }
+                        Some(n)
+                            if optional
+                                && !n.contains('(')
+                                && matches!(
+                                    self.name_type(&e, &dynamic, &n),
+                                    Ok((ValueKind::Bool, true))
+                                ) =>
+                        {
+                            WidgetProp::OptBool(
+                                match self.scalar(
+                                    &e,
+                                    &dynamic,
+                                    &n,
+                                    Some(ValueKind::Bool),
+                                    false,
+                                    true,
+                                )? {
+                                    Scalar::Ref(r) => Operand::Ref(r),
+                                    Scalar::Bool(b) => Operand::Bool(Box::new(b)),
+                                    Scalar::Or(r, v) => Operand::Or(r, v),
+                                    Scalar::None => Operand::Lit(Value::None),
+                                    Scalar::Lit(v) => Operand::Lit(v),
+                                    Scalar::Text(_) => unreachable!("a bool"),
+                                },
+                            )
+                        }
+                        _ => WidgetProp::Bool(self.flag(&e, name)?),
+                    }
+                }
                 ValueKind::I8 => WidgetProp::I8(
                     self.numeric(&e, name, &|_| Ok(()), optional)?
                         .expect(written),
@@ -106,11 +193,22 @@ impl<'r> Compiler<'r> {
                     self.numeric(&e, name, &|_| Ok(()), optional)?
                         .expect(written),
                 ),
+                ValueKind::U64 => WidgetProp::U64(
+                    self.numeric(&e, name, &|_| Ok(()), optional)?
+                        .expect(written),
+                ),
                 ValueKind::F32 => WidgetProp::F32(
                     self.numeric(&e, name, &|_| Ok(()), optional)?
                         .expect(written),
                 ),
                 ValueKind::Icon => WidgetProp::Icon(self.icon(&e, name, optional)?.expect(written)),
+                ValueKind::Enum(info) => match self.enum_attr(&e, name, info, optional)? {
+                    Some(operand) => WidgetProp::Enum(operand),
+                    None => {
+                        props.push(None);
+                        continue;
+                    }
+                },
             }));
         }
         let tag = e.tag.clone();
@@ -143,6 +241,56 @@ impl<'r> Compiler<'r> {
             double_click: self.event(&e, "@double_click")?,
             secondary_click: self.event(&e, "@secondary_click")?,
         })
+    }
+    /// An enum attribute, `name="Type::Variant"` or `:name="value"`; `None` for
+    /// `:name="none"` on an `optional` one.
+    fn enum_attr(
+        &self,
+        e: &Element,
+        name: &str,
+        info: &'static EnumInfo,
+        optional: bool,
+    ) -> Result<Option<Operand>, Error> {
+        let dynamic = format!(":{name}");
+        let (attr, src) = match (e.attrs.get(name), e.attrs.get(&dynamic)) {
+            (Some(_), Some(_)) => {
+                return Err(self.error(
+                    e,
+                    &dynamic,
+                    format!("cannot combine {name} and {dynamic}"),
+                ));
+            }
+            (Some(a), None) => (name.to_owned(), a.value.trim()),
+            (None, Some(a)) => (dynamic.clone(), a.value.trim()),
+            (None, None) => unreachable!("a written prop"),
+        };
+        let name_leaf = match leaf(src) {
+            Some((Leaf::Name(n), rest)) if rest.trim().is_empty() => Some(n),
+            _ => None,
+        };
+        let Some(n) = name_leaf.filter(|n| attr == dynamic || n.contains("::")) else {
+            return Err(self.error(
+                e,
+                &attr,
+                format!(
+                    "'{name}' is {}; write a variant, such as {name}=\"{}\", or pass a value with {dynamic}=\"...\"",
+                    info.name(),
+                    variant_example(info)
+                ),
+            ));
+        };
+        if optional && n == "none" {
+            return Ok(None);
+        }
+        Ok(Some(
+            match self.scalar(e, &attr, n, Some(ValueKind::Enum(info)), false, optional)? {
+                Scalar::Ref(r) => Operand::Ref(r),
+                Scalar::Lit(v) => Operand::Lit(v),
+                Scalar::Or(r, v) => Operand::Or(r, v),
+                Scalar::None => return Ok(None),
+                Scalar::Text(_) | Scalar::Bool(_) => unreachable!("an enum"),
+            },
+        ))
     }
     /// `<Name ...>` for an imported file: checks the props and slots it is given, then
     /// compiles the file's root in a frame of its own.
@@ -229,7 +377,7 @@ impl<'r> Compiler<'r> {
                             PropTy::Value {
                                 kind: ValueKind::Bool,
                                 writable: false
-                            }
+                            } | PropTy::Option(Opt::Value(ValueKind::Bool))
                         )
                 })
         })?;
@@ -237,6 +385,7 @@ impl<'r> Compiler<'r> {
         for (name, ty, default) in decls {
             let value = match self.prop_arg(&e, &name, ty)? {
                 Some(value) => value,
+                None if matches!(ty, PropTy::Option(_)) => PropValue::None,
                 None => default.ok_or_else(|| {
                     self.error(
                         &e,
@@ -248,6 +397,18 @@ impl<'r> Compiler<'r> {
             props.insert(name, (ty, value));
         }
         let slots = self.slot_contents(&mut e, unit)?;
+        self.instantiate(e, path, unit, props, slots)
+    }
+    /// An instance of `unit` written as `e`, whose props and slot contents are known.
+    pub(super) fn instantiate(
+        &mut self,
+        e: Element,
+        path: String,
+        unit: usize,
+        props: HashMap<String, (PropTy<'r>, PropValue<'r>)>,
+        slots: HashMap<String, Vec<Element>>,
+    ) -> Result<Node, Error> {
+        let caller = self.frame;
         let visible = if e.attrs.contains_key("visible") || e.attrs.contains_key(":visible") {
             Some(self.flag(&e, "visible")?)
         } else {
@@ -282,7 +443,7 @@ impl<'r> Compiler<'r> {
         };
         let mut chain = self.frames[caller].chain.clone();
         chain.push(unit);
-        let root_element = self.bundle.units[unit].doc.root.clone();
+        let root_element = self.bundle.units[unit].doc.root().clone();
         self.push_frame(unit, props, slots, Some(usage), prefix, chain, root);
         let node = self.component_root(root_element, format!("{path}/c"));
         self.frames.pop();
@@ -347,6 +508,8 @@ impl<'r> Compiler<'r> {
             Scalar::Lit(v) => PropValue::Lit(v),
             Scalar::Text(t) => PropValue::Text(t),
             Scalar::Bool(b) => PropValue::Bool(b),
+            Scalar::None => PropValue::None,
+            Scalar::Or(r, v) => PropValue::Or(r, v),
         };
         Ok(Some(match ty {
             PropTy::Value {
@@ -415,6 +578,15 @@ impl<'r> Compiler<'r> {
                     false,
                 )?)
             }
+            PropTy::Value {
+                kind: ValueKind::Enum(info),
+                ..
+            } => match self.enum_attr(e, name, info, false)? {
+                Some(Operand::Ref(r)) => PropValue::Ref(r),
+                Some(Operand::Lit(v)) => PropValue::Lit(v),
+                Some(Operand::Or(r, v)) => PropValue::Or(r, v),
+                _ => unreachable!("a required enum value"),
+            },
             PropTy::Value { kind, .. } => {
                 let raw = if is_dynamic {
                     match single(&value)? {
@@ -459,6 +631,64 @@ impl<'r> Compiler<'r> {
                     return needs_name("a handler");
                 }
                 PropValue::Handler(self.action(e, &attr, &value)?)
+            }
+            PropTy::Validator => {
+                if !is_dynamic {
+                    return needs_name("a validator");
+                }
+                match self.validator_ref(e, &attr, &value, false)? {
+                    Some(r) => PropValue::Validator(r),
+                    None => unreachable!("a required validator is never none"),
+                }
+            }
+            PropTy::Option(Opt::Handler) => {
+                if !is_dynamic {
+                    return needs_name("a handler or none");
+                }
+                match self.optional_action(e, &attr, &value, true)? {
+                    Some(r) => PropValue::Handler(r),
+                    None => PropValue::None,
+                }
+            }
+            PropTy::Option(Opt::Validator) => {
+                if !is_dynamic {
+                    return needs_name("a validator or none");
+                }
+                match self.validator_ref(e, &attr, &value, true)? {
+                    Some(r) => PropValue::Validator(r),
+                    None => PropValue::None,
+                }
+            }
+            PropTy::Option(Opt::Value(kind)) => {
+                // A name may be none, an Option binding or prop; anything else is passed
+                // as the T it would be, which for bool is any condition.
+                let lone = kind != ValueKind::Bool
+                    || leaf(value.trim()).is_some_and(|(_, rest)| rest.trim().is_empty());
+                if is_dynamic
+                    && lone
+                    && let Leaf::Name(n) = single(&value)?
+                {
+                    if n == "none" {
+                        return Ok(Some(PropValue::None));
+                    }
+                    let writable = false;
+                    return Ok(Some(from_scalar(self.scalar(
+                        e,
+                        &attr,
+                        n,
+                        Some(kind),
+                        writable,
+                        true,
+                    )?)));
+                }
+                return self.prop_arg(
+                    e,
+                    name,
+                    PropTy::Value {
+                        kind,
+                        writable: false,
+                    },
+                );
             }
             PropTy::Row(want) => {
                 if !is_dynamic {
@@ -671,6 +901,8 @@ impl<'r> Compiler<'r> {
                     PropTy::Scale => PropValue::Scale(ThemeScale(gray)),
                     PropTy::Color => PropValue::Color(ThemeColor::Scale(gray, |c| c.l0)),
                     PropTy::Handler => PropValue::Handler(Ref::Root(0)),
+                    PropTy::Validator => PropValue::Validator(Ref::Root(0)),
+                    PropTy::Option(_) => PropValue::None,
                     PropTy::Row(names) => PropValue::Row { depth: 0, names },
                     PropTy::List(names) => PropValue::List {
                         list: Ref::Root(names.index),
@@ -682,7 +914,7 @@ impl<'r> Compiler<'r> {
             .collect();
         self.used.insert(unit);
         self.checking_unused = true;
-        let root = self.bundle.units[unit].doc.root.clone();
+        let root = self.bundle.units[unit].doc.root().clone();
         self.push_frame(
             unit,
             props,

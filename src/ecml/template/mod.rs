@@ -1,15 +1,15 @@
 //! Compiling parsed ECML files into the tree the runtime draws: registry names,
 //! components, directives, and the type-checked attributes of each tag.
 use super::{
-    Error, Value, ValueKind,
-    parser::{Element, PropType},
+    EnumInfo, Error, Value, ValueKind,
+    parser::{Element, Prop, PropEntry, PropType},
     runtime::{Action, Binding, List, Validator},
-    source::Bundle,
+    source::{Bundle, TypeSource, Unit},
     style::{self, StyleNames, Ty},
-    widget::Widget,
+    widget::{PropAccess, Widget},
 };
 use crate::theme::{
-    self, ButtonSize, ButtonVariant, SetColor, TextEditSize, TextEditVariant, Theme,
+    self, AvatarSize, ButtonSize, ButtonVariant, SetColor, TextEditSize, TextEditVariant, Theme,
 };
 use crate::{
     components::{drawer::Side, field::FieldDirection, select::SelectSize, text_edit::InputType},
@@ -23,7 +23,10 @@ mod attrs;
 mod compiler;
 mod components;
 mod containers;
+mod expr;
 mod literal;
+#[cfg(feature = "markdown")]
+mod markdown;
 mod names;
 mod node;
 mod registry;
@@ -31,6 +34,7 @@ mod tags;
 mod tree;
 
 use compiler::*;
+use expr::*;
 pub(in crate::ecml) use literal::*;
 pub(in crate::ecml) use node::*;
 pub(in crate::ecml) use registry::*;

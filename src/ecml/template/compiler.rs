@@ -33,8 +33,20 @@ pub(super) enum PropTy<'r> {
     /// `Color32`: one color such as `$theme.colors.gray.l7`.
     Color,
     Handler,
+    /// `Validator`: a validator for `<field validate>`.
+    Validator,
     Row(&'r ListNames),
     List(&'r ListNames),
+    /// `Option<T>`: left out or `none`, it is unset.
+    Option(Opt),
+}
+/// What an `Option` prop holds when it is set.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Opt {
+    /// A value other than bool: the caller's binding (`Option` too), literal or text.
+    Value(ValueKind),
+    Handler,
+    Validator,
 }
 impl PropTy<'_> {
     pub(super) fn describe(&self) -> String {
@@ -45,8 +57,12 @@ impl PropTy<'_> {
             Self::Scale => "Color".into(),
             Self::Color => "Color32".into(),
             Self::Handler => "fn()".into(),
+            Self::Validator => "Validator".into(),
             Self::Row(list) => format!("Row<{}>", list.path),
             Self::List(list) => format!("List<{}>", list.path),
+            Self::Option(Opt::Value(kind)) => format!("Option<{kind}>"),
+            Self::Option(Opt::Handler) => "Option<fn()>".into(),
+            Self::Option(Opt::Validator) => "Option<Validator>".into(),
         }
     }
 }
@@ -65,6 +81,11 @@ pub(super) enum PropValue<'r> {
     Scale(ThemeScale),
     Color(ThemeColor),
     Handler(Ref),
+    Validator(Ref),
+    /// An `Option` prop left unset.
+    None,
+    /// `name.unwrap_or(value)` on the caller's `Option` binding.
+    Or(Ref, Value),
     Row {
         depth: usize,
         names: &'r ListNames,
@@ -79,6 +100,9 @@ pub(super) struct PropDecl<'r> {
     pub(super) name: String,
     pub(super) ty: PropTy<'r>,
     pub(super) default: Option<PropValue<'r>>,
+    /// Where it is written: the unit, which may be a type file it is spread from, and
+    /// the offset.
+    pub(super) at: (usize, usize),
 }
 /// What the compiler knows about one file before drawing anything from it.
 pub(super) struct UnitInfo<'r> {
@@ -87,6 +111,8 @@ pub(super) struct UnitInfo<'r> {
     pub(super) props: Vec<PropDecl<'r>>,
     /// `define Slots`, if written.
     pub(super) slots: Option<Vec<String>>,
+    /// The enums the file names.
+    pub(super) enums: Enums,
     pub(super) file: Rc<str>,
 }
 /// Where an instance is written, for its slots and for error locations.
@@ -154,15 +180,19 @@ pub(super) fn bool_attrs(tag: &str) -> &'static [&'static str] {
         ],
         "dialog" | "drawer" => &["close_on_escape", "close_on_backdrop"],
         "form" => &["submit_on_enter"],
+        "virtual_list" => &["anchor"],
         "scroll_area" => &[
             "with_frame",
             "auto_shrink",
             "auto_shrink.x",
             "auto_shrink.y",
+            "stick_to_bottom",
         ],
         _ => &[],
     }
 }
+/// Why a package's file does not see a name the application registered.
+pub(super) const PACKAGE_SCOPE: &str = "a package's files see only their props, the package's own widgets and enums, and $theme, so pass the application's values in as props";
 pub(super) const CONDITIONS: [&str; 3] = ["e-if", "e-else-if", "e-else"];
 pub(super) fn chain((condition, node): (Option<BoolExpr>, Node)) -> Node {
     Node {
@@ -176,7 +206,11 @@ pub(super) fn chain((condition, node): (Option<BoolExpr>, Node)) -> Node {
     }
 }
 /// A prop default: a literal of the prop's type.
-pub(super) fn default_value<'r>(ty: PropTy<'r>, raw: &str) -> Result<PropValue<'r>, String> {
+pub(super) fn default_value<'r>(
+    enums: &Enums,
+    ty: PropTy<'r>,
+    raw: &str,
+) -> Result<PropValue<'r>, String> {
     let quoted = raw.len() >= 2
         && (raw.starts_with('"') && raw.ends_with('"')
             || raw.starts_with('\'') && raw.ends_with('\''));
@@ -200,16 +234,44 @@ pub(super) fn default_value<'r>(ty: PropTy<'r>, raw: &str) -> Result<PropValue<'
             _ => Err(format!("'{raw}' is not a bool; write true or false")),
         },
         PropTy::Value {
+            kind: kind @ ValueKind::Enum(info),
+            writable: false,
+        } => {
+            if !raw.contains("::") {
+                return Err(format!(
+                    "'{raw}' is not a {kind}; write a variant, such as {}",
+                    variant_example(info)
+                ));
+            }
+            let value = variant(enums, raw)?;
+            match value {
+                Value::Enum(actual, _) if actual == info => Ok(PropValue::Lit(value)),
+                _ => Err(format!("'{raw}' is not a {kind}")),
+            }
+        }
+        PropTy::Value {
             kind,
             writable: false,
         } if kind != ValueKind::Icon => number_value(kind, raw).map(PropValue::Lit),
         PropTy::Scale => theme_scale(raw).map(PropValue::Scale),
         PropTy::Color => theme_color(raw).map(PropValue::Color),
+        PropTy::Option(_) => Err(format!(
+            "an {} prop takes no default; left out, it is none",
+            ty.describe()
+        )),
         ty => Err(format!(
             "a {} prop takes no default; the caller always passes it",
             ty.describe()
         )),
     }
+}
+/// `Name::FirstVariant`, for messages.
+pub(super) fn variant_example(info: &EnumInfo) -> String {
+    format!(
+        "{}::{}",
+        info.name(),
+        info.variants().first().copied().unwrap_or_default()
+    )
 }
 /// A Rust numeric literal of type `kind`.
 pub(super) fn number_value(kind: ValueKind, raw: &str) -> Result<Value, String> {
@@ -218,6 +280,7 @@ pub(super) fn number_value(kind: ValueKind, raw: &str) -> Result<Value, String> 
         ValueKind::U8 => number_literal::<u8>(raw)?.into_value(),
         ValueKind::I32 => number_literal::<i32>(raw)?.into_value(),
         ValueKind::I64 => number_literal::<i64>(raw)?.into_value(),
+        ValueKind::U64 => number_literal::<u64>(raw)?.into_value(),
         ValueKind::F32 => number_literal::<f32>(raw)?.into_value(),
         _ => return Err(format!("'{raw}' is not a {kind}")),
     })
@@ -240,6 +303,10 @@ pub(super) fn negate(expr: BoolExpr) -> BoolExpr {
         },
         BoolExpr::Any(terms) => BoolExpr::All(terms.into_iter().map(negate).collect()),
         BoolExpr::All(terms) => BoolExpr::Any(terms.into_iter().map(negate).collect()),
+        BoolExpr::Compare(mut c) => {
+            c.negate = !c.negate;
+            BoolExpr::Compare(c)
+        }
     }
 }
 /// A name resolved for use in a value position.
@@ -248,6 +315,10 @@ pub(super) enum Scalar {
     Lit(Value),
     Text(Vec<TextPart>),
     Bool(BoolExpr),
+    /// An `Option` prop left unset, which only optional attributes accept.
+    None,
+    /// `name.unwrap_or(value)` on an `Option` binding.
+    Or(Ref, Value),
 }
 pub(super) struct Compiler<'r> {
     pub(super) registry: &'r Registry,
@@ -271,6 +342,10 @@ pub(super) struct Compiler<'r> {
     pub(super) form: Option<(Option<usize>, egui::Id)>,
     /// Compiling a component no file draws, with placeholder props.
     pub(super) checking_unused: bool,
+    /// The content of each mapped Markdown element being compiled, by block id, until
+    /// its component's default slot draws it.
+    #[cfg(feature = "markdown")]
+    pub(super) markdown_contents: HashMap<usize, crate::ecml::markdown::ContentNode>,
 }
 /// The prop a `:` attribute's bare name refers to, if it is one.
 pub(super) fn leaf_prop<'c, 'r>(
@@ -307,7 +382,7 @@ impl<'r> Compiler<'r> {
         chain: Vec<usize>,
         root: Option<(String, String)>,
     ) {
-        let element = &self.bundle.units[unit].doc.root;
+        let element = &self.bundle.units[unit].doc.root();
         let mut targets = HashMap::new();
         self.targets(unit, element, &prefix, &mut vec![], &mut targets);
         // The root's own id names the same element as the instance's id.
@@ -366,7 +441,7 @@ impl<'r> Compiler<'r> {
     /// Whether a component's root is one element with an area: not a template, a slot, a
     /// loop, or a component without one.
     pub(super) fn has_area(&self, unit: usize, seen: &mut HashSet<usize>) -> bool {
-        let root = &self.bundle.units[unit].doc.root;
+        let root = &self.bundle.units[unit].doc.root();
         if !seen.insert(unit) || root.attrs.contains_key("e-for") {
             return false;
         }
@@ -377,6 +452,24 @@ impl<'r> Compiler<'r> {
     }
     pub(super) fn current(&self) -> &Frame<'r> {
         &self.frames[self.frame]
+    }
+    /// `message`, explaining why a name is unknown when the current file is a package's.
+    pub(super) fn unknown(&self, message: String) -> String {
+        if self.bundle.units[self.current().unit].package.is_some() {
+            format!("{message}; {PACKAGE_SCOPE}")
+        } else {
+            message
+        }
+    }
+    /// `Type::Variant` as the current frame's file names it.
+    pub(super) fn variant(&self, path: &str) -> Result<Value, String> {
+        variant(&self.units[self.current().unit].enums, path)
+    }
+    /// The names the current frame's file sees: the application's, or its package's.
+    pub(super) fn names(&self) -> &'r Namespace {
+        let registry: &'r Registry = self.registry;
+        let bundle: &'r Bundle = self.bundle;
+        registry.namespace(bundle.units[self.current().unit].package)
     }
     pub(super) fn file(&self) -> Rc<str> {
         self.units[self.current().unit].file.clone()

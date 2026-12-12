@@ -1,0 +1,21 @@
+<!-- A list whose <Draggable>s of its group are its items, in the direction of the layout
+     around it. On a drop it writes the payload to `dropped` and where the item goes to
+     `index`, counted without the item, then runs `on_drop`, which moves the data: remove
+     the item, then insert it at `index`. While an item is dragged, a gap opens where it
+     would land. Running top down, it is as wide as the space around it. It is framed
+     and outlined like a <Droppable> while such an item is dragged; `frame="false"`
+     leaves it bare, such as a row of columns that are framed themselves. -->
+define Props {
+    dropped: &mut String,
+    index: &mut i32,
+    on_drop: fn(),
+    group: String = "",
+    frame: bool = true,
+    disabled: bool = false,
+}
+define Slots {
+    default,
+}
+<x-sortable :dropped="dropped" :index="index" :on_drop="on_drop" :group="group" :frame="frame" :disabled="disabled">
+    <slot />
+</x-sortable>

@@ -39,7 +39,53 @@ impl<'r> Compiler<'r> {
                 "none leaves an optional attribute unset, and this one is required",
             ));
         }
+        if let Some(call) = method(name).map_err(|m| self.error(e, attr, m))? {
+            return self.unwrap_or(e, attr, call, kind, writable);
+        }
+        if name.contains("::") {
+            let value = self
+                .variant(name)
+                .map_err(|m| self.error(e, attr, self.unknown(m)))?;
+            let Value::Enum(info, _) = value else {
+                unreachable!("a variant")
+            };
+            self.check(e, attr, &format!("'{name}'"), ValueKind::Enum(info), kind)?;
+            if writable {
+                return Err(self.error(
+                    e,
+                    attr,
+                    format!("'{name}' is a variant, which e-model cannot write"),
+                ));
+            }
+            return Ok(Scalar::Lit(value));
+        }
         if let Some((ty, value)) = self.current().props.get(name) {
+            if let PropTy::Option(Opt::Value(actual)) = *ty {
+                self.check(e, attr, &format!("prop '{name}'"), actual, kind)?;
+                if writable {
+                    return Err(self.error(
+                        e,
+                        attr,
+                        format!("prop '{name}' is {}, which e-model cannot write; declare it as &mut {actual}", ty.describe()),
+                    ));
+                }
+                if !optional {
+                    return Err(self.error(
+                        e,
+                        attr,
+                        format!("prop '{name}' is {}, which only optional attributes and Option props accept; declare it as {actual}, with a default if callers may leave it out", ty.describe()),
+                    ));
+                }
+                return Ok(match value {
+                    PropValue::Ref(r) => Scalar::Ref(*r),
+                    PropValue::Lit(v) => Scalar::Lit(v.clone()),
+                    PropValue::Text(t) => Scalar::Text(t.clone()),
+                    PropValue::Bool(b) => Scalar::Bool(b.clone()),
+                    PropValue::Or(r, v) => Scalar::Or(*r, v.clone()),
+                    PropValue::None => Scalar::None,
+                    _ => unreachable!("Option value props hold values"),
+                });
+            }
             let PropTy::Value {
                 kind: actual,
                 writable: can_write,
@@ -67,6 +113,7 @@ impl<'r> Compiler<'r> {
                 PropValue::Lit(v) => Scalar::Lit(v.clone()),
                 PropValue::Text(t) => Scalar::Text(t.clone()),
                 PropValue::Bool(b) => Scalar::Bool(b.clone()),
+                PropValue::Or(r, v) => Scalar::Or(*r, v.clone()),
                 _ => unreachable!("value props hold values"),
             });
         }
@@ -81,9 +128,8 @@ impl<'r> Compiler<'r> {
             };
             (Ref::Row { depth, index }, kind, can_write, is_option)
         } else {
-            let Some(&(index, kind, can_write, is_option)) = self.registry.bindings.get(name)
-            else {
-                return Err(self.error(e, attr, format!("unknown binding '{name}'")));
+            let Some(&(index, kind, can_write, is_option)) = self.names().bindings.get(name) else {
+                return Err(self.error(e, attr, self.unknown(format!("unknown binding '{name}'"))));
             };
             (Ref::Root(index), kind, can_write, is_option)
         };
@@ -123,6 +169,18 @@ impl<'r> Compiler<'r> {
                 format!("{what} is an icon and cannot be shown as text"),
             ));
         }
+        if kind.is_none()
+            && let ValueKind::Enum(info) = actual
+        {
+            return Err(self.error(
+                e,
+                attr,
+                format!(
+                    "{what} is the enum {} and cannot be shown as text; branch with e-if, or return text from a Rust getter",
+                    info.name()
+                ),
+            ));
+        }
         if let Some(kind) = kind
             && kind != actual
         {
@@ -135,29 +193,33 @@ impl<'r> Compiler<'r> {
         Ok(())
     }
     /// A name shown as text: `{{ name }}`, or `:aria_label="name"`, where an `optional`
-    /// attribute also takes an `Option` binding.
+    /// attribute also takes an `Option` binding or prop; `None` is an unset `Option` prop.
     pub(super) fn text_parts(
         &self,
         e: &Element,
         attr: &str,
         name: &str,
         optional: bool,
-    ) -> Result<Vec<TextPart>, Error> {
-        Ok(match self.scalar(e, attr, name, None, false, optional)? {
-            Scalar::Ref(r) | Scalar::Bool(BoolExpr::Binding(r, false)) => {
-                vec![TextPart::Binding(r)]
-            }
-            Scalar::Lit(v) => vec![TextPart::Literal(v.to_string())],
-            Scalar::Text(t) => t,
-            Scalar::Bool(BoolExpr::Literal(b)) => vec![TextPart::Literal(b.to_string())],
-            Scalar::Bool(_) => {
-                return Err(self.error(
+    ) -> Result<Option<Vec<TextPart>>, Error> {
+        Ok(Some(
+            match self.scalar(e, attr, name, None, false, optional)? {
+                Scalar::None => return Ok(None),
+                Scalar::Ref(r) | Scalar::Bool(BoolExpr::Binding(r, false)) => {
+                    vec![TextPart::Binding(r)]
+                }
+                Scalar::Lit(v) => vec![TextPart::Literal(v.to_string())],
+                Scalar::Or(r, v) => vec![TextPart::Or(r, v.to_string())],
+                Scalar::Text(t) => t,
+                Scalar::Bool(BoolExpr::Literal(b)) => vec![TextPart::Literal(b.to_string())],
+                Scalar::Bool(_) => {
+                    return Err(self.error(
                     e,
                     attr,
                     format!("prop '{name}' is given a condition, which can be tested but not shown as text"),
                 ));
-            }
-        })
+                }
+            },
+        ))
     }
     /// The depth and list of the loop whose alias is `alias`, or of a `Row` prop. Aliases
     /// exist only inside their loop, including inside loops nested in it, and only in the
@@ -200,7 +262,74 @@ impl<'r> Compiler<'r> {
                 "$close closes the dialog or drawer it is drawn in, so it belongs inside <dialog> or <drawer>",
             ));
         }
-        self.action(e, attr, name).map(Some)
+        self.optional_action(e, attr, name, false)
+    }
+    /// A handler for an optional place: an event, or an `Option<fn()>` prop. `None` is an
+    /// unset `Option<fn()>` prop, or with `literal` the word `none`.
+    pub(super) fn optional_action(
+        &self,
+        e: &Element,
+        attr: &str,
+        name: &str,
+        literal: bool,
+    ) -> Result<Option<Ref>, Error> {
+        if literal && name == "none" {
+            return Ok(None);
+        }
+        match self.current().props.get(name) {
+            Some((PropTy::Option(Opt::Handler), PropValue::Handler(r))) => Ok(Some(*r)),
+            Some((PropTy::Option(Opt::Handler), _)) => Ok(None),
+            _ => self.action(e, attr, name).map(Some),
+        }
+    }
+    /// A validator: a prop, `alias.name` for a row's, or a registered one. `None` is an
+    /// unset `Option<Validator>` prop, or the word `none`; only an `optional` place takes them.
+    pub(super) fn validator_ref(
+        &self,
+        e: &Element,
+        attr: &str,
+        name: &str,
+        optional: bool,
+    ) -> Result<Option<Ref>, Error> {
+        if name == "none" {
+            return if optional {
+                Ok(None)
+            } else {
+                Err(self.error(
+                    e,
+                    attr,
+                    "this prop is Validator, so it cannot be none; declare it as Option<Validator>",
+                ))
+            };
+        }
+        if let Some((ty, value)) = self.current().props.get(name) {
+            return match (ty, value) {
+                (PropTy::Validator, PropValue::Validator(r)) => Ok(Some(*r)),
+                (PropTy::Option(Opt::Validator), _) if !optional => Err(self.error(
+                    e,
+                    attr,
+                    format!("prop '{name}' is Option<Validator>, which may be none; pass it to an Option<Validator> prop or use it in validate"),
+                )),
+                (PropTy::Option(Opt::Validator), PropValue::Validator(r)) => Ok(Some(*r)),
+                (PropTy::Option(Opt::Validator), _) => Ok(None),
+                _ => Err(self.error(
+                    e,
+                    attr,
+                    format!("prop '{name}' is {}, not Validator", ty.describe()),
+                )),
+            };
+        }
+        let found = if let Some((alias, field)) = name.split_once('.') {
+            let (depth, list) = self.row_list(e, attr, alias)?;
+            list.validators
+                .get(field)
+                .map(|&index| Ref::Row { depth, index })
+        } else {
+            self.names().validators.get(name).map(|i| Ref::Root(*i))
+        };
+        found
+            .map(Some)
+            .ok_or_else(|| self.error(e, attr, self.unknown(format!("unknown validator '{name}'"))))
     }
     pub(super) fn action(&self, e: &Element, attr: &str, name: &str) -> Result<Ref, Error> {
         if name == "$close" {
@@ -214,8 +343,13 @@ impl<'r> Compiler<'r> {
             return self.form_handler(e, attr, name, rest);
         }
         if let Some((ty, value)) = self.current().props.get(name) {
-            return match value {
-                PropValue::Handler(r) => Ok(*r),
+            return match (ty, value) {
+                (PropTy::Handler, PropValue::Handler(r)) => Ok(*r),
+                (PropTy::Option(Opt::Handler), _) => Err(self.error(
+                    e,
+                    attr,
+                    format!("prop '{name}' is Option<fn()>, which may be none; use it in an event such as @click, or pass it to an Option<fn()> prop"),
+                )),
                 _ => Err(self.error(
                     e,
                     attr,
@@ -229,9 +363,9 @@ impl<'r> Compiler<'r> {
                 .get(field)
                 .map(|&index| Ref::Row { depth, index })
         } else {
-            self.registry.actions.get(name).map(|i| Ref::Root(*i))
+            self.names().actions.get(name).map(|i| Ref::Root(*i))
         };
-        found.ok_or_else(|| self.error(e, attr, format!("unknown handler '{name}'")))
+        found.ok_or_else(|| self.error(e, attr, self.unknown(format!("unknown handler '{name}'"))))
     }
     /// `$submit` or `$reset` for the enclosing form, or `$submit.<id>` or `$reset.<id>`
     /// for the form with that id, which must be the same one wherever this is drawn.
@@ -303,7 +437,7 @@ impl<'r> Compiler<'r> {
         if !identifier(field) || outer.is_some_and(|o| !identifier(o)) {
             return Err(self.error(e, attr, format!("'{list}' is not a list name")));
         }
-        let registry: &'r Registry = self.registry;
+        let registry: &'r Namespace = self.names();
         match outer {
             None => {
                 if let Some((ty, value)) = self.current().props.get(field) {
@@ -317,7 +451,11 @@ impl<'r> Compiler<'r> {
                     };
                 }
                 let Some(names) = registry.lists.get(field) else {
-                    return Err(self.error(e, attr, format!("unknown list '{field}'")));
+                    return Err(self.error(
+                        e,
+                        attr,
+                        self.unknown(format!("unknown list '{field}'")),
+                    ));
                 };
                 Ok((Ref::Root(names.index), names))
             }
