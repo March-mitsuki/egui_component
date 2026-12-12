@@ -19,7 +19,7 @@ impl Style {
         Self {
             width: 160.0,
             height: 32.0,
-            track_height: 4.0,
+            track_height: 6.0,
             thumb_radius: 7.0,
             track_color: theme.colors.gray.l2,
             fill_color: theme.colors.primary.l6,
@@ -147,15 +147,19 @@ pub fn render(
     // No Context visuals are read: colors come exclusively from Style.
     let fade = |c: Color32| if enabled { c } else { c.gamma_multiply(0.4) };
     let center = egui::pos2(x0 + (*value - lo) / (hi - lo) * (x1 - x0), rect.center().y);
+    // The track spans the full width, like `progress`, so the two line up in a column.
+    // The thumb's center still travels between `x0` and `x1`, so the thumb stays
+    // inside the rect and hides the track's rounded ends at either extreme.
     let track = egui::Rect::from_min_max(
-        egui::pos2(x0, rect.center().y - style.track_height / 2.0),
-        egui::pos2(x1, rect.center().y + style.track_height / 2.0),
+        egui::pos2(rect.left(), rect.center().y - style.track_height / 2.0),
+        egui::pos2(rect.right(), rect.center().y + style.track_height / 2.0),
     );
+    let track_radius = style.track_height / 2.0;
     ui.painter()
-        .rect_filled(track, style.track_height, fade(style.track_color));
+        .rect_filled(track, track_radius, fade(style.track_color));
     ui.painter().rect_filled(
         egui::Rect::from_min_max(track.min, egui::pos2(center.x, track.max.y)),
-        style.track_height,
+        track_radius,
         fade(style.fill_color),
     );
     ui.painter()

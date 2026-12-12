@@ -16,6 +16,15 @@
 
 - 新增 `link` 组件：`link::render(ui, text, href, style, options)` 绘制点击后打开 `href` 的文字，屏幕阅读器将其读作链接，带手型光标和焦点环。`link::Options::open` 接受 `Some(Target::SameTab)`（默认）、`Some(Target::NewTab)`（相当于 HTML 的 `target="_blank"`），或 `None`：不打开，由应用自己处理点击；按住修饰键点击时总是在新标签页打开。两种目标只在 Web 上有区别，原生应用都在系统浏览器中打开。`link::Style::new(theme)` 是带下划线的蓝色链接，`new_subtle(theme)` 是悬停才显示下划线的弱化链接，`link::Style::button(button::Style)` 让链接使用任意按钮外观；`underline` 取 `Underline::Always`、`Hover` 或 `Never`，`icon_right` 在文字后加图标。
 
+### 外观变更
+
+以下变更只影响组件的默认外观，应用自己设置的 `Style` 字段或主题 token 仍然优先。
+
+- `slider::Style::new` 的轨道改为 6 点粗（`track_height`，原先是 4），并且和 `progress` 一样铺满整个宽度，所以同宽的滑块和进度条可以对齐。滑块圆点仍然完整显示在控件内，在两端时会盖住轨道的圆角端点。
+- `examples/theme.json` 中按钮的默认图标改为与文字大小接近：`md` 按钮的图标为 16 点（原先 20），`lg` 为 18 点（原先 26），`xs` 和 `sm` 不变。`icon_button` 读取同样的 token，所以它的图标也会变小。自定义主题保留原来的 `icon_size`；如需一致，把 `button.md.icon_size` 设为 16、`button.lg.icon_size` 设为 18。
+- 不带颜色的 `Surface` 按钮和图标按钮改为浅灰底（`gray.l0`）、前景色文字（`fg.base`）和 `gray.l1` 细边框，悬停（`gray.l1`）和按下（`gray.l2`）时加深，与带颜色的 surface 按钮一致。原先是 70% 不透明度的深色底配背景色文字，看起来像被禁用。
+- Markdown 表格改为圆角外框（`Style::table_corner_radius`）、灰底表头（`table_header_fill`）及其下方的分隔线，行之间用细线（`table_row_stroke`）代替 egui 的斑马纹，线条贯穿整个表格宽度。单元格留白由 `table_cell_padding` 控制（默认左右 12 点、上下 8 点）。`table_stroke` 改为 `gray.l2`（原先是 `gray.l3`）。
+
 ### ECML 行为变更
 
 - 不以 `./` 或 `../` 开头的 import 路径原先会报错，现在指向已注册的包里的文件，例如 `import Draggable from "egcpkg_dnd/draggable.ecml"`。包是发布在独立 crate 里的 ECML 组件和 Rust 控件：在包的 crate 里用 `ecml::package!("dir")` 构建，用 `Builder::package` 注册。包里的文件只能看到自己的 props、本包的控件、它 `.depends` 的包和 `$theme`，看不到应用注册的名字。包 crate 统一命名为 `egcpkg_<name>`，详见 ECML 指南的“Use component packages”。

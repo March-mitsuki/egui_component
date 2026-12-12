@@ -1,4 +1,4 @@
-use egui::{Color32, CornerRadius, Stroke};
+use egui::{Color32, CornerRadius, Stroke, Vec2};
 
 use crate::{
     components::{checkbox, link, scroll_area, text},
@@ -64,7 +64,15 @@ pub struct Style {
     pub marker_color: Color32,
     /// The read-only checkbox of a task list item.
     pub checkbox: checkbox::Style,
+    /// A table's outer border and the line under its header row.
     pub table_stroke: Stroke,
+    /// The lines between a table's body rows.
+    pub table_row_stroke: Stroke,
+    /// The background of a table's header row.
+    pub table_header_fill: Color32,
+    pub table_corner_radius: CornerRadius,
+    /// Space around each cell's text: `x` on the left and right, `y` above and below.
+    pub table_cell_padding: Vec2,
     /// The horizontal scroll areas of code blocks and tables that are wider than the
     /// document.
     pub scroll_area: scroll_area::Style,
@@ -110,7 +118,11 @@ impl Style {
             list_indent: 24.0,
             marker_color: colors.fg.subtle,
             checkbox: checkbox::Style::new_sm(theme),
-            table_stroke: Stroke::new(1.0, colors.gray.l3),
+            table_stroke: Stroke::new(1.0, colors.gray.l2),
+            table_row_stroke: Stroke::new(1.0, colors.gray.l1),
+            table_header_fill: colors.gray.l0,
+            table_corner_radius: CornerRadius::same(theme.corner_radius.md as u8),
+            table_cell_padding: Vec2::new(12.0, 8.0),
             scroll_area: scroll_area::Style::new(theme),
             html_color: colors.fg.subtle,
         }

@@ -780,12 +780,14 @@ pub fn match_button_palette(
                 text_color: theme.colors.bg.base,
                 stroke: Stroke::NONE,
             },
+            // A light gray tint with foreground text, like a colored surface button
+            // (`Color::to_button_palette`), so it never reads as disabled.
             ButtonVariant::Surface => ButtonPalette {
-                normal_bg: theme.colors.fg.base.gamma_multiply(0.7),
-                hover_bg: theme.colors.fg.base.gamma_multiply(0.6),
-                active_bg: theme.colors.fg.base.gamma_multiply(0.8),
-                text_color: theme.colors.bg.base,
-                stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.6)),
+                normal_bg: theme.colors.gray.l0,
+                hover_bg: theme.colors.gray.l1,
+                active_bg: theme.colors.gray.l2,
+                text_color: theme.colors.fg.base,
+                stroke: Stroke::new(1.0_f32, theme.colors.gray.l1),
             },
             ButtonVariant::Outline => ButtonPalette {
                 normal_bg: Color32::TRANSPARENT,

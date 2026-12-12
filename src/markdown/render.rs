@@ -624,29 +624,42 @@ impl<'a> Renderer<'a> {
             weight: FontWeight::Bold.max(body.weight),
             ..body
         };
+        let pad = style.table_cell_padding;
         scroll_area::render(
             ui,
             self.id.with(("table", id)),
             scroll_area::ScrollAxes::Horizontal,
             |ui| {
-                egui::Frame::new()
-                    .stroke(style.table_stroke)
-                    .inner_margin(8)
+                // The top and bottom of each row's cells, header first, to draw the
+                // header fill and the lines between rows once the grid is laid out.
+                let mut spans: Vec<(f32, f32)> = vec![];
+                let frame = egui::Frame::new()
+                    .corner_radius(style.table_corner_radius)
+                    .inner_margin(egui::Margin::symmetric(pad.x as i8, pad.y as i8))
                     .show(ui, |ui| {
+                        // Reserved before the cells so the header fill sits under its text.
+                        let header_fill = ui.painter().add(egui::Shape::Noop);
                         egui::Grid::new(self.id.with(("grid", id)))
-                            .striped(true)
-                            .spacing(egui::vec2(16.0, 6.0))
+                            .spacing(pad * 2.0)
                             .show(ui, |ui| {
-                                let row = |ui: &mut Ui, cells: &'a [Inlines], base: Base| {
+                                let mut row = |ui: &mut Ui, cells: &'a [Inlines], base: Base| {
+                                    let mut span = (f32::INFINITY, f32::NEG_INFINITY);
                                     for (i, cell) in cells.iter().enumerate() {
                                         let align = alignments.get(i).copied().flatten();
                                         let layout =
                                             egui::Layout::top_down(align.unwrap_or(Align::Min));
-                                        ui.with_layout(layout, |ui| {
-                                            self.inlines(ui, cell, base, false);
-                                        });
+                                        let rect = ui
+                                            .with_layout(layout, |ui| {
+                                                self.inlines(ui, cell, base, false);
+                                            })
+                                            .response
+                                            .rect;
+                                        span = (span.0.min(rect.top()), span.1.max(rect.bottom()));
                                     }
                                     ui.end_row();
+                                    if span.0 <= span.1 {
+                                        spans.push(span);
+                                    }
                                 };
                                 if !head.is_empty() {
                                     row(ui, head, header);
@@ -655,7 +668,42 @@ impl<'a> Renderer<'a> {
                                     row(ui, cells, body);
                                 }
                             });
+                        header_fill
                     });
+                let outer = frame.response.rect;
+                // Halfway between one row's bottom and the next row's top.
+                let gaps: Vec<f32> = spans.windows(2).map(|w| (w[0].1 + w[1].0) / 2.0).collect();
+                let painter = ui.painter();
+                if !head.is_empty() && ui.is_rect_visible(outer) {
+                    let bottom = gaps.first().copied().unwrap_or(outer.bottom());
+                    let radius = style.table_corner_radius;
+                    painter.set(
+                        frame.inner,
+                        egui::Shape::rect_filled(
+                            egui::Rect::from_min_max(outer.min, egui::pos2(outer.right(), bottom)),
+                            egui::CornerRadius {
+                                sw: 0,
+                                se: 0,
+                                ..radius
+                            },
+                            style.table_header_fill,
+                        ),
+                    );
+                }
+                for (i, y) in gaps.iter().enumerate() {
+                    let stroke = if i == 0 && !head.is_empty() {
+                        style.table_stroke
+                    } else {
+                        style.table_row_stroke
+                    };
+                    painter.hline(outer.x_range(), *y, stroke);
+                }
+                painter.rect_stroke(
+                    outer,
+                    style.table_corner_radius,
+                    style.table_stroke,
+                    egui::StrokeKind::Inside,
+                );
             },
             style.scroll_area.clone(),
             scroll_area::Options::default(),
