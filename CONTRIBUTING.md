@@ -10,54 +10,32 @@ For ECML changes, also read the [ECML contributor design guide](ECML_DESIGN.md) 
 
 ## Branches and merge policy
 
-Changes flow through `feature branch → dev → main`.
+The project uses GitHub Flow: all work happens on short-lived branches made from
+`main`, and every change reaches `main` through a pull request.
 
-- `main` is the stable integration and release base. It requires linear history.
-- `dev` is the shared integration branch for testing upcoming changes. Merge
-  commits are allowed here; do not apply the linear-history requirement to `dev`.
-- Feature, fix, and documentation branches start from `dev` and open PRs against
-  `dev`, not `main`. External contributors should use a fork.
+- `main` is the only long-lived branch. It is the development line and the
+  release base, and it requires linear history.
+- Feature, fix, and documentation branches start from the latest `main` and open
+  PRs against `main`. External contributors should use a fork.
+- Maintainers **Squash and merge** PRs into `main`, giving each PR one commit.
+  Delete the branch after it is merged.
 
-Maintainers normally **Squash and merge** feature PRs into `dev`, giving each PR
-one commit. Once the accumulated changes have been verified, open a `dev → main`
-PR and **Squash and merge** it. Keep `dev` after merging.
-
-After every `dev → main` merge, a maintainer merges `main` back into `dev`:
-
-```sh
-git switch dev
-git fetch origin
-git merge origin/main
-git push origin dev
-```
-
-Start with a clean working tree and an up-to-date local `dev`. These commands
-assume `origin` is the canonical repository. Resolve any conflicts, review the
-result, and rerun relevant checks before pushing. If direct pushes to `dev` are
-restricted, submit the synchronization through a PR that permits a merge commit.
-
-This synchronization records the new `main` commit in `dev`'s ancestry. Squash
-merges create new commits, so file contents alone do not establish that ancestry.
-Old commits can still appear in later PR commit lists; review the file diff for
-the actual release changes. `main` stays linear even though `dev` has merge
-commits. Do not routinely reset or force-push shared `dev`, and do not use
-`git merge -s ours` for synchronization: it discards changes from the other side.
-
-Contributors with ongoing branches should merge the updated `dev` into their
-branch and resolve conflicts before the next PR update. A maintainer handles
-releases and publishing; contributors do not need to run `publish.py`.
+Contributors with ongoing branches should bring in the latest `main` (merge or
+rebase their own branch) and resolve conflicts before the next PR update. A
+maintainer handles releases and publishing; contributors do not need to run
+`publish.py`.
 
 ## Releasing
 
-Releases are cut from `main`, never from `dev`, so the published commit and the
-release tag are the same commit and that commit belongs to `main`:
+Releases are cut from `main` by tagging a commit on `main`, so the published
+commit and the release tag are the same commit:
 
-1. On `dev`, run all the checks in
+1. On a release branch made from the latest `main`, run all the checks in
    [Checks and coding expectations](#checks-and-coding-expectations), the `egcpkg_*`
    package tests included. Then run `uv run publish.py bump <version>` and
    `uv run publish.py check`, finish the changelog entries for the version, and
    commit the result.
-2. Open a `dev → main` PR and **Squash and merge** it.
+2. Open a PR for the version bump against `main` and **Squash and merge** it.
 3. Update local `main` and publish from it, following the steps in the docstring
    of `publish.py` (router, then style_macros, then the main crate):
 
@@ -74,11 +52,9 @@ release tag are the same commit and that commit belongs to `main`:
    git push origin v0.4.0
    ```
 
-5. Merge `main` back into `dev` as described above.
-
-Do not publish or tag on `dev`: a squash merge gives `main` a new commit, so the
-crates.io release (its `.cargo_vcs_info.json` records the commit) and the tag would
-point at a commit that is not on `main`.
+Do not publish or tag from the release branch: the squash merge gives `main` a
+new commit, so the crates.io release (its `.cargo_vcs_info.json` records the
+commit) and the tag would point at a commit that is not on `main`.
 
 ## Development setup
 
@@ -93,11 +69,11 @@ git clone https://github.com/YOUR_USERNAME/egui_component.git
 cd egui_component
 git remote add upstream https://github.com/March-mitsuki/egui_component.git
 git fetch upstream
-git switch -c my-change upstream/dev
+git switch -c my-change upstream/main
 ```
 
 Repository collaborators can instead fetch `origin` and create their branch from
-`origin/dev`. Use a descriptive branch name, keep commits focused, and avoid
+`origin/main`. Use a descriptive branch name, keep commits focused, and avoid
 unrelated formatting changes.
 
 Useful locations:
@@ -365,14 +341,14 @@ case and proposed behavior.
 
 Before opening a PR:
 
-- Target `dev` and keep one coherent purpose per PR.
+- Target `main` and keep one coherent purpose per PR.
 - Explain the problem, resulting behavior, and any API or compatibility changes.
 - List checks performed and their results; explain checks you could not run.
 - Link related issues and include visual evidence for UI changes.
 - Update relevant tests, examples, and both documentation languages.
 
 For a fork, push with `git push -u origin my-change`, then open a PR with the
-canonical repository's `dev` as the base. Respond to review with additional
+canonical repository's `main` as the base. Respond to review with additional
 commits; coordinate before rewriting a branch that others use.
 
 Keep discussions respectful and constructive. Contributions are made under the

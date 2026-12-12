@@ -45,13 +45,13 @@ Add the following dependency to your `Cargo.toml` file:
 egui_component = "0.4.0"
 ```
 
-### Development Version (from the dev branch)
+### Development Version (from the main branch)
 
 Add the following dependency to your `Cargo.toml` file:
 
 ```
 [dependencies]
-egui_component = { git = "https://github.com/March-mitsuki/egui_component", branch = "dev" }
+egui_component = { git = "https://github.com/March-mitsuki/egui_component", branch = "main" }
 ```
 
 ### Optional features

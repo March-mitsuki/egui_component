@@ -44,11 +44,11 @@
 egui_component = "0.4.0"
 ```
 
-### 先行版 (直接添加我们的 dev branch)
+### 先行版 (直接添加我们的 main branch)
 将以下依赖添加到你的 `Cargo.toml` 文件中：
 
 ```toml
-egui_component = { git = "https://github.com/March-mitsuki/egui_component", branch = "dev" }
+egui_component = { git = "https://github.com/March-mitsuki/egui_component", branch = "main" }
 ```
 
 ### 可选 feature

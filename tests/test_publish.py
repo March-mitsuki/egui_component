@@ -43,7 +43,7 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(main["dependencies"]["egui_component_style_macros"]["path"], "style_macros")
         self.assertEqual(main["dev-dependencies"]["egui_component_router"]["path"], "router")
         self.assertEqual(main["dependencies"]["egui"]["version"], "0.37")
-        self.assertIn('branch = "dev"', (self.root / "README.zh.md").read_text())
+        self.assertIn('branch = "main"', (self.root / "README.zh.md").read_text())
 
     def test_bump_updates_lucide_examples_and_preserves_features(self):
         with patch.object(release, "run_cmd"):
