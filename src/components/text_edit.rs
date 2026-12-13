@@ -33,10 +33,10 @@ pub struct Style {
     pub max_rows: Option<usize>,
 }
 
-pub const TEXT_EDIT_HEIGHT_XS: f32 = 18.0;
-pub const TEXT_EDIT_HEIGHT_SM: f32 = 24.0;
+pub const TEXT_EDIT_HEIGHT_XS: f32 = 24.0;
+pub const TEXT_EDIT_HEIGHT_SM: f32 = 28.0;
 pub const TEXT_EDIT_HEIGHT_MD: f32 = 32.0;
-pub const TEXT_EDIT_HEIGHT_LG: f32 = 40.0;
+pub const TEXT_EDIT_HEIGHT_LG: f32 = 36.0;
 
 impl Style {
     pub fn new(
@@ -49,26 +49,26 @@ impl Style {
             TextEditSize::Xs => (
                 TEXT_EDIT_HEIGHT_XS,
                 8.0,
-                10.0,
-                CornerRadius::same(theme.corner_radius.xs as u8),
+                12.0,
+                CornerRadius::same(theme.corner_radius.md as u8),
             ),
             TextEditSize::Sm => (
                 TEXT_EDIT_HEIGHT_SM,
                 10.0,
-                12.0,
-                CornerRadius::same(theme.corner_radius.xs as u8),
+                13.0,
+                CornerRadius::same(theme.corner_radius.md as u8),
             ),
             TextEditSize::Md => (
                 TEXT_EDIT_HEIGHT_MD,
-                12.0,
+                10.0,
                 14.0,
-                CornerRadius::same(theme.corner_radius.md as u8),
+                CornerRadius::same(theme.corner_radius.lg as u8),
             ),
             TextEditSize::Lg => (
                 TEXT_EDIT_HEIGHT_LG,
-                16.0,
-                16.0,
-                CornerRadius::same(theme.corner_radius.md as u8),
+                12.0,
+                15.0,
+                CornerRadius::same(theme.corner_radius.lg as u8),
             ),
         };
 
@@ -613,15 +613,17 @@ pub fn match_text_edit_palette(
     );
     let invalid_stroke = Stroke::new(1.0_f32, theme.colors.red.normal());
 
+    let border = super::utils::control_border(theme);
+    let placeholder_color = super::utils::muted_text(theme);
     match variant {
         TextEditVariant::Subtle => {
             // 有底色填充，无边框，focus 时出现 focus ring
             InputPalette {
-                normal_bg: theme.colors.fg.base.gamma_multiply(0.06),
-                hover_bg: theme.colors.fg.base.gamma_multiply(0.1),
-                focus_bg: theme.colors.fg.base.gamma_multiply(0.06),
+                normal_bg: theme.colors.gray.l0,
+                hover_bg: theme.colors.gray.l1,
+                focus_bg: theme.colors.gray.l0,
                 text_color: theme.colors.fg.base,
-                placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
+                placeholder_color,
                 border_stroke: Stroke::new(1.0_f32, Color32::TRANSPARENT),
                 hover_stroke: Stroke::new(1.0_f32, Color32::TRANSPARENT),
                 focus_stroke,
@@ -629,15 +631,15 @@ pub fn match_text_edit_palette(
             }
         }
         TextEditVariant::Outline => {
-            // 透明背景，有边框，focus 时边框变为 focus color
+            // 页面底色，安静的边框，focus 时边框变为 focus color
             InputPalette {
                 normal_bg: Color32::TRANSPARENT,
                 hover_bg: Color32::TRANSPARENT,
                 focus_bg: Color32::TRANSPARENT,
                 text_color: theme.colors.fg.base,
-                placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
-                border_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.25)),
-                hover_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.4)),
+                placeholder_color,
+                border_stroke: Stroke::new(1.0_f32, border),
+                hover_stroke: Stroke::new(1.0_f32, theme.colors.gray.l3),
                 focus_stroke,
                 invalid_stroke,
             }
@@ -649,9 +651,9 @@ pub fn match_text_edit_palette(
                 hover_bg: Color32::TRANSPARENT,
                 focus_bg: Color32::TRANSPARENT,
                 text_color: theme.colors.fg.base,
-                placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
-                border_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.25)),
-                hover_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.4)),
+                placeholder_color,
+                border_stroke: Stroke::new(1.0_f32, border),
+                hover_stroke: Stroke::new(1.0_f32, theme.colors.gray.l3),
                 focus_stroke,
                 invalid_stroke,
             }

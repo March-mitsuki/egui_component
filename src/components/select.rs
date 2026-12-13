@@ -40,10 +40,10 @@ pub struct Style {
 impl Style {
     pub fn new(theme: &Theme, color: Option<Color>, size: SelectSize) -> Self {
         let (height, padding_x, text_size, radius, icon_size) = match size {
-            SelectSize::Xs => (18.0, 8.0, 10.0, theme.corner_radius.xs as u8, 10.0),
-            SelectSize::Sm => (24.0, 10.0, 12.0, theme.corner_radius.xs as u8, 12.0),
-            SelectSize::Md => (32.0, 12.0, 14.0, theme.corner_radius.md as u8, 14.0),
-            SelectSize::Lg => (40.0, 16.0, 16.0, theme.corner_radius.md as u8, 16.0),
+            SelectSize::Xs => (24.0, 8.0, 12.0, theme.corner_radius.md as u8, 10.0),
+            SelectSize::Sm => (28.0, 10.0, 13.0, theme.corner_radius.md as u8, 12.0),
+            SelectSize::Md => (32.0, 10.0, 14.0, theme.corner_radius.lg as u8, 14.0),
+            SelectSize::Lg => (36.0, 12.0, 15.0, theme.corner_radius.lg as u8, 16.0),
         };
 
         let focus_color = match color {
@@ -61,39 +61,27 @@ impl Style {
             gap: 6.0,
             width: None,
 
+            // Like an outline text_edit: the page's background in a quiet border.
             palette: InputPalette {
-                normal_bg: theme.colors.fg.base.gamma_multiply(0.06),
-                hover_bg: theme.colors.fg.base.gamma_multiply(0.1),
-                focus_bg: theme.colors.fg.base.gamma_multiply(0.06),
+                normal_bg: Color32::TRANSPARENT,
+                hover_bg: theme.colors.gray.l0,
+                focus_bg: Color32::TRANSPARENT,
                 text_color: theme.colors.fg.base,
-                placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
-                border_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.15)),
-                hover_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.25)),
+                placeholder_color: super::utils::muted_text(theme),
+                border_stroke: Stroke::new(1.0_f32, super::utils::control_border(theme)),
+                hover_stroke: Stroke::new(1.0_f32, super::utils::control_border(theme)),
                 focus_stroke: Stroke::new(1.5_f32, focus_color),
                 invalid_stroke: Stroke::new(1.0_f32, theme.colors.red.normal()),
             },
 
             // Icon
             arrow_icon_size: 12.0,
-            arrow_icon_color: theme.colors.fg.base.gamma_multiply(0.6),
+            arrow_icon_color: super::utils::muted_text(theme),
 
             // Popup
             popup_align: egui::RectAlign::BOTTOM_START,
             popup_gap: 4.0,
-            popup_frame: egui::Frame::default()
-                .fill(theme.colors.bg.accent)
-                .stroke(egui::Stroke {
-                    width: 1.0,
-                    color: theme.colors.gray.l2,
-                })
-                .inner_margin(egui::Margin::same(4))
-                .shadow(egui::Shadow {
-                    offset: [0, 0],
-                    blur: 8,
-                    spread: 0,
-                    color: egui::Color32::from_black_alpha(60),
-                })
-                .corner_radius(egui::CornerRadius::same(theme.corner_radius.sm as u8)),
+            popup_frame: super::utils::popover_frame(theme),
             popup_max_height: 200.0,
         }
     }
@@ -352,7 +340,7 @@ pub fn render_item(
     style: &Style,
     theme: &Theme,
 ) -> Response {
-    let item_height = (style.height - 8.0).max(22.0);
+    let item_height = (style.height - 4.0).max(22.0);
     let size = egui::vec2(ui.available_width(), item_height);
 
     // Allocate space for option
@@ -365,18 +353,16 @@ pub fn render_item(
     let is_hovered = response.hovered();
 
     // Draw background
-    let bg_color = if selected {
-        // Highlight background for selected item
-        style.palette.focus_stroke.color.gamma_multiply(0.12)
-    } else if is_hovered {
-        theme.colors.fg.base.gamma_multiply(0.08)
+    // A muted row under the pointer; the selected row is marked by its check.
+    let bg_color = if is_hovered || response.has_focus() {
+        theme.colors.gray.l0
     } else {
         Color32::TRANSPARENT
     };
 
     if bg_color != Color32::TRANSPARENT {
         // Match popup corner radius but slightly smaller or just use sm
-        let corner_radius = CornerRadius::same(theme.corner_radius.xs as u8);
+        let corner_radius = CornerRadius::same(theme.corner_radius.md as u8);
         ui.painter().rect(
             rect,
             corner_radius,
@@ -387,11 +373,7 @@ pub fn render_item(
     }
 
     // Draw text
-    let text_color = if selected {
-        style.palette.focus_stroke.color
-    } else {
-        style.palette.text_color
-    };
+    let text_color = style.palette.text_color;
 
     let font_family = crate::consts::FONT_MANAGER.default_egui_font_family(ui.ctx());
     let font_id = egui::FontId::new(style.text_size, font_family);
@@ -399,16 +381,13 @@ pub fn render_item(
         .painter()
         .layout_no_wrap(text.to_string(), font_id, text_color);
 
-    let text_pos = egui::pos2(
-        rect.left() + style.padding_x - 4.0, // align nicely
-        rect.center().y - galley.size().y / 2.0,
-    );
+    let text_pos = egui::pos2(rect.left() + 8.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(text_pos, galley, text_color);
 
     // Draw checkmark icon on the right if selected
     if selected {
         let checkmark_center = egui::pos2(rect.right() - style.padding_x, rect.center().y);
-        let check_stroke = Stroke::new(1.8_f32, style.palette.focus_stroke.color);
+        let check_stroke = Stroke::new(1.5_f32, style.palette.text_color);
         ui.painter().line_segment(
             [
                 checkmark_center + egui::vec2(-4.0, 0.0),
@@ -429,7 +408,7 @@ pub fn render_item(
         ui,
         &response,
         rect,
-        CornerRadius::same(theme.corner_radius.xs as u8),
+        CornerRadius::same(theme.corner_radius.md as u8),
         style.focus_ring,
     );
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
