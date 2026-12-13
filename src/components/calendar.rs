@@ -310,22 +310,19 @@ impl Style {
             header_gap: 4.0,
             padding: 12,
             text_size: 14.0,
-            corner_radius: egui::CornerRadius::same(8),
+            corner_radius: egui::CornerRadius::same(theme.corner_radius.md as u8),
             background: theme.colors.bg.base,
             text_color: theme.colors.fg.base,
-            muted_text_color: theme.colors.gray.l9,
+            muted_text_color: super::utils::muted_text(theme),
             outside_text_color: theme.colors.fg.base.gamma_multiply(0.4),
             disabled_text_color: theme.colors.fg.base.gamma_multiply(0.25),
-            hover_bg: theme.colors.fg.base.gamma_multiply(0.08),
-            selected_bg: theme.colors.primary.normal(),
-            selected_text_color: theme
-                .colors
-                .primary
-                .to_button_palette(ButtonVariant::Solid)
-                .text_color,
-            range_bg: theme.colors.primary.normal().gamma_multiply(0.12),
-            today_stroke: Stroke::new(1.0, theme.colors.gray.l6),
-            border_stroke: Stroke::new(1.0, theme.colors.gray.l3),
+            hover_bg: theme.colors.gray.l0,
+            // Neutral like a solid button: the text color marks the selected day.
+            selected_bg: theme.colors.fg.base,
+            selected_text_color: theme.colors.bg.base,
+            range_bg: theme.colors.gray.l1,
+            today_stroke: Stroke::new(1.0, super::utils::control_border(theme)),
+            border_stroke: Stroke::new(1.0, super::utils::surface_border(theme)),
             focus_ring: theme.focus_ring,
         }
     }

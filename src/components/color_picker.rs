@@ -20,8 +20,8 @@ impl Style {
         Self {
             width: theme.button.md.size,
             height: theme.button.md.size,
-            border_stroke: Stroke::new(1.0_f32, theme.colors.gray.l3),
-            corner_radius: theme.corner_radius.sm.into(),
+            border_stroke: Stroke::new(1.0_f32, super::utils::control_border(theme)),
+            corner_radius: theme.corner_radius.lg.into(),
             theme: theme.clone(),
         }
     }
@@ -633,8 +633,9 @@ pub fn render(
 fn menu_button_frame(theme: &Theme) -> egui::Frame {
     egui::Frame::new()
         .fill(theme.colors.bg.base)
-        .stroke(Stroke::new(1.0_f32, theme.colors.gray.l2))
-        .corner_radius(theme.corner_radius.md)
+        .stroke(Stroke::new(1.0_f32, super::utils::surface_border(theme)))
+        .corner_radius(theme.corner_radius.lg)
+        .shadow(super::utils::popover_shadow())
         .inner_margin(12)
 }
 
