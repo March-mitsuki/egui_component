@@ -38,6 +38,10 @@ These change only how components look by default. A `Style` field or a theme tok
 - Markdown inline code is centered on its line, as the text is, instead of sitting on the line's bottom, and a line of only inline code is as tall as a line of text. A table cell holding only code was shorter and sat higher than the cells beside it.
 - Code, Markdown's inline code and the `code` component included, falls back to the `FontManager`'s fonts for characters the monospace fonts lack: after the application's `FontFamily::Monospace` fonts, which keep their order, come the default family's and the fallback chain's regular faces. CJK text in code drew as missing-glyph boxes with egui's default fonts.
 
+### Fixes
+
+- Clicking a `field` label now focuses a text input in an application that draws toasts. `toast::renderer` checked whether focus was inside a toast in a way that made egui surrender the focus the label had just given, in the same frame; `virtual_list` checked the focused row the same way.
+
 ### ECML behavior changes
 
 - An import path that does not start with `./` or `../` was an error; it now names a file of a registered package, as in `import Draggable from "egcpkg_dnd/draggable.ecml"`. Packages are ECML components and Rust widgets published in their own crate: build one with `ecml::package!("dir")` in the package's crate, and register it with `Builder::package`. Package files see only their own props, their package's widgets, the packages they `.depends` on and `$theme`, never the application's names. Package crates are named `egcpkg_<name>`; see the ECML guide's "Use component packages".

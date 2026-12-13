@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod a11y_tests;
 mod activation;
-mod focus;
+pub(crate) mod focus;
 mod menu_nav;
 mod modal_focus;
 

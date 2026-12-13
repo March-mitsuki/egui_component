@@ -209,10 +209,8 @@ pub fn renderer(ui: &mut Ui, theme: &Theme) {
             .collect::<Vec<_>>()
     });
     // Keyboard users get the same pause as hover while focus is inside a toast.
-    let focused_layer = ctx
-        .memory(|memory| memory.focused())
-        .and_then(|id| ctx.read_response(id))
-        .map(|response| response.layer_id);
+    let focused_layer =
+        crate::components::focus::focused_response(ctx).map(|response| response.layer_id);
     let paused: Vec<u64> = toast_ids
         .into_iter()
         .filter(|&id| {

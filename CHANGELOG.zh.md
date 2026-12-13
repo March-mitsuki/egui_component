@@ -39,6 +39,10 @@
 - Markdown 的行内代码和正文一样在行内垂直居中，不再贴着行底；只有行内代码的一行与普通文字行等高。原先只放代码的表格单元格更矮，显得比旁边的单元格偏高。
 - 代码（包括 Markdown 行内代码和 `code` 组件）中等宽字体缺少的字符，会回退到 `FontManager` 的字体：先用应用的 `FontFamily::Monospace` 字体（顺序不变），再用默认字体族和回退链的常规字重。原先使用 egui 默认字体时，代码里的中日韩文字会显示为缺字方框。
 
+### 修复
+
+- 在绘制 toast 的应用里，点击 `field` 的标签现在能让文本输入框获得焦点。`toast::renderer` 判断焦点是否在 toast 内的方式会让 egui 在同一帧交出标签刚给出的焦点；`virtual_list` 判断焦点所在行时也有同样的问题。
+
 ### ECML 行为变更
 
 - 不以 `./` 或 `../` 开头的 import 路径原先会报错，现在指向已注册的包里的文件，例如 `import Draggable from "egcpkg_dnd/draggable.ecml"`。包是发布在独立 crate 里的 ECML 组件和 Rust 控件：在包的 crate 里用 `ecml::package!("dir")` 构建，用 `Builder::package` 注册。包里的文件只能看到自己的 props、本包的控件、它 `.depends` 的包和 `$theme`，看不到应用注册的名字。包 crate 统一命名为 `egcpkg_<name>`，详见 ECML 指南的“Use component packages”。

@@ -260,10 +260,7 @@ impl Window {
     pub(crate) fn drawn(&mut self, ui: &mut Ui, id: Id) {
         let bottom = ui.cursor().top();
         let advance = bottom - self.row_top;
-        let focused = ui
-            .ctx()
-            .memory(|m| m.focused())
-            .and_then(|focus| ui.ctx().read_response(focus))
+        let focused = super::focus::focused_response(ui.ctx())
             .is_some_and(|r| (self.row_top..=bottom).contains(&r.rect.center().y));
         if let Some(old) = self.cache.rows.get(&id)
             && old.generation == self.cache.generation
