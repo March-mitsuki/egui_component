@@ -40,7 +40,7 @@ pub fn icon(ui: &mut egui::Ui, theme: &Theme) {
     menu_button::render(
         ui,
         ui.scope_id().with("more"),
-        |ui| icon_button::render(ui, lucide::ELLIPSIS, "More options", icon_button::Style::new_ghost_md(theme)),
+        |ui| icon_button::render(ui, lucide::ELLIPSIS, "More options", icon_button::Style::new_outline_md(theme)),
         |ui| {
             ui.set_width(160.0);
             ui.spacing_mut().item_spacing.y = 0.0;

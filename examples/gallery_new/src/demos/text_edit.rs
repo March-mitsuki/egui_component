@@ -33,7 +33,7 @@ pub fn states(ui: &mut egui::Ui, theme: &Theme) {
         let options = text_edit::Options::default().is_invalid(true);
         text_edit::render(ui, email, text_edit::Style::new_outline_md(theme), options);
     });
-    let mut locked = String::from("Read only");
+    let mut locked = String::from("Disabled");
     let options = text_edit::Options::default().disabled(true);
     text_edit::render(ui, &mut locked, text_edit::Style::new_outline_md(theme), options);
 }

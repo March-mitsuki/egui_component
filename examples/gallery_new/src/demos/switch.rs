@@ -19,7 +19,9 @@ pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
 }
 
 pub fn sizes(ui: &mut egui::Ui, theme: &Theme) {
-    ui.horizontal(|ui| {
+    // One row as tall as the tallest item, so each is centered in it.
+    let row = egui::Layout::left_to_right(egui::Align::Center);
+    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 22.0), row, |ui| {
         ui.spacing_mut().item_spacing.x = 16.0;
         for style in [
             switch::Style::new_sm(theme),

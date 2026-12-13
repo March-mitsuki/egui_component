@@ -142,21 +142,30 @@ fn canvas(ui: &mut egui::Ui, theme: &Theme, id: egui::Id, draw: Draw) {
                 .data(|d| d.get_temp::<egui::Vec2>(size_id))
                 .unwrap_or(egui::vec2(available, MIN_HEIGHT));
             ui.add_space(((MIN_HEIGHT - last.y) / 2.0).max(0.0));
-            ui.horizontal(|ui| {
-                ui.add_space(((available - last.x) / 2.0).max(0.0));
-                let drawn = ui
-                    .vertical(|ui| {
+            // A child with the room the page has, not the height of a row, so a demo
+            // can be as tall as it likes.
+            let dx = ((available - last.x) / 2.0).max(0.0);
+            let max_rect = egui::Rect::from_min_size(
+                ui.cursor().min + egui::vec2(dx, 0.0),
+                egui::vec2(available - dx, 4096.0),
+            );
+            let drawn = ui
+                .scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(max_rect)
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                    |ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
                         draw(ui, theme)
-                    })
-                    .response
-                    .rect
-                    .size();
-                if (drawn - last).length() > 0.5 {
-                    ui.data_mut(|d| d.insert_temp(size_id, drawn));
-                    ui.ctx().request_repaint();
-                }
-            });
+                    },
+                )
+                .response
+                .rect
+                .size();
+            if (drawn - last).length() > 0.5 {
+                ui.data_mut(|d| d.insert_temp(size_id, drawn));
+                ui.ctx().request_repaint();
+            }
         });
     let rect = frame.response.rect;
     let color = theme.colors.gray.l1;

@@ -24,6 +24,7 @@ pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
 }
 
 pub fn horizontal(ui: &mut egui::Ui, theme: &Theme) {
+    ui.set_width(360.0);
     // Clicking a label focuses its control, and toggles a switch.
     with_state(ui, true, |ui, on: &mut bool| {
         field::render(

@@ -25,7 +25,7 @@ description: 操作を実行するボタン。4 つのバリアントと 3 つ�
 
 ## バリアント
 
-どのバリアントにも `sm`、`md`、`lg` のプリセットがあり、色はテーマの primary スケールから取ります。
+どのバリアントにも `xs`、`sm`、`md`、`lg` のプリセットがあります。既定はニュートラルなグレーで、`new_solid_md_color(theme, theme.colors.primary)` のような `_color` 付きのプリセットはテーマのカラースケールを使います。
 
 ```rust
 let solid = button::Style::new_solid_md(theme);

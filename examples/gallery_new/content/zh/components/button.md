@@ -25,7 +25,7 @@ description: 触发一个操作。四种变体、三种尺寸，支持禁用和�
 
 ## 变体
 
-每种变体都有 `sm`、`md`、`lg` 三个尺寸的预设，颜色取自主题的 primary 色阶。
+每种变体都有 `xs`、`sm`、`md`、`lg` 四个尺寸的预设。默认是中性灰，带 `_color` 的预设（比如 `new_solid_md_color(theme, theme.colors.primary)`）可以使用主题中的色阶。
 
 ```rust
 let solid = button::Style::new_solid_md(theme);

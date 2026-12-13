@@ -5,7 +5,9 @@ use egui_component::{components::avatar, theme::Theme};
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview)];
 
 pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
-    ui.horizontal(|ui| {
+    // One row as tall as the tallest item, so each is centered in it.
+    let row = egui::Layout::left_to_right(egui::Align::Center);
+    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 40.0), row, |ui| {
         ui.spacing_mut().item_spacing.x = 12.0;
         // With no image, or until it loads, the avatar shows the name's initial.
         avatar::render(ui, "", "Ada Lovelace", avatar::Style::new_sm(theme), Default::default());

@@ -23,7 +23,9 @@ pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
 }
 
 pub fn sizes(ui: &mut egui::Ui, theme: &Theme) {
-    ui.horizontal(|ui| {
+    // One row as tall as the tallest item, so each is centered in it.
+    let row = egui::Layout::left_to_right(egui::Align::Center);
+    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 36.0), row, |ui| {
         button::render(ui, "Extra small", button::Style::new_outline_xs(theme), Default::default());
         button::render(ui, "Small", button::Style::new_outline_sm(theme), Default::default());
         button::render(ui, "Medium", button::Style::new_outline_md(theme), Default::default());

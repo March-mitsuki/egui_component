@@ -25,7 +25,7 @@ Disabled and loading come from `Options`, so one `Style` serves every state.
 
 ## Variants
 
-Each variant has `sm`, `md` and `lg` presets, colored from the theme's primary scale.
+Each variant has `xs`, `sm`, `md` and `lg` presets. They are neutral grays by default, and the `_color` presets, such as `new_solid_md_color(theme, theme.colors.primary)`, take a color scale from the theme.
 
 ```rust
 let solid = button::Style::new_solid_md(theme);
