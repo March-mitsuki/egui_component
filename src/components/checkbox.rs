@@ -35,7 +35,8 @@ impl Style {
             box_size,
             corner_radius: CornerRadius::same(radius),
             checked_bg: color.l6,
-            border_color: theme.colors.fg.base.gamma_multiply(0.35),
+            // Strong enough to show an unchecked box (3:1 on the background).
+            border_color: theme.colors.gray.l4,
             check_color: color.foreground,
             label_style: text::Style::new(theme).size(text_size),
             gap: 8.0,

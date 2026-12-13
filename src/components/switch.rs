@@ -20,10 +20,10 @@ pub struct Style {
 impl Style {
     pub fn new(theme: &Theme) -> Self {
         Self {
-            height: 20.0,
-            width: 36.0,
+            height: 18.0,
+            width: 32.0,
             on_bg: theme.colors.primary.l6,
-            off_bg: theme.colors.gray.l3,
+            off_bg: super::utils::control_border(theme),
             knob_color: theme.colors.primary.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -31,10 +31,10 @@ impl Style {
 
     pub fn new_sm(theme: &Theme) -> Self {
         Self {
-            height: 16.0,
-            width: 28.0,
+            height: 14.0,
+            width: 24.0,
             on_bg: theme.colors.primary.l6,
-            off_bg: theme.colors.gray.l3,
+            off_bg: super::utils::control_border(theme),
             knob_color: theme.colors.primary.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -46,10 +46,10 @@ impl Style {
 
     pub fn new_lg(theme: &Theme) -> Self {
         Self {
-            height: 24.0,
-            width: 44.0,
+            height: 22.0,
+            width: 40.0,
             on_bg: theme.colors.primary.l6,
-            off_bg: theme.colors.gray.l3,
+            off_bg: super::utils::control_border(theme),
             knob_color: theme.colors.primary.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -57,10 +57,10 @@ impl Style {
 
     pub fn new_sm_color(theme: &Theme, color: Color) -> Self {
         Self {
-            height: 16.0,
-            width: 28.0,
+            height: 14.0,
+            width: 24.0,
             on_bg: color.l6,
-            off_bg: theme.colors.gray.l3,
+            off_bg: super::utils::control_border(theme),
             knob_color: color.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -68,10 +68,10 @@ impl Style {
 
     pub fn new_md_color(theme: &Theme, color: Color) -> Self {
         Self {
-            height: 20.0,
-            width: 36.0,
+            height: 18.0,
+            width: 32.0,
             on_bg: color.l6,
-            off_bg: theme.colors.gray.l3,
+            off_bg: super::utils::control_border(theme),
             knob_color: color.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -79,10 +79,10 @@ impl Style {
 
     pub fn new_lg_color(theme: &Theme, color: Color) -> Self {
         Self {
-            height: 24.0,
-            width: 44.0,
+            height: 22.0,
+            width: 40.0,
             on_bg: color.l6,
-            off_bg: theme.colors.gray.l3,
+            off_bg: super::utils::control_border(theme),
             knob_color: color.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -176,7 +176,7 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style, options: Options<'_>) ->
     );
 
     // Draw knob
-    let margin = 2.0;
+    let margin = 1.5;
     let r = (style.height - 2.0 * margin) / 2.0;
     let x_start = rect.left() + margin + r;
     let x_end = rect.right() - margin - r;
@@ -193,7 +193,7 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style, options: Options<'_>) ->
     if !options.disabled {
         let shadow_center = knob_center + egui::vec2(0.0, 1.0);
         ui.painter()
-            .circle_filled(shadow_center, r, Color32::from_black_alpha(35));
+            .circle_filled(shadow_center, r, Color32::from_black_alpha(24));
     }
 
     ui.painter().circle_filled(knob_center, r, knob_color);
