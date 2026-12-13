@@ -18,6 +18,7 @@ Breaking changes and migration instructions are recorded here.
 - `button::Style::font_weight` sets the weight of a button's text, with the builder `.font_weight(...)`.
 - `slider::Style::thumb_stroke` is the ring around the slider's thumb; ECML templates set it as `thumb_stroke`.
 - `segmented_control` draws its choices on a track, and the selected choice's background slides to the choice the user picks. `Style::new_color(theme, color)` takes the indicator's color scale, and the track is styled by `track_fill`, `track_stroke`, `track_corner_radius`, `track_padding` and `gap`, each with a builder and an ECML style name of the same name. `animation_time` (default 0.2 seconds; `0.0` moves it at once) sets how long the slide takes.
+- `FontManager::set_y_offset_factor(family, factor)` moves a family's glyphs down by `factor` times the font size, or up when negative, wherever they are drawn, without changing line heights or layout. egui centers a line's whole box, so a font with much more room above its letters than below, such as Noto Sans CJK, draws text low next to icons; about `-0.07` centers Noto Sans CJK's capitals. `0.0` removes the shift.
 
 ### Visual changes
 
@@ -34,6 +35,8 @@ These change only how components look by default. A `Style` field or a theme tok
 - `accordion` titles are medium weight with more vertical room, `avatar` is `gray.l1` with `fg.subtle` text, `navigation` items are 32 points tall with a `gray.l1` selected background, and `field` labels are medium weight.
 - `calendar` selects in the foreground color, shows ranges in `gray.l1` and marks today with a `gray.l2` outline.
 - Markdown tables have a rounded border (`Style::table_corner_radius`), a header row on a gray background (`table_header_fill`) with a line under it, and thin lines between rows (`table_row_stroke`) instead of egui's stripes. The lines span the whole table. Cells are padded by `table_cell_padding` (12 by 8 points by default). `table_stroke` is now `gray.l2` (previously `gray.l3`).
+- Markdown inline code is centered on its line, as the text is, instead of sitting on the line's bottom, and a line of only inline code is as tall as a line of text. A table cell holding only code was shorter and sat higher than the cells beside it.
+- Code, Markdown's inline code and the `code` component included, falls back to the `FontManager`'s fonts for characters the monospace fonts lack: after the application's `FontFamily::Monospace` fonts, which keep their order, come the default family's and the fallback chain's regular faces. CJK text in code drew as missing-glyph boxes with egui's default fonts.
 
 ### ECML behavior changes
 

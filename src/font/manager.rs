@@ -73,6 +73,8 @@ struct FontState {
     revision: u64,
     families: BTreeMap<FamilyKey, Vec<RegisteredFace>>,
     fallback_chain: Vec<FamilyKey>,
+    /// Per-family glyph shift, as egui's [`egui::FontTweak::y_offset_factor`].
+    y_offsets: BTreeMap<FamilyKey, f32>,
     base: egui::FontDefinitions,
     snapshot: Option<Arc<FontSnapshot>>,
 }
@@ -126,6 +128,7 @@ impl FontManager {
                 revision: 0,
                 families: BTreeMap::new(),
                 fallback_chain: Vec::new(),
+                y_offsets: BTreeMap::new(),
                 base,
                 snapshot: None,
             }),
@@ -424,6 +427,32 @@ impl FontManager {
         }
     }
 
+    /// Shifts the glyphs of `family` down by `factor` times the font size, or up when
+    /// negative. Only the drawing moves: line heights and layout stay the same.
+    ///
+    /// egui centers a line's whole box (ascent to descent), so a font whose ascent leaves
+    /// much more room above its letters than its descent leaves below draws them low
+    /// next to icons and other fonts. Noto Sans CJK is one: about `-0.07` centers its
+    /// capitals. Applies wherever the family's faces are drawn, fallbacks included.
+    /// `0.0` removes the shift.
+    pub fn set_y_offset_factor(&self, family: &str, factor: f32) {
+        let key = FamilyKey::new(family);
+        if key.0.is_empty() {
+            return;
+        }
+        let mut state = self.state.write();
+        let old = state.y_offsets.get(&key).copied().unwrap_or(0.0);
+        if old == factor {
+            return;
+        }
+        if factor == 0.0 {
+            state.y_offsets.remove(&key);
+        } else {
+            state.y_offsets.insert(key, factor);
+        }
+        state.changed();
+    }
+
     fn font_key(&self, family: &FamilyKey, weight: FontWeight, italic: bool) -> String {
         format!(
             "egui_component/{}/{}/{}_{}",
@@ -476,19 +505,28 @@ impl FontManager {
             Vec::new(),
         );
         for (family, faces) in &state.families {
+            let y_offset = state.y_offsets.get(family).copied();
             for registered in faces {
                 for (weight, data) in &registered.instances {
-                    definitions.font_data.insert(
-                        self.data_key(family, &registered.face, *weight),
-                        data.clone(),
-                    );
+                    let data = match y_offset {
+                        // A shifted copy shares the font's bytes.
+                        Some(factor) => {
+                            let mut shifted = (**data).clone();
+                            shifted.tweak.y_offset_factor += factor;
+                            Arc::new(shifted)
+                        }
+                        None => data.clone(),
+                    };
+                    definitions
+                        .font_data
+                        .insert(self.data_key(family, &registered.face, *weight), data);
                 }
             }
         }
         let mut families: Vec<_> = state.families.keys().cloned().collect();
         let default = FamilyKey::new(DEFAULT_FONT_FAMILY_ALIAS);
         if !families.contains(&default) {
-            families.push(default);
+            families.push(default.clone());
         }
         for family in families {
             for weight in FontWeight::ALL {
@@ -519,6 +557,26 @@ impl FontManager {
                     );
                 }
             }
+        }
+        // Code keeps the app's monospace fonts first; managed fonts only fill in the
+        // glyphs they lack, such as CJK text in a comment.
+        if let Some(monospace) = definitions.families.get(&egui::FontFamily::Monospace) {
+            let mut chain = monospace.clone();
+            for fallback in std::iter::once(&default).chain(&state.fallback_chain) {
+                if let Some((face, drawn)) = state
+                    .families
+                    .get(fallback)
+                    .and_then(|faces| Self::closest(faces, FontWeight::Regular, false))
+                {
+                    let key = self.data_key(fallback, &face.face, drawn);
+                    if !chain.contains(&key) {
+                        chain.push(key);
+                    }
+                }
+            }
+            definitions
+                .families
+                .insert(egui::FontFamily::Monospace, chain);
         }
         definitions
     }

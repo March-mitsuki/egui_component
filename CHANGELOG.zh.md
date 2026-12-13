@@ -19,6 +19,7 @@
 - `button::Style::font_weight` 设置按钮文字的字重，对应 builder `.font_weight(...)`。
 - `slider::Style::thumb_stroke` 是滑块圆点外圈的描边；ECML 模板中用 `thumb_stroke` 设置。
 - `segmented_control` 的选项画在一条底槽上，选中项的背景会滑动到用户点选的位置。`Style::new_color(theme, color)` 指定指示块的色阶；底槽由 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding` 和 `gap` 控制，每项都有同名 builder 和同名 ECML 样式。`animation_time`（默认 0.2 秒；`0.0` 表示立即移动）设置滑动时长。
+- `FontManager::set_y_offset_factor(family, factor)` 把某个字体族的字形下移字号的 `factor` 倍（负数为上移），在任何用到它的地方生效，不改变行高和布局。egui 按整行的行框居中，所以像 Noto Sans CJK 这样字母上方留白远多于下方的字体，在图标旁边会显得偏低；约 `-0.07` 能让 Noto Sans CJK 的大写字母居中。设为 `0.0` 取消偏移。
 
 ### 外观变更
 
@@ -35,6 +36,8 @@
 - `accordion` 标题改为中等字重并加高，`avatar` 为 `gray.l1` 底配 `fg.subtle` 文字，`navigation` 项高 32 点、选中背景为 `gray.l1`，`field` 标签改为中等字重。
 - `calendar` 用前景色表示选中，用 `gray.l1` 表示区间，今天用 `gray.l2` 描边标出。
 - Markdown 表格改为圆角外框（`Style::table_corner_radius`）、灰底表头（`table_header_fill`）及其下方的分隔线，行之间用细线（`table_row_stroke`）代替 egui 的斑马纹，线条贯穿整个表格宽度。单元格留白由 `table_cell_padding` 控制（默认左右 12 点、上下 8 点）。`table_stroke` 改为 `gray.l2`（原先是 `gray.l3`）。
+- Markdown 的行内代码和正文一样在行内垂直居中，不再贴着行底；只有行内代码的一行与普通文字行等高。原先只放代码的表格单元格更矮，显得比旁边的单元格偏高。
+- 代码（包括 Markdown 行内代码和 `code` 组件）中等宽字体缺少的字符，会回退到 `FontManager` 的字体：先用应用的 `FontFamily::Monospace` 字体（顺序不变），再用默认字体族和回退链的常规字重。原先使用 egui 默认字体时，代码里的中日韩文字会显示为缺字方框。
 
 ### ECML 行为变更
 
