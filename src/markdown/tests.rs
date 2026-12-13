@@ -631,3 +631,58 @@ fn inline_code_has_a_rounded_background_per_span_and_row() {
         "{wrapped:?}"
     );
 }
+
+#[test]
+fn tables_fill_the_width_and_stripe_every_second_row() {
+    let theme = theme();
+    let style = Style::new(&theme);
+    let ctx = egui::Context::default();
+    let doc = md("| a | b |\n|---|--:|\n| 1 | 2 |\n| 3 | 4 |\n| 5 | 6 |\n| 7 | 8 |\n");
+    let mut frame = || {
+        let mut width = 0.0;
+        let mut table = egui::Rect::NOTHING;
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(500.0, 400.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                width = ui.available_width();
+                render(
+                    ui,
+                    "doc",
+                    &doc,
+                    style.clone(),
+                    Options::default(),
+                    |_, _, _| false,
+                );
+            },
+        );
+        output.textures_delta.clear();
+        let mut stripes = 0;
+        for clipped in &output.shapes {
+            let mut visit = |shape: &egui::Shape| {
+                if let egui::Shape::Rect(rect) = shape {
+                    if rect.fill == style.table_stripe_fill {
+                        stripes += 1;
+                    }
+                    if rect.stroke == style.table_stroke && rect.fill == egui::Color32::TRANSPARENT {
+                        table = rect.rect;
+                    }
+                }
+            };
+            match &clipped.shape {
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(&mut visit),
+                shape => visit(shape),
+            }
+        }
+        (width, table, stripes)
+    };
+    frame();
+    let (width, table, stripes) = frame();
+    assert!((table.width() - width).abs() < 1.0, "{width} {table:?}");
+    assert_eq!(stripes, 2);
+}

@@ -35,7 +35,7 @@
 - `tooltip`、`menu_button`、`icon_menu_button` 和 `color_picker` 的菜单与 `select` 使用同一种浮层框。Toast 为 `corner_radius.lg`、细边框、浮层阴影和 16 点图标。
 - `accordion` 标题改为中等字重并加高，`avatar` 为 `gray.l1` 底配 `fg.subtle` 文字，`navigation` 项高 32 点、选中背景为 `gray.l1`，`field` 标签改为中等字重。
 - `calendar` 用前景色表示选中，用 `gray.l1` 表示区间，今天用 `gray.l2` 描边标出。
-- Markdown 表格改为圆角外框（`Style::table_corner_radius`）、灰底表头（`table_header_fill`）及其下方的分隔线，行之间用细线（`table_row_stroke`）代替 egui 的斑马纹，线条贯穿整个表格宽度。单元格留白由 `table_cell_padding` 控制（默认左右 12 点、上下 8 点）。`table_stroke` 改为 `gray.l2`（原先是 `gray.l3`）。
+- Markdown 表格改为圆角外框（`Style::table_corner_radius`）、灰底表头（`table_header_fill`）及其下方的分隔线，行之间用细线（`table_row_stroke`）分隔，并和 GitHub 一样给每隔一行的正文行加浅色底（`table_stripe_fill`，`bg.subtle`）。线条和底色贯穿整个表格，表格会填满给它的宽度：文字用不完的空间按各列宽度的比例分给各列；比这更宽的表格仍像原来一样横向滚动。原先表格只有文字那么宽。单元格留白由 `table_cell_padding` 控制（默认左右 12 点、上下 8 点）。`table_stroke` 改为 `gray.l2`（原先是 `gray.l3`）。
 - Markdown 的行内代码和正文一样在行内垂直居中，不再贴着行底；只有行内代码的一行与普通文字行等高。原先只放代码的表格单元格更矮，显得比旁边的单元格偏高。
 - 代码（包括 Markdown 行内代码和 `code` 组件）中等宽字体缺少的字符，会回退到 `FontManager` 的字体：先用应用的 `FontFamily::Monospace` 字体（顺序不变），再用默认字体族和回退链的常规字重。原先使用 egui 默认字体时，代码里的中日韩文字会显示为缺字方框。
 - `scroll_area` 的滚动条浮在内容上，不再在旁边占一列，内容可以一直排到右边缘。滚动条宽 6 点，悬停时不变宽，没有轨道，只在指针位于区域内时显示，比如用滚轮或触控板滚动时。嵌套在里面的原生 `egui::ScrollArea` 和多行 `text_edit` 也使用同样的滚动条。

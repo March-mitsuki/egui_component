@@ -75,6 +75,8 @@ pub struct Style {
     pub table_row_stroke: Stroke,
     /// The background of a table's header row.
     pub table_header_fill: Color32,
+    /// The background of every second body row, the second, fourth and so on.
+    pub table_stripe_fill: Color32,
     pub table_corner_radius: CornerRadius,
     /// Space around each cell's text: `x` on the left and right, `y` above and below.
     pub table_cell_padding: Vec2,
@@ -128,6 +130,7 @@ impl Style {
             table_stroke: Stroke::new(1.0, colors.gray.l2),
             table_row_stroke: Stroke::new(1.0, colors.gray.l1),
             table_header_fill: colors.gray.l0,
+            table_stripe_fill: colors.bg.subtle,
             table_corner_radius: CornerRadius::same(theme.corner_radius.md as u8),
             table_cell_padding: Vec2::new(12.0, 8.0),
             scroll_area: scroll_area::Style::new(theme),

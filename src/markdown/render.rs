@@ -625,20 +625,40 @@ impl<'a> Renderer<'a> {
             ..body
         };
         let pad = style.table_cell_padding;
-        scroll_area::render(
+        let spacing = pad.x * 2.0;
+        let columns = head.len().max(rows.iter().map(Vec::len).max().unwrap_or(0));
+        // Each column's width with its text on one line, as measured on the last pass.
+        let widths_id = self.id.with(("table_widths", id));
+        let natural: Vec<f32> = ui
+            .data(|d| d.get_temp::<Vec<f32>>(widths_id))
+            .filter(|w| w.len() == columns)
+            .unwrap_or_else(|| vec![0.0; columns]);
+        // The table fills the width it is given: the room left over is shared among
+        // the columns in proportion to their widths. A wider table scrolls sideways.
+        let available =
+            ui.available_width() - pad.x * 2.0 - spacing * columns.saturating_sub(1) as f32;
+        let total: f32 = natural.iter().sum();
+        let targets: Vec<f32> = if total > 0.0 && available > total {
+            natural.iter().map(|w| w * available / total).collect()
+        } else {
+            natural.clone()
+        };
+        let mut measured = vec![0.0_f32; columns];
+        let response = scroll_area::render(
             ui,
             self.id.with(("table", id)),
             scroll_area::ScrollAxes::Horizontal,
             |ui| {
                 // The top and bottom of each row's cells, header first, to draw the
-                // header fill and the lines between rows once the grid is laid out.
+                // header fill, the stripes and the lines between rows once the grid is
+                // laid out.
                 let mut spans: Vec<(f32, f32)> = vec![];
                 let frame = egui::Frame::new()
                     .corner_radius(style.table_corner_radius)
                     .inner_margin(egui::Margin::symmetric(pad.x as i8, pad.y as i8))
                     .show(ui, |ui| {
-                        // Reserved before the cells so the header fill sits under its text.
-                        let header_fill = ui.painter().add(egui::Shape::Noop);
+                        // Reserved before the cells so the fills sit under their text.
+                        let fills = ui.painter().add(egui::Shape::Noop);
                         egui::Grid::new(self.id.with(("grid", id)))
                             .spacing(pad * 2.0)
                             .show(ui, |ui| {
@@ -650,7 +670,9 @@ impl<'a> Renderer<'a> {
                                             egui::Layout::top_down(align.unwrap_or(Align::Min));
                                         let rect = ui
                                             .with_layout(layout, |ui| {
-                                                self.inlines(ui, cell, base, false);
+                                                ui.set_min_width(targets[i]);
+                                                let text = self.inlines(ui, cell, base, false);
+                                                measured[i] = measured[i].max(text.rect.width());
                                             })
                                             .response
                                             .rect;
@@ -668,27 +690,53 @@ impl<'a> Renderer<'a> {
                                     row(ui, cells, body);
                                 }
                             });
-                        header_fill
+                        fills
                     });
                 let outer = frame.response.rect;
                 // Halfway between one row's bottom and the next row's top.
                 let gaps: Vec<f32> = spans.windows(2).map(|w| (w[0].1 + w[1].0) / 2.0).collect();
                 let painter = ui.painter();
-                if !head.is_empty() && ui.is_rect_visible(outer) {
-                    let bottom = gaps.first().copied().unwrap_or(outer.bottom());
+                if ui.is_rect_visible(outer) {
+                    // Row `i` runs from the gap above it, or the table's top, to the gap
+                    // below it, or the table's bottom, whose corners it then shares.
                     let radius = style.table_corner_radius;
-                    painter.set(
-                        frame.inner,
-                        egui::Shape::rect_filled(
-                            egui::Rect::from_min_max(outer.min, egui::pos2(outer.right(), bottom)),
-                            egui::CornerRadius {
-                                sw: 0,
-                                se: 0,
-                                ..radius
-                            },
+                    let row_rect = |i: usize| {
+                        let top = if i == 0 { outer.top() } else { gaps[i - 1] };
+                        let bottom = gaps.get(i).copied().unwrap_or(outer.bottom());
+                        let corners = egui::CornerRadius {
+                            nw: if i == 0 { radius.nw } else { 0 },
+                            ne: if i == 0 { radius.ne } else { 0 },
+                            sw: if i == spans.len() - 1 { radius.sw } else { 0 },
+                            se: if i == spans.len() - 1 { radius.se } else { 0 },
+                        };
+                        (
+                            egui::Rect::from_min_max(
+                                egui::pos2(outer.left(), top),
+                                egui::pos2(outer.right(), bottom),
+                            ),
+                            corners,
+                        )
+                    };
+                    let mut shapes = vec![];
+                    let first_body = usize::from(!head.is_empty());
+                    if first_body == 1 {
+                        let (rect, corners) = row_rect(0);
+                        shapes.push(egui::Shape::rect_filled(
+                            rect,
+                            corners,
                             style.table_header_fill,
-                        ),
-                    );
+                        ));
+                    }
+                    // Every second body row, as on GitHub.
+                    for i in (first_body + 1..spans.len()).step_by(2) {
+                        let (rect, corners) = row_rect(i);
+                        shapes.push(egui::Shape::rect_filled(
+                            rect,
+                            corners,
+                            style.table_stripe_fill,
+                        ));
+                    }
+                    painter.set(frame.inner, egui::Shape::Vec(shapes));
                 }
                 for (i, y) in gaps.iter().enumerate() {
                     let stroke = if i == 0 && !head.is_empty() {
@@ -707,7 +755,15 @@ impl<'a> Renderer<'a> {
             },
             style.scroll_area.clone(),
             scroll_area::Options::default(),
-        )
+        );
+        // Widths measured for the first time, or changed since the last pass, would
+        // give the columns the wrong share of the room: lay the frame out again.
+        if measured != natural {
+            ui.data_mut(|d| d.insert_temp(widths_id, measured));
+            ui.ctx()
+                .request_discard("markdown: table column widths changed");
+        }
+        response
     }
 
     /// Lays out text as one galley, so it wraps and selects as one label does, with links
