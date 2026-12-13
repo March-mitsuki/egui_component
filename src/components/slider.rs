@@ -11,7 +11,10 @@ pub struct Style {
     pub thumb_radius: f32,
     pub track_color: Color32,
     pub fill_color: Color32,
+    /// The thumb's fill.
     pub thumb_color: Color32,
+    /// The ring around the thumb.
+    pub thumb_stroke: egui::Stroke,
     pub focus_ring: crate::theme::FocusRing,
 }
 impl Style {
@@ -19,11 +22,13 @@ impl Style {
         Self {
             width: 160.0,
             height: 32.0,
-            track_height: 6.0,
+            track_height: 4.0,
             thumb_radius: 7.0,
-            track_color: theme.colors.gray.l2,
+            track_color: theme.colors.gray.l1,
             fill_color: theme.colors.primary.l6,
-            thumb_color: theme.colors.primary.l6,
+            // A light knob ringed in the fill color, like shadcn/ui's.
+            thumb_color: theme.colors.bg.base,
+            thumb_stroke: egui::Stroke::new(1.5, theme.colors.primary.l6),
             focus_ring: theme.focus_ring,
         }
     }
@@ -162,8 +167,23 @@ pub fn render(
         track_radius,
         fade(style.fill_color),
     );
-    ui.painter()
-        .circle_filled(center, style.thumb_radius, fade(style.thumb_color));
+    let hovered = enabled && (response.hovered() || response.dragged());
+    let halo = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("halo"), hovered, 0.15);
+    if halo > 0.0 {
+        ui.painter().circle_filled(
+            center,
+            style.thumb_radius + 4.0 * halo,
+            style.thumb_stroke.color.gamma_multiply(0.2 * halo),
+        );
+    }
+    ui.painter().circle(
+        center,
+        style.thumb_radius,
+        fade(style.thumb_color),
+        egui::Stroke::new(style.thumb_stroke.width, fade(style.thumb_stroke.color)),
+    );
     super::focus::circle(ui, &response, center, style.thumb_radius, style.focus_ring);
     response.on_hover_cursor(if enabled {
         egui::CursorIcon::PointingHand
