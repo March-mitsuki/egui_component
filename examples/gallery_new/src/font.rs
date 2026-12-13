@@ -28,6 +28,9 @@ const FONT_PATH: &str = concat!(
 );
 /// The same file on GitHub, for the Web build.
 const FONT_URL: &str = "https://raw.githubusercontent.com/March-mitsuki/egui_component/main/examples/assets/NotoSansCJK-VF.otf.ttc";
+/// Moves Noto Sans CJK's glyphs up so its capitals sit in the middle of the line:
+/// half its line box (ascent 1.160, descent 0.288) minus half its cap height (0.733).
+const NOTO_Y_OFFSET: f32 = -0.07;
 const MAX_BYTES: usize = 50 * 1024 * 1024;
 
 /// The collection's faces all cover CJK text, each in one region's glyph shapes.
@@ -63,6 +66,9 @@ impl Collection {
             FONT_MANAGER
                 .load_from_bytes(self.family, data.clone(), self.wanted)
                 .map_err(|error| error.to_string())?;
+            // Its ascent leaves room above the letters for ideographs, so egui, which
+            // centers the whole line, draws Latin text about 0.07 em low next to icons.
+            FONT_MANAGER.set_y_offset_factor(self.family, NOTO_Y_OFFSET);
             self.registered = Some(self.wanted);
         }
         Ok(())
