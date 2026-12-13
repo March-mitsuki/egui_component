@@ -19,8 +19,9 @@ impl Style {
         Self {
             focus_ring: theme.focus_ring,
             size,
-            bg_color: theme.colors.primary.l6,
-            text_color: theme.colors.fg.base,
+            // A muted circle with the initial, like shadcn/ui's avatar fallback.
+            bg_color: theme.colors.gray.l1,
+            text_color: theme.colors.fg.subtle,
             // Avatars are not Tab stops unless made clickable with `.sense(...)`.
         }
     }

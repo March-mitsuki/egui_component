@@ -45,13 +45,14 @@ impl Style {
     pub fn new(theme: &Theme) -> Self {
         Self {
             focus_ring: theme.focus_ring,
-            height: 34.0,
-            padding: 12.0,
-            radius: 6,
-            text: text::Style::new(theme).size(14.0),
-            selected_background: theme.colors.primary.l0,
-            hover_background: theme.colors.fg.base.gamma_multiply(0.07),
-            selected_color: theme.colors.primary.l6,
+            height: 32.0,
+            padding: 10.0,
+            radius: theme.corner_radius.md as u8,
+            text: text::Style::new(theme).size(theme.text_size.md),
+            // Neutral, like shadcn/ui's sidebar: a muted fill marks the current item.
+            selected_background: theme.colors.gray.l1,
+            hover_background: theme.colors.fg.base.gamma_multiply(0.05),
+            selected_color: theme.colors.fg.base,
         }
     }
 }

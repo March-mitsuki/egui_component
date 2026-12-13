@@ -16,7 +16,9 @@ impl Style {
         Self {
             direction: FieldDirection::Horizontal,
             label_width: 120.0,
-            label_style: text::Style::new(theme),
+            // Labels are medium weight, like shadcn/ui's.
+            label_style: text::Style::new(theme)
+                .font_weight(crate::font::weight::FontWeight::Medium),
             frame: Frame::NONE,
         }
     }
@@ -304,12 +306,16 @@ mod tests {
                 |ui| switch::render(ui, &mut on, switch::Style::new(&theme), Default::default()),
                 Style::new(&theme),
             );
-            // The row is no taller than its tallest child, so neither is offset.
+            // The row is only as tall as the taller of the label line and the
+            // control, and the shorter one sits at its center rather than low.
+            let (row, control) = (r.response.rect, r.inner.rect);
             assert!(
-                (r.response.rect.height() - r.inner.rect.height()).abs() <= 1.0,
-                "row {:?} control {:?}",
-                r.response.rect,
-                r.inner.rect
+                row.height() <= control.height() + 4.0,
+                "row {row:?} control {control:?}"
+            );
+            assert!(
+                (row.center().y - control.center().y).abs() <= 1.0,
+                "row {row:?} control {control:?}"
             );
         })
         .textures_delta
