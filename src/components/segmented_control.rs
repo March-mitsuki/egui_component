@@ -1,6 +1,7 @@
 //! A compact choice group composed from themed buttons, on a track with an indicator
 //! that slides to the selected choice.
 use crate::{
+    animation::Spring,
     components::button,
     theme::{Color, Theme},
 };
@@ -32,8 +33,9 @@ pub struct Style {
     pub track_padding: f32,
     /// Space between two choices.
     pub gap: f32,
-    /// Seconds the indicator takes to slide to a new choice; `0.0` moves it at once.
-    pub animation_time: f32,
+    /// How the indicator slides to a new choice; `None` moves it at once. It stays on
+    /// the track when the spring overshoots.
+    pub animation: Option<Spring>,
 }
 impl Style {
     /// Choices on a muted track, the selected one on a sliding pill in the primary
@@ -64,7 +66,7 @@ impl Style {
             track_corner_radius: CornerRadius::same(theme.corner_radius.lg as u8),
             track_padding: padding,
             gap: 2.0,
-            animation_time: 0.2,
+            animation: Some(Spring::SNAPPY),
         }
     }
 
@@ -93,8 +95,8 @@ impl Style {
         self
     }
 
-    pub fn animation_time(mut self, seconds: f32) -> Self {
-        self.animation_time = seconds;
+    pub fn animation(mut self, animation: Option<Spring>) -> Self {
+        self.animation = animation;
         self
     }
 }
@@ -128,15 +130,22 @@ pub fn render<T: Copy + PartialEq>(
                 let mut target = None;
                 let mut focus_next = None;
                 let mut ids = Vec::with_capacity(choices.len());
+                let mut rects = Vec::with_capacity(choices.len());
+                // The shapes each choice paints, to recolor its text where the
+                // indicator is.
+                let layer = ui.layer_id();
+                let mut painted = Vec::with_capacity(choices.len());
                 for (index, (choice, label)) in choices.iter().enumerate() {
                     let selected = *value == *choice;
                     let button_style = if selected {
-                        // The indicator draws the background and border.
+                        // The indicator draws the background and border, and the text
+                        // takes the selected color where the indicator is, below.
                         let mut selected = style.selected.clone();
                         selected.palette.normal_bg = Color32::TRANSPARENT;
                         selected.palette.hover_bg = Color32::TRANSPARENT;
                         selected.palette.active_bg = Color32::TRANSPARENT;
                         selected.palette.stroke = Stroke::NONE;
+                        selected.palette.text_color = style.unselected.palette.text_color;
                         selected
                     } else {
                         style.unselected.clone()
@@ -146,6 +155,9 @@ pub fn render<T: Copy + PartialEq>(
                     } else {
                         button::ButtonState::Disable
                     };
+                    let start = ui
+                        .ctx()
+                        .graphics(|g| g.get(layer).map_or(0, |list| list.next_idx().0));
                     let response = button::render_inner(
                         ui,
                         label,
@@ -153,6 +165,10 @@ pub fn render<T: Copy + PartialEq>(
                         button::Options::default().state(state),
                         index == tab_index,
                     );
+                    let end = ui
+                        .ctx()
+                        .graphics(|g| g.get(layer).map_or(0, |list| list.next_idx().0));
+                    painted.push(start..end);
                     response.widget_info(|| {
                         egui::WidgetInfo::selected(
                             egui::Role::RadioButton,
@@ -162,6 +178,7 @@ pub fn render<T: Copy + PartialEq>(
                         )
                     });
                     ids.push(response.id);
+                    rects.push(response.rect);
                     if selected {
                         selected_rect = Some(response.rect);
                     }
@@ -205,14 +222,23 @@ pub fn render<T: Copy + PartialEq>(
                 }
                 if let (Some(target), Some(first)) = (selected_rect, ids.first()) {
                     let id = first.with("egui_component_segmented_indicator");
-                    let time = style.animation_time.max(0.0);
-                    let ctx = ui.ctx().clone();
-                    let left = ctx.animate_value_with_time(id.with("left"), target.left(), time);
-                    let width = ctx.animate_value_with_time(id.with("width"), target.width(), time);
-                    let rect = egui::Rect::from_min_size(
-                        egui::pos2(left, target.top()),
-                        egui::vec2(width, target.height()),
-                    );
+                    let rect = match style.animation {
+                        Some(spring) => {
+                            let [left, right] = [target.left(), target.right()];
+                            let moved = crate::animation::animate_vec2(
+                                ui.ctx(),
+                                id,
+                                egui::vec2(left, right),
+                                spring,
+                            );
+                            // An overshoot stays on the track.
+                            let start = rects.first().map_or(left, |r| r.left());
+                            let end = rects.last().map_or(right, |r| r.right());
+                            let (left, right) = (moved.x.max(start), moved.y.min(end));
+                            egui::Rect::from_x_y_ranges(left..=right.max(left), target.y_range())
+                        }
+                        None => target,
+                    };
                     let palette = &style.selected.palette;
                     let fade = |c: Color32| {
                         if ui.is_enabled() {
@@ -221,6 +247,43 @@ pub fn render<T: Copy + PartialEq>(
                             c.gamma_multiply(0.5)
                         }
                     };
+                    // Text changes color only where the indicator has reached: the text
+                    // outside it keeps the unselected color, and a copy in the selected
+                    // color is drawn inside it.
+                    let text_color = if ui.is_enabled() {
+                        style.selected.palette.text_color
+                    } else {
+                        style.selected.palette.text_color.gamma_multiply(0.4)
+                    };
+                    let clip = ui.clip_rect();
+                    let outside = [
+                        egui::Rect::from_x_y_ranges(clip.left()..=rect.left(), clip.y_range()),
+                        egui::Rect::from_x_y_ranges(rect.right()..=clip.right(), clip.y_range()),
+                    ];
+                    let inside = clip.intersect(rect);
+                    ui.ctx().graphics_mut(|g| {
+                        let list = g.entry(layer);
+                        for range in &painted {
+                            for i in range.clone() {
+                                let mut text = None;
+                                list.mutate_shape(egui::layers::ShapeIdx(i), |clipped| {
+                                    if let egui::Shape::Text(shape) = &clipped.shape
+                                        && shape.visual_bounding_rect().intersects(rect)
+                                    {
+                                        text = Some((clipped.clip_rect, shape.clone()));
+                                        clipped.clip_rect = clipped.clip_rect.intersect(outside[0]);
+                                    }
+                                });
+                                let Some((own_clip, shape)) = text else {
+                                    continue;
+                                };
+                                list.add(own_clip.intersect(outside[1]), shape.clone().into());
+                                let mut selected = shape;
+                                selected.override_text_color = Some(text_color);
+                                list.add(own_clip.intersect(inside), selected.into());
+                            }
+                        }
+                    });
                     ui.painter().set(
                         indicator,
                         egui::epaint::RectShape::new(
@@ -520,5 +583,107 @@ mod tests {
             "{group:?} is centered with {button:?}"
         );
         assert!((group.height() - button.height()).abs() < 0.5);
+    }
+
+    /// The indicator's rect and the text shapes drawn at `time`, with `value` selected.
+    fn indicator_frame(
+        ctx: &egui::Context,
+        style: &Style,
+        value: i32,
+        time: f64,
+    ) -> (egui::Rect, Vec<egui::epaint::ClippedShape>) {
+        let choices = [(0, "First"), (1, "Second"), (2, "Third")];
+        let mut output = ctx.run_ui(
+            RawInput {
+                time: Some(time),
+                ..Default::default()
+            },
+            |ui| {
+                render(
+                    ui,
+                    &mut { value },
+                    &choices,
+                    style.clone(),
+                    Default::default(),
+                );
+            },
+        );
+        output.textures_delta.clear();
+        let fill = style.selected.palette.normal_bg;
+        let indicator = output
+            .shapes
+            .iter()
+            .find_map(|c| match &c.shape {
+                egui::Shape::Rect(r) if r.fill == fill => Some(r.rect),
+                _ => None,
+            })
+            .expect("indicator drawn");
+        let texts = output
+            .shapes
+            .into_iter()
+            .filter(|c| matches!(c.shape, egui::Shape::Text(_)))
+            .collect();
+        (indicator, texts)
+    }
+
+    #[test]
+    fn the_indicator_springs_to_the_choice_and_recolors_text_on_its_way() {
+        let ctx = egui::Context::default();
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light;
+        let style = Style::new(&theme);
+        let selected_color = style.selected.palette.text_color;
+        let (start, _) = indicator_frame(&ctx, &style, 0, 0.0);
+        let (end_target, _) = indicator_frame(&egui::Context::default(), &style, 2, 0.0);
+        let (mid, texts) = indicator_frame(&ctx, &style, 2, 0.05);
+        assert!(
+            mid.left() > start.left() && mid.left() < end_target.left(),
+            "{mid:?}"
+        );
+        // Selected-colored text is drawn only inside the indicator, and the rest of the
+        // labels keep the unselected color outside it.
+        let recolored: Vec<_> = texts
+            .iter()
+            .filter(|c| match &c.shape {
+                egui::Shape::Text(t) => t.override_text_color == Some(selected_color),
+                _ => false,
+            })
+            .collect();
+        assert!(!recolored.is_empty());
+        for c in &recolored {
+            assert!(
+                mid.expand(0.5).contains_rect(c.clip_rect),
+                "{:?} {mid:?}",
+                c.clip_rect
+            );
+        }
+        assert!(texts.iter().any(|c| c.clip_rect.left() >= mid.right() - 0.5
+            && match &c.shape {
+                egui::Shape::Text(t) => t.visual_bounding_rect().right() > mid.right(),
+                _ => false,
+            }));
+        // It comes to rest on the choice, never past the track's ends.
+        let mut time = 0.05;
+        let mut last = mid;
+        while time < 2.0 {
+            time += 1.0 / 60.0;
+            last = indicator_frame(&ctx, &style, 2, time).0;
+            assert!(last.right() <= end_target.right() + 0.01, "{last:?}");
+        }
+        assert_eq!(last, end_target);
+    }
+
+    #[test]
+    fn without_animation_the_indicator_moves_at_once() {
+        let ctx = egui::Context::default();
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light;
+        let style = Style::new(&theme).animation(None);
+        indicator_frame(&ctx, &style, 0, 0.0);
+        let (moved, _) = indicator_frame(&ctx, &style, 2, 0.01);
+        let (target, _) = indicator_frame(&egui::Context::default(), &style, 2, 0.0);
+        assert_eq!(moved, target);
     }
 }

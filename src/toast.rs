@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use web_time::{Duration, Instant};
 
+use crate::animation::{Spring, SpringState};
 use egui::accesskit::{Live, Role};
 use egui::{Align2, Area, Context, Frame, Id, LayerId, Order, Ui, Vec2};
 
@@ -47,13 +48,6 @@ pub struct Toast {
     pub message: String,
     pub created_at: Instant,
     pub duration: Duration,
-}
-
-/// 单个 Toast 堆叠位移的 Spring 状态
-#[derive(Clone)]
-struct SpringState {
-    pos: f32,
-    vel: f32,
 }
 
 const EXIT_DURATION: Duration = Duration::from_millis(300);
@@ -251,7 +245,7 @@ pub fn renderer(ui: &mut Ui, theme: &Theme) {
         return;
     }
 
-    // 限制 dt 最大值，避免卡帧时 spring 发生大幅跳变
+    // 限制 dt 最大值：卡了一帧时入场动画仍然从头播放，而不是直接跳到终点
     let dt = ctx.input(|i| i.unstable_dt).min(0.05);
 
     let is_top = matches!(
@@ -271,15 +265,12 @@ pub fn renderer(ui: &mut Ui, theme: &Theme) {
     let mut current_stack_y = 0.0_f32;
     let spacing = 12.0_f32;
 
-    // Spring 参数：
-    //   k = 200  —— 刚度，值越大弹得越快
-    //   c = 22   —— 阻尼，临界阻尼 ≈ 2*sqrt(200) ≈ 28.3
-    //              低于临界值时有回弹感；22 约为轻微欠阻尼，有一次明显弹跳
-    //   调节建议：
-    //     想要更弹  → 减小 c（如 16）
-    //     想要无弹跳 → c 接近 28~30
-    const SPRING_K: f32 = 200.0;
-    const SPRING_C: f32 = 22.0;
+    // 刚度 200、阻尼 22（临界阻尼约 28.3）：轻微欠阻尼，入场和让位时有一次轻微回弹。
+    const SPRING: Spring = Spring {
+        stiffness: 200.0,
+        damping: 22.0,
+        mass: 1.0,
+    };
 
     for (toast, exit_started_at) in &toasts {
         let elapsed = now.duration_since(toast.created_at).as_secs_f32();
@@ -301,42 +292,28 @@ pub fn renderer(ui: &mut Ui, theme: &Theme) {
             let slide_spring = manager
                 .spring_states
                 .entry(toast.id ^ 0xDEAD_BEEF) // 与堆叠 spring 区分 key
-                .or_insert_with(|| SpringState {
-                    pos: if is_top { -50.0 } else { 50.0 }, // 初始在屏幕外
-                    vel: 0.0,
-                });
+                .or_insert_with(|| SpringState::new(if is_top { -50.0 } else { 50.0 })); // 初始在屏幕外
 
-            // 入场结束后（elapsed > 0.6）不再需要继续积分，直接钳制为 0
+            // 入场结束后（elapsed > 0.6）不再需要继续计算，直接钳制为 0
             let slide_y = if elapsed < 0.6 {
-                let slide_target = 0.0_f32;
-                let force =
-                    -SPRING_K * (slide_spring.pos - slide_target) - SPRING_C * slide_spring.vel;
-                slide_spring.vel += force * dt;
-                slide_spring.pos += slide_spring.vel * dt;
-                slide_spring.pos
+                slide_spring.step(SPRING, 0.0, dt);
+                slide_spring.value
             } else {
-                slide_spring.pos = 0.0;
-                slide_spring.vel = 0.0;
+                *slide_spring = SpringState::new(0.0);
                 0.0
             };
 
             // ── 堆叠位移 Spring ───────────────────────────────────────────────
             // 目标 = 当前累计高度；spring 平滑地追踪它，新 Toast 插入时自然推开已有的
             let stack_target = current_stack_y;
-            let stack_spring =
-                manager
-                    .spring_states
-                    .entry(toast.id)
-                    .or_insert_with(|| SpringState {
-                        pos: stack_target, // 首帧直接落在目标位置，无需初始弹跳
-                        vel: 0.0,
-                    });
+            let stack_spring = manager
+                .spring_states
+                .entry(toast.id)
+                // 首帧直接落在目标位置，无需初始弹跳
+                .or_insert_with(|| SpringState::new(stack_target));
 
-            let force = -SPRING_K * (stack_spring.pos - stack_target) - SPRING_C * stack_spring.vel;
-            stack_spring.vel += force * dt;
-            stack_spring.pos += stack_spring.vel * dt;
-
-            let smooth_stack_y = stack_spring.pos;
+            stack_spring.step(SPRING, stack_target, dt);
+            let smooth_stack_y = stack_spring.value;
 
             // ── 合并偏移量 ─────────────────────────────────────────────────────
             let final_y_offset = if is_top {

@@ -9,7 +9,7 @@
 - `scroll_area::render` 和 `render_global` 现在返回 `egui::Response`（整个滚动区域的 response，包括外框），不再返回 `()`。它的 id 每帧相同，所以可以接收一次性请求：`scroll_area::scroll_to_bottom(ctx, response.id)` 在滚动区域下一次绘制时滚到底部。写成语句的调用不需要修改；当作 `()` 表达式使用的地方（比如 match 分支）需要在末尾加 `;`。
 - `scroll_area::Options` 新增 `stick_to_bottom: bool`（默认 `false`）。完整的结构体字面量需要加上它，或写 `..Default::default()`。开启后，内容变高时滚动区域在同一帧内跟随底部，直到用户往上滚动；里面的 `virtual_list` 会保持底部在视口内，不做锚定。滚动区域自己设置的偏移（包括 `Options::scroll_offset`）现在也会停掉 egui 的惯性滚动；以前快速滑动之后，惯性会把视口从这个位置带走。
 - `ecml::Value` 新增 `U64(u64)` 和 `Enum(&'static EnumInfo, usize)`，`ecml::ValueKind` 新增 `U64` 和 `Enum(&'static EnumInfo)`，两者现在都是 `#[non_exhaustive]`，以后再加值类型就不算破坏性变更。对它们的 `match` 需要加上 `_` 分支。
-- `button::Style` 新增 `font_weight: FontWeight`（默认 `FontWeight::Medium`），`slider::Style` 新增 `thumb_stroke: egui::Stroke`，`segmented_control::Style` 新增 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding`、`gap` 和 `animation_time`。写全字段的结构体字面量需要补上这些字段，或使用 `..Style::new(theme)`；穷尽解构模式需要列出它们或使用 `..`。
+- `button::Style` 新增 `font_weight: FontWeight`（默认 `FontWeight::Medium`），`slider::Style` 新增 `thumb_stroke: egui::Stroke`，`segmented_control::Style` 新增 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding`、`gap` 和 `animation`。写全字段的结构体字面量需要补上这些字段，或使用 `..Style::new(theme)`；穷尽解构模式需要列出它们或使用 `..`。
 
 ### 新功能
 
@@ -18,8 +18,9 @@
 - 新增 `link` 组件：`link::render(ui, text, href, style, options)` 绘制点击后打开 `href` 的文字，屏幕阅读器将其读作链接，带手型光标和焦点环。`link::Options::open` 接受 `Some(Target::SameTab)`（默认）、`Some(Target::NewTab)`（相当于 HTML 的 `target="_blank"`），或 `None`：不打开，由应用自己处理点击；按住修饰键点击时总是在新标签页打开。两种目标只在 Web 上有区别，原生应用都在系统浏览器中打开。`link::Style::new(theme)` 是带下划线的蓝色链接，`new_subtle(theme)` 是悬停才显示下划线的弱化链接，`link::Style::button(button::Style)` 让链接使用任意按钮外观；`underline` 取 `Underline::Always`、`Hover` 或 `Never`，`icon_right` 在文字后加图标。
 - `button::Style::font_weight` 设置按钮文字的字重，对应 builder `.font_weight(...)`。
 - `slider::Style::thumb_stroke` 是滑块圆点外圈的描边；ECML 模板中用 `thumb_stroke` 设置。
-- `segmented_control` 的选项画在一条底槽上，选中项的背景会滑动到用户点选的位置。`Style::new_color(theme, color)` 指定指示块的色阶；底槽由 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding` 和 `gap` 控制，每项都有同名 builder 和同名 ECML 样式。`animation_time`（默认 0.2 秒；`0.0` 表示立即移动）设置滑动时长。
+- `segmented_control` 的选项画在一条底槽上，选中项的背景会滑动到用户点选的位置。`Style::new_color(theme, color)` 指定指示块的色阶；底槽由 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding` 和 `gap` 控制，每项都有同名 builder 和同名 ECML 样式。`animation: Option<Spring>`（默认 `Some(Spring::SNAPPY)`；`None` 表示立即移动）设置滑动方式，有同名 builder；弹簧冲过头时指示块也不会超出底槽。选项文字只在指示块已经滑到的部分变成选中颜色，所以文字会随着指示块滑过而变色；屏幕阅读器会立即读到新的选中项。
 - `FontManager::set_y_offset_factor(family, factor)` 把某个字体族的字形下移字号的 `factor` 倍（负数为上移），在任何用到它的地方生效，不改变行高和布局。egui 按整行的行框居中，所以像 Noto Sans CJK 这样字母上方留白远多于下方的字体，在图标旁边会显得偏低；约 `-0.07` 能让 Noto Sans CJK 的大写字母居中。设为 `0.0` 取消偏移。
+- 新增 `animation` 模块（不需要 feature），提供弹簧动画。`Spring { stiffness, damping, mass }` 描述运动方式，预设有 `Spring::SMOOTH`（不回弹）、`SNAPPY`（轻微回弹，默认值）和 `BOUNCY`；`Spring::new(duration, bounce)` 和 SwiftUI、Motion 一样，用以秒为单位的稳定时长和 -1 到 1 的回弹程度来设置。`animation::animate(ctx, id, target, spring)` 返回这一帧的值，并把位置和速度保存在 egui 的内存里，用法类似 `Context::animate_value_with_time`：第一次调用时直接停在目标上，中途目标改变时保留当前速度，静止之前会持续请求重绘。`animate_pos2`、`animate_vec2` 和 `animate_rect` 对点、向量和矩形做同样的事。`SpringState { value, velocity }` 及其 `step(spring, target, dt)`、`is_at_rest(target)` 用于把同样的运动保存在自己的状态里。运动按解析解精确计算，在任何帧率下都一样。Toast 的滑入和重新堆叠改用它，参数保持不变（刚度 200、阻尼 22）。
 
 ### 外观变更
 
