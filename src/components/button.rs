@@ -2,7 +2,8 @@ use super::focus;
 use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
 
 use crate::{
-    consts::FONT_MANAGER,
+    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
+    font::weight::FontWeight,
     theme::{ButtonPalette, ButtonSize, ButtonVariant, Color, Theme},
 };
 
@@ -21,6 +22,8 @@ pub struct Style {
     pub height: f32,
     pub corner_radius: CornerRadius,
     pub text_size: f32,
+    /// The text's weight; `Medium` by default.
+    pub font_weight: FontWeight,
     pub icon_size: f32,
     pub palette: ButtonPalette,
     pub icon_left: ButtonIcon,
@@ -55,7 +58,7 @@ impl Style {
                 theme.button.xs.padding,
                 theme.button.xs.text_size,
                 theme.button.xs.icon_size,
-                CornerRadius::same(theme.corner_radius.xxs as u8),
+                CornerRadius::same(theme.corner_radius.md as u8),
                 theme.button.xs.gap,
             ),
             ButtonSize::Sm => (
@@ -63,7 +66,7 @@ impl Style {
                 theme.button.sm.padding,
                 theme.button.sm.text_size,
                 theme.button.sm.icon_size,
-                CornerRadius::same(theme.corner_radius.xs as u8),
+                CornerRadius::same(theme.corner_radius.md as u8),
                 theme.button.sm.gap,
             ),
             ButtonSize::Md => (
@@ -71,7 +74,7 @@ impl Style {
                 theme.button.md.padding,
                 theme.button.md.text_size,
                 theme.button.md.icon_size,
-                CornerRadius::same(theme.corner_radius.md as u8),
+                CornerRadius::same(theme.corner_radius.lg as u8),
                 theme.button.md.gap,
             ),
             ButtonSize::Lg => (
@@ -79,7 +82,7 @@ impl Style {
                 theme.button.lg.padding,
                 theme.button.lg.text_size,
                 theme.button.lg.icon_size,
-                CornerRadius::same(theme.corner_radius.md as u8),
+                CornerRadius::same(theme.corner_radius.lg as u8),
                 theme.button.lg.gap,
             ),
         };
@@ -89,6 +92,7 @@ impl Style {
             height,
             padding_x,
             text_size,
+            font_weight: FontWeight::Medium,
             icon_size,
             corner_radius,
             palette,
@@ -472,6 +476,11 @@ impl Style {
         self
     }
 
+    pub fn font_weight(mut self, font_weight: FontWeight) -> Self {
+        self.font_weight = font_weight;
+        self
+    }
+
     pub fn icon_size(mut self, icon_size: f32) -> Self {
         self.icon_size = icon_size;
         self
@@ -588,7 +597,12 @@ pub(super) fn draw(
     };
 
     let galley = {
-        let font_family = FONT_MANAGER.default_egui_font_family(ui.ctx());
+        let font_family = FONT_MANAGER.get_egui_font_family(
+            ui.ctx(),
+            DEFAULT_FONT_FAMILY_ALIAS,
+            style.font_weight,
+            false,
+        );
         let font_id = egui::FontId::new(style.text_size, font_family);
 
         let full_galley =
@@ -776,30 +790,30 @@ pub fn match_button_palette(
             ButtonVariant::Solid => ButtonPalette {
                 normal_bg: theme.colors.fg.base,
                 hover_bg: theme.colors.fg.base.gamma_multiply(0.8),
-                active_bg: theme.colors.fg.base.gamma_multiply(1.2),
+                active_bg: theme.colors.fg.base.gamma_multiply(0.7),
                 text_color: theme.colors.bg.base,
                 stroke: Stroke::NONE,
             },
-            // A light gray tint with foreground text, like a colored surface button
-            // (`Color::to_button_palette`), so it never reads as disabled.
+            // A muted gray fill with foreground text, like shadcn/ui's secondary button.
             ButtonVariant::Surface => ButtonPalette {
                 normal_bg: theme.colors.gray.l0,
                 hover_bg: theme.colors.gray.l1,
                 active_bg: theme.colors.gray.l2,
                 text_color: theme.colors.fg.base,
-                stroke: Stroke::new(1.0_f32, theme.colors.gray.l1),
+                stroke: Stroke::NONE,
             },
+            // The page's background inside a quiet border, muted on hover.
             ButtonVariant::Outline => ButtonPalette {
-                normal_bg: Color32::TRANSPARENT,
-                hover_bg: theme.colors.fg.base.gamma_multiply(0.1),
-                active_bg: theme.colors.fg.base.gamma_multiply(0.2),
+                normal_bg: theme.colors.bg.base,
+                hover_bg: theme.colors.gray.l0,
+                active_bg: theme.colors.gray.l1,
                 text_color: theme.colors.fg.base,
-                stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.4)),
+                stroke: Stroke::new(1.0_f32, theme.colors.gray.l2),
             },
             ButtonVariant::Ghost => ButtonPalette {
                 normal_bg: Color32::TRANSPARENT,
-                hover_bg: theme.colors.fg.base.gamma_multiply(0.2),
-                active_bg: theme.colors.fg.base.gamma_multiply(0.4),
+                hover_bg: theme.colors.gray.l0,
+                active_bg: theme.colors.gray.l1,
                 text_color: theme.colors.fg.base,
                 stroke: Stroke::NONE,
             },

@@ -143,7 +143,7 @@ impl Color {
                 text_color: self.normal(),
                 hover_bg: self.l1,
                 active_bg: self.l2,
-                stroke: Stroke::new(1.0_f32, self.l1),
+                stroke: Stroke::NONE,
             },
             ButtonVariant::Outline => ButtonPalette {
                 normal_bg: Color32::TRANSPARENT,
