@@ -9,20 +9,31 @@
 - `scroll_area::render` 和 `render_global` 现在返回 `egui::Response`（整个滚动区域的 response，包括外框），不再返回 `()`。它的 id 每帧相同，所以可以接收一次性请求：`scroll_area::scroll_to_bottom(ctx, response.id)` 在滚动区域下一次绘制时滚到底部。写成语句的调用不需要修改；当作 `()` 表达式使用的地方（比如 match 分支）需要在末尾加 `;`。
 - `scroll_area::Options` 新增 `stick_to_bottom: bool`（默认 `false`）。完整的结构体字面量需要加上它，或写 `..Default::default()`。开启后，内容变高时滚动区域在同一帧内跟随底部，直到用户往上滚动；里面的 `virtual_list` 会保持底部在视口内，不做锚定。滚动区域自己设置的偏移（包括 `Options::scroll_offset`）现在也会停掉 egui 的惯性滚动；以前快速滑动之后，惯性会把视口从这个位置带走。
 - `ecml::Value` 新增 `U64(u64)` 和 `Enum(&'static EnumInfo, usize)`，`ecml::ValueKind` 新增 `U64` 和 `Enum(&'static EnumInfo)`，两者现在都是 `#[non_exhaustive]`，以后再加值类型就不算破坏性变更。对它们的 `match` 需要加上 `_` 分支。
+- `button::Style` 新增 `font_weight: FontWeight`（默认 `FontWeight::Medium`），`slider::Style` 新增 `thumb_stroke: egui::Stroke`，`segmented_control::Style` 新增 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding`、`gap` 和 `animation_time`。写全字段的结构体字面量需要补上这些字段，或使用 `..Style::new(theme)`；穷尽解构模式需要列出它们或使用 `..`。
 
 ### 新功能
 
 - 新增 `markdown` feature（包含在 `full` 中），提供 `markdown` 模块，用主题和现有组件绘制 Markdown 文档。`Doc::parse(source, ParseOptions)` 解析 CommonMark 以及 GitHub 的表格、任务列表、删除线和提示块（`> [!NOTE]` 等），可选的 `key: value` 形式的 front matter，以及代码取自 `ParseOptions::include` 的 ```` ```rust file=PATH ```` 代码块。`Doc::headings()` 列出所有标题及 GitHub 风格的 slug。`markdown::render(ui, id_salt, &doc, Style::new(theme), Options::default(), map)` 负责绘制；每个块级元素（`Element::Heading`、`CodeBlock`、`BlockQuote` 等）先交给 `map`，它返回是否已经画了这个元素，类似 MDX 的 `components`；`Children::show` 绘制元素包含的内容。点击链接会写入 `Response::clicked_link`；`Options::open_anchors` 让 `#slug` 链接滚动到对应标题（与 `markdown::scroll_to_heading` 相同），`Options::open_urls`（`Option<link::Target>`，默认 `Some(Target::SameTab)`）打开其他链接，设为 `None` 时交给应用处理。链接的颜色和下划线来自 `Style::link`（一个 `link::Style`）；比文档宽的代码块和表格在本库的 `scroll_area` 中横向滚动，样式来自 `Style::scroll_area`。详见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
 
 - 新增 `link` 组件：`link::render(ui, text, href, style, options)` 绘制点击后打开 `href` 的文字，屏幕阅读器将其读作链接，带手型光标和焦点环。`link::Options::open` 接受 `Some(Target::SameTab)`（默认）、`Some(Target::NewTab)`（相当于 HTML 的 `target="_blank"`），或 `None`：不打开，由应用自己处理点击；按住修饰键点击时总是在新标签页打开。两种目标只在 Web 上有区别，原生应用都在系统浏览器中打开。`link::Style::new(theme)` 是带下划线的蓝色链接，`new_subtle(theme)` 是悬停才显示下划线的弱化链接，`link::Style::button(button::Style)` 让链接使用任意按钮外观；`underline` 取 `Underline::Always`、`Hover` 或 `Never`，`icon_right` 在文字后加图标。
+- `button::Style::font_weight` 设置按钮文字的字重，对应 builder `.font_weight(...)`。
+- `slider::Style::thumb_stroke` 是滑块圆点外圈的描边；ECML 模板中用 `thumb_stroke` 设置。
+- `segmented_control` 的选项画在一条底槽上，选中项的背景会滑动到用户点选的位置。`Style::new_color(theme, color)` 指定指示块的色阶；底槽由 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding` 和 `gap` 控制，每项都有同名 builder 和同名 ECML 样式。`animation_time`（默认 0.2 秒；`0.0` 表示立即移动）设置滑动时长。
 
 ### 外观变更
 
-以下变更只影响组件的默认外观，应用自己设置的 `Style` 字段或主题 token 仍然优先。
+以下变更只影响组件的默认外观，应用自己设置的 `Style` 字段或主题 token 仍然优先。整体上，亮色和暗色模式的默认样式都向 shadcn/ui 的 “nova” 风格靠拢：中性灰、细边框、圆角，只有浮层才有柔和的阴影。
 
-- `slider::Style::new` 的轨道改为 6 点粗（`track_height`，原先是 4），并且和 `progress` 一样铺满整个宽度，所以同宽的滑块和进度条可以对齐。滑块圆点仍然完整显示在控件内，在两端时会盖住轨道的圆角端点。
-- `examples/theme.json` 中按钮的默认图标改为与文字大小接近：`md` 按钮的图标为 16 点（原先 20），`lg` 为 18 点（原先 26），`xs` 和 `sm` 不变。`icon_button` 读取同样的 token，所以它的图标也会变小。自定义主题保留原来的 `icon_size`；如需一致，把 `button.md.icon_size` 设为 16、`button.lg.icon_size` 设为 18。
-- 不带颜色的 `Surface` 按钮和图标按钮改为浅灰底（`gray.l0`）、前景色文字（`fg.base`）和 `gray.l1` 细边框，悬停（`gray.l1`）和按下（`gray.l2`）时加深，与带颜色的 surface 按钮一致。原先是 70% 不透明度的深色底配背景色文字，看起来像被禁用。
+- `examples/theme.json` 的主题 token：`corner_radius.lg` 改为 10（原先 12），`xl` 改为 14（原先 16）。按钮 `xs` 到 `lg` 的高度为 24、28、32、36 点（原先 18、24、32、40），图标更小（10、12、14、16 点；原先 10、14、20、26），内边距也更小。自定义主题保留原值；如需一致，复制 `button` 和 `corner_radius` 两段。
+- 按钮和图标按钮的圆角：`xs`、`sm` 用 `corner_radius.md`，`md`、`lg` 用 `lg`，文字改为中等字重。不带颜色时，outline 按钮为背景色填充加 `gray.l2` 边框，ghost 按钮悬停时为灰底，`Surface` 按钮为浅灰底（`gray.l0`）、无边框，悬停和按下时加深。原先不带颜色的 `Surface` 按钮是 70% 不透明度的深色底配背景色文字。
+- `progress` 高 4 点（原先 6），底槽为 `gray.l1`。`slider` 轨道保持 4 点，颜色改为 `gray.l1`，并和 `progress` 一样铺满整个宽度；圆点为背景色加 1.5 点 primary 色外圈，悬停时有柔和光晕。
+- `segmented_control` 的选项放在 `gray.l0` 底槽上，选中项是会滑动的 primary 色块；见新功能。
+- `text_edit` 和 `select` 的 `xs` 到 `lg` 高度为 24、28、32、36 点，透明填充、`gray.l2` 边框，占位文字为弱化色。`select` 的菜单改为浮层样式：背景色填充、`gray.l1` 细边框、`corner_radius.lg` 和柔和阴影，选项悬停时为 `gray.l0`，勾选标记用文字颜色。
+- `switch` 为 32 × 18 点（`md`；`sm` 24 × 14，`lg` 40 × 22），关闭时为灰色。复选框边框为 `gray.l4`。
+- `card` 为 `gray.l1` 细边框、无阴影，`sm`、`md`、`lg` 的内边距为 12、16、24 点。`dialog` 和 `drawer` 的阴影更大更柔和，内边距 16 点，遮罩更浅；`drawer` 不再有边框。`window` 标题栏为 `gray.l0`，圆角为 `corner_radius.lg`。
+- `tooltip`、`menu_button`、`icon_menu_button` 和 `color_picker` 的菜单与 `select` 使用同一种浮层框。Toast 为 `corner_radius.lg`、细边框、浮层阴影和 16 点图标。
+- `accordion` 标题改为中等字重并加高，`avatar` 为 `gray.l1` 底配 `fg.subtle` 文字，`navigation` 项高 32 点、选中背景为 `gray.l1`，`field` 标签改为中等字重。
+- `calendar` 用前景色表示选中，用 `gray.l1` 表示区间，今天用 `gray.l2` 描边标出。
 - Markdown 表格改为圆角外框（`Style::table_corner_radius`）、灰底表头（`table_header_fill`）及其下方的分隔线，行之间用细线（`table_row_stroke`）代替 egui 的斑马纹，线条贯穿整个表格宽度。单元格留白由 `table_cell_padding` 控制（默认左右 12 点、上下 8 点）。`table_stroke` 改为 `gray.l2`（原先是 `gray.l3`）。
 
 ### ECML 行为变更

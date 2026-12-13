@@ -519,9 +519,9 @@ define Props { ..BadgeProps, count: u64 }
 - 每个组件开放哪些字段在 `src/ecml/style.rs` 中显式列出，`ecml::style_attributes(tag)` 返回该列表；Rust 新增的字段要加到这里才会开放。有意不开放的：`focus_ring`，由主题统一设置以保证无障碍；select 的 `popup_align`；`Frame::shadow`；text 的 `underline` 和 `strikethrough`，保持 bool；以及标签已用同名属性按其他规则接受的字段，如 button 的 `width`、`icon_left`、`variant`。
 - 各标签接受的字段：
   - frame：`Frame` 的全部字段，基于 `Frame::new()`；card、field、dialog 和 drawer：`frame.*`；scroll_area：`outer_frame.*` 和 `inner_frame.*`（内容的边距是 `inner_frame.inner_margin`）；
-  - button：`padding_x`、`height`、`corner_radius`、`text_size`、`icon_size`、`gap`、`content_align` 和 `palette.*`（`normal_bg`、`hover_bg`、`active_bg`、`text_color`、`stroke`）；icon_button：`width`、`height`、`icon_size`、`corner_radius`、`palette.*`；segmented_control：`selected.*` 和 `unselected.*`，各是一套 button 的字段；
+  - button：`padding_x`、`height`、`corner_radius`、`text_size`、`icon_size`、`gap`、`content_align` 和 `palette.*`（`normal_bg`、`hover_bg`、`active_bg`、`text_color`、`stroke`）；icon_button：`width`、`height`、`icon_size`、`corner_radius`、`palette.*`；segmented_control：`selected.*` 和 `unselected.*`（各是一套 button 的字段）、`track_fill`、`track_stroke`、`track_corner_radius`、`track_padding` 和 `gap`；
   - text_edit：`padding_x`、`height`、`corner_radius`、`text_size`、`palette.*`（`InputPalette`：`normal_bg`、`hover_bg`、`focus_bg`、`text_color`、`placeholder_color`、`border_stroke`、`hover_stroke`、`focus_stroke`、`invalid_stroke`）和 `password_toggle_style.*`（一套 icon_button 的字段）；select：`height`、`padding_x`、`corner_radius`、`text_size`、`icon_size`、`gap`、`palette.*`（`InputPalette`，弹层打开视为聚焦）、`arrow_icon_size`、`arrow_icon_color`、`popup_gap` 和 `popup_frame.*`；
-  - avatar：`bg_color`、`text_color`；progress：`track_color`、`fill_color`；slider：`height`、`track_height`、`thumb_radius`、`track_color`、`fill_color`、`thumb_color`；switch：`height`、`width`、`on_bg`、`off_bg`、`knob_color`；checkbox：`box_size`、`corner_radius`、`checked_bg`、`border_color`、`check_color`、`gap`。
+  - avatar：`bg_color`、`text_color`；progress：`track_color`、`fill_color`；slider：`height`、`track_height`、`thumb_radius`、`track_color`、`fill_color`、`thumb_color`、`thumb_stroke`；switch：`height`、`width`、`on_bg`、`off_bg`、`knob_color`；checkbox：`box_size`、`corner_radius`、`checked_bg`、`border_color`、`check_color`、`gap`。
 - Style 字段不是样式表，只作用于所写的元素。复用请封装成组件（见“动态样式”），应用级的默认值放在 `Theme` 里。
 
 ## 数值

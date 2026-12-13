@@ -1039,7 +1039,8 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     `gap`, `content_align` and `palette.*` (`normal_bg`, `hover_bg`, `active_bg`,
     `text_color`, `stroke`); icon_button: `width`, `height`, `icon_size`,
     `corner_radius`, `palette.*`; segmented_control: `selected.*` and
-    `unselected.*`, each a button's;
+    `unselected.*`, each a button's, `track_fill`, `track_stroke`,
+    `track_corner_radius`, `track_padding` and `gap`;
   - text_edit: `padding_x`, `height`, `corner_radius`, `text_size`, `palette.*`
     (`InputPalette`: `normal_bg`, `hover_bg`, `focus_bg`, `text_color`,
     `placeholder_color`, `border_stroke`, `hover_stroke`, `focus_stroke`,
@@ -1048,7 +1049,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     `palette.*` (an `InputPalette`, where focus is the open popup),
     `arrow_icon_size`, `arrow_icon_color`, `popup_gap` and `popup_frame.*`;
   - avatar: `bg_color`, `text_color`; progress: `track_color`, `fill_color`; slider: `height`, `track_height`,
-    `thumb_radius`, `track_color`, `fill_color`, `thumb_color`; switch: `height`,
+    `thumb_radius`, `track_color`, `fill_color`, `thumb_color`, `thumb_stroke`; switch: `height`,
     `width`, `on_bg`, `off_bg`, `knob_color`; checkbox: `box_size`,
     `corner_radius`, `checked_bg`, `border_color`, `check_color`, `gap`.
 - Style fields are not a style sheet: they style one element. Reuse them through
