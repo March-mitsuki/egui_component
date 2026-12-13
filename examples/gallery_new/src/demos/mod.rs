@@ -1,150 +1,159 @@
-//! The live demos pages show with `<x-demo of="Component::Button" />`: the demo drawn by
-//! Rust, its Rust source, and the same UI in ECML, in one card with tabs.
-mod button;
-
+//! The live demos pages show with `<x-demo of="Component::Button" />`: a canvas that
+//! draws the demo, and under it the Rust function that drew it, read from the same file.
+//!
+//! A demo module lists its examples in `EXAMPLES`; a page picks one with
+//! `example="sizes"`, and `preview` by default. Each example is a plain function, so the
+//! code under the canvas is exactly the code that drew it.
 use crate::{i18n::Locale, pages::Component, shell};
-use eframe::egui::{self, CornerRadius, Margin, Stroke};
-use egui_component::{
-    components::{button as button_component, segmented_control, text},
-    theme::Theme,
-};
+use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke};
+use egui_component::{components::button as button_component, theme::Theme};
 
-/// What a demo draws, and the sources its tabs show.
-struct Demo {
-    preview: fn(&mut egui::Ui, &Theme),
-    rust: &'static str,
-    ecml: &'static str,
+/// Draws one example.
+pub type Draw = fn(&mut egui::Ui, &Theme);
+
+macro_rules! demos {
+    ($($component:ident => $module:ident),* $(,)?) => {
+        $(mod $module;)*
+        /// The examples of `component` and the source file they are read from.
+        fn examples(component: Component) -> (&'static [(&'static str, Draw)], &'static str) {
+            match component {
+                $(Component::$component => (
+                    $module::EXAMPLES,
+                    include_str!(concat!(stringify!($module), ".rs")),
+                ),)*
+            }
+        }
+    };
 }
 
-fn demo(component: Component) -> Demo {
-    match component {
-        Component::Button => Demo {
-            preview: button::preview,
-            rust: include_str!("button.rs"),
-            ecml: include_str!("../../content/demos/button.ecml"),
-        },
-    }
+demos! {
+    Accordion => accordion,
+    Avatar => avatar,
+    Button => button,
+    Calendar => calendar,
+    Card => card,
+    Checkbox => checkbox,
+    Code => code,
+    ColorPicker => color_picker,
+    DatePicker => date_picker,
+    Dialog => dialog,
+    Divider => divider,
+    Drawer => drawer,
+    Field => field,
+    Icon => icon,
+    IconButton => icon_button,
+    IconMenuButton => icon_menu_button,
+    Link => link,
+    MenuButton => menu_button,
+    Navigation => navigation,
+    Progress => progress,
+    ScrollArea => scroll_area,
+    SegmentedControl => segmented_control,
+    Select => select,
+    Separator => separator,
+    Slider => slider,
+    Switch => switch,
+    Text => text,
+    TextEdit => text_edit,
+    Toast => toast,
+    Tooltip => tooltip,
+    VirtualList => virtual_list,
+    Window => window,
 }
 
-#[derive(Clone, Copy, Default, PartialEq)]
-enum Tab {
-    #[default]
-    Preview,
-    Rust,
-    Ecml,
+/// Keeps a demo's value between frames, as an app would keep it in its own state.
+pub fn with_state<T, R>(
+    ui: &mut egui::Ui,
+    initial: T,
+    f: impl FnOnce(&mut egui::Ui, &mut T) -> R,
+) -> R
+where
+    T: Clone + Send + Sync + 'static,
+{
+    // The next widget's automatic ID: stable from frame to frame and unique per call.
+    let id = ui.next_auto_id().with("demo-state");
+    let mut value = ui.data_mut(|d| d.get_temp_mut_or_insert_with(id, || initial).clone());
+    let r = f(ui, &mut value);
+    ui.data_mut(|d| d.insert_temp(id, value));
+    r
 }
+
+/// The function `name` in `file`, from `pub fn name(` to its closing brace.
+fn function_source(file: &'static str, name: &str) -> Option<&'static str> {
+    let head = format!("pub fn {name}(");
+    let start = file
+        .match_indices(&head)
+        .map(|(i, _)| i)
+        .find(|i| *i == 0 || file.as_bytes()[i - 1] == b'\n')?;
+    let end = file[start..].find("\n}\n")? + start + 2;
+    Some(&file[start..end])
+}
+
+/// Lines of code shown before "View code".
+const COLLAPSED_LINES: usize = 10;
 
 pub fn show(
     ui: &mut egui::Ui,
     theme: &Theme,
     locale: Locale,
     component: Component,
+    example: Option<&str>,
     id: egui::Id,
 ) -> egui::Response {
-    let demo = demo(component);
-    let tab_id = id.with("tab");
-    let mut tab: Tab = ui.data(|d| d.get_temp(tab_id)).unwrap_or_default();
+    let (list, file) = examples(component);
+    let name = example.unwrap_or("preview");
+    let found = list.iter().find(|(n, _)| *n == name);
+    let source = function_source(file, name);
+    let (Some((_, draw)), Some(source)) = (found, source) else {
+        return ui.colored_label(
+            theme.colors.red.l6,
+            format!("No example `{name}` for {component:?}"),
+        );
+    };
     let line = shell::line(theme);
+    let radius = theme.corner_radius.xl as u8;
     egui::Frame::NONE
         .stroke(Stroke::new(1.0, line))
-        .corner_radius(CornerRadius::same(16))
+        .corner_radius(CornerRadius::same(radius))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
-            egui::Frame::NONE
-                .fill(theme.colors.bg.subtle)
-                .corner_radius(CornerRadius {
-                    nw: 16,
-                    ne: 16,
-                    sw: 0,
-                    se: 0,
-                })
-                .inner_margin(Margin::same(6))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        let mut style = segmented_control::Style::new(theme);
-                        style.selected = button_component::Style::new_outline_sm(theme);
-                        style.unselected = button_component::Style::new_ghost_sm(theme);
-                        let choices = [
-                            (Tab::Preview, locale.text("demo:preview")),
-                            (Tab::Rust, "Rust"),
-                            (Tab::Ecml, "ECML"),
-                        ];
-                        if segmented_control::render(
-                            ui,
-                            &mut tab,
-                            &choices,
-                            style,
-                            Default::default(),
-                        )
-                        .changed()
-                        {
-                            ui.data_mut(|d| d.insert_temp(tab_id, tab));
-                        }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            match tab {
-                                Tab::Preview => {
-                                    text::render(
-                                        ui,
-                                        locale.text("demo:live"),
-                                        text::Style::new(theme)
-                                            .size(12.0)
-                                            .color(theme.colors.fg.subtle),
-                                        text::Options::default().selectable(false),
-                                    );
-                                }
-                                Tab::Rust => {
-                                    shell::copy_button(
-                                        ui,
-                                        theme,
-                                        locale,
-                                        demo.rust,
-                                        id.with("rust"),
-                                    );
-                                }
-                                Tab::Ecml => {
-                                    shell::copy_button(
-                                        ui,
-                                        theme,
-                                        locale,
-                                        demo.ecml,
-                                        id.with("ecml"),
-                                    );
-                                }
-                            }
-                        });
-                    });
-                });
+            canvas(ui, theme, id, *draw);
             let rect = ui.min_rect();
             ui.painter()
                 .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, line));
-            match tab {
-                Tab::Preview => preview(ui, theme, id, demo.preview),
-                Tab::Rust => shell::code_body(ui, theme, "rs", demo.rust, id.with("rust")),
-                Tab::Ecml => shell::code_body(ui, theme, "html", demo.ecml, id.with("ecml")),
-            }
+            code_panel(ui, theme, locale, source, id, radius);
         })
         .response
 }
 
-/// The demo on a dotted ground, centered by the width it took on the last frame.
-fn preview(ui: &mut egui::Ui, theme: &Theme, id: egui::Id, draw: fn(&mut egui::Ui, &Theme)) {
+/// The demo on a dotted ground, centered by the size it took on the last frame.
+fn canvas(ui: &mut egui::Ui, theme: &Theme, id: egui::Id, draw: Draw) {
+    const MIN_HEIGHT: f32 = 120.0;
     let dots = ui.painter().add(egui::Shape::Noop);
-    let width_id = id.with("width");
+    let size_id = id.with("size");
     let frame = egui::Frame::NONE
-        .inner_margin(Margin::symmetric(32, 44))
+        .inner_margin(Margin::symmetric(32, 40))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            ui.set_min_height(MIN_HEIGHT);
             let available = ui.available_width();
-            let width = ui
-                .data(|d| d.get_temp::<f32>(width_id))
-                .unwrap_or(available);
+            let last = ui
+                .data(|d| d.get_temp::<egui::Vec2>(size_id))
+                .unwrap_or(egui::vec2(available, MIN_HEIGHT));
+            ui.add_space(((MIN_HEIGHT - last.y) / 2.0).max(0.0));
             ui.horizontal(|ui| {
-                ui.add_space(((available - width) / 2.0).max(0.0));
-                let drawn = ui.vertical(|ui| draw(ui, theme)).response.rect.width();
-                if (drawn - width).abs() > 0.5 {
-                    ui.data_mut(|d| d.insert_temp(width_id, drawn));
+                ui.add_space(((available - last.x) / 2.0).max(0.0));
+                let drawn = ui
+                    .vertical(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                        draw(ui, theme)
+                    })
+                    .response
+                    .rect
+                    .size();
+                if (drawn - last).length() > 0.5 {
+                    ui.data_mut(|d| d.insert_temp(size_id, drawn));
                     ui.ctx().request_repaint();
                 }
             });
@@ -163,4 +172,155 @@ fn preview(ui: &mut egui::Ui, theme: &Theme, id: egui::Id, draw: fn(&mut egui::U
         y += step;
     }
     ui.painter().set(dots, egui::Shape::Vec(shapes));
+}
+
+/// The example's code on a muted ground: the first lines under a fade with "View code",
+/// or all of it, and a Copy button in the corner.
+fn code_panel(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    locale: Locale,
+    source: &str,
+    id: egui::Id,
+    radius: u8,
+) {
+    let open_id = id.with("code-open");
+    let mut open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+    let long = source.lines().count() > COLLAPSED_LINES + 2;
+    let shown: String = if open || !long {
+        source.to_owned()
+    } else {
+        source
+            .lines()
+            .take(COLLAPSED_LINES)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let fill = theme.colors.bg.subtle;
+    let bottom_corners = CornerRadius {
+        nw: 0,
+        ne: 0,
+        sw: radius,
+        se: radius,
+    };
+    let frame = egui::Frame::NONE
+        .fill(fill)
+        .corner_radius(bottom_corners)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            shell::code_body(ui, theme, "rs", &shown, id.with("code"));
+            if long && open {
+                ui.vertical_centered(|ui| {
+                    if button_component::render(
+                        ui,
+                        locale.text("demo:hideCode"),
+                        button_component::Style::new_ghost_sm(theme),
+                        Default::default(),
+                    )
+                    .clicked()
+                    {
+                        open = false;
+                    }
+                    ui.add_space(12.0);
+                });
+            }
+        });
+    let rect = frame.response.rect;
+    if long && !open {
+        // Fade the last lines into the ground, with the button over the fade.
+        let fade = egui::Rect::from_min_max(
+            egui::pos2(rect.left(), rect.bottom() - 96.0),
+            egui::pos2(rect.right(), rect.bottom() - 24.0),
+        );
+        let mut mesh = egui::Mesh::default();
+        let clear = Color32::from_rgba_unmultiplied(fill.r(), fill.g(), fill.b(), 0);
+        mesh.colored_vertex(fade.left_top(), clear);
+        mesh.colored_vertex(fade.right_top(), clear);
+        mesh.colored_vertex(fade.left_bottom(), fill);
+        mesh.colored_vertex(fade.right_bottom(), fill);
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(1, 2, 3);
+        ui.painter().add(mesh);
+        let solid = egui::Rect::from_min_max(fade.left_bottom(), rect.right_bottom());
+        ui.painter().rect_filled(solid, bottom_corners, fill);
+        let at = egui::Rect::from_center_size(
+            egui::pos2(rect.center().x, rect.bottom() - 32.0),
+            egui::vec2(rect.width(), theme.button.sm.size),
+        );
+        let clicked = ui
+            .scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(at)
+                    .layout(egui::Layout::top_down(egui::Align::Center)),
+                |ui| {
+                    button_component::render(
+                        ui,
+                        locale.text("demo:viewCode"),
+                        button_component::Style::new_outline_sm(theme),
+                        Default::default(),
+                    )
+                    .clicked()
+                },
+            )
+            .inner;
+        if clicked {
+            open = true;
+        }
+    }
+    let corner = egui::Rect::from_min_max(
+        egui::pos2(rect.left(), rect.top() + 8.0),
+        egui::pos2(rect.right() - 8.0, rect.top() + 8.0 + theme.button.sm.size),
+    );
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(corner)
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        |ui| {
+            shell::copy_button(ui, theme, locale, source, id.with("copy"));
+        },
+    );
+    ui.data_mut(|d| d.insert_temp(open_id, open));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_example_has_preview_and_source() {
+        for &component in Component::ALL {
+            let (examples, file) = examples(component);
+            assert_eq!(
+                examples.first().map(|(name, _)| *name),
+                Some("preview"),
+                "{component:?}"
+            );
+            for (name, _) in examples {
+                assert!(
+                    function_source(file, name).is_some(),
+                    "{component:?}::{name} has no source"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_example_draws_in_both_modes() {
+        let ui_theme = crate::theme();
+        for theme in [&ui_theme.light, &ui_theme.dark] {
+            let ctx = egui::Context::default();
+            egui_extras::install_image_loaders(&ctx);
+            // Two frames: the second runs with the state the first stored.
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(Default::default(), |ui| {
+                    for &component in Component::ALL {
+                        for (name, draw) in examples(component).0 {
+                            ui.push_id((component.slug(), *name), |ui| draw(ui, theme));
+                        }
+                    }
+                });
+                output.textures_delta.clear();
+            }
+        }
+    }
 }

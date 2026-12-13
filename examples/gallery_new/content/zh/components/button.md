@@ -5,6 +5,24 @@ description: 触发一个操作。四种变体、三种尺寸，支持禁用和�
 
 <x-demo of="Component::Button" />
 
+## 尺寸
+
+从 `xs` 到 `lg` 四种尺寸，高度与同尺寸的输入框和选择器一致。
+
+<x-demo of="Component::Button" example="sizes" />
+
+## 带图标
+
+图标可以放在文字任意一侧。
+
+<x-demo of="Component::Button" example="icons" />
+
+## 状态
+
+禁用和加载状态来自 `Options`，同一个 `Style` 适用于所有状态。
+
+<x-demo of="Component::Button" example="states" />
+
 ## 变体
 
 每种变体都有 `sm`、`md`、`lg` 三个尺寸的预设，颜色取自主题的 primary 色阶。
@@ -24,11 +42,3 @@ let quiet = button::Style::new_ghost_sm(theme);
 | --- | --- | --- |
 | `state` | `ButtonState` | `None`、`Disable` 或 `Loading` |
 | `aria_label` | `Option<&str>` | 屏幕阅读器读出的名称，默认用按钮文字 |
-
-## 在 ECML 中
-
-`<button>` 用属性表达同样的选项：`variant`、`size`、`disabled` 和 `loading`，处理函数写在 `@click` 上。
-
-```html
-<button variant="outline" :disabled="!dirty" @click="save">Save</button>
-```

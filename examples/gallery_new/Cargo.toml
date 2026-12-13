@@ -15,7 +15,7 @@ path = "src/main.rs"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ehttp = { version = "0.7", features = ["streaming"] }
-egui_component = { path = "../..", features = ["code", "ecml", "markdown", "lucide_icon"] }
+egui_component = { path = "../..", features = ["calendar", "code", "ecml", "markdown", "lucide_icon"] }
 egui_component_router = { path = "../../router" }
 egui_extras = { version = "0.37", features = ["syntect", "all_loaders"] }
 log = "0.4"

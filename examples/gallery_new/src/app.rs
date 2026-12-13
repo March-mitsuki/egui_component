@@ -32,6 +32,8 @@ pub struct GalleryApp {
     page_top: f32,
     /// Whether the URL was canonicalized, on the first frame.
     canonical: bool,
+    /// Whether the color mode was taken from the system's, on the first frame.
+    system_mode: bool,
     error: Option<String>,
 }
 
@@ -51,6 +53,7 @@ impl GalleryApp {
             to_top: true,
             page_top: 0.0,
             canonical: false,
+            system_mode: false,
             error: None,
         })
     }
@@ -64,6 +67,12 @@ impl GalleryApp {
         if ui.ctx().input(|i| i.viewport().close_requested()) {
             // Prevents a crash report from the macOS touch bar.
             std::process::exit(0);
+        }
+        if !self.system_mode {
+            // Starts in the system's color mode, such as a browser's
+            // `prefers-color-scheme`; the header's button switches it after that.
+            self.system_mode = true;
+            self.dark = ui.ctx().system_theme() == Some(egui::Theme::Dark);
         }
         let route = self.router.current();
         let locale = route.locale;

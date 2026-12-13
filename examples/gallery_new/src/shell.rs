@@ -93,13 +93,11 @@ pub fn header(
                     let mut chosen = locale;
                     let choices: Vec<_> =
                         Locale::ALL.iter().map(|l| (*l, l.short_name())).collect();
-                    let mut style = segmented_control::Style::new(theme);
-                    style.unselected = button::Style::new_ghost_sm(theme);
                     if segmented_control::render(
                         ui,
                         &mut chosen,
                         &choices,
-                        style,
+                        segmented_control::Style::new(theme),
                         Default::default(),
                     )
                     .changed()

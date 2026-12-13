@@ -4,7 +4,8 @@
 //! Elements are drawn by the components in `content/elements/`: headings with an anchor,
 //! code blocks with a Copy button, block quotes as callouts. Those components see only
 //! what they import, so the Rust widgets they need come from the `gallery` package in
-//! `ui/`. Pages show live demos with `<x-demo of="Component::Button" />`.
+//! `ui/`. Pages show live demos with `<x-demo of="Component::Button" />`, and pick
+//! one of a component's examples with `example="sizes"`.
 use crate::i18n::Locale;
 use eframe::egui;
 use egui_component::{
@@ -24,18 +25,138 @@ static CONTENT: LazyLock<Sources> = LazyLock::new(|| ecml::sources!("content"));
 /// `<x-demo of="Component::Button" />`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, ecml::Enum)]
 pub enum Component {
+    Accordion,
+    Avatar,
     Button,
+    Calendar,
+    Card,
+    Checkbox,
+    Code,
+    ColorPicker,
+    DatePicker,
+    Dialog,
+    Divider,
+    Drawer,
+    Field,
+    Icon,
+    IconButton,
+    IconMenuButton,
+    Link,
+    MenuButton,
+    Navigation,
+    Progress,
+    ScrollArea,
+    SegmentedControl,
+    Select,
+    Separator,
+    Slider,
+    Switch,
+    Text,
+    TextEdit,
+    Toast,
+    Tooltip,
+    VirtualList,
+    Window,
 }
 impl Component {
-    pub const ALL: &'static [Self] = &[Self::Button];
+    pub const ALL: &'static [Self] = &[
+        Self::Accordion,
+        Self::Avatar,
+        Self::Button,
+        Self::Calendar,
+        Self::Card,
+        Self::Checkbox,
+        Self::Code,
+        Self::ColorPicker,
+        Self::DatePicker,
+        Self::Dialog,
+        Self::Divider,
+        Self::Drawer,
+        Self::Field,
+        Self::Icon,
+        Self::IconButton,
+        Self::IconMenuButton,
+        Self::Link,
+        Self::MenuButton,
+        Self::Navigation,
+        Self::Progress,
+        Self::ScrollArea,
+        Self::SegmentedControl,
+        Self::Select,
+        Self::Separator,
+        Self::Slider,
+        Self::Switch,
+        Self::Text,
+        Self::TextEdit,
+        Self::Toast,
+        Self::Tooltip,
+        Self::VirtualList,
+        Self::Window,
+    ];
     pub fn slug(self) -> &'static str {
         match self {
+            Self::Accordion => "accordion",
+            Self::Avatar => "avatar",
             Self::Button => "button",
+            Self::Calendar => "calendar",
+            Self::Card => "card",
+            Self::Checkbox => "checkbox",
+            Self::Code => "code",
+            Self::ColorPicker => "color-picker",
+            Self::DatePicker => "date-picker",
+            Self::Dialog => "dialog",
+            Self::Divider => "divider",
+            Self::Drawer => "drawer",
+            Self::Field => "field",
+            Self::Icon => "icon",
+            Self::IconButton => "icon-button",
+            Self::IconMenuButton => "icon-menu-button",
+            Self::Link => "link",
+            Self::MenuButton => "menu-button",
+            Self::Navigation => "navigation",
+            Self::Progress => "progress",
+            Self::ScrollArea => "scroll-area",
+            Self::SegmentedControl => "segmented-control",
+            Self::Select => "select",
+            Self::Separator => "separator",
+            Self::Slider => "slider",
+            Self::Switch => "switch",
+            Self::Text => "text",
+            Self::TextEdit => "text-edit",
+            Self::Toast => "toast",
+            Self::Tooltip => "tooltip",
+            Self::VirtualList => "virtual-list",
+            Self::Window => "window",
         }
     }
     pub fn group(self) -> Group {
         match self {
-            Self::Button => Group::Actions,
+            Self::Button
+            | Self::IconButton
+            | Self::IconMenuButton
+            | Self::Link
+            | Self::MenuButton => Group::Actions,
+            Self::Calendar
+            | Self::Checkbox
+            | Self::ColorPicker
+            | Self::DatePicker
+            | Self::Field
+            | Self::SegmentedControl
+            | Self::Select
+            | Self::Slider
+            | Self::Switch
+            | Self::TextEdit => Group::Inputs,
+            Self::Accordion
+            | Self::Card
+            | Self::Divider
+            | Self::Navigation
+            | Self::ScrollArea
+            | Self::Separator
+            | Self::VirtualList => Group::Layout,
+            Self::Avatar | Self::Code | Self::Icon | Self::Progress | Self::Text => Group::Content,
+            Self::Dialog | Self::Drawer | Self::Toast | Self::Tooltip | Self::Window => {
+                Group::Overlays
+            }
         }
     }
     fn file(self, locale: Locale) -> String {
@@ -47,12 +168,26 @@ impl Component {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
     Actions,
+    Inputs,
+    Layout,
+    Content,
+    Overlays,
 }
 impl Group {
-    pub const ALL: &'static [Self] = &[Self::Actions];
+    pub const ALL: &'static [Self] = &[
+        Self::Actions,
+        Self::Inputs,
+        Self::Layout,
+        Self::Content,
+        Self::Overlays,
+    ];
     pub fn label(self, locale: Locale) -> &'static str {
         locale.text(match self {
             Self::Actions => "group:actions",
+            Self::Inputs => "group:inputs",
+            Self::Layout => "group:layout",
+            Self::Content => "group:content",
+            Self::Overlays => "group:overlays",
         })
     }
 }
@@ -122,10 +257,14 @@ fn builder() -> Result<ecml::Builder<DocState>, ecml::Error> {
         .enum_type::<Component>()
         .package(package())
         .widget("demo", |w| {
-            w.prop::<Component>("of").show(|ui, cx| {
-                let of = cx.prop::<Component>("of");
-                crate::demos::show(ui, cx.theme(), cx.state().locale, of, cx.id())
-            })
+            w.prop::<Component>("of")
+                .prop::<Option<String>>("example")
+                .show(|ui, cx| {
+                    let of = cx.prop::<Component>("of");
+                    let example = cx.prop::<Option<String>>("example");
+                    let locale = cx.state().locale;
+                    crate::demos::show(ui, cx.theme(), locale, of, example.as_deref(), cx.id())
+                })
         })
         // Links are routed by the app; `#slug` links still scroll.
         .markdown_options(markdown::Options::default().open_urls(None))

@@ -5,6 +5,24 @@ description: Starts an action. Four variants and three sizes, with disabled and 
 
 <x-demo of="Component::Button" />
 
+## Sizes
+
+Four sizes from `xs` to `lg`, with the same height as inputs and selects of that size.
+
+<x-demo of="Component::Button" example="sizes" />
+
+## With an icon
+
+An icon can sit on either side of the text.
+
+<x-demo of="Component::Button" example="icons" />
+
+## States
+
+Disabled and loading come from `Options`, so one `Style` serves every state.
+
+<x-demo of="Component::Button" example="states" />
+
 ## Variants
 
 Each variant has `sm`, `md` and `lg` presets, colored from the theme's primary scale.
@@ -25,12 +43,3 @@ let quiet = button::Style::new_ghost_sm(theme);
 | --- | --- | --- |
 | `state` | `ButtonState` | `None`, `Disable` or `Loading` |
 | `aria_label` | `Option<&str>` | The name screen readers announce; the button's text by default |
-
-## In ECML
-
-`<button>` takes the same choices as attributes: `variant`, `size`, `disabled` and
-`loading`, with `@click` for the handler.
-
-```html
-<button variant="outline" :disabled="!dirty" @click="save">Save</button>
-```

@@ -5,6 +5,24 @@ description: 操作を実行するボタン。4 つのバリアントと 3 つ�
 
 <x-demo of="Component::Button" />
 
+## サイズ
+
+`xs` から `lg` までの 4 サイズ。同じサイズの入力やセレクトと高さがそろいます。
+
+<x-demo of="Component::Button" example="sizes" />
+
+## アイコン付き
+
+アイコンはテキストのどちら側にも置けます。
+
+<x-demo of="Component::Button" example="icons" />
+
+## 状態
+
+無効と読み込み中は `Options` で指定するので、一つの `Style` をどの状態でも使えます。
+
+<x-demo of="Component::Button" example="states" />
+
 ## バリアント
 
 どのバリアントにも `sm`、`md`、`lg` のプリセットがあり、色はテーマの primary スケールから取ります。
@@ -24,11 +42,3 @@ let quiet = button::Style::new_ghost_sm(theme);
 | --- | --- | --- |
 | `state` | `ButtonState` | `None`、`Disable`、`Loading` のいずれか |
 | `aria_label` | `Option<&str>` | スクリーンリーダーが読み上げる名前。既定はボタンの文字 |
-
-## ECML では
-
-`<button>` は同じ選択肢を属性で受け取ります：`variant`、`size`、`disabled`、`loading`、そしてハンドラーは `@click` です。
-
-```html
-<button variant="outline" :disabled="!dirty" @click="save">Save</button>
-```
