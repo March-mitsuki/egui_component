@@ -729,12 +729,26 @@ impl<'a> Renderer<'a> {
         // Laid out again with the link under the pointer in its hover style.
         let layout = |ui: &Ui, hovered: Option<usize>| {
             let mut job = LayoutJob::default();
+            // A line of code alone is as tall as a line of text, so table cells and
+            // paragraphs line up whatever they hold.
+            let body = FontId::new(
+                base.size,
+                FONT_MANAGER.get_egui_font_family(
+                    &ctx,
+                    &style.text.font_family,
+                    base.weight,
+                    false,
+                ),
+            );
+            job.first_row_min_height = ui.fonts_mut(|fonts| fonts.row_height(&body));
             for span in &inlines.spans {
                 let mut format = TextFormat::default();
                 if span.code {
                     format.font_id = FontId::new(base.size * 0.9, FontFamily::Monospace);
                     format.color = style.code_color;
                     format.background = style.code_bg;
+                    // Centered on the line, as the text is, rather than on its bottom.
+                    format.valign = Align::Center;
                 } else {
                     let weight = if span.strong {
                         FontWeight::Bold.max(base.weight)

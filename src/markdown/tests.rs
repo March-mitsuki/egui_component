@@ -549,3 +549,29 @@ fn anchors_and_urls_open_apart() {
         0.0
     );
 }
+
+#[test]
+fn a_line_of_inline_code_is_as_tall_as_a_line_of_text() {
+    let theme = theme();
+    let ctx = egui::Context::default();
+    let height = |source: &str| {
+        let doc = md(source);
+        let mut height = 0.0;
+        run(&ctx, vec![], |ui| {
+            let r = render(
+                ui,
+                "doc",
+                &doc,
+                Style::new(&theme),
+                Options::default(),
+                |_, _, _| false,
+            );
+            height = r.response.rect.height();
+        });
+        height
+    };
+    let text = height("text");
+    assert!(text > 0.0);
+    assert_eq!(height("`code`"), text);
+    assert_eq!(height("text `code` text"), text);
+}
