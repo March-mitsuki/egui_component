@@ -20,6 +20,7 @@ egui_component_router = { path = "../../router" }
 egui_extras = { version = "0.37", features = ["syntect", "all_loaders"] }
 log = "0.4"
 tracing = "0.1"
+ttf-parser = "0.25"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 console_error_panic_hook = "0.1"

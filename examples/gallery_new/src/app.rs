@@ -77,6 +77,7 @@ impl GalleryApp {
         let route = self.router.current();
         let locale = route.locale;
         font::use_locale(locale);
+        crate::code_font::use_locale(locale);
         FONT_MANAGER.apply(ui.ctx());
         let theme = if self.dark {
             self.ui_theme.dark.clone()

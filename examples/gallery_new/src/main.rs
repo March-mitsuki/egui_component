@@ -9,6 +9,7 @@ use egui_component::{consts::FONT_MANAGER, theme::UiTheme};
 mod logging;
 
 mod app;
+mod code_font;
 mod demos;
 mod font;
 mod home;
@@ -47,6 +48,7 @@ fn main() -> eframe::Result {
             egui_extras::install_image_loaders(&cc.egui_ctx);
             let app = GalleryApp::new(theme(), &cc.egui_ctx)?;
             font::start(&cc.egui_ctx);
+            code_font::start(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
     )
@@ -73,6 +75,7 @@ fn main() {
                     egui_extras::install_image_loaders(&cc.egui_ctx);
                     let app = GalleryApp::new(theme(), &cc.egui_ctx)?;
                     font::start(&cc.egui_ctx);
+                    code_font::start(&cc.egui_ctx);
                     Ok(Box::new(app))
                 }),
             )
