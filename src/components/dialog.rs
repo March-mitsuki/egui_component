@@ -180,7 +180,7 @@ fn render_slots(ui: &mut Ui, id: egui::Id, slots: Slots<'_>, max_height: f32, fi
         let spacing = ui.spacing().item_spacing.y;
         let used = ui.cursor().top() - top;
         let footer = if slots.footer.is_some() {
-            footer_height + spacing
+            FOOTER_GAP + footer_height + spacing
         } else {
             0.0
         };
@@ -193,6 +193,7 @@ fn render_slots(ui: &mut Ui, id: egui::Id, slots: Slots<'_>, max_height: f32, fi
             .show(ui, body);
     }
     if let Some(footer) = slots.footer {
+        ui.add_space(FOOTER_GAP);
         let measured = ui
             .scope_builder(egui::UiBuilder::new().id_salt("footer"), footer)
             .response
@@ -204,6 +205,9 @@ fn render_slots(ui: &mut Ui, id: egui::Id, slots: Slots<'_>, max_height: f32, fi
         }
     }
 }
+
+/// Extra room between the body and the footer's actions, as under the header.
+const FOOTER_GAP: f32 = 8.0;
 
 #[cfg(test)]
 mod tests {

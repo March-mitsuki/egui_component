@@ -30,7 +30,7 @@
 - `segmented_control` 的选项放在 `gray.l0` 底槽上，选中项是会滑动的 primary 色块；见新功能。
 - `text_edit` 和 `select` 的 `xs` 到 `lg` 高度为 24、28、32、36 点，透明填充、`gray.l2` 边框，占位文字为弱化色。`select` 的菜单改为浮层样式：背景色填充、`gray.l1` 细边框、`corner_radius.lg` 和柔和阴影，选项悬停时为 `gray.l0`，勾选标记用文字颜色。
 - `switch` 为 32 × 18 点（`md`；`sm` 24 × 14，`lg` 40 × 22），关闭时为灰色。复选框边框为 `gray.l4`。
-- `card` 为 `gray.l1` 细边框、无阴影，`sm`、`md`、`lg` 的内边距为 12、16、24 点。`dialog` 和 `drawer` 的阴影更大更柔和，内边距 16 点，遮罩更浅；`drawer` 不再有边框。`window` 标题栏为 `gray.l0`，圆角为 `corner_radius.lg`。
+- `card` 为 `gray.l1` 细边框、无阴影，`sm`、`md`、`lg` 的内边距为 12、16、24 点。`dialog` 和 `drawer` 的阴影更大更柔和，内边距 16 点，遮罩更浅；`dialog` 的底部操作区上方多留 8 点，`drawer` 不再有边框。`window` 标题栏为 `gray.l0`，圆角为 `corner_radius.lg`。
 - `tooltip`、`menu_button`、`icon_menu_button` 和 `color_picker` 的菜单与 `select` 使用同一种浮层框。Toast 为 `corner_radius.lg`、细边框、浮层阴影和 16 点图标。
 - `accordion` 标题改为中等字重并加高，`avatar` 为 `gray.l1` 底配 `fg.subtle` 文字，`navigation` 项高 32 点、选中背景为 `gray.l1`，`field` 标签改为中等字重。
 - `calendar` 用前景色表示选中，用 `gray.l1` 表示区间，今天用 `gray.l2` 描边标出。
