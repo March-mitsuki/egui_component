@@ -41,6 +41,7 @@ These change only how components look by default. A `Style` field or a theme tok
 ### Fixes
 
 - Clicking a `field` label now focuses a text input in an application that draws toasts. `toast::renderer` checked whether focus was inside a toast in a way that made egui surrender the focus the label had just given, in the same frame; `virtual_list` checked the focused row the same way.
+- `segmented_control` at the end of a right-to-left row, such as a header's right side, sat 3 points lower than the buttons beside it; it now lines up with them.
 
 ### ECML behavior changes
 

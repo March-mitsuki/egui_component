@@ -4,7 +4,7 @@ use crate::{
     components::button,
     theme::{Color, Theme},
 };
-use egui::{Color32, CornerRadius, Stroke, StrokeKind};
+use egui::{Color32, CornerRadius, Sense, Stroke, StrokeKind};
 
 /// Behavior of [`render`], separate from visual styling.
 #[derive(Clone, Copy, Debug, Default)]
@@ -266,10 +266,15 @@ pub fn render<T: Copy + PartialEq>(
             // passes do; a pass whose width changed is discarded.
             let size_id = ui.next_auto_id().with("egui_component_segmented_size");
             let cached = ui.data(|d| d.get_temp::<egui::Vec2>(size_id));
-            let layout = egui::Layout::left_to_right(egui::Align::Center);
-            let response = ui
-                .allocate_ui_with_layout(cached.unwrap_or_default(), layout, |ui| body(ui))
-                .response;
+            // Placed as a widget of that size is, so it lines up with its neighbors
+            // in the row; a child `Ui` sat lower than buttons beside it.
+            let (rect, _) = ui.allocate_exact_size(cached.unwrap_or_default(), Sense::hover());
+            let mut child = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(egui::Layout::left_to_right(egui::Align::Min)),
+            );
+            let response = body(&mut child);
             let size = response.rect.size();
             if cached != Some(size) {
                 ui.data_mut(|d| d.insert_temp(size_id, size));
@@ -474,5 +479,46 @@ mod tests {
             (group.right() - row.right()).abs() < 0.5,
             "{group:?} ends the row {row:?}"
         );
+    }
+
+    /// In a right-to-left row, as at the end of a header, the group lines up with a
+    /// button of its height beside it.
+    #[test]
+    fn group_lines_up_with_its_neighbors_at_the_end_of_a_row() {
+        let ctx = egui::Context::default();
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light;
+        let mut value = 0;
+        let (mut button, mut group) = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(RawInput::default(), |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("left");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label("link");
+                        let height = theme.button.md.size;
+                        button = ui
+                            .allocate_exact_size(egui::vec2(height, height), Sense::click())
+                            .0;
+                        let choices = [(0, "A"), (1, "B"), (2, "C")];
+                        group = render(
+                            ui,
+                            &mut value,
+                            &choices,
+                            Style::new(&theme),
+                            Default::default(),
+                        )
+                        .rect;
+                    });
+                });
+            });
+            output.textures_delta.clear();
+        }
+        assert!(
+            (group.center().y - button.center().y).abs() < 0.5,
+            "{group:?} is centered with {button:?}"
+        );
+        assert!((group.height() - button.height()).abs() < 0.5);
     }
 }
