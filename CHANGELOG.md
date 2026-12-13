@@ -37,6 +37,7 @@ These change only how components look by default. A `Style` field or a theme tok
 - Markdown tables have a rounded border (`Style::table_corner_radius`), a header row on a gray background (`table_header_fill`) with a line under it, and thin lines between rows (`table_row_stroke`) instead of egui's stripes. The lines span the whole table. Cells are padded by `table_cell_padding` (12 by 8 points by default). `table_stroke` is now `gray.l2` (previously `gray.l3`).
 - Markdown inline code is centered on its line, as the text is, instead of sitting on the line's bottom, and a line of only inline code is as tall as a line of text. A table cell holding only code was shorter and sat higher than the cells beside it.
 - Code, Markdown's inline code and the `code` component included, falls back to the `FontManager`'s fonts for characters the monospace fonts lack: after the application's `FontFamily::Monospace` fonts, which keep their order, come the default family's and the fallback chain's regular faces. CJK text in code drew as missing-glyph boxes with egui's default fonts.
+- `scroll_area`'s bar floats over the content instead of taking a column beside it, so the content reaches the right edge. It is 6 points wide and stays that width on hover, has no track, and shows only while the pointer is over the area, as when scrolling with a wheel or touchpad. Native `egui::ScrollArea`s nested inside, and multiline `text_edit`, get the same bar.
 
 ### Fixes
 

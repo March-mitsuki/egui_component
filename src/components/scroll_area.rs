@@ -137,9 +137,9 @@ pub fn render_global(
 ///
 /// The scrollbar style is applied to the `Ui` that hosts the content, so any
 /// native `egui::ScrollArea` nested inside `renderer` inherits it as well
-/// (non-floating, 6px bar, opaque handle). Wrap the nested area in
-/// `ui.scope(|ui| { ui.spacing_mut().scroll = ...; ... })` if it needs a
-/// different look.
+/// (a 6pt bar floating over the content, shown while the pointer is over the
+/// area). Wrap the nested area in `ui.scope(|ui| { ui.spacing_mut().scroll = ...; ... })`
+/// if it needs a different look.
 pub fn render(
     ui: &mut Ui,
     id_salt: impl egui::AsIdSalt,
@@ -383,18 +383,23 @@ pub fn mutate_style(ctx: &Context) {
 }
 
 pub(super) fn set_style(style: &mut egui::Style) {
-    style.spacing.scroll.floating = false;
-    style.spacing.scroll.bar_width = 6.0;
-    style.spacing.scroll.floating_width = 6.0;
-    style.spacing.scroll.bar_inner_margin = 6.0;
-    style.spacing.scroll.bar_outer_margin = 0.0;
-    style.spacing.scroll.foreground_color = false;
-    style.spacing.scroll.active_background_opacity = 1.0;
-    style.spacing.scroll.dormant_background_opacity = 1.0;
-    style.spacing.scroll.interact_background_opacity = 1.0;
-    style.spacing.scroll.active_handle_opacity = 1.0;
-    style.spacing.scroll.dormant_handle_opacity = 1.0;
-    style.spacing.scroll.interact_handle_opacity = 1.0;
+    let scroll = &mut style.spacing.scroll;
+    // The bar floats over the content, so it takes no room beside it, and keeps one width.
+    scroll.floating = true;
+    scroll.floating_allocated_width = 0.0;
+    scroll.bar_width = 6.0;
+    scroll.floating_width = 6.0;
+    scroll.bar_inner_margin = 0.0;
+    scroll.bar_outer_margin = 2.0;
+    scroll.foreground_color = false;
+    // No track; the handle shows while the pointer is over the area, which covers
+    // scrolling with a wheel, a touchpad or a drag, and is hidden otherwise.
+    scroll.dormant_background_opacity = 0.0;
+    scroll.active_background_opacity = 0.0;
+    scroll.interact_background_opacity = 0.0;
+    scroll.dormant_handle_opacity = 0.0;
+    scroll.active_handle_opacity = 1.0;
+    scroll.interact_handle_opacity = 1.0;
 }
 
 #[cfg(test)]
@@ -405,6 +410,37 @@ mod tests {
         crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
             .unwrap()
             .light
+    }
+
+    #[test]
+    fn the_bar_takes_no_room_from_the_content() {
+        let ctx = Context::default();
+        let mut widths = (0.0, 0.0);
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(640.0, 480.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                widths.0 = ui.available_width();
+                render(
+                    ui,
+                    "floating-bar",
+                    ScrollAxes::Vertical,
+                    |ui| {
+                        widths.1 = ui.available_width();
+                        ui.allocate_space(egui::vec2(10.0, 1500.0));
+                    },
+                    Style::new(&test_theme()).auto_shrink([false, false]),
+                    Default::default(),
+                );
+            },
+        );
+        output.textures_delta.clear();
+        assert!((widths.0 - widths.1).abs() < 0.5, "{widths:?}");
     }
 
     #[test]
