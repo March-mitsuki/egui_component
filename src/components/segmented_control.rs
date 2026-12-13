@@ -1,5 +1,10 @@
-//! A compact choice group composed from themed buttons.
-use crate::{components::button, theme::Theme};
+//! A compact choice group composed from themed buttons, on a track with an indicator
+//! that slides to the selected choice.
+use crate::{
+    components::button,
+    theme::{Color, Theme},
+};
+use egui::{Color32, CornerRadius, Stroke, StrokeKind};
 
 /// Behavior of [`render`], separate from visual styling.
 #[derive(Clone, Copy, Debug, Default)]
@@ -15,15 +20,82 @@ impl Options {
 
 #[derive(Clone)]
 pub struct Style {
+    /// The selected choice. Its background and border are drawn as the indicator, which
+    /// slides to the choice the user picks; its text color is the selected text's.
     pub selected: button::Style,
     pub unselected: button::Style,
+    /// The track behind the choices.
+    pub track_fill: Color32,
+    pub track_stroke: Stroke,
+    pub track_corner_radius: CornerRadius,
+    /// Space between the track's edge and the choices.
+    pub track_padding: f32,
+    /// Space between two choices.
+    pub gap: f32,
+    /// Seconds the indicator takes to slide to a new choice; `0.0` moves it at once.
+    pub animation_time: f32,
 }
 impl Style {
+    /// Choices on a muted track, the selected one on a sliding pill in the primary
+    /// color.
     pub fn new(theme: &Theme) -> Self {
+        Self::new_color(theme, theme.colors.primary)
+    }
+
+    /// Like [`Style::new`], with the indicator in `color`.
+    pub fn new_color(theme: &Theme, color: Color) -> Self {
+        let padding = 3.0;
+        let height = (theme.button.md.size - padding * 2.0).max(theme.button.xs.size);
+        let item = |style: button::Style| {
+            style
+                .height(height)
+                .text_size(theme.button.md.text_size)
+                .corner_radius(CornerRadius::same(theme.corner_radius.md as u8))
+        };
+        let mut unselected = item(button::Style::new_ghost_sm(theme));
+        unselected.palette.text_color = theme.colors.fg.subtle;
+        unselected.palette.hover_bg = theme.colors.gray.l1;
+        unselected.palette.active_bg = theme.colors.gray.l2;
         Self {
-            selected: button::Style::new_surface_sm_color(theme, theme.colors.primary),
-            unselected: button::Style::new_ghost_sm(theme),
+            selected: item(button::Style::new_solid_sm_color(theme, color)),
+            unselected,
+            track_fill: theme.colors.gray.l0,
+            track_stroke: Stroke::NONE,
+            track_corner_radius: CornerRadius::same(theme.corner_radius.lg as u8),
+            track_padding: padding,
+            gap: 2.0,
+            animation_time: 0.2,
         }
+    }
+
+    pub fn track_fill(mut self, color: Color32) -> Self {
+        self.track_fill = color;
+        self
+    }
+
+    pub fn track_stroke(mut self, stroke: Stroke) -> Self {
+        self.track_stroke = stroke;
+        self
+    }
+
+    pub fn track_corner_radius(mut self, corner_radius: CornerRadius) -> Self {
+        self.track_corner_radius = corner_radius;
+        self
+    }
+
+    pub fn track_padding(mut self, padding: f32) -> Self {
+        self.track_padding = padding;
+        self
+    }
+
+    pub fn gap(mut self, gap: f32) -> Self {
+        self.gap = gap;
+        self
+    }
+
+    pub fn animation_time(mut self, seconds: f32) -> Self {
+        self.animation_time = seconds;
+        self
     }
 }
 /// A single-select group, like a WAI-ARIA radio group: the group is one Tab
@@ -45,6 +117,10 @@ pub fn render<T: Copy + PartialEq>(
     let group = ui
         .add_enabled_ui(!options.disabled, |ui| {
             let body = |ui: &mut egui::Ui| {
+                ui.spacing_mut().item_spacing.x = style.gap;
+                // Painted once the selected choice's place is known, under the choices.
+                let indicator = ui.painter().add(egui::Shape::Noop);
+                let mut selected_rect = None;
                 // Keyed by the choice's own widget ID, so sibling groups cannot
                 // take each other's request.
                 let pending_key = egui::Id::unique("egui_component_segmented_pending_focus");
@@ -55,7 +131,13 @@ pub fn render<T: Copy + PartialEq>(
                 for (index, (choice, label)) in choices.iter().enumerate() {
                     let selected = *value == *choice;
                     let button_style = if selected {
-                        style.selected.clone()
+                        // The indicator draws the background and border.
+                        let mut selected = style.selected.clone();
+                        selected.palette.normal_bg = Color32::TRANSPARENT;
+                        selected.palette.hover_bg = Color32::TRANSPARENT;
+                        selected.palette.active_bg = Color32::TRANSPARENT;
+                        selected.palette.stroke = Stroke::NONE;
+                        selected
                     } else {
                         style.unselected.clone()
                     };
@@ -80,6 +162,9 @@ pub fn render<T: Copy + PartialEq>(
                         )
                     });
                     ids.push(response.id);
+                    if selected {
+                        selected_rect = Some(response.rect);
+                    }
                     if pending == Some(response.id) {
                         response.request_focus();
                         ui.data_mut(|d| d.remove::<egui::Id>(pending_key));
@@ -118,6 +203,35 @@ pub fn render<T: Copy + PartialEq>(
                         }
                     }
                 }
+                if let (Some(target), Some(first)) = (selected_rect, ids.first()) {
+                    let id = first.with("egui_component_segmented_indicator");
+                    let time = style.animation_time.max(0.0);
+                    let ctx = ui.ctx().clone();
+                    let left = ctx.animate_value_with_time(id.with("left"), target.left(), time);
+                    let width = ctx.animate_value_with_time(id.with("width"), target.width(), time);
+                    let rect = egui::Rect::from_min_size(
+                        egui::pos2(left, target.top()),
+                        egui::vec2(width, target.height()),
+                    );
+                    let palette = &style.selected.palette;
+                    let fade = |c: Color32| {
+                        if ui.is_enabled() {
+                            c
+                        } else {
+                            c.gamma_multiply(0.5)
+                        }
+                    };
+                    ui.painter().set(
+                        indicator,
+                        egui::epaint::RectShape::new(
+                            rect,
+                            style.selected.corner_radius,
+                            fade(palette.normal_bg),
+                            Stroke::new(palette.stroke.width, fade(palette.stroke.color)),
+                            StrokeKind::Inside,
+                        ),
+                    );
+                }
                 if let Some(next) = focus_next {
                     // The new choice becomes the Tab stop next pass; focus it then.
                     ui.data_mut(|d| d.insert_temp(pending_key, ids[next]));
@@ -130,19 +244,31 @@ pub fn render<T: Copy + PartialEq>(
                     changed = true;
                 }
             };
+            let track = egui::Frame::NONE
+                .fill(style.track_fill)
+                .stroke(style.track_stroke)
+                .corner_radius(style.track_corner_radius)
+                .inner_margin(egui::Margin::same(style.track_padding.round() as i8));
+            let body = |ui: &mut egui::Ui| {
+                let fill = if ui.is_enabled() {
+                    style.track_fill
+                } else {
+                    style.track_fill.gamma_multiply(0.5)
+                };
+                track.fill(fill).show(ui, |ui| ui.horizontal(body)).response
+            };
             if !ui.layout().prefer_right_to_left() {
-                return ui.horizontal_wrapped(body).response;
+                return body(ui);
             }
             // egui's horizontal layouts follow a right-to-left parent, which would
             // reverse the choices and their arrow keys. Keep them left to right and
             // place the group at the end with last pass's width, as egui's sizing
-            // passes do; a pass whose width changed is discarded. Choices do not
-            // wrap here, so a pass that starts too narrow still measures them all.
+            // passes do; a pass whose width changed is discarded.
             let size_id = ui.next_auto_id().with("egui_component_segmented_size");
             let cached = ui.data(|d| d.get_temp::<egui::Vec2>(size_id));
             let layout = egui::Layout::left_to_right(egui::Align::Center);
             let response = ui
-                .allocate_ui_with_layout(cached.unwrap_or_default(), layout, body)
+                .allocate_ui_with_layout(cached.unwrap_or_default(), layout, |ui| body(ui))
                 .response;
             let size = response.rect.size();
             if cached != Some(size) {

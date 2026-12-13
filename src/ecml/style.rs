@@ -264,6 +264,15 @@ pub(super) static SEGMENTED_CONTROL: LazyLock<Schema<segmented_control::Style>> 
         Schema::<segmented_control::Style>::new()
             .nested("selected", |s| &mut s.selected, &BUTTON)
             .nested("unselected", |s| &mut s.unselected, &BUTTON)
+            .color("track_fill", |s| &mut s.track_fill)
+            .nested("track_stroke", |s| &mut s.track_stroke, &STROKE)
+            .nested(
+                "track_corner_radius",
+                |s| &mut s.track_corner_radius,
+                &CORNER_RADIUS,
+            )
+            .length("track_padding", |s| &mut s.track_padding)
+            .length("gap", |s| &mut s.gap)
     });
 pub(super) static TEXT_EDIT: LazyLock<Schema<text_edit::Style>> = LazyLock::new(|| {
     Schema::<text_edit::Style>::new()
@@ -310,6 +319,7 @@ pub(super) static SLIDER: LazyLock<Schema<slider::Style>> = LazyLock::new(|| {
         .color("track_color", |s| &mut s.track_color)
         .color("fill_color", |s| &mut s.fill_color)
         .color("thumb_color", |s| &mut s.thumb_color)
+        .nested("thumb_stroke", |s| &mut s.thumb_stroke, &STROKE)
 });
 pub(super) static SWITCH: LazyLock<Schema<switch::Style>> = LazyLock::new(|| {
     Schema::<switch::Style>::new()
