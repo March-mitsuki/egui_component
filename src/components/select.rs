@@ -39,11 +39,12 @@ pub struct Style {
 
 impl Style {
     pub fn new(theme: &Theme, color: Option<Color>, size: SelectSize) -> Self {
-        let (height, padding_x, text_size, radius, icon_size) = match size {
-            SelectSize::Xs => (24.0, 8.0, 12.0, theme.corner_radius.md as u8, 10.0),
-            SelectSize::Sm => (28.0, 10.0, 13.0, theme.corner_radius.md as u8, 12.0),
-            SelectSize::Md => (32.0, 10.0, 14.0, theme.corner_radius.lg as u8, 14.0),
-            SelectSize::Lg => (36.0, 12.0, 15.0, theme.corner_radius.lg as u8, 16.0),
+        // The same sizes as a button of the same size, as shadcn/ui's select trigger.
+        let (button, radius) = match size {
+            SelectSize::Xs => (theme.button.xs, theme.corner_radius.md),
+            SelectSize::Sm => (theme.button.sm, theme.corner_radius.md),
+            SelectSize::Md => (theme.button.md, theme.corner_radius.lg),
+            SelectSize::Lg => (theme.button.lg, theme.corner_radius.lg),
         };
 
         let focus_color = match color {
@@ -53,12 +54,12 @@ impl Style {
 
         Self {
             focus_ring: theme.focus_ring,
-            height,
-            padding_x,
-            corner_radius: CornerRadius::same(radius),
-            text_size,
-            icon_size,
-            gap: 6.0,
+            height: button.size,
+            padding_x: button.padding,
+            corner_radius: CornerRadius::same(radius as u8),
+            text_size: button.text_size,
+            icon_size: button.icon_size,
+            gap: button.gap,
             width: None,
 
             // Like an outline text_edit: the page's background in a quiet border.
@@ -75,7 +76,7 @@ impl Style {
             },
 
             // Icon
-            arrow_icon_size: 12.0,
+            arrow_icon_size: button.icon_size,
             arrow_icon_color: super::utils::muted_text(theme),
 
             // Popup
@@ -310,19 +311,26 @@ pub(crate) fn render_trigger(
         rect.center().y,
     );
 
-    // Rotate arrow down by 180 degrees (PI radians) when open
+    // Lucide's chevron-down in an `arrow_size` box: half the box wide, a quarter tall,
+    // with its 2/24 stroke. Turned upside down while open.
     let rotation_angle = open_factor * std::f32::consts::PI;
     let cos = rotation_angle.cos();
     let sin = rotation_angle.sin();
     let rotate_point = |p: egui::Vec2| egui::vec2(p.x * cos - p.y * sin, p.x * sin + p.y * cos);
 
-    let p0 = arrow_center + rotate_point(egui::vec2(-arrow_size / 2.0, -arrow_size / 4.0));
-    let p1 = arrow_center + rotate_point(egui::vec2(0.0, arrow_size / 4.0));
-    let p2 = arrow_center + rotate_point(egui::vec2(arrow_size / 2.0, -arrow_size / 4.0));
-
-    let arrow_stroke = Stroke::new(1.5_f32, arrow_color);
-    painter.line_segment([p0, p1], arrow_stroke);
-    painter.line_segment([p1, p2], arrow_stroke);
+    let half_width = arrow_size / 4.0;
+    let half_height = arrow_size / 8.0;
+    let points = vec![
+        arrow_center + rotate_point(egui::vec2(-half_width, -half_height)),
+        arrow_center + rotate_point(egui::vec2(0.0, half_height)),
+        arrow_center + rotate_point(egui::vec2(half_width, -half_height)),
+    ];
+    let stroke_width = (arrow_size / 12.0).max(1.0);
+    let arrow_stroke = Stroke::new(stroke_width, arrow_color);
+    // Round caps, as the icon's.
+    painter.circle_filled(points[0], stroke_width / 2.0, arrow_color);
+    painter.circle_filled(points[2], stroke_width / 2.0, arrow_color);
+    painter.add(egui::Shape::line(points, arrow_stroke));
 
     focus::ring(ui, &response, rect, style.corner_radius, style.focus_ring);
 
@@ -412,4 +420,30 @@ pub fn render_item(
         style.focus_ring,
     );
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn triggers_match_buttons_of_the_same_size() {
+        let theme =
+            crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+                .unwrap()
+                .light;
+        for (size, button) in [
+            (SelectSize::Xs, theme.button.xs),
+            (SelectSize::Sm, theme.button.sm),
+            (SelectSize::Md, theme.button.md),
+            (SelectSize::Lg, theme.button.lg),
+        ] {
+            let style = Style::new(&theme, None, size);
+            assert_eq!(style.height, button.size);
+            assert_eq!(style.padding_x, button.padding);
+            assert_eq!(style.text_size, button.text_size);
+            assert_eq!(style.arrow_icon_size, button.icon_size);
+            assert_eq!(style.gap, button.gap);
+        }
+    }
 }
