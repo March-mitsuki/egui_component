@@ -406,8 +406,12 @@ fn render_toast_ui(
         ui.visuals_mut().override_text_color = Some(theme.colors.fg.base);
         let frame = Frame::NONE
             .fill(theme.colors.bg.base)
-            .stroke(egui::Stroke::new(1.0_f32, theme.colors.gray.border()))
-            .corner_radius(egui::CornerRadius::same(theme.corner_radius.sm as u8))
+            .stroke(egui::Stroke::new(
+                1.0_f32,
+                crate::components::utils::surface_border(theme),
+            ))
+            .corner_radius(egui::CornerRadius::same(theme.corner_radius.lg as u8))
+            .shadow(crate::components::utils::popover_shadow())
             .inner_margin(egui::Margin::symmetric(16, 12));
         // Include padding and border in the shared outer width.
         let content_width = 320.0 - frame.total_margin().sum().x;
@@ -427,13 +431,13 @@ fn render_toast_ui(
             };
             if let Some((source, color)) = status_icon {
                 ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 12.0;
+                    ui.spacing_mut().item_spacing.x = 10.0;
                     icon::render(
                         ui,
                         source,
                         icon::Style::new(theme)
-                            .box_size(20.0)
-                            .icon_size(20.0)
+                            .box_size(18.0)
+                            .icon_size(16.0)
                             .color(color),
                         Default::default(),
                     );

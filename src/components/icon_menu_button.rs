@@ -1,6 +1,4 @@
-use egui::{
-    Color32, CornerRadius, Image, Popup, Rect, Rgba, Role, Sense, StrokeKind, Ui, WidgetInfo, vec2,
-};
+use egui::{Color32, Image, Popup, Rect, Rgba, Role, Sense, StrokeKind, Ui, WidgetInfo, vec2};
 use egui_component_style_macros::FrameModifier;
 
 use super::focus;
@@ -18,7 +16,7 @@ pub struct Style {
 impl Style {
     pub fn new(theme: &Theme) -> Self {
         Self {
-            button: icon_button::Style::new_ghost_lg(theme).corner_radius(CornerRadius::same(0)),
+            button: icon_button::Style::new_ghost_lg(theme),
             menu: MenuStyle::new(theme),
             gap: 0.0,
             menu_handle_width: 12.0,
@@ -37,18 +35,8 @@ impl MenuStyle {
     pub fn new(theme: &Theme) -> Self {
         Self {
             align: egui::RectAlign::BOTTOM_START,
-            gap: 0.0,
-            frame: egui::Frame::default()
-                .fill(theme.colors.bg.accent)
-                .stroke(egui::Stroke::NONE)
-                .inner_margin(egui::Margin::same(0))
-                .shadow(egui::Shadow {
-                    offset: [0, 0],
-                    blur: 8,
-                    spread: 0,
-                    color: egui::Color32::from_black_alpha(60),
-                })
-                .corner_radius(egui::CornerRadius::same(0)),
+            gap: 4.0,
+            frame: super::utils::popover_frame(theme),
         }
     }
 

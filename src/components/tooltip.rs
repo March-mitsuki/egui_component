@@ -14,21 +14,12 @@ impl Style {
     pub fn new(theme: &Theme) -> Self {
         Self {
             align: egui::RectAlign::BOTTOM,
-            gap: 4.0,
-            frame: egui::Frame::default()
-                .fill(theme.colors.bg.accent)
-                .stroke(egui::Stroke {
-                    width: 1.0,
-                    color: theme.colors.gray.l2,
-                })
-                .inner_margin(egui::Margin::symmetric(16, 4))
-                .shadow(egui::Shadow {
-                    offset: [0, 0],
-                    blur: 8,
-                    spread: 0,
-                    color: egui::Color32::from_black_alpha(60),
-                })
-                .corner_radius(egui::CornerRadius::same(theme.corner_radius.xs as u8)),
+            gap: 6.0,
+            // A small popover: callers often draw `text` in the theme's text color,
+            // so the fill stays the page's background rather than inverting.
+            frame: super::utils::popover_frame(theme)
+                .inner_margin(egui::Margin::symmetric(10, 5))
+                .corner_radius(egui::CornerRadius::same(theme.corner_radius.md as u8)),
         }
     }
 
