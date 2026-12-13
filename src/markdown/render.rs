@@ -718,12 +718,15 @@ impl<'a> Renderer<'a> {
         let link_style = &style.link;
         // Character ranges of the links, and the link's index.
         let mut links: Vec<(Range<usize>, usize)> = vec![];
+        // For each character, the index of its span if it is code.
+        let mut code = vec![];
         let mut chars = 0;
-        for span in &inlines.spans {
+        for (i, span) in inlines.spans.iter().enumerate() {
             let n = span.text.chars().count();
             if let Some(link) = span.link {
                 links.push((chars..chars + n, link));
             }
+            code.extend(std::iter::repeat_n(span.code.then_some(i), n));
             chars += n;
         }
         // Laid out again with the link under the pointer in its hover style.
@@ -741,12 +744,13 @@ impl<'a> Renderer<'a> {
                 ),
             );
             job.first_row_min_height = ui.fonts_mut(|fonts| fonts.row_height(&body));
+            // Room for the background after a code span.
+            let mut after_code = false;
             for span in &inlines.spans {
                 let mut format = TextFormat::default();
                 if span.code {
                     format.font_id = FontId::new(base.size * 0.9, FontFamily::Monospace);
                     format.color = style.code_color;
-                    format.background = style.code_bg;
                     // Centered on the line, as the text is, rather than on its bottom.
                     format.valign = Align::Center;
                 } else {
@@ -785,7 +789,14 @@ impl<'a> Renderer<'a> {
                 if span.strikethrough {
                     format.strikethrough = Stroke::new(1.0, format.color);
                 }
-                job.append(&span.text, 0.0, format);
+                // Room on both sides of code for its background, as on GitHub.
+                let leading_space = if span.code || after_code {
+                    style.code_padding.x
+                } else {
+                    0.0
+                };
+                after_code = span.code;
+                job.append(&span.text, leading_space, format);
             }
             job.wrap.max_width = if wrap {
                 ui.available_width()
@@ -836,6 +847,13 @@ impl<'a> Renderer<'a> {
         };
 
         if ui.is_rect_visible(rect) {
+            for code_rect in code_backgrounds(&galley, &code, style.code_padding) {
+                ui.painter().rect_filled(
+                    code_rect.translate(pos.to_vec2()),
+                    style.code_corner_radius,
+                    style.code_bg,
+                );
+            }
             if self.options.selectable {
                 LabelSelectionState::label_text_selection(
                     ui,
@@ -862,6 +880,45 @@ impl<'a> Renderer<'a> {
             link::open(ui, url, target);
         }
     }
+}
+
+/// The backgrounds of the code in `galley`, relative to it: one rounded rectangle for
+/// each code span's part on a row, `padding` larger than its text on each side. `code`
+/// holds, for each character of the galley, the index of its span if it is code.
+fn code_backgrounds(galley: &Galley, code: &[Option<usize>], padding: Vec2) -> Vec<egui::Rect> {
+    let mut rects = vec![];
+    let mut index = 0;
+    for placed in &galley.rows {
+        let offset = placed.pos.to_vec2();
+        let mut run: Option<(usize, egui::Rect)> = None;
+        for glyph in &placed.row.glyphs {
+            let span = code.get(index).copied().flatten();
+            index += 1;
+            let rect = glyph.logical_rect();
+            match &mut run {
+                Some((s, r)) if Some(*s) == span => *r = r.union(rect),
+                _ => {
+                    if let Some((_, r)) = run.take() {
+                        rects.push(r.translate(offset));
+                    }
+                    run = span.map(|s| (s, rect));
+                }
+            }
+        }
+        if let Some((_, r)) = run {
+            rects.push(r.translate(offset));
+        }
+        if placed.ends_with_newline {
+            index += 1;
+        }
+    }
+    for rect in &mut rects {
+        *rect = rect.expand2(padding);
+        // Code continued on a new row has no room on its left, which `leading_space`
+        // gives only where a span starts: keep its background inside the text's column.
+        rect.min.x = rect.min.x.max(0.0);
+    }
+    rects
 }
 
 /// The index of the character under `pos`, relative to the galley, if any.

@@ -49,6 +49,11 @@ pub struct Style {
     /// Inline code's text color and background.
     pub code_color: Color32,
     pub code_bg: Color32,
+    /// The corners of inline code's background.
+    pub code_corner_radius: CornerRadius,
+    /// How far inline code's background reaches past its text: `x` on the left and
+    /// right, which is also the room left beside it, `y` above and below.
+    pub code_padding: Vec2,
     /// Code blocks.
     pub code_block_fill: Color32,
     pub code_block_padding: f32,
@@ -101,6 +106,8 @@ impl Style {
             link: link::Style::new(theme),
             code_color: colors.fg.base,
             code_bg: colors.bg.accent,
+            code_corner_radius: CornerRadius::same(theme.corner_radius.sm as u8),
+            code_padding: Vec2::new(4.0, 1.0),
             code_block_fill: colors.bg.subtle,
             code_block_padding: 12.0,
             code_block_corner_radius: CornerRadius::same(theme.corner_radius.md as u8),

@@ -39,6 +39,7 @@ These change only how components look by default. A `Style` field or a theme tok
 - Code, Markdown's inline code and the `code` component included, falls back to the `FontManager`'s fonts for characters the monospace fonts lack: after the application's `FontFamily::Monospace` fonts, which keep their order, come the default family's and the fallback chain's regular faces. CJK text in code drew as missing-glyph boxes with egui's default fonts.
 - `scroll_area`'s bar floats over the content instead of taking a column beside it, so the content reaches the right edge. It is 6 points wide and stays that width on hover, has no track, and shows only while the pointer is over the area, as when scrolling with a wheel or touchpad. Native `egui::ScrollArea`s nested inside, and multiline `text_edit`, get the same bar.
 - `select` takes its height, padding, text size, gap and arrow size from the theme's `button` sizes, so a select sits flush with a button of the same size; `lg` text is 14 points (previously 15) and the arrow is 10 to 16 points (previously 12 for every size). The arrow is drawn as Lucide's `chevron-down`: half its box wide and a quarter tall, with round ends and a stroke of 1/12 of the box.
+- Markdown inline code sits on a rounded background, as on GitHub, with a little room on either side of it: `Style::code_corner_radius` (`corner_radius.sm` by default) and `Style::code_padding` (4 by 1 points; `x` is also the room beside it). Code that wraps has a background on each row. The background was a square block tight around the text.
 
 ### Fixes
 

@@ -575,3 +575,59 @@ fn a_line_of_inline_code_is_as_tall_as_a_line_of_text() {
     assert_eq!(height("`code`"), text);
     assert_eq!(height("text `code` text"), text);
 }
+
+#[test]
+fn inline_code_has_a_rounded_background_per_span_and_row() {
+    let theme = theme();
+    let style = Style::new(&theme);
+    let ctx = egui::Context::default();
+    let backgrounds = |source: &str, width: f32| {
+        let doc = md(source);
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(width, 400.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                render(
+                    ui,
+                    "doc",
+                    &doc,
+                    style.clone(),
+                    Options::default(),
+                    |_, _, _| false,
+                );
+            },
+        );
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect)
+                    if rect.fill == style.code_bg
+                        && rect.corner_radius == style.code_corner_radius =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let two = backgrounds("one `a` two `b c` three", 600.0);
+    assert_eq!(two.len(), 2, "{two:?}");
+    assert!(two[0].right() < two[1].left());
+    assert_eq!(two[0].height(), two[1].height());
+    // Wrapped code has a background on each row.
+    let wrapped = backgrounds(&format!("`{}`", "word ".repeat(40)), 200.0);
+    assert!(wrapped.len() > 1, "{wrapped:?}");
+    assert!(
+        wrapped
+            .windows(2)
+            .all(|w| w[0].top() < w[1].top() && w[1].left() >= 0.0),
+        "{wrapped:?}"
+    );
+}
