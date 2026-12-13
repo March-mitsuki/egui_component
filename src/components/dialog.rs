@@ -12,11 +12,12 @@ pub struct Style {
 }
 impl Style {
     pub fn new(theme: &Theme) -> Self {
-        let card_frame = super::utils::CardFrame::new(theme, crate::theme::CardSize::Lg);
+        // A card with a soft shadow over a light scrim, like shadcn/ui's dialog.
+        let card_frame = super::utils::CardFrame::new(theme, crate::theme::CardSize::Md);
         Self {
             size: (400.0, 0.0),
-            frame: card_frame.frame,
-            backdrop_color: egui::Color32::from_black_alpha(100),
+            frame: card_frame.frame.shadow(super::utils::dialog_shadow()),
+            backdrop_color: egui::Color32::from_black_alpha(48),
         }
     }
 

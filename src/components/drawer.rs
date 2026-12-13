@@ -27,10 +27,11 @@ impl Style {
         Self {
             frame: egui::Frame::new()
                 .fill(theme.colors.bg.base)
-                .inner_margin(24),
+                .shadow(super::utils::dialog_shadow())
+                .inner_margin(16),
             side: Side::Right,
             width: 320.0,
-            backdrop_color: egui::Color32::from_black_alpha(100),
+            backdrop_color: egui::Color32::from_black_alpha(48),
             animation_duration: 0.2,
         }
     }
@@ -315,8 +316,8 @@ mod tests {
         assert!(header.get().left() >= 480.0);
         assert!(header.get().bottom() <= body.get().top());
         assert!(body.get().bottom() <= footer.get().top());
-        assert!(footer.get().bottom() <= 576.0);
-        assert!(footer.get().top() > 540.0);
+        assert!(footer.get().bottom() <= 584.0);
+        assert!(footer.get().top() > 548.0);
     }
 
     #[test]

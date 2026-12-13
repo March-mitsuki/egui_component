@@ -51,9 +51,10 @@ impl Style {
         let header_frame = super::utils::CardFrame::new(theme, crate::theme::CardSize::Md)
             .inner_margin(egui::Margin::symmetric(4, 0))
             .outer_margin(egui::Margin::same(4))
-            .fill(theme.colors.gray.l2)
+            .fill(theme.colors.gray.l0)
             .shadow(egui::Shadow::NONE)
             .stroke(egui::Stroke::NONE)
+            .corner_radius(egui::CornerRadius::same(theme.corner_radius.lg as u8))
             .frame;
         Self {
             frame: card_frame.frame,
@@ -63,7 +64,7 @@ impl Style {
             width: None,
             height: None,
             header_height: 36.0,
-            close_button_style: icon_button::Style::new_ghost_sm(theme).icon_size(20.0),
+            close_button_style: icon_button::Style::new_ghost_sm(theme).icon_size(14.0),
         }
     }
 
