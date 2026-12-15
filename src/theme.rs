@@ -31,6 +31,22 @@ pub struct ButtonPalette {
     pub stroke: Stroke,
 }
 
+/// How a [`badge`](crate::components::badge) is filled. Badges are not
+/// interactive, so unlike [`ButtonVariant`] there is no ghost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BadgeVariant {
+    Solid,
+    Surface,
+    Outline,
+}
+/// Colors of a [`badge`](crate::components::badge); it has no hover or pressed state.
+#[derive(Clone)]
+pub struct BadgePalette {
+    pub fill: Color32,
+    pub text_color: Color32,
+    pub stroke: Stroke,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TextEditSize {
     Xs,
@@ -127,6 +143,27 @@ impl Color {
 
     pub fn border(&self) -> Color32 {
         self.l2
+    }
+
+    /// A badge in this scale, colored like a button of the same variant.
+    pub fn to_badge_palette(self, variant: BadgeVariant) -> BadgePalette {
+        match variant {
+            BadgeVariant::Solid => BadgePalette {
+                fill: self.normal(),
+                text_color: self.foreground,
+                stroke: Stroke::NONE,
+            },
+            BadgeVariant::Surface => BadgePalette {
+                fill: self.l0,
+                text_color: self.normal(),
+                stroke: Stroke::NONE,
+            },
+            BadgeVariant::Outline => BadgePalette {
+                fill: Color32::TRANSPARENT,
+                text_color: self.normal(),
+                stroke: Stroke::new(1.0_f32, self.normal()),
+            },
+        }
     }
 
     pub fn to_button_palette(self, variant: ButtonVariant) -> ButtonPalette {

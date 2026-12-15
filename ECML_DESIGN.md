@@ -611,7 +611,7 @@ template.
   where the quotes unescape first, so `'\\{{'` is `{{`.
 - `e-pre`, like Vue's `v-pre`, keeps an element's text content as written: no
   interpolation and no escapes. It takes no value and only goes on elements with
-  text content (`text`, `button`, `link`, `checkbox`, `choice`, `markdown`); its
+  text content (`text`, `button`, `badge`, `link`, `checkbox`, `choice`, `markdown`); its
   attributes and directives still work.
 
 ## Components (import, props and slots)
@@ -951,7 +951,10 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     preset), `font_weight` (`thin` … `black`, overriding the preset's weight),
     `color`, `underline`, `strikethrough`, `truncate`, `selectable`;
   - button `size`, `variant`, `color`, `disabled`, `loading` (disabled wins when
-    both hold);
+    both hold), `spinner_side` (`start`, `end`, default `start`: where the loading
+    spinner goes, in place of the icon on that side);
+  - badge `variant` (`solid`, `surface`, `outline`, default `solid`), `color`,
+    `loading`, `spinner_side`, as on button; a badge has one size;
   - text_edit `size`, `variant`, `color`, `disabled`, `read_only`, `is_invalid`,
     `input_type` (`text`, `password`), and on a multiline one `rows`, `max_rows`;
   - select `size`, `color`, `disabled`, `is_invalid`; slider `disabled`;
@@ -982,7 +985,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     (also `label_style.font_family`);
   - every `Style` field attribute (see Style fields).
 
-  `color` on button, icon_button, text_edit, switch and checkbox is a color scale, passed to
+  `color` on button, badge, icon_button, text_edit, switch and checkbox is a color scale, passed to
   the component's `_color` constructors. A `label_style.size` of `heading` sets the
   heading preset's size and weight, as on text. Text lines are 1 point wide in the text
   color, mapping to `text::Style::underline`/`strikethrough`. `main_dir`,
@@ -1037,7 +1040,9 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     margin is `inner_frame.inner_margin`);
   - button: `padding_x`, `height`, `corner_radius`, `text_size`, `icon_size`,
     `gap`, `content_align` and `palette.*` (`normal_bg`, `hover_bg`, `active_bg`,
-    `text_color`, `stroke`); icon_button: `width`, `height`, `icon_size`,
+    `text_color`, `stroke`); badge: `height`, `padding_x`, `text_size`,
+    `icon_size`, `gap`, `corner_radius` and `palette.*` (`fill`, `text_color`,
+    `stroke`); icon_button: `width`, `height`, `icon_size`,
     `corner_radius`, `palette.*`; segmented_control: `selected.*` and
     `unselected.*`, each a button's, `track_fill`, `track_stroke`,
     `track_corner_radius`, `track_padding` and `gap`;
@@ -1254,9 +1259,9 @@ View::<State>::builder()
   returning `egui::ImageSource<'static>` registers one, so the built-in `ICONS`,
   Lucide constants, and an app's own `include_image!` SVGs all work. Templates
   name icons; they cannot construct them.
-- button's `:icon_left` and `:icon_right` take an icon binding or a `cond ? a : b`
+- button's and badge's `:icon_left` and `:icon_right` take an icon binding or a `cond ? a : b`
   expression choosing between them, mapping to `button::Style::icon_left`/
-  `icon_right`. The static form (`icon_left="heart"`) is rejected, since icons come
+  `icon_right` (and `badge::Style`'s). The static form (`icon_left="heart"`) is rejected, since icons come
   only from bindings, as are non-icon bindings and quoted words.
 - icon_button and icon take their image from a required `:icon`, with the same
   rules, mapping to the `icon` parameter of `icon_button::render` and
@@ -2023,7 +2028,7 @@ and invariants stay here. New ECML examples are only for complete application
 scenarios and are named `ecml_*`.
 
 Current adapters are layout, frame, template, slot, card, scroll_area,
-virtual_list, separator, text, button, icon_button, icon, avatar, link, progress,
+virtual_list, separator, text, button, badge, icon_button, icon, avatar, link, progress,
 segmented_control, select, slider, text_edit (single-line and multiline),
 switch, checkbox, field, form, dialog and drawer,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported

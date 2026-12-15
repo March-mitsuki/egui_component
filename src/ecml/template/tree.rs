@@ -272,7 +272,8 @@ impl<'r> Compiler<'r> {
             "virtual_list" => &["overscan", ":overscan", "estimated_height", ":estimated_height", "anchor", ":anchor"],
             "separator" => &["ratio", ":ratio"],
             "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "font_family", ":font_family", "selectable", ":selectable", "@click", "@double_click"],
-            "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
+            "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "spinner_side", ":spinner_side", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
+            "badge" => &["variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "loading", ":loading", "spinner_side", ":spinner_side", "aria_label", ":aria_label"],
             "icon_button" => &["icon", ":icon", "size", ":size", "variant", ":variant", "color", ":color", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
             "icon" => &["icon", ":icon", "box_size", ":box_size", "icon_size", ":icon_size", "color", ":color", "aria_label", ":aria_label"],
             "link" => &["href", ":href", "open", ":open", "variant", ":variant", "size", ":size", "color", ":color", "icon_right", ":icon_right", "aria_label", ":aria_label", "@click"],
@@ -438,7 +439,9 @@ impl<'r> Compiler<'r> {
 }
 
 /// The tags that take text content, with interpolation.
-const TEXT_TAGS: [&str; 6] = ["text", "button", "link", "checkbox", "choice", "markdown"];
+const TEXT_TAGS: [&str; 7] = [
+    "text", "button", "badge", "link", "checkbox", "choice", "markdown",
+];
 
 /// `text` escaped so that interpolation reads it back unchanged: every `{{` gets one more
 /// backslash, and the backslashes before it are doubled.

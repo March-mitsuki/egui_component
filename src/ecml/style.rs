@@ -12,10 +12,10 @@ use std::sync::LazyLock;
 use egui::{Align, Color32, CornerRadius, Frame, Margin, Stroke};
 
 use crate::components::{
-    avatar, button, card, checkbox, dialog, drawer, field, icon_button, progress, scroll_area,
-    segmented_control, select, slider, switch, text_edit,
+    avatar, badge, button, card, checkbox, dialog, drawer, field, icon_button, progress,
+    scroll_area, segmented_control, select, slider, switch, text_edit,
 };
-use crate::theme::{ButtonPalette, InputPalette};
+use crate::theme::{BadgePalette, ButtonPalette, InputPalette};
 
 /// The value type of a field, which decides how its attribute is written.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -251,6 +251,22 @@ pub(super) static BUTTON: LazyLock<Schema<button::Style>> = LazyLock::new(|| {
         .align("content_align", |s| &mut s.content_align)
         .nested("palette", |s| &mut s.palette, &BUTTON_PALETTE)
 });
+static BADGE_PALETTE: LazyLock<Schema<BadgePalette>> = LazyLock::new(|| {
+    Schema::<BadgePalette>::new()
+        .color("fill", |p| &mut p.fill)
+        .color("text_color", |p| &mut p.text_color)
+        .nested("stroke", |p| &mut p.stroke, &STROKE)
+});
+pub(super) static BADGE: LazyLock<Schema<badge::Style>> = LazyLock::new(|| {
+    Schema::<badge::Style>::new()
+        .length("height", |s| &mut s.height)
+        .length("padding_x", |s| &mut s.padding_x)
+        .length("text_size", |s| &mut s.text_size)
+        .length("icon_size", |s| &mut s.icon_size)
+        .length("gap", |s| &mut s.gap)
+        .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
+        .nested("palette", |s| &mut s.palette, &BADGE_PALETTE)
+});
 pub(super) static ICON_BUTTON: LazyLock<Schema<icon_button::Style>> = LazyLock::new(|| {
     Schema::<icon_button::Style>::new()
         .length("width", |s| &mut s.width)
@@ -349,6 +365,7 @@ pub(super) fn for_tag(tag: &str) -> Option<&'static dyn StyleNames> {
         "drawer" => &*DRAWER,
         "scroll_area" => &*SCROLL_AREA,
         "button" => &*BUTTON,
+        "badge" => &*BADGE,
         "icon_button" => &*ICON_BUTTON,
         "segmented_control" => &*SEGMENTED_CONTROL,
         "text_edit" => &*TEXT_EDIT,

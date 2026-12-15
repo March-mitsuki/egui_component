@@ -1,7 +1,10 @@
 use super::Draw;
 use eframe::egui;
 use egui_component::{
-    components::button::{self, ButtonIcon, ButtonState},
+    components::{
+        Side,
+        button::{self, ButtonIcon, ButtonState},
+    },
     icon::lucide,
     theme::Theme,
 };
@@ -48,5 +51,8 @@ pub fn states(ui: &mut egui::Ui, theme: &Theme) {
         button::render(ui, "Disabled", button::Style::new_outline_md(theme), disabled);
         let loading = button::Options::default().state(ButtonState::Loading);
         button::render(ui, "Saving", button::Style::new_solid_md(theme), loading);
+        // The spinner can go at the end instead, in place of the icon there.
+        let style = button::Style::new_outline_md(theme).icon_right(ButtonIcon::Some(lucide::ARROW_RIGHT));
+        button::render(ui, "Sending", style, loading.spinner_side(Side::End));
     });
 }

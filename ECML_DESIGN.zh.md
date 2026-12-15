@@ -316,7 +316,7 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 ```
 
 - 和 Handlebars 一样，紧挨在 `{{` 前的反斜杠用来转义：每两个算一个反斜杠，剩下一个时这个 `{{` 按字面显示。所以 `\{{` 是 `{{`，`\\{{ x }}` 是一个反斜杠后接 `x`。其他位置的反斜杠都是普通文本。所有会插值的地方都是这样：文本内容、文本属性、String prop 常量、`<markdown>` 的内容，以及 `:` 属性里的 `'text'`；后者先去掉引号里的转义，所以要写 `'\\{{'` 才得到 `{{`。
-- `e-pre` 和 Vue 的 `v-pre` 一样，让元素的文本内容保持原样：不插值，也不处理转义。它不带值，只能写在有文本内容的元素上（`text`、`button`、`link`、`checkbox`、`choice`、`markdown`）；元素的属性和指令照常生效。
+- `e-pre` 和 Vue 的 `v-pre` 一样，让元素的文本内容保持原样：不插值，也不处理转义。它不带值，只能写在有文本内容的元素上（`text`、`button`、`badge`、`link`、`checkbox`、`choice`、`markdown`）；元素的属性和指令照常生效。
 
 ## 组件（import、props 与 slot）
 
@@ -485,7 +485,8 @@ define Props { ..BadgeProps, count: u64 }
 - 每个值都在编译期按属性检查类型：单词必须是该属性的可选值之一，颜色必须是颜色路径，色阶必须是色阶路径，数字必须是属性对应的 egui 类型，binding 的类型必须与属性的值类型一致。图标、数值和文字可以来自 binding；Rust 绑定暂时不能返回颜色或 variant。
 - 目前支持以下属性，均可写常量或 `:` 表达式：
   - text 的 `size`（主题字号 `xxs`–`xl`，或大号加粗的预设 `heading`）、`font_weight`（`thin` … `black`，会覆盖预设的字重）、`color`、`underline`、`strikethrough`、`truncate`、`selectable`；
-  - button 的 `size`、`variant`、`color`、`disabled`、`loading`（两者同时成立时以 disabled 为准）；
+  - button 的 `size`、`variant`、`color`、`disabled`、`loading`（两者同时成立时以 disabled 为准）、`spinner_side`（`start`、`end`，默认 `start`：加载转圈放在哪一侧，替换那一侧的图标）；
+  - badge 的 `variant`（`solid`、`surface`、`outline`，默认 `solid`）、`color`、`loading`、`spinner_side`，与 button 相同；badge 只有一个尺寸；
   - text_edit 的 `size`、`variant`、`color`、`disabled`、`read_only`、`is_invalid`、`input_type`（`text`、`password`），多行时还有 `rows`、`max_rows`；
   - select 的 `size`、`color`、`disabled`、`is_invalid`；slider 的 `disabled`；
   - icon_button 的 `size`、`variant`、`color`；
@@ -500,7 +501,7 @@ define Props { ..BadgeProps, count: u64 }
   - 文字属性 `placeholder`、`aria_label`、`tooltip`、`password_toggle_aria_label`、field 的 `label`、avatar 的 `name` 和 `url`、link 的 `href`，以及 text 的 `font_family`（也可写 `label_style.font_family`）；
   - 所有 `Style` 字段属性（见“Style 字段”）。
 
-  button、icon_button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。`label_style.size` 为 `heading` 时与 text 一样，取 heading 预设的字号和字重。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。`font_family` 是在 `FontManager` 中注册的字体族名；与 Rust 一样，未注册的字体族用默认字体绘制，因为字体可能在模板加载之后才注册。
+  button、badge、icon_button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。`label_style.size` 为 `heading` 时与 text 一样，取 heading 预设的字号和字重。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。`font_family` 是在 `FontManager` 中注册的字体族名；与 Rust 一样，未注册的字体族用默认字体绘制，因为字体可能在模板加载之后才注册。
 - ECML 没有 `class` 或样式表，也不打算加。要复用样式，就把带样式的元素封装成组件再导入：prop 传值，`&mut` prop 传 model，`fn()` prop 传处理函数，slot 传内容，所以组件能覆盖 class 的用途，而且一个元素的样式只来自它自己的属性或它所在的组件。全应用的默认样式属于传给 `View::show` 的 Rust `Theme`，不属于模板。
 - 表达式在每次绘制元素时求值，读取规则与 `:disabled` 相同：在循环内，缓冲的写入在下一个 pass 才可见。样式不会改变身份。
 
@@ -519,7 +520,7 @@ define Props { ..BadgeProps, count: u64 }
 - 每个组件开放哪些字段在 `src/ecml/style.rs` 中显式列出，`ecml::style_attributes(tag)` 返回该列表；Rust 新增的字段要加到这里才会开放。有意不开放的：`focus_ring`，由主题统一设置以保证无障碍；select 的 `popup_align`；`Frame::shadow`；text 的 `underline` 和 `strikethrough`，保持 bool；以及标签已用同名属性按其他规则接受的字段，如 button 的 `width`、`icon_left`、`variant`。
 - 各标签接受的字段：
   - frame：`Frame` 的全部字段，基于 `Frame::new()`；card、field、dialog 和 drawer：`frame.*`；scroll_area：`outer_frame.*` 和 `inner_frame.*`（内容的边距是 `inner_frame.inner_margin`）；
-  - button：`padding_x`、`height`、`corner_radius`、`text_size`、`icon_size`、`gap`、`content_align` 和 `palette.*`（`normal_bg`、`hover_bg`、`active_bg`、`text_color`、`stroke`）；icon_button：`width`、`height`、`icon_size`、`corner_radius`、`palette.*`；segmented_control：`selected.*` 和 `unselected.*`（各是一套 button 的字段）、`track_fill`、`track_stroke`、`track_corner_radius`、`track_padding` 和 `gap`；
+  - button：`padding_x`、`height`、`corner_radius`、`text_size`、`icon_size`、`gap`、`content_align` 和 `palette.*`（`normal_bg`、`hover_bg`、`active_bg`、`text_color`、`stroke`）；badge：`height`、`padding_x`、`text_size`、`icon_size`、`gap`、`corner_radius` 和 `palette.*`（`fill`、`text_color`、`stroke`）；icon_button：`width`、`height`、`icon_size`、`corner_radius`、`palette.*`；segmented_control：`selected.*` 和 `unselected.*`（各是一套 button 的字段）、`track_fill`、`track_stroke`、`track_corner_radius`、`track_padding` 和 `gap`；
   - text_edit：`padding_x`、`height`、`corner_radius`、`text_size`、`palette.*`（`InputPalette`：`normal_bg`、`hover_bg`、`focus_bg`、`text_color`、`placeholder_color`、`border_stroke`、`hover_stroke`、`focus_stroke`、`invalid_stroke`）和 `password_toggle_style.*`（一套 icon_button 的字段）；select：`height`、`padding_x`、`corner_radius`、`text_size`、`icon_size`、`gap`、`palette.*`（`InputPalette`，弹层打开视为聚焦）、`arrow_icon_size`、`arrow_icon_color`、`popup_gap` 和 `popup_frame.*`；
   - avatar：`bg_color`、`text_color`；progress：`track_color`、`fill_color`；slider：`height`、`track_height`、`thumb_radius`、`track_color`、`fill_color`、`thumb_color`、`thumb_stroke`；switch：`height`、`width`、`on_bg`、`off_bg`、`knob_color`；checkbox：`box_size`、`corner_radius`、`checked_bg`、`border_color`、`check_color`、`gap`。
 - Style 字段不是样式表，只作用于所写的元素。复用请封装成组件（见“动态样式”），应用级的默认值放在 `Theme` 里。
@@ -616,7 +617,7 @@ View::<State>::builder()
 ```
 
 - 图标和 String、bool 一样是一种值类型：`.bind()`（或行的 `.bind()`）返回 `egui::ImageSource<'static>` 即可注册，所以内置的 `ICONS`、Lucide 常量和应用自己用 `include_image!` 引入的 SVG 都能用。模板只能引用图标的名字，不能构造图标。
-- button 的 `:icon_left` 和 `:icon_right` 接受一个图标 binding，或在两者之间选择的 `cond ? a : b` 表达式，映射到 `button::Style::icon_left`/`icon_right`。静态写法（`icon_left="heart"`）会报错，因为图标只能来自 binding；非图标类型的 binding 和带引号的单词也会报错。
+- button 和 badge 的 `:icon_left` 和 `:icon_right` 接受一个图标 binding，或在两者之间选择的 `cond ? a : b` 表达式，映射到 `button::Style::icon_left`/`icon_right`。静态写法（`icon_left="heart"`）会报错，因为图标只能来自 binding；非图标类型的 binding 和带引号的单词也会报错。
 - icon_button 和 icon 的图像来自必填的 `:icon`，规则相同，映射到 `icon_button::render` 和 `icon::render` 的 `icon` 参数。
 - 模板不提供类似 `$theme` 的内置 `$icons` 路径：列出全部 Lucide 图标的名字表会把所有图标都链接进二进制，而 binding 只会链接应用实际用到的图标。
 - 图标不能作为文字显示：`{{ heart }}` 会在编译期报错。
@@ -1013,7 +1014,7 @@ View::<State>::builder()
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。组件的 `Style` 字段加到 `src/ecml/style.rs` 中该组件的 schema 里，编译器、运行时和 `style_attributes` 共用这份 schema。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、frame、template、slot、card、scroll_area、virtual_list、separator、text、button、icon_button、icon、avatar、link、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、template、slot、card、scroll_area、virtual_list、separator、text、button、badge、icon_button、icon、avatar、link、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 

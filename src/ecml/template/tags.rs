@@ -233,8 +233,49 @@ impl<'r> Compiler<'r> {
                     width: self.optional_length(&e, "width")?,
                     disabled: self.flag(&e, "disabled")?,
                     loading: self.flag(&e, "loading")?,
+                    spinner_side: self.value(
+                        &e,
+                        "spinner_side",
+                        crate::components::Side::Start,
+                        &words("spinner_side", SPINNER_SIDES),
+                    )?,
                     aria_label,
                     tooltip: self.text_attr(&e, "tooltip", true)?,
+                }
+            }
+            "badge" => {
+                let icon_left = self.icon(&e, "icon_left", true)?;
+                let icon_right = self.icon(&e, "icon_right", true)?;
+                // Like a button: an icon-only badge must be named.
+                let icon_only =
+                    (icon_left.is_some() || icon_right.is_some()) && e.text.trim().is_empty();
+                let aria_label = self.text_attr(&e, "aria_label", !icon_only)?;
+                if icon_only && aria_label.is_none() {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "a badge with only an icon needs aria_label, so screen readers can name it",
+                    ));
+                }
+                Kind::Badge {
+                    text: self.text(&e, "", e.text.trim())?,
+                    variant: self.value(
+                        &e,
+                        "variant",
+                        crate::theme::BadgeVariant::Solid,
+                        &words("variant", BADGE_VARIANTS),
+                    )?,
+                    color: self.optional(&e, "color", &|l| self.scale(l))?,
+                    icon_left,
+                    icon_right,
+                    loading: self.flag(&e, "loading")?,
+                    spinner_side: self.value(
+                        &e,
+                        "spinner_side",
+                        crate::components::Side::Start,
+                        &words("spinner_side", SPINNER_SIDES),
+                    )?,
+                    aria_label,
                 }
             }
             "icon_button" => {

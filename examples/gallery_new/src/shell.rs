@@ -8,7 +8,7 @@ use crate::{
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke};
 use egui_component::{
     components::{
-        button, code, icon_button, link, navigation, scroll_area, segmented_control, text,
+        badge, button, code, icon_button, link, navigation, scroll_area, segmented_control, text,
     },
     font::weight::FontWeight,
     icon::lucide,
@@ -114,20 +114,12 @@ pub fn header(
 }
 
 fn version_pill(ui: &mut egui::Ui, theme: &Theme) {
-    egui::Frame::NONE
-        .stroke(Stroke::new(1.0, line(theme)))
-        .corner_radius(CornerRadius::same(255))
-        .inner_margin(Margin::symmetric(8, 1))
-        .show(ui, |ui| {
-            text::render(
-                ui,
-                &format!("v{}", crate::versions::VERSIONS.component),
-                text::Style::new(theme)
-                    .size(12.0)
-                    .color(theme.colors.fg.subtle),
-                text::Options::default().selectable(false),
-            );
-        });
+    badge::render(
+        ui,
+        &format!("v{}", crate::versions::VERSIONS.component),
+        badge::Style::new_outline(theme),
+        Default::default(),
+    );
 }
 
 fn nav_link(ui: &mut egui::Ui, theme: &Theme, label: &str, current: bool) -> egui::Response {

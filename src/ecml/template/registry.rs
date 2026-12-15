@@ -258,6 +258,7 @@ pub(super) const BUILT_INS: &[&str] = &[
     "separator",
     "text",
     "button",
+    "badge",
     "icon_button",
     "link",
     "icon",

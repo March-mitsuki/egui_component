@@ -42,4 +42,5 @@ let quiet = button::Style::new_ghost_sm(theme);
 | Field | Type | Description |
 | --- | --- | --- |
 | `state` | `ButtonState` | `None`, `Disable` or `Loading` |
+| `spinner_side` | `Side` | `Start` (default) or `End`: the side whose icon the loading spinner replaces |
 | `aria_label` | `Option<&str>` | The name screen readers announce; the button's text by default |

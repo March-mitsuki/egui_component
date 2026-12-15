@@ -10,6 +10,7 @@
 - `scroll_area::Options` 新增 `stick_to_bottom: bool`（默认 `false`）。完整的结构体字面量需要加上它，或写 `..Default::default()`。开启后，内容变高时滚动区域在同一帧内跟随底部，直到用户往上滚动；里面的 `virtual_list` 会保持底部在视口内，不做锚定。滚动区域自己设置的偏移（包括 `Options::scroll_offset`）现在也会停掉 egui 的惯性滚动；以前快速滑动之后，惯性会把视口从这个位置带走。
 - `ecml::Value` 新增 `U64(u64)` 和 `Enum(&'static EnumInfo, usize)`，`ecml::ValueKind` 新增 `U64` 和 `Enum(&'static EnumInfo)`，两者现在都是 `#[non_exhaustive]`，以后再加值类型就不算破坏性变更。对它们的 `match` 需要加上 `_` 分支。
 - `button::Style` 新增 `font_weight: FontWeight`（默认 `FontWeight::Medium`），`slider::Style` 新增 `thumb_stroke: egui::Stroke`，`segmented_control::Style` 新增 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding`、`gap` 和 `animation`。写全字段的结构体字面量需要补上这些字段，或使用 `..Style::new(theme)`；穷尽解构模式需要列出它们或使用 `..`。
+- `button::Options` 新增 `spinner_side: Side`（默认 `Side::Start`）。写全字段的结构体字面量需要补上它，或使用 `..Default::default()`；使用 `Options::default()` 和构造方法的代码不受影响。
 
 ### 新功能
 
@@ -21,6 +22,8 @@
 - `segmented_control` 的选项画在一条底槽上，选中项的背景会滑动到用户点选的位置。`Style::new_color(theme, color)` 指定指示块的色阶；底槽由 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding` 和 `gap` 控制，每项都有同名 builder 和同名 ECML 样式。`animation: Option<Spring>`（默认 `Some(Spring::SNAPPY)`；`None` 表示立即移动）设置滑动方式，有同名 builder；弹簧冲过头时指示块也不会超出底槽。选项文字只在指示块已经滑到的部分变成选中颜色，所以文字会随着指示块滑过而变色；屏幕阅读器会立即读到新的选中项。
 - `FontManager::set_y_offset_factor(family, factor)` 把某个字体族的字形下移字号的 `factor` 倍（负数为上移），在任何用到它的地方生效，不改变行高和布局。egui 按整行的行框居中，所以像 Noto Sans CJK 这样字母上方留白远多于下方的字体，在图标旁边会显得偏低；约 `-0.07` 能让 Noto Sans CJK 的大写字母居中。设为 `0.0` 取消偏移。
 - 新增 `animation` 模块（不需要 feature），提供弹簧动画。`Spring { stiffness, damping, mass }` 描述运动方式，预设有 `Spring::SMOOTH`（不回弹）、`SNAPPY`（轻微回弹，默认值）和 `BOUNCY`；`Spring::new(duration, bounce)` 和 SwiftUI、Motion 一样，用以秒为单位的稳定时长和 -1 到 1 的回弹程度来设置。`animation::animate(ctx, id, target, spring)` 返回这一帧的值，并把位置和速度保存在 egui 的内存里，用法类似 `Context::animate_value_with_time`：第一次调用时直接停在目标上，中途目标改变时保留当前速度，静止之前会持续请求重绘。`animate_pos2`、`animate_vec2` 和 `animate_rect` 对点、向量和矩形做同样的事。`SpringState { value, velocity }` 及其 `step(spring, target, dt)`、`is_at_rest(target)` 用于把同样的运动保存在自己的状态里。运动按解析解精确计算，在任何帧率下都一样。Toast 的滑入和重新堆叠改用它，参数保持不变（刚度 200、阻尼 22）。
+- 新增 `badge` 组件：`badge::render(ui, text, style, options)` 绘制一个小巧的圆角标签，用于状态或版本号等，读屏器把它读作文字。`badge::Style::new(theme, color, BadgeVariant, icon_left, icon_right)` 接受 `BadgeVariant::Solid`、`Surface` 或 `Outline` 和可选的色阶，配色与同变体的按钮一致；`new_solid`、`new_surface`、`new_outline` 及其 `_color` 版本是预设。Badge 只有一个尺寸：高 20 点，文字 12 点、中等字重，圆角为全圆；每个 `Style` 字段（`height`、`padding_x`、`text_size`、`font_weight`、`icon_size`、`gap`、`corner_radius`、`palette`、`icon_left`、`icon_right`）都有同名构造方法可以修改。`badge::Options` 有 `loading`（显示转圈，并向读屏器标记为忙碌）、`spinner_side`、`sense`（默认 `Sense::hover()`；`Sense::click()` 让它成为按钮）和 `aria_label`。
+- `components::Side`（`Start`，默认；或 `End`）表示放在按钮或 badge 的哪一端。`button::Options::spinner_side` 设为 `Side::End` 时，加载中按钮的转圈放在文字后面，构造方法为 `.spinner_side(...)`。
 
 ### 外观变更
 
@@ -42,6 +45,7 @@
 - `scroll_area` 的滚动条浮在内容上，不再在旁边占一列，内容可以一直排到右边缘。滚动条宽 6 点，悬停时不变宽，没有轨道，只在指针位于区域内时显示，比如用滚轮或触控板滚动时。嵌套在里面的原生 `egui::ScrollArea` 和多行 `text_edit` 也使用同样的滚动条。
 - `select` 的高度、内边距、字号、间距和箭头大小改为取主题的 `button` 尺寸，和同尺寸的按钮完全对齐；`lg` 字号为 14 点（原先 15），箭头为 10 到 16 点（原先所有尺寸都是 12）。箭头按 Lucide 的 `chevron-down` 绘制：宽为图标框的一半、高为四分之一，端点圆头，线宽为框的 1/12。
 - Markdown 行内代码改为圆角背景，和 GitHub 一样两侧留出一点空隙：圆角由 `Style::code_corner_radius` 控制（默认 `corner_radius.sm`），留白由 `Style::code_padding` 控制（默认左右 4 点、上下 1 点，`x` 同时也是两侧空出的距离）。换行的代码每行各有一块背景。原先的背景是紧贴文字的直角方块。
+- 加载中按钮的转圈替换所在一侧的图标，所以那一侧有图标的按钮开始加载时宽度不变。原先转圈画在左侧图标之外，按钮会加宽一个转圈的位置。
 
 ### 修复
 
@@ -71,6 +75,8 @@
 - 没有根元素的文件以前会报错，现在是类型文件：只能写注释、`import type` 行和 `define type Name { ... }` 块，每个块是一组具名的 props，写法和 `define Props` 相同。其他文件用 `import type { Name } from "./types.ecml"`（或 `"<包名>/path.ecml"`）引入这些类型，用 `import type { Tone } from "<包名>"` 引入包的 enum，两者都可以用 `as` 改名，并用 `define Props { ..Name, extra: bool }` 把类型展开到自己的 props 里。类型在定义它的文件里解析，所以展开得到的 prop 用到的 enum，只要文件不写出它的名字就不需要 import。`import type { Alert } from "egui_component"` 引入 Markdown 的提示类型 `markdown::Alert`，它在开启 `ecml` feature 时 derive `ecml::Enum`。`define enum` 会报错并提示改用 Rust enum；在组件文件里写 `define type`、把类型文件当组件 import、用 `import type` 引入组件文件，也都会报错。包不能再命名为 `egui_component`。
 - 开启 `markdown` feature 时，`View` 可以取到它绘制的 Markdown：`View::markdown()` 返回用 `load_markdown` 加载的根文件的文档，取的是最近一次编译的结果，所以会随热重载和 `replace` 更新（`headings()` 可用于目录，`front_matter_value("title")` 可用于页面标题）；ECML 根文件返回 `None`。`View::clicked_link()` 返回上一次 show 中被点击的链接目标（原样），范围包括根文件、映射元素的内容和 `<markdown>` 元素。`View::scroll_to_heading(ctx, slug)` 把根文件滚动到某个标题，与 `markdown::scroll_to_heading` 相同。`Builder::markdown_options(markdown::Options)` 设置这些 Markdown 的行为，以前固定为 `Options::default()`：设为 `open_urls(None)` 时链接不会打开任何东西，由应用根据 `clicked_link` 自行处理，例如指向应用内其他页面的相对链接。
 - `ecml::sources!("folder")` 相当于对文件夹中每个 `.ecml` 和 `.md` 文件调用 `ecml::source!`，适合文档站点中各语言的页面：`sources.get("en/getting-started.md")` 返回该文件的 `Source`，不存在时返回 `None`；`sources.paths()` 列出所有这些文件。native debug 构建在取用时从文件夹读取，保存后热重载；release 和 Web 构建会嵌入每个这样的文件，以及它 import 或用 `file=` 展示的文件，每个文件只嵌入一次。
+- `<badge>` 原先是未知标签，现在是元素，对应 Rust 的 `badge` 组件：文字内容是标签文字；`variant`（`solid`、`surface`、`outline`，默认 `solid`）；`color`，一个色阶；`:icon_left` 和 `:icon_right`，与 button 相同；`loading`；`spinner_side`（`start`、`end`）；`aria_label`，只有图标时必填；以及 Style 字段 `height`、`padding_x`、`text_size`、`icon_size`、`gap`、`corner_radius` 和 `palette.*`（`fill`、`text_color`、`stroke`）。
+- `<button>` 接受 `spinner_side`（`start` 或 `end`），原先是未知属性，对应 `button::Options::spinner_side`。不写时转圈仍在开头。
 
 ## 0.4.0
 

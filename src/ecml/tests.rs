@@ -2313,6 +2313,102 @@ fn button_icons_come_from_icon_bindings_and_follow_conditions() {
     assert!(only.last_error().is_none() && v.last_error().is_none());
 }
 
+/// The mean x of the first path painted, the spinner of a loading button or badge.
+fn spinner_x(out: &egui::FullOutput) -> Option<f32> {
+    out.shapes.iter().find_map(|clipped| match &clipped.shape {
+        egui::Shape::Path(path) => {
+            Some(path.points.iter().map(|p| p.x).sum::<f32>() / path.points.len() as f32)
+        }
+        _ => None,
+    })
+}
+
+#[test]
+fn badges_take_variants_colors_icons_loading_and_style_fields() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let t = theme();
+    let mut v = liked_view(
+        r#"<layout>
+            <badge id="version" variant="outline">v0.4.0</badge>
+            <badge id="red" variant="surface" color="$theme.colors.red" :icon_left="on">Deleting</badge>
+            <badge id="busy" variant="surface" :loading="liked" spinner_side="end" :icon_right="on">Generating</badge>
+            <badge id="tall" height="24.0" palette.fill="$theme.colors.blue.l6">Tall</badge>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Liked::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(v.last_error().is_none(), "{:?}", v.last_error());
+    assert_eq!(v.response("version").unwrap().rect.height(), 20.0);
+    assert_eq!(v.response("tall").unwrap().rect.height(), 24.0);
+    let rect = |fill: egui::Color32| {
+        out.shapes.iter().find_map(|c| match &c.shape {
+            egui::Shape::Rect(r) if r.fill == fill => Some(r.clone()),
+            _ => None,
+        })
+    };
+    assert!(rect(t.colors.red.l0).is_some(), "a red surface badge");
+    assert!(
+        rect(t.colors.blue.l6).is_some(),
+        "palette.fill overrides the fill"
+    );
+    let outline = rect(t.colors.bg.base).expect("the outline badge");
+    assert_eq!(outline.stroke.color, t.colors.gray.l2);
+    assert_eq!(spinner_x(&out), None, "not loading yet");
+    let idle = v.response("busy").unwrap().rect;
+
+    state.liked = true;
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let busy = v.response("busy").unwrap().rect;
+    assert_eq!(
+        busy.width(),
+        idle.width(),
+        "the spinner replaces the end icon"
+    );
+    assert!(spinner_x(&out).unwrap() > busy.center().x);
+    let nodes = out.platform_output.accesskit_update.unwrap().nodes;
+    let label = nodes
+        .iter()
+        .map(|(_, n)| n)
+        .find(|n| n.role() == Role::Label && n.value() == Some("Generating"))
+        .expect("a badge reads as its text");
+    assert!(label.is_busy());
+}
+
+#[test]
+fn button_spinner_side_moves_the_spinner_to_the_end() {
+    let ctx = egui::Context::default();
+    let mut v = liked_view(
+        r#"<button id="save" :loading="liked" spinner_side="end" :icon_right="on">Save</button>"#,
+    )
+    .unwrap();
+    let mut state = Liked::default();
+    output(&ctx, &mut v, &mut state, vec![]);
+    let idle = v.response("save").unwrap().rect;
+    state.liked = true;
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let loading = v.response("save").unwrap().rect;
+    assert_eq!(loading.width(), idle.width());
+    assert!(spinner_x(&out).unwrap() > loading.center().x);
+}
+
+#[test]
+fn badge_and_spinner_side_errors() {
+    for (source, message) in [
+        ("<badge variant=\"ghost\">x</badge>", "variant"),
+        ("<button spinner_side=\"middle\">x</button>", "spinner_side"),
+        ("<badge spinner_side=\"left\">x</badge>", "spinner_side"),
+        ("<badge :icon_left=\"on\" />", "needs aria_label"),
+        ("<badge size=\"sm\">x</badge>", "size"),
+    ] {
+        let error = liked_view(&format!("\n{source}")).err().expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
 #[test]
 fn icon_errors_have_source_locations() {
     for (source, message) in [

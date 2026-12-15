@@ -7,8 +7,8 @@ use crate::ecml::style;
 use crate::ecml::template::{Kind, LinkOpen, LinkVariant, Node, OptIcon, OptText};
 use crate::{
     components::{
-        avatar, button, checkbox, field, icon, icon_button, link, progress, segmented_control,
-        select, slider, switch, text, text_edit, tooltip,
+        avatar, badge, button, checkbox, field, icon, icon_button, link, progress,
+        segmented_control, select, slider, switch, text, text_edit, tooltip,
     },
     theme::Theme,
 };
@@ -69,6 +69,7 @@ pub(super) fn button<S: 'static>(
         width,
         disabled,
         loading,
+        spinner_side,
         aria_label,
         tooltip,
         click,
@@ -104,6 +105,7 @@ pub(super) fn button<S: 'static>(
         } else {
             button::ButtonState::None
         },
+        spinner_side: rt.value(access, spinner_side),
         aria_label: aria_label.as_deref(),
     };
     let response = button::render(ui, &rt.text(access, text), style, options);
@@ -115,6 +117,50 @@ pub(super) fn button<S: 'static>(
         rt.handle(access, *click);
     }
     Some(response)
+}
+pub(super) fn badge<S: 'static>(
+    node: &Node,
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    rt: &mut Runtime<'_, S>,
+    access: &mut Access<'_, S>,
+) -> Option<egui::Response> {
+    let Kind::Badge {
+        text,
+        variant,
+        color,
+        icon_left,
+        icon_right,
+        loading,
+        spinner_side,
+        aria_label,
+    } = &node.kind
+    else {
+        unreachable!()
+    };
+    let icon = |expr: &Option<OptIcon>| match expr
+        .as_ref()
+        .and_then(|expr| rt.optional_icon(access, expr))
+    {
+        Some(source) => button::ButtonIcon::Some(source),
+        None => button::ButtonIcon::None,
+    };
+    let style = badge::Style::new(
+        theme,
+        color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
+        rt.value(access, variant),
+        icon(icon_left),
+        icon(icon_right),
+    );
+    let style = rt.style(access, theme, style, &style::BADGE, &node.style);
+    let aria_label = rt.optional_text(access, aria_label.as_ref());
+    let options = badge::Options {
+        loading: rt.boolean(access, loading),
+        spinner_side: rt.value(access, spinner_side),
+        aria_label: aria_label.as_deref(),
+        ..Default::default()
+    };
+    Some(badge::render(ui, &rt.text(access, text), style, options))
 }
 pub(super) fn icon_button<S: 'static>(
     node: &Node,

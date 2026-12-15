@@ -41,4 +41,5 @@ let quiet = button::Style::new_ghost_sm(theme);
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `state` | `ButtonState` | `None`、`Disable` 或 `Loading` |
+| `spinner_side` | `Side` | `Start`（默认）或 `End`：加载转圈替换哪一侧的图标 |
 | `aria_label` | `Option<&str>` | 屏幕阅读器读出的名称，默认用按钮文字 |

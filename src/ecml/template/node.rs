@@ -273,9 +273,21 @@ pub(in crate::ecml) enum Kind {
         width: Option<Float>,
         disabled: BoolExpr,
         loading: BoolExpr,
+        spinner_side: Expr<crate::components::Side>,
         aria_label: Option<OptText>,
         tooltip: Option<OptText>,
         click: Option<Ref>,
+    },
+    /// A badge, like the Rust `badge` component: a small rounded label.
+    Badge {
+        text: Vec<TextPart>,
+        variant: Expr<crate::theme::BadgeVariant>,
+        color: Option<Expr<ThemeScale>>,
+        icon_left: Option<OptIcon>,
+        icon_right: Option<OptIcon>,
+        loading: BoolExpr,
+        spinner_side: Expr<crate::components::Side>,
+        aria_label: Option<OptText>,
     },
     /// An icon-only button, like the Rust `icon_button` component; `aria_label` names it.
     IconButton {

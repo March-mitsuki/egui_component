@@ -27,6 +27,7 @@ static CONTENT: LazyLock<Sources> = LazyLock::new(|| ecml::sources!("content"));
 pub enum Component {
     Accordion,
     Avatar,
+    Badge,
     Button,
     Calendar,
     Card,
@@ -62,6 +63,7 @@ impl Component {
     pub const ALL: &'static [Self] = &[
         Self::Accordion,
         Self::Avatar,
+        Self::Badge,
         Self::Button,
         Self::Calendar,
         Self::Card,
@@ -97,6 +99,7 @@ impl Component {
         match self {
             Self::Accordion => "accordion",
             Self::Avatar => "avatar",
+            Self::Badge => "badge",
             Self::Button => "button",
             Self::Calendar => "calendar",
             Self::Card => "card",
@@ -153,7 +156,9 @@ impl Component {
             | Self::ScrollArea
             | Self::Separator
             | Self::VirtualList => Group::Layout,
-            Self::Avatar | Self::Code | Self::Icon | Self::Progress | Self::Text => Group::Content,
+            Self::Avatar | Self::Badge | Self::Code | Self::Icon | Self::Progress | Self::Text => {
+                Group::Content
+            }
             Self::Dialog | Self::Drawer | Self::Toast | Self::Tooltip | Self::Window => {
                 Group::Overlays
             }

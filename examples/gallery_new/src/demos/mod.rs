@@ -29,6 +29,7 @@ macro_rules! demos {
 demos! {
     Accordion => accordion,
     Avatar => avatar,
+    Badge => badge,
     Button => button,
     Calendar => calendar,
     Card => card,
