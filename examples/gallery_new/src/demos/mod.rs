@@ -128,7 +128,7 @@ pub fn show(
         .response
 }
 
-/// The demo on a dotted ground, centered by the size it took on the last frame.
+/// The demo on a dotted ground, centered by the size it took on the last pass.
 fn canvas(ui: &mut egui::Ui, theme: &Theme, id: egui::Id, draw: Draw) {
     const MIN_HEIGHT: f32 = 120.0;
     let dots = ui.painter().add(egui::Shape::Noop);
@@ -165,6 +165,11 @@ fn canvas(ui: &mut egui::Ui, theme: &Theme, id: egui::Id, draw: Draw) {
                 .size();
             if (drawn - last).length() > 0.5 {
                 ui.data_mut(|d| d.insert_temp(size_id, drawn));
+                // Draw this frame again with the size just measured, so an uncentered
+                // demo is never shown: on a page's first frame there is no size yet.
+                // egui may decline when the frame has had its passes; the repaint then
+                // centers it on the next frame.
+                ui.ctx().request_discard("demo canvas measured its size");
                 ui.ctx().request_repaint();
             }
         });
@@ -312,6 +317,31 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_demo_is_centered_on_its_first_frame() {
+        const WIDTH: f32 = 120.0;
+        let demo_id = || egui::Id::unique("centered-demo-rect");
+        fn fixed(ui: &mut egui::Ui, _: &Theme) {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(WIDTH, 20.0), egui::Sense::hover());
+            ui.data_mut(|d| d.insert_temp(egui::Id::unique("centered-demo-rect"), rect));
+        }
+        let theme = crate::theme().light;
+        let ctx = egui::Context::default();
+        let mut canvas_rect = egui::Rect::NOTHING;
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            canvas_rect = ui
+                .scope(|ui| canvas(ui, &theme, egui::Id::unique("canvas"), fixed))
+                .response
+                .rect;
+        });
+        output.textures_delta.clear();
+        let demo: egui::Rect = ctx.data(|d| d.get_temp(demo_id())).unwrap();
+        assert!(
+            (demo.center().x - canvas_rect.center().x).abs() < 1.0,
+            "{demo:?} is centered in {canvas_rect:?} on the frame that is shown"
+        );
     }
 
     #[test]
