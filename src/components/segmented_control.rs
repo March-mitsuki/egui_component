@@ -225,15 +225,18 @@ pub fn render<T: Copy + PartialEq>(
                     let rect = match style.animation {
                         Some(spring) => {
                             let [left, right] = [target.left(), target.right()];
+                            let start = rects.first().map_or(left, |r| r.left());
+                            let end = rects.last().map_or(right, |r| r.right());
+                            // Measured from the track's start, so only a new choice
+                            // moves it: when the whole control moves, as when a page
+                            // scrolls or centers it, the indicator moves with it.
                             let moved = crate::animation::animate_vec2(
                                 ui.ctx(),
                                 id,
-                                egui::vec2(left, right),
+                                egui::vec2(left - start, right - start),
                                 spring,
-                            );
+                            ) + egui::vec2(start, start);
                             // An overshoot stays on the track.
-                            let start = rects.first().map_or(left, |r| r.left());
-                            let end = rects.last().map_or(right, |r| r.right());
                             let (left, right) = (moved.x.max(start), moved.y.min(end));
                             egui::Rect::from_x_y_ranges(left..=right.max(left), target.y_range())
                         }
@@ -672,6 +675,111 @@ mod tests {
             assert!(last.right() <= end_target.right() + 0.01, "{last:?}");
         }
         assert_eq!(last, end_target);
+    }
+
+    /// The indicator's rect with the control drawn by `place`, which puts it somewhere
+    /// on a `width`-wide screen, at `time`.
+    fn placed_indicator(
+        ctx: &egui::Context,
+        style: &Style,
+        width: f32,
+        time: f64,
+        place: impl Fn(&mut egui::Ui, &mut dyn FnMut(&mut egui::Ui)),
+    ) -> egui::Rect {
+        let choices = [(0, "First"), (1, "Second"), (2, "Third")];
+        let mut output = ctx.run_ui(
+            RawInput {
+                time: Some(time),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(width, 600.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                place(ui, &mut |ui| {
+                    render(ui, &mut 2, &choices, style.clone(), Default::default());
+                })
+            },
+        );
+        output.textures_delta.clear();
+        let fill = style.selected.palette.normal_bg;
+        output
+            .shapes
+            .iter()
+            .find_map(|c| match &c.shape {
+                egui::Shape::Rect(r) if r.fill == fill => Some(r.rect),
+                _ => None,
+            })
+            .expect("indicator drawn")
+    }
+
+    #[test]
+    fn the_indicator_moves_with_the_control_without_animating() {
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light;
+        let style = Style::new(&theme);
+        // Each case moves the whole control on the second frame, 16 ms later: the
+        // indicator must sit on its choice at once, as a fresh control's does.
+        type Place = Box<dyn Fn(&mut egui::Ui, &mut dyn FnMut(&mut egui::Ui), usize)>;
+        let cases: [(&str, [f32; 2], Place); 3] = [
+            // A container that centers its content once it knows its size, as the
+            // gallery's demo canvas does.
+            (
+                "shifted",
+                [800.0, 800.0],
+                Box::new(|ui, draw, frame| {
+                    let dx = if frame == 0 { 0.0 } else { 240.0 };
+                    let rect =
+                        egui::Rect::from_min_size(egui::pos2(dx, 40.0), egui::vec2(400.0, 100.0));
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| draw(ui));
+                }),
+            ),
+            // A page scrolled by 300 points.
+            (
+                "scrolled",
+                [800.0, 800.0],
+                Box::new(|ui, draw, frame| {
+                    egui::ScrollArea::vertical()
+                        .vertical_scroll_offset(if frame == 0 { 0.0 } else { 300.0 })
+                        .show(ui, |ui| {
+                            ui.add_space(500.0);
+                            draw(ui);
+                            ui.add_space(1000.0);
+                        });
+                }),
+            ),
+            // A control centered in a window made wider.
+            (
+                "resized",
+                [800.0, 1200.0],
+                Box::new(|ui, draw, _| {
+                    let width = ui.ctx().content_rect().width();
+                    let rect = egui::Rect::from_min_size(
+                        egui::pos2((width - 400.0) / 2.0, 40.0),
+                        egui::vec2(400.0, 100.0),
+                    );
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| draw(ui));
+                }),
+            ),
+        ];
+        for (name, widths, place) in &cases {
+            let ctx = egui::Context::default();
+            placed_indicator(&ctx, &style, widths[0], 0.0, |ui, draw| place(ui, draw, 0));
+            let moved = placed_indicator(&ctx, &style, widths[1], 0.016, |ui, draw| {
+                place(ui, draw, 1)
+            });
+            let fresh = egui::Context::default();
+            let target = placed_indicator(&fresh, &style, widths[1], 0.0, |ui, draw| {
+                place(ui, draw, 1)
+            });
+            assert!(
+                (moved.min - target.min).length() < 0.01
+                    && (moved.max - target.max).length() < 0.01,
+                "{name}: {moved:?} should be {target:?}"
+            );
+        }
     }
 
     #[test]

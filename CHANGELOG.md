@@ -50,6 +50,7 @@ These change only how components look by default. A `Style` field or a theme tok
 
 - Clicking a `field` label now focuses a text input in an application that draws toasts. `toast::renderer` checked whether focus was inside a toast in a way that made egui surrender the focus the label had just given, in the same frame; `virtual_list` checked the focused row the same way.
 - `segmented_control` at the end of a right-to-left row, such as a header's right side, sat 3 points lower than the buttons beside it; it now lines up with them.
+- `segmented_control`'s indicator moves with the control when the whole control moves, as when its container centers it once it knows its size, or a window is resized or scrolled sideways, and slides only to a newly picked choice. It was animated in screen coordinates, so it trailed behind and slid in from where the control had been drawn, squeezed at the start of the track on the way.
 
 ### ECML behavior changes
 
