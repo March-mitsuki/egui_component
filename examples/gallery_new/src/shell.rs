@@ -249,10 +249,9 @@ pub fn sidebar(
     navigation::group(ui, locale.text("nav:components"), |ui| {
         for (i, group) in Group::ALL.iter().enumerate() {
             ui.add_space(if i == 0 { 8.0 } else { 28.0 });
-            // A heading a little larger than the items, starting where their text does.
+            // A heading a little larger than the items, starting where their background
+            // does.
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                ui.add_space(item.padding);
                 text::render(
                     ui,
                     group.label(locale),

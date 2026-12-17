@@ -1,8 +1,9 @@
 //! Writes the component pages as plain Markdown into a built gallery, so that AI tools
 //! can read a page at its own address with `.md` added, such as
 //! `en/components/accordion.md` or `zh/components/accordion.md`, and writes each
-//! language's `llms.txt`, such as `en/llms.txt`, which lists them. The gallery sends an
-//! address without a language, such as `components/accordion.md`, to English.
+//! language's `llms.txt`, such as `en/llms.txt`, which lists them. English is also
+//! written without a language, as `components/accordion.md` and `llms.txt`, as the
+//! gallery reads a page's address without one as English.
 //!
 //! Each `<x-demo of="Component::Button" example="sizes" />` becomes a `rust` code
 //! block holding that example's function, the same code the page shows under the
@@ -105,6 +106,21 @@ fn export(manifest: &Path, dist: &Path, base: &str) -> Result<(), String> {
         }
         let path = folder.join("llms.txt");
         fs::write(&path, index).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    copy_folder(&dist.join("en"), dist)
+}
+
+/// Copies the files in `from` into `to`, keeping the folders they are in.
+fn copy_folder(from: &Path, to: &Path) -> Result<(), String> {
+    for entry in fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        let target = to.join(path.file_name().unwrap_or_default());
+        if path.is_dir() {
+            fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
+            copy_folder(&path, &target)?;
+        } else {
+            fs::copy(&path, &target).map_err(|e| format!("{}: {e}", target.display()))?;
+        }
     }
     Ok(())
 }
@@ -263,7 +279,12 @@ mod tests {
         assert!(!english.contains("/ja/"));
         let japanese = fs::read_to_string(dist.join("ja/llms.txt")).unwrap();
         assert!(japanese.contains("(/egui_component/ja/components/accordion.md)"));
-        assert!(!dist.join("llms.txt").exists());
+        // English is also there without a language.
+        assert_eq!(fs::read_to_string(dist.join("llms.txt")).unwrap(), english);
+        assert_eq!(
+            fs::read_to_string(dist.join("components/accordion.md")).unwrap(),
+            accordion
+        );
         fs::remove_dir_all(dist).unwrap();
     }
 

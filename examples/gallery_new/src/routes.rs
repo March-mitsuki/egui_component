@@ -93,7 +93,7 @@ impl GalleryRoute {
     }
 }
 /// The address of `component`'s page as plain Markdown, which the build writes with
-/// `export-md`: always with its language, such as `/en/components/button.md`.
+/// `export-md`, with its language, such as `/en/components/button.md`.
 pub fn markdown_path(locale: Locale, component: Component) -> String {
     format!(
         "{}/{}/components/{}.md",
@@ -101,39 +101,6 @@ pub fn markdown_path(locale: Locale, component: Component) -> String {
         locale.code(),
         component.slug()
     )
-}
-
-/// The address to send a request for a Markdown page or `llms.txt` to, when `path`
-/// asks for one without a language: the same with `/en` added, such as
-/// `/components/button.md` to `/en/components/button.md`. `None` for any other path,
-/// and for one that already has a language, so a missing file is not asked for again.
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub fn plain_text_redirect(path: &str, base: &str) -> Option<String> {
-    let base = base.trim_end_matches('/');
-    let rest = path.strip_prefix(base).filter(|r| r.starts_with('/'))?;
-    if !(rest.ends_with(".md") || rest == "/llms.txt") {
-        return None;
-    }
-    let first = rest.trim_start_matches('/').split('/').next().unwrap_or("");
-    if Locale::parse(first).is_some() {
-        return None;
-    }
-    Some(format!("{base}/{}{rest}", Locale::En.code()))
-}
-
-/// On the Web, opens the English Markdown page or `llms.txt` that an address without
-/// a language asks for. Static hosts serve those files only under a language.
-#[cfg(target_arch = "wasm32")]
-pub fn open_plain_text_with_language() {
-    let Some(location) = web_sys::window().map(|w| w.location()) else {
-        return;
-    };
-    let Ok(path) = location.pathname() else {
-        return;
-    };
-    if let Some(target) = plain_text_redirect(&path, deployment_base()) {
-        let _ = location.replace(&target);
-    }
 }
 
 impl Route for GalleryRoute {
@@ -148,27 +115,6 @@ impl Route for GalleryRoute {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn plain_text_without_a_language_is_sent_to_english() {
-        let base = "/egui_component/nova-style";
-        let to = |path: &str| plain_text_redirect(path, base);
-        assert_eq!(
-            to("/egui_component/nova-style/components/button.md").as_deref(),
-            Some("/egui_component/nova-style/en/components/button.md")
-        );
-        assert_eq!(
-            to("/egui_component/nova-style/llms.txt").as_deref(),
-            Some("/egui_component/nova-style/en/llms.txt")
-        );
-        assert_eq!(to("/egui_component/nova-style/zh/components/nope.md"), None);
-        assert_eq!(to("/egui_component/nova-style/components/button"), None);
-        assert_eq!(to("/elsewhere/components/button.md"), None);
-        assert_eq!(
-            plain_text_redirect("/components/button.md", "").as_deref(),
-            Some("/en/components/button.md")
-        );
-    }
 
     #[test]
     fn every_page_round_trips_in_every_language_and_base() {
