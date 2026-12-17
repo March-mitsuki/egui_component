@@ -6,7 +6,7 @@ use egui_component::{
         button::{self, ButtonIcon, ButtonState},
     },
     icon::lucide,
-    theme::Theme,
+    theme::{ButtonVariant, Theme},
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[
@@ -14,6 +14,7 @@ pub const EXAMPLES: &[(&str, Draw)] = &[
     ("sizes", sizes),
     ("icons", icons),
     ("states", states),
+    ("custom", custom),
 ];
 
 pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
@@ -54,5 +55,22 @@ pub fn states(ui: &mut egui::Ui, theme: &Theme) {
         // The spinner can go at the end instead, in place of the icon there.
         let style = button::Style::new_outline_md(theme).icon_right(ButtonIcon::Some(lucide::ARROW_RIGHT));
         button::render(ui, "Sending", style, loading.spinner_side(Side::End));
+    });
+}
+
+pub fn custom(ui: &mut egui::Ui, theme: &Theme) {
+    ui.horizontal(|ui| {
+        // A preset, then the fields this button changes.
+        let pill = button::Style::new_solid_md(theme)
+            .corner_radius(egui::CornerRadius::same(255))
+            .padding_x(20.0);
+        button::render(ui, "Rounded", pill, Default::default());
+        // The same variant in another of the theme's color scales.
+        let danger = button::Style::new_surface_md_color(theme, theme.colors.red);
+        button::render(ui, "Delete", danger, Default::default());
+        // A palette from a scale, set on any preset.
+        let palette = theme.colors.green.to_button_palette(ButtonVariant::Outline);
+        let done = button::Style::new_ghost_md(theme).palette(palette);
+        button::render(ui, "Done", done, Default::default());
     });
 }

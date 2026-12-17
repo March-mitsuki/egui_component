@@ -9,6 +9,7 @@ use egui_component::{consts::FONT_MANAGER, theme::UiTheme};
 mod logging;
 
 mod app;
+mod catalog;
 mod code_font;
 mod demo_source;
 mod demos;

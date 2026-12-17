@@ -6,7 +6,7 @@
 //! what they import, so the Rust widgets they need come from the `gallery` package in
 //! `ui/`. Pages show live demos with `<x-demo of="Component::Button" />`, and pick
 //! one of a component's examples with `example="sizes"`.
-use crate::i18n::Locale;
+use crate::{catalog, i18n::Locale};
 use eframe::egui::{self, vec2};
 use egui_component::{
     components::text,
@@ -164,9 +164,6 @@ impl Component {
             }
         }
     }
-    fn file(self, locale: Locale) -> String {
-        format!("{}/components/{}.md", locale.code(), self.slug())
-    }
 }
 
 /// The sidebar's sections of components.
@@ -186,14 +183,111 @@ impl Group {
         Self::Content,
         Self::Overlays,
     ];
-    pub fn label(self, locale: Locale) -> &'static str {
-        locale.text(match self {
+    /// The key of its label.
+    pub fn key(self) -> &'static str {
+        match self {
             Self::Actions => "group:actions",
             Self::Inputs => "group:inputs",
             Self::Layout => "group:layout",
             Self::Content => "group:content",
             Self::Overlays => "group:overlays",
-        })
+        }
+    }
+}
+
+/// A part of the site with its own sidebar: its pages are under
+/// `content/{locale}/{dir}/` and at `/{locale}/{dir}/{slug}`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Section {
+    Docs,
+    Components,
+}
+impl Section {
+    pub const ALL: [Self; 2] = [Self::Docs, Self::Components];
+    pub fn dir(self) -> &'static str {
+        match self {
+            Self::Docs => "docs",
+            Self::Components => "components",
+        }
+    }
+    /// The key of its name in the header.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Docs => "nav:docs",
+            Self::Components => "nav:components",
+        }
+    }
+    /// Its pages in reading order.
+    pub fn docs(self) -> Vec<Doc> {
+        match self {
+            Self::Docs => (0..catalog::DOCS.len()).map(Doc::Guide).collect(),
+            Self::Components => Component::ALL.iter().map(|c| Doc::Component(*c)).collect(),
+        }
+    }
+    /// The first page, where the header's link goes.
+    pub fn first(self) -> Doc {
+        self.docs()[0]
+    }
+    /// The keys of its sidebar groups' labels, in order.
+    pub fn groups(self) -> Vec<&'static str> {
+        match self {
+            Self::Components => Group::ALL.iter().map(|g| g.key()).collect(),
+            _ => {
+                let mut groups: Vec<&'static str> = vec![];
+                for doc in self.docs() {
+                    if !groups.contains(&doc.group()) {
+                        groups.push(doc.group());
+                    }
+                }
+                groups
+            }
+        }
+    }
+}
+
+/// A page with a sidebar: a guide under Docs or a component.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Doc {
+    /// A page of [`catalog::DOCS`], by its place there.
+    Guide(usize),
+    Component(Component),
+}
+impl Doc {
+    /// Every page, in each section's reading order.
+    #[cfg(test)]
+    pub fn all() -> Vec<Self> {
+        Section::ALL.iter().flat_map(|s| s.docs()).collect()
+    }
+    pub fn section(self) -> Section {
+        match self {
+            Self::Guide(_) => Section::Docs,
+            Self::Component(_) => Section::Components,
+        }
+    }
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::Guide(i) => catalog::DOCS[i].slug,
+            Self::Component(component) => component.slug(),
+        }
+    }
+    /// The key of its sidebar group's label.
+    pub fn group(self) -> &'static str {
+        match self {
+            Self::Guide(i) => catalog::DOCS[i].group,
+            Self::Component(component) => component.group().key(),
+        }
+    }
+    /// The page in `section` called `slug`.
+    pub fn find(section: Section, slug: &str) -> Option<Self> {
+        section.docs().into_iter().find(|d| d.slug() == slug)
+    }
+    fn file(self, locale: Locale) -> String {
+        format!(
+            "{}/{}/{}.md",
+            locale.code(),
+            self.section().dir(),
+            self.slug()
+        )
     }
 }
 
@@ -202,29 +296,23 @@ pub struct DocState {
     pub locale: Locale,
 }
 
-/// The loaded pages, by language and component.
+/// The loaded pages, by language and page.
 #[derive(Default)]
 pub struct Pages {
-    views: HashMap<(Locale, Component), Result<View<DocState>, ecml::Error>>,
+    views: HashMap<(Locale, Doc), Result<View<DocState>, ecml::Error>>,
 }
 impl Pages {
-    /// The page of `component` in `locale`, or in English if it has no translation.
-    pub fn get(
-        &mut self,
-        locale: Locale,
-        component: Component,
-    ) -> &mut Result<View<DocState>, ecml::Error> {
+    /// The page `doc` in `locale`, or in English if it has no translation.
+    pub fn get(&mut self, locale: Locale, doc: Doc) -> &mut Result<View<DocState>, ecml::Error> {
         self.views
-            .entry((locale, component))
-            .or_insert_with(|| load(locale, component))
+            .entry((locale, doc))
+            .or_insert_with(|| load(locale, doc))
     }
     /// The title of a page, from its front matter; the slug until it loads.
-    pub fn title(&mut self, locale: Locale, component: Component) -> String {
-        match self.get(locale, component) {
-            Ok(view) => front_matter(view, "title")
-                .unwrap_or(component.slug())
-                .to_owned(),
-            Err(_) => component.slug().to_owned(),
+    pub fn title(&mut self, locale: Locale, doc: Doc) -> String {
+        match self.get(locale, doc) {
+            Ok(view) => front_matter(view, "title").unwrap_or(doc.slug()).to_owned(),
+            Err(_) => doc.slug().to_owned(),
         }
     }
 }
@@ -234,12 +322,12 @@ pub fn front_matter<'v>(view: &'v View<DocState>, key: &str) -> Option<&'v str> 
     view.markdown()?.front_matter_value(key)
 }
 
-fn load(locale: Locale, component: Component) -> Result<View<DocState>, ecml::Error> {
+fn load(locale: Locale, doc: Doc) -> Result<View<DocState>, ecml::Error> {
     let source = CONTENT
-        .get(&component.file(locale))
-        .or_else(|| CONTENT.get(&component.file(Locale::En)))
+        .get(&doc.file(locale))
+        .or_else(|| CONTENT.get(&doc.file(Locale::En)))
         .ok_or_else(|| ecml::Error {
-            file: component.file(Locale::En),
+            file: doc.file(Locale::En),
             line: 1,
             column: 1,
             message: "no such page".into(),
@@ -428,10 +516,10 @@ mod tests {
     #[test]
     fn every_page_loads_in_every_language() {
         for locale in Locale::ALL {
-            for component in Component::ALL {
-                let file = component.file(locale);
+            for doc in Doc::all() {
+                let file = doc.file(locale);
                 assert!(CONTENT.get(&file).is_some(), "{file} is missing");
-                let view = load(locale, *component).unwrap_or_else(|e| panic!("{e}"));
+                let view = load(locale, doc).unwrap_or_else(|e| panic!("{e}"));
                 for key in ["title", "description"] {
                     assert!(front_matter(&view, key).is_some(), "{file} has no {key}");
                 }
@@ -446,7 +534,7 @@ mod tests {
             if path.ends_with(".md") {
                 let known = Locale::ALL
                     .iter()
-                    .any(|locale| Component::ALL.iter().any(|c| c.file(*locale) == path));
+                    .any(|locale| Doc::all().iter().any(|d| d.file(*locale) == path));
                 assert!(known, "{path} is not a gallery page");
             }
         }

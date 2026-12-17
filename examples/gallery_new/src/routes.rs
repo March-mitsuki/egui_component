@@ -1,12 +1,16 @@
-//! URLs: `/{locale}` is the home page and `/{locale}/components/{slug}` a component's
-//! page. A path without a language prefix is read as English.
-use crate::{i18n::Locale, pages::Component};
+//! URLs: `/{locale}` is the home page and `/{locale}/{section}/{slug}` a page of a
+//! section, such as `/en/docs/introduction` or `/en/components/button`. A path without
+//! a language prefix is read as English.
+use crate::{
+    i18n::Locale,
+    pages::{Doc, Section},
+};
 use egui_component_router::{PathPattern, Route};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Page {
     Home,
-    Component(Component),
+    Doc(Doc),
     NotFound(String),
 }
 impl Route for Page {
@@ -14,24 +18,25 @@ impl Route for Page {
         if path == "/" {
             return Self::Home;
         }
-        if path == "/components" {
-            return Self::Component(Component::ALL[0]);
-        }
-        if let Some(params) = PathPattern::new("/components/:name")
-            .unwrap()
-            .match_path(path)
-            && let Some(component) = Component::ALL
-                .iter()
-                .find(|c| Some(c.slug()) == params.get("name"))
-        {
-            return Self::Component(*component);
+        for section in Section::ALL {
+            let dir = section.dir();
+            if path == format!("/{dir}") {
+                return Self::Doc(section.first());
+            }
+            if let Some(params) = PathPattern::new(&format!("/{dir}/:name"))
+                .unwrap()
+                .match_path(path)
+                && let Some(doc) = params.get("name").and_then(|name| Doc::find(section, name))
+            {
+                return Self::Doc(doc);
+            }
         }
         Self::NotFound(path.into())
     }
     fn to_path(&self) -> String {
         match self {
             Self::Home => "/".into(),
-            Self::Component(component) => format!("/components/{}", component.slug()),
+            Self::Doc(doc) => format!("/{}/{}", doc.section().dir(), doc.slug()),
             Self::NotFound(path) => path.clone(),
         }
     }
@@ -92,14 +97,15 @@ impl GalleryRoute {
         }
     }
 }
-/// The address of `component`'s page as plain Markdown, which the build writes with
-/// `export-md`, with its language, such as `/en/components/button.md`.
-pub fn markdown_path(locale: Locale, component: Component) -> String {
+/// The address of `doc` as plain Markdown, which the build writes with `export-md`,
+/// with its language, such as `/en/components/button.md`.
+pub fn markdown_path(locale: Locale, doc: Doc) -> String {
     format!(
-        "{}/{}/components/{}.md",
+        "{}/{}/{}/{}.md",
         deployment_base(),
         locale.code(),
-        component.slug()
+        doc.section().dir(),
+        doc.slug()
     )
 }
 
@@ -118,8 +124,7 @@ mod tests {
 
     #[test]
     fn every_page_round_trips_in_every_language_and_base() {
-        let pages =
-            std::iter::once(Page::Home).chain(Component::ALL.iter().map(|c| Page::Component(*c)));
+        let pages = std::iter::once(Page::Home).chain(Doc::all().into_iter().map(Page::Doc));
         for page in pages {
             for locale in Locale::ALL {
                 for base in ["", "/egui_component"] {
@@ -137,8 +142,19 @@ mod tests {
     fn paths_without_a_language_are_english() {
         let route = GalleryRoute::from_deployment_path("/components/button", "");
         assert_eq!(route.locale, Locale::En);
-        assert_eq!(route.page, Page::Component(Component::Button));
+        assert_eq!(
+            route.page,
+            Page::Doc(Doc::Component(crate::pages::Component::Button))
+        );
         let route = GalleryRoute::from_deployment_path("/fr/components/button", "");
         assert!(matches!(route.page, Page::NotFound(_)));
+    }
+
+    #[test]
+    fn a_section_alone_opens_its_first_page() {
+        for section in Section::ALL {
+            let route = GalleryRoute::from_deployment_path(&format!("/zh/{}", section.dir()), "");
+            assert_eq!(route.page, Page::Doc(section.first()));
+        }
     }
 }

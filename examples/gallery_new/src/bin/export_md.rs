@@ -1,9 +1,9 @@
-//! Writes the component pages as plain Markdown into a built gallery, so that AI tools
-//! can read a page at its own address with `.md` added, such as
-//! `en/components/accordion.md` or `zh/components/accordion.md`, and writes each
-//! language's `llms.txt`, such as `en/llms.txt`, which lists them. English is also
-//! written without a language, as `components/accordion.md` and `llms.txt`, as the
-//! gallery reads a page's address without one as English.
+//! Writes the Docs and component pages as plain Markdown into a built gallery, so that
+//! AI tools can read a page at its own address with `.md` added, such as
+//! `en/docs/introduction.md` or `zh/components/accordion.md`, and writes each
+//! language's `llms.txt`, such as `en/llms.txt`, which lists them by section. English
+//! is also written without a language, as `components/accordion.md` and `llms.txt`, as
+//! the gallery reads a page's address without one as English.
 //!
 //! Each `<x-demo of="Component::Button" example="sizes" />` becomes a `rust` code
 //! block holding that example's function, the same code the page shows under the
@@ -15,6 +15,10 @@
 //!
 //! `GALLERY_BASE_PATH` is the site's base path, as for the build; it is `/` if unset.
 
+// Only the slugs are read here; the groups are for the sidebar.
+#[allow(dead_code)]
+#[path = "../catalog.rs"]
+mod catalog;
 #[path = "../demo_source.rs"]
 mod demo_source;
 
@@ -27,36 +31,43 @@ use std::{
 const MANIFEST_DIR: &str = env!("CARGO_MANIFEST_DIR");
 
 /// The page languages: their folder under `content/` and on the site, the start of
-/// their `llms.txt`, its list's heading, and the note ending a page whose examples call
-/// the gallery's `with_state`.
-const LANGUAGES: &[(&str, &str, &str, &str)] = &[
+/// their `llms.txt`, each section's heading there in the order of [`SECTIONS`], and the
+/// note ending a page whose examples call the gallery's `with_state`.
+const LANGUAGES: &[(&str, &str, [&str; 2], &str)] = &[
     (
         "en",
-        "Composable UI components for egui. Each page below is plain Markdown: what the \
-         component is for, how to style it, and the Rust code of every example.",
-        "Components",
+        "Modern UI components for egui. Each page below is plain Markdown: the guides to \
+         the library, and for each component what it is for, how to style it, and the Rust \
+         code of every example.",
+        ["Docs", "Components"],
         "`with_state` in these examples is the gallery's helper: it keeps a value between \
          frames, as your app would keep it in its own state.",
     ),
     (
         "zh",
-        "egui 的可组合 UI 组件。下面每一页都是纯 Markdown：组件的用途、样式写法，\
-         以及每个示例的 Rust 代码。",
-        "组件",
+        "为 egui 打造的现代 UI 组件。下面每一页都是纯 Markdown：库的使用指南，\
+         以及每个组件的用途、样式写法和每个示例的 Rust 代码。",
+        ["文档", "组件"],
         "示例里的 `with_state` 是 gallery 的辅助函数，用来在帧之间保存一个值，\
          实际应用里这个值放在你自己的状态里。",
     ),
     (
         "ja",
-        "egui のための組み合わせて使える UI コンポーネント。各ページはプレーンな Markdown で、\
-         用途、スタイルの指定方法、すべての例の Rust コードを載せています。",
-        "コンポーネント",
+        "egui のためのモダンな UI コンポーネント。各ページはプレーンな Markdown で、\
+         ライブラリのガイドと、各コンポーネントの用途、スタイルの指定方法、すべての例の \
+         Rust コードを載せています。",
+        ["ドキュメント", "コンポーネント"],
         "例の `with_state` はギャラリーの補助関数で、フレーム間で値を保持します。\
          実際のアプリでは、その値を自分の状態に持ちます。",
     ),
 ];
 
-/// One component page, ready to write.
+/// The sections, by their folder under `content/{language}/` and on the site, with
+/// their pages in reading order, or `None` to list a section's files by name.
+const SECTIONS: [(&str, Option<&[catalog::Entry]>); 2] =
+    [("docs", Some(catalog::DOCS)), ("components", None)];
+
+/// One page, ready to write.
 struct Page {
     /// The file name without `.md`, which is also the last part of its address.
     slug: String,
@@ -89,20 +100,23 @@ fn base_path(path: Option<&str>) -> String {
 }
 
 fn export(manifest: &Path, dist: &Path, base: &str) -> Result<(), String> {
-    for &(language, summary, heading, state_note) in LANGUAGES {
-        let pages = read_pages(manifest, language, state_note)?;
+    for &(language, summary, headings, state_note) in LANGUAGES {
         let folder = dist.join(language);
-        let components = folder.join("components");
-        fs::create_dir_all(&components).map_err(|e| format!("{}: {e}", components.display()))?;
-        let mut index = format!("# egui_component\n\n> {summary}\n\n## {heading}\n\n");
-        for page in pages {
-            let path = components.join(format!("{}.md", page.slug));
-            fs::write(&path, &page.markdown).map_err(|e| format!("{}: {e}", path.display()))?;
-            let _ = writeln!(
-                index,
-                "- [{}]({base}{language}/components/{}.md): {}",
-                page.title, page.slug, page.description
-            );
+        let mut index = format!("# egui_component\n\n> {summary}\n");
+        for ((section, order), heading) in SECTIONS.into_iter().zip(headings) {
+            let pages = read_pages(manifest, language, section, order, state_note)?;
+            let out = folder.join(section);
+            fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+            let _ = write!(index, "\n## {heading}\n\n");
+            for page in pages {
+                let path = out.join(format!("{}.md", page.slug));
+                fs::write(&path, &page.markdown).map_err(|e| format!("{}: {e}", path.display()))?;
+                let _ = writeln!(
+                    index,
+                    "- [{}]({base}{language}/{section}/{}.md): {}",
+                    page.title, page.slug, page.description
+                );
+            }
         }
         let path = folder.join("llms.txt");
         fs::write(&path, index).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -125,16 +139,31 @@ fn copy_folder(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The component pages of `language`, by file name. `state_note` ends each page whose
-/// examples call `with_state`.
-fn read_pages(manifest: &Path, language: &str, state_note: &str) -> Result<Vec<Page>, String> {
-    let folder = manifest.join("content").join(language).join("components");
-    let mut files: Vec<PathBuf> = fs::read_dir(&folder)
-        .map_err(|e| format!("{}: {e}", folder.display()))?
-        .filter_map(|entry| entry.ok().map(|e| e.path()))
-        .filter(|path| path.extension().is_some_and(|e| e == "md"))
-        .collect();
-    files.sort();
+/// The pages of `section` in `language`, in the order of `order`, or by file name
+/// without one. `state_note` ends each page whose examples call `with_state`.
+fn read_pages(
+    manifest: &Path,
+    language: &str,
+    section: &str,
+    order: Option<&[catalog::Entry]>,
+    state_note: &str,
+) -> Result<Vec<Page>, String> {
+    let folder = manifest.join("content").join(language).join(section);
+    let files: Vec<PathBuf> = match order {
+        Some(entries) => entries
+            .iter()
+            .map(|entry| folder.join(format!("{}.md", entry.slug)))
+            .collect(),
+        None => {
+            let mut files: Vec<PathBuf> = fs::read_dir(&folder)
+                .map_err(|e| format!("{}: {e}", folder.display()))?
+                .filter_map(|entry| entry.ok().map(|e| e.path()))
+                .filter(|path| path.extension().is_some_and(|e| e == "md"))
+                .collect();
+            files.sort();
+            files
+        }
+    };
     files
         .iter()
         .map(|path| {
@@ -276,6 +305,13 @@ mod tests {
         assert!(accordion.ends_with("in its own state.\n"));
         let english = fs::read_to_string(dist.join("en/llms.txt")).unwrap();
         assert!(english.contains("(/egui_component/en/components/button.md)"));
+        // Docs come first, in reading order.
+        let docs =
+            english.find("\n## Docs\n\n- [Introduction](/egui_component/en/docs/introduction.md)");
+        let components = english.find("\n## Components\n");
+        assert!(docs.is_some() && docs < components, "{english}");
+        let styling = fs::read_to_string(dist.join("ja/docs/styling.md")).unwrap();
+        assert!(styling.contains("pub fn custom("));
         assert!(!english.contains("/ja/"));
         let japanese = fs::read_to_string(dist.join("ja/llms.txt")).unwrap();
         assert!(japanese.contains("(/egui_component/ja/components/accordion.md)"));

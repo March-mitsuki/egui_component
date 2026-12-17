@@ -3,7 +3,7 @@ use crate::{
     font,
     home::{Home, HomeAction},
     i18n::Locale,
-    pages::{self, Component, DocState, Pages},
+    pages::{self, Doc, DocState, Pages, Section},
     routes::{self, GalleryRoute, Page},
     shell::{self, HeaderAction},
 };
@@ -140,7 +140,7 @@ impl GalleryApp {
         }
         match route.page {
             Page::Home => self.home_page(ui, &theme, locale),
-            Page::Component(component) => self.document(ui, &theme, locale, component),
+            Page::Doc(doc) => self.document(ui, &theme, locale, doc),
             Page::NotFound(path) => self.not_found(ui, &theme, locale, &path),
         }
         if let Some(error) = &self.error {
@@ -179,8 +179,9 @@ impl GalleryApp {
         }
     }
 
-    /// A component's page: the sidebar, the page, and its outline when they fit.
-    fn document(&mut self, ui: &mut egui::Ui, theme: &Theme, locale: Locale, component: Component) {
+    /// A page of a section: the section's sidebar, the page, and its outline when they
+    /// fit.
+    fn document(&mut self, ui: &mut egui::Ui, theme: &Theme, locale: Locale, doc: Doc) {
         let width = ui.available_width();
         let ctx = ui.ctx().clone();
         if width >= 900.0 {
@@ -196,8 +197,14 @@ impl GalleryApp {
                         "sidebar",
                         scroll_area::ScrollAxes::Vertical,
                         |ui| {
-                            clicked =
-                                shell::sidebar(ui, theme, locale, &mut self.pages, Some(component));
+                            clicked = shell::sidebar(
+                                ui,
+                                theme,
+                                locale,
+                                &mut self.pages,
+                                doc.section(),
+                                Some(doc),
+                            );
                         },
                         scroll_area::Style::new(theme)
                             .auto_shrink([false, false])
@@ -207,13 +214,13 @@ impl GalleryApp {
                     clicked
                 })
                 .inner;
-            if let Some(component) = clicked {
-                self.go(GalleryRoute::new(locale, Page::Component(component)));
+            if let Some(doc) = clicked {
+                self.go(GalleryRoute::new(locale, Page::Doc(doc)));
             }
         }
 
         // The outline: level 2 headings, and the last one scrolled past.
-        let (headings, current) = match self.pages.get(locale, component) {
+        let (headings, current) = match self.pages.get(locale, doc) {
             Ok(view) => {
                 let headings: Vec<(String, String)> = view
                     .markdown()
@@ -258,7 +265,7 @@ impl GalleryApp {
                 scroll_to = clicked;
             }
         }
-        let page = Page::Component(component);
+        let page = Page::Doc(doc);
         if let Some(slug) = &scroll_to {
             let hash = (!slug.is_empty()).then_some(slug.as_str());
             self.error = self
@@ -278,7 +285,7 @@ impl GalleryApp {
         match scroll_to.as_deref() {
             Some("") => self.to_top = true,
             Some(slug) => {
-                if let Ok(view) = self.pages.get(locale, component) {
+                if let Ok(view) = self.pages.get(locale, doc) {
                     view.scroll_to_heading(&ctx, slug);
                 }
             }
@@ -294,9 +301,9 @@ impl GalleryApp {
                 page_scroll(ui, theme, &mut self.to_top, &mut self.page_top, |ui| {
                     column(ui, shell::CONTENT_WIDTH, |ui| {
                         ui.add_space(36.0);
-                        page_header(ui, theme, locale, pages, component);
+                        page_header(ui, theme, locale, pages, doc);
                         ui.add_space(28.0);
-                        match pages.get(locale, component) {
+                        match pages.get(locale, doc) {
                             Ok(view) => {
                                 if let Some(error) = view.last_error() {
                                     error_note(ui, theme, &error.to_string());
@@ -311,20 +318,19 @@ impl GalleryApp {
                 });
             });
         if let Some(link) = link {
-            self.follow(&ctx, locale, &link);
+            self.follow(&ctx, locale, doc, &link);
         }
     }
 
-    /// A link clicked in a page: another page by its `.md` file, or a web address.
-    fn follow(&mut self, ctx: &egui::Context, locale: Locale, link: &str) {
-        if let Some(file) = link.strip_suffix(".md") {
-            let slug = file.rsplit('/').next().unwrap_or(file);
-            match Component::ALL.iter().find(|c| c.slug() == slug) {
-                Some(component) => self.go(GalleryRoute::new(locale, Page::Component(*component))),
-                None => self.error = Some(format!("No page for the link {link}")),
-            }
-        } else if link.contains("://") {
+    /// A link clicked in `doc`: another page by its `.md` file, as `button.md` in the
+    /// same section or `../components/button.md` in another, or a web address.
+    fn follow(&mut self, ctx: &egui::Context, locale: Locale, doc: Doc, link: &str) {
+        if link.contains("://") {
             ctx.open_url(egui::OpenUrl::new_tab(link));
+        } else if let Some(target) = link_target(doc.section(), link) {
+            self.go(GalleryRoute::new(locale, Page::Doc(target)));
+        } else {
+            self.error = Some(format!("No page for the link {link}"));
         }
     }
 
@@ -402,6 +408,20 @@ fn accents(base: &UiTheme) -> Vec<UiTheme> {
         .collect()
 }
 
+/// The page a link in a page of `section` points to: `name.md` is in the same
+/// section, `../section/name.md` or `/section/name.md` in another. A `#section` after
+/// the file is left out.
+fn link_target(section: Section, link: &str) -> Option<Doc> {
+    let file = link.split('#').next()?.strip_suffix(".md")?;
+    let mut parts = file.rsplit('/');
+    let slug = parts.next()?;
+    let section = match parts.next() {
+        None | Some("" | ".") => section,
+        Some(dir) => *Section::ALL.iter().find(|s| s.dir() == dir)?,
+    };
+    Doc::find(section, slug)
+}
+
 /// The scroll area every page draws in, started at the top on a new page.
 fn page_scroll(
     ui: &mut egui::Ui,
@@ -438,16 +458,11 @@ fn column(ui: &mut egui::Ui, max: f32, add: impl FnOnce(&mut egui::Ui)) {
     });
 }
 
-/// The group, the title and the description, from the page's front matter.
-fn page_header(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    locale: Locale,
-    pages: &mut Pages,
-    component: Component,
-) {
-    let title = pages.title(locale, component);
-    let description = match pages.get(locale, component) {
+/// The section and group, the title and the description, from the page's front
+/// matter.
+fn page_header(ui: &mut egui::Ui, theme: &Theme, locale: Locale, pages: &mut Pages, doc: Doc) {
+    let title = pages.title(locale, doc);
+    let description = match pages.get(locale, doc) {
         Ok(view) => pages::front_matter(view, "description")
             .unwrap_or("")
             .to_owned(),
@@ -458,8 +473,8 @@ fn page_header(
         theme,
         &format!(
             "{}  /  {}",
-            locale.text("nav:components"),
-            component.group().label(locale)
+            locale.text(doc.section().key()),
+            locale.text(doc.group())
         ),
     );
     ui.add_space(6.0);
@@ -477,7 +492,7 @@ fn page_header(
             link::render(
                 ui,
                 locale.text("common:viewAsMarkdown"),
-                &routes::markdown_path(locale, component),
+                &routes::markdown_path(locale, doc),
                 link::Style::button(
                     button::Style::new_outline_sm(theme)
                         .icon_left(button::ButtonIcon::Some(markdown))
@@ -517,4 +532,29 @@ fn error_note(ui: &mut egui::Ui, theme: &Theme, message: &str) {
             );
         });
     ui.add_space(16.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_find_pages_in_their_own_section_or_another() {
+        let button = Some(Doc::Component(pages::Component::Button));
+        assert_eq!(link_target(Section::Components, "button.md"), button);
+        assert_eq!(
+            link_target(Section::Docs, "../components/button.md"),
+            button
+        );
+        assert_eq!(
+            link_target(Section::Docs, "/components/button.md#sizes"),
+            button
+        );
+        assert_eq!(
+            link_target(Section::Docs, "./quick-start.md"),
+            Doc::find(Section::Docs, "quick-start")
+        );
+        assert_eq!(link_target(Section::Docs, "button.md"), None);
+        assert_eq!(link_target(Section::Docs, "../nowhere/button.md"), None);
+    }
 }

@@ -2,7 +2,7 @@
 //! drawn live with the features picked, then how to install it.
 use crate::{
     i18n::Locale,
-    pages::Component,
+    pages::{Doc, Section},
     player::{self, Features, Player},
     routes::Page,
     shell,
@@ -11,7 +11,7 @@ use crate::{
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke, vec2};
 use egui_component::{
     animation::{self, Spring},
-    components::{badge, button, icon, link, segmented_control, text},
+    components::{badge, button, icon, segmented_control, text},
     consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     font::weight::FontWeight,
     icon::lucide,
@@ -20,7 +20,6 @@ use egui_component::{
 
 /// The widest the home page runs.
 const WIDTH: f32 = 1160.0;
-const GITHUB: &str = "https://github.com/March-mitsuki/egui_component";
 
 /// The player's accent colors: a name for screen readers and the seed of the scale.
 /// The first is the site's own primary color.
@@ -149,7 +148,9 @@ impl Home {
         rule(ui, theme);
         centered(ui, |ui, width| {
             ui.add_space(72.0);
-            self.quick_start(ui, theme, locale, width);
+            if self.quick_start(ui, theme, locale, width) {
+                action = Some(HomeAction::Go(Page::Doc(quick_start_doc())));
+            }
             ui.add_space(88.0);
         });
         footer(ui, theme, locale);
@@ -243,7 +244,7 @@ impl Home {
             )
             .clicked()
             {
-                *action = Some(HomeAction::Go(Page::Component(Component::ALL[0])));
+                *action = Some(HomeAction::Go(Page::Doc(Section::Docs.first())));
             }
             let all = self.picked.iter().all(|p| *p);
             let label = if all {
@@ -361,7 +362,16 @@ impl Home {
         )
     }
 
-    fn quick_start(&mut self, ui: &mut egui::Ui, theme: &Theme, locale: Locale, width: f32) {
+    /// The quick start: the install command and the manifest. Returns whether "Read the
+    /// guide" was clicked.
+    fn quick_start(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        locale: Locale,
+        width: f32,
+    ) -> bool {
+        let mut guide = false;
         let wide = width >= 820.0;
         let gap = 56.0;
         let left = if wide { (width - gap) * 0.42 } else { width };
@@ -398,21 +408,14 @@ impl Home {
                     Default::default(),
                 );
                 ui.add_space(12.0);
-                let readme = match locale {
-                    Locale::Zh => format!("{GITHUB}/blob/main/README.zh.md"),
-                    _ => format!("{GITHUB}/blob/main/README.md"),
-                };
-                let style = link::Style::button(
-                    button::Style::new_outline_lg(theme)
-                        .icon_right(button::ButtonIcon::Some(lucide::SQUARE_ARROW_OUT_UP_RIGHT)),
-                );
-                link::render(
+                guide = button::render(
                     ui,
                     locale.text("home:readGuide"),
-                    &readme,
-                    style,
-                    link::Options::default().open(Some(link::Target::NewTab)),
-                );
+                    button::Style::new_outline_lg(theme)
+                        .icon_right(button::ButtonIcon::Some(lucide::ARROW_RIGHT)),
+                    Default::default(),
+                )
+                .clicked();
             });
             if wide {
                 ui.add_space(gap);
@@ -426,6 +429,7 @@ impl Home {
             ui.add_space(32.0);
             self.install_code(ui, theme, locale);
         }
+        guide
     }
 
     /// The command or Cargo.toml, with the features picked above.
@@ -488,6 +492,11 @@ impl Home {
 }
 
 /// A column at most [`WIDTH`] wide, centered, with a margin on narrow screens.
+/// The Docs page that "Read the guide" opens.
+fn quick_start_doc() -> Doc {
+    Doc::find(Section::Docs, "quick-start").expect("Docs has a quick start")
+}
+
 fn centered(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui, f32)) {
     let available = ui.available_width();
     let width = (available - 48.0).min(WIDTH).max(0.0);

@@ -2,7 +2,7 @@
 //! blocks with a Copy button.
 use crate::{
     i18n::Locale,
-    pages::{Component, Group, Pages},
+    pages::{Doc, Pages, Section},
     routes::Page,
 };
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke};
@@ -71,17 +71,12 @@ pub fn header(
                 if nav_link(ui, theme, locale.text("nav:home"), "/", on_home).clicked() {
                     action = Some(HeaderAction::Go(Page::Home));
                 }
-                let on_components = matches!(page, Page::Component(_));
-                if nav_link(
-                    ui,
-                    theme,
-                    locale.text("nav:components"),
-                    "/components",
-                    on_components,
-                )
-                .clicked()
-                {
-                    action = Some(HeaderAction::Go(Page::Component(Component::ALL[0])));
+                for section in Section::ALL {
+                    let current = matches!(page, Page::Doc(doc) if doc.section() == section);
+                    let href = format!("/{}", section.dir());
+                    if nav_link(ui, theme, locale.text(section.key()), &href, current).clicked() {
+                        action = Some(HeaderAction::Go(Page::Doc(section.first())));
+                    }
                 }
                 // From the right: the color mode, the language, then GitHub.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -236,25 +231,27 @@ pub fn eyebrow(ui: &mut egui::Ui, theme: &Theme, label: &str) {
     );
 }
 
-/// The component pages by group; returns the one clicked.
+/// The pages of `section` by group; returns the one clicked.
 pub fn sidebar(
     ui: &mut egui::Ui,
     theme: &Theme,
     locale: Locale,
     pages: &mut Pages,
-    current: Option<Component>,
-) -> Option<Component> {
+    section: Section,
+    current: Option<Doc>,
+) -> Option<Doc> {
     let mut clicked = None;
     let item = navigation::Style::new(theme);
-    navigation::group(ui, locale.text("nav:components"), |ui| {
-        for (i, group) in Group::ALL.iter().enumerate() {
+    let docs = section.docs();
+    navigation::group(ui, locale.text(section.key()), |ui| {
+        for (i, group) in section.groups().into_iter().enumerate() {
             ui.add_space(if i == 0 { 8.0 } else { 28.0 });
             // A heading a little larger than the items, starting where their background
             // does.
             ui.horizontal(|ui| {
                 text::render(
                     ui,
-                    group.label(locale),
+                    locale.text(group),
                     text::Style::new(theme)
                         .size(theme.text_size.md + 2.0)
                         .font_weight(FontWeight::SemiBold)
@@ -263,18 +260,18 @@ pub fn sidebar(
                 );
             });
             ui.add_space(6.0);
-            for component in Component::ALL.iter().filter(|c| c.group() == *group) {
-                let title = pages.title(locale, *component);
+            for doc in docs.iter().filter(|d| d.group() == group) {
+                let title = pages.title(locale, *doc);
                 if navigation::render(
                     ui,
                     &title,
-                    current == Some(*component),
+                    current == Some(*doc),
                     item.clone(),
                     Default::default(),
                 )
                 .clicked()
                 {
-                    clicked = Some(*component);
+                    clicked = Some(*doc);
                 }
             }
         }

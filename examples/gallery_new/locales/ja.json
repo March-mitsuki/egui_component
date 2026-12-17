@@ -18,6 +18,8 @@
   "error:title": "ページが見つかりません",
   "group:actions": "アクション",
   "group:content": "コンテンツ",
+  "group:gettingStarted": "はじめに",
+  "group:guides": "ガイド",
   "group:inputs": "入力",
   "group:layout": "レイアウト",
   "group:overlays": "オーバーレイ",
@@ -39,5 +41,6 @@
   "home:title": "必要に選び、\n{accent}に作る",
   "home:titleAccent": "自由",
   "nav:components": "コンポーネント",
+  "nav:docs": "ドキュメント",
   "nav:home": "ホーム"
 }

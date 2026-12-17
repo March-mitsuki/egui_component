@@ -18,6 +18,8 @@
   "error:title": "Page not found",
   "group:actions": "Actions",
   "group:content": "Content",
+  "group:gettingStarted": "Getting started",
+  "group:guides": "Guides",
   "group:inputs": "Inputs",
   "group:layout": "Layout",
   "group:overlays": "Overlays",
@@ -39,5 +41,6 @@
   "home:title": "Pick what you need.\nBuild what you {accent}",
   "home:titleAccent": "imagine.",
   "nav:components": "Components",
+  "nav:docs": "Docs",
   "nav:home": "Home"
 }
