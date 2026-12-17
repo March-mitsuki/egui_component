@@ -28,9 +28,11 @@ const FONT_PATH: &str = concat!(
 );
 /// The same file on GitHub, for the Web build.
 const FONT_URL: &str = "https://raw.githubusercontent.com/March-mitsuki/egui_component/main/examples/assets/NotoSansCJK-VF.otf.ttc";
-/// Moves Noto Sans CJK's glyphs up so its capitals sit in the middle of the line:
-/// half its line box (ascent 1.160, descent 0.288) minus half its cap height (0.733).
-const NOTO_Y_OFFSET: f32 = -0.07;
+/// Moves Noto Sans CJK's glyphs up so text looks centered in its line. Half its line
+/// box (ascent 1.160, descent 0.288) minus half its cap height (0.733) is about -0.07,
+/// which centers the capitals; -0.1 also takes the lowercase into account and reads as
+/// centered.
+const NOTO_Y_OFFSET: f32 = -0.1;
 const MAX_BYTES: usize = 50 * 1024 * 1024;
 
 /// The collection's faces all cover CJK text, each in one region's glyph shapes.

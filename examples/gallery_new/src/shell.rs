@@ -245,21 +245,32 @@ pub fn sidebar(
     current: Option<Component>,
 ) -> Option<Component> {
     let mut clicked = None;
+    let item = navigation::Style::new(theme);
     navigation::group(ui, locale.text("nav:components"), |ui| {
-        for group in Group::ALL {
-            ui.add_space(12.0);
+        for (i, group) in Group::ALL.iter().enumerate() {
+            ui.add_space(if i == 0 { 8.0 } else { 28.0 });
+            // A heading a little larger than the items, starting where their text does.
             ui.horizontal(|ui| {
-                ui.add_space(12.0);
-                eyebrow(ui, theme, group.label(locale));
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.add_space(item.padding);
+                text::render(
+                    ui,
+                    group.label(locale),
+                    text::Style::new(theme)
+                        .size(theme.text_size.md + 2.0)
+                        .font_weight(FontWeight::SemiBold)
+                        .color(theme.colors.fg.base),
+                    text::Options::default().selectable(false),
+                );
             });
-            ui.add_space(2.0);
+            ui.add_space(6.0);
             for component in Component::ALL.iter().filter(|c| c.group() == *group) {
                 let title = pages.title(locale, *component);
                 if navigation::render(
                     ui,
                     &title,
                     current == Some(*component),
-                    navigation::Style::new(theme),
+                    item.clone(),
                     Default::default(),
                 )
                 .clicked()
@@ -314,22 +325,53 @@ pub fn copy_button(
     text: &str,
     id: egui::Id,
 ) -> egui::Response {
+    copy_with(ui, text, id, |ui, copied| {
+        let (icon, label) = if copied {
+            (lucide::CHECK, locale.text("common:copied"))
+        } else {
+            (lucide::COPY, locale.text("common:copy"))
+        };
+        button::render(
+            ui,
+            label,
+            button::Style::new_ghost_sm(theme).icon_left(button::ButtonIcon::Some(icon)),
+            Default::default(),
+        )
+    })
+}
+
+/// [`copy_button`] as just its icon, which turns into a check for a moment after a click.
+pub fn copy_icon_button(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    locale: Locale,
+    text: &str,
+    id: egui::Id,
+) -> egui::Response {
+    copy_with(ui, text, id, |ui, copied| {
+        let (icon, label) = if copied {
+            (lucide::CHECK, locale.text("common:copied"))
+        } else {
+            (lucide::COPY, locale.text("common:copy"))
+        };
+        icon_button::render(ui, icon, label, icon_button::Style::new_ghost_sm(theme))
+    })
+}
+
+/// Draws a copy button with `draw`, told whether it was clicked in the last moment,
+/// and puts `text` on the clipboard when it is clicked.
+fn copy_with(
+    ui: &mut egui::Ui,
+    text: &str,
+    id: egui::Id,
+    draw: impl FnOnce(&mut egui::Ui, bool) -> egui::Response,
+) -> egui::Response {
     let id = id.with("copied");
     let now = ui.input(|i| i.time);
     let copied = ui
         .data(|d| d.get_temp::<f64>(id))
         .is_some_and(|at| now - at < 1.5);
-    let (icon, label) = if copied {
-        (lucide::CHECK, locale.text("common:copied"))
-    } else {
-        (lucide::COPY, locale.text("common:copy"))
-    };
-    let response = button::render(
-        ui,
-        label,
-        button::Style::new_ghost_sm(theme).icon_left(button::ButtonIcon::Some(icon)),
-        Default::default(),
-    );
+    let response = draw(ui, copied);
     if response.clicked() {
         ui.ctx().copy_text(text.to_owned());
         ui.data_mut(|d| d.insert_temp(id, now));

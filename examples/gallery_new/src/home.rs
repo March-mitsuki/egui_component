@@ -694,9 +694,9 @@ fn formula_row(
     response
 }
 
-/// The install command as a code card: a bar with the terminal icon and Copy, a line,
-/// then the command. It keeps to one line unless the card is too narrow for it, then
-/// breaks with `\`.
+/// The install command as a code card: a bar with the terminal icon and a copy
+/// button, then the command. It keeps to one line unless the card is too narrow for
+/// it, then breaks with `\`.
 fn install_box(ui: &mut egui::Ui, theme: &Theme, locale: Locale, wrapped: &str, line: &str) {
     const SIZE: f32 = 13.5;
     let id = egui::Id::unique("home-install");
@@ -728,7 +728,7 @@ fn install_box(ui: &mut egui::Ui, theme: &Theme, locale: Locale, wrapped: &str, 
                             Default::default(),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            shell::copy_button(ui, theme, locale, line, id);
+                            shell::copy_icon_button(ui, theme, locale, line, id);
                         });
                     });
                 });
