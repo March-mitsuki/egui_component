@@ -7,12 +7,12 @@
 //! `ui/`. Pages show live demos with `<x-demo of="Component::Button" />`, and pick
 //! one of a component's examples with `example="sizes"`.
 use crate::i18n::Locale;
-use eframe::egui;
+use eframe::egui::{self, vec2};
 use egui_component::{
-    components::{button, text},
+    components::text,
+    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     ecml::{self, Package, Sources, View},
     font::weight::FontWeight,
-    icon::lucide,
     markdown::{self, ElementKind},
 };
 use std::{collections::HashMap, sync::LazyLock};
@@ -302,27 +302,28 @@ pub fn take_jump(ctx: &egui::Context) -> Option<String> {
 fn package() -> Package<DocState> {
     let package: Package<DocState> = ecml::package!("ui");
     package
-        .widget("anchor", |w| {
-            w.prop::<String>("slug").show(|ui, cx| {
-                let slug = cx.prop::<String>("slug");
-                let theme = cx.theme();
-                let response = button::render(
-                    ui,
-                    "",
-                    button::Style::new_ghost_sm(theme)
-                        .icon_left(button::ButtonIcon::Some(lucide::HASH)),
-                    button::Options::default().aria_label("Link to this section"),
-                );
-                let top = response.rect.top();
-                ui.ctx().data_mut(|d| {
-                    d.get_temp_mut_or_default::<HashMap<String, f32>>(headings_id())
-                        .insert(slug.clone(), top);
-                });
-                if response.clicked() {
-                    ui.ctx().data_mut(|d| d.insert_temp(jump_id(), slug));
-                }
-                response
-            })
+        .widget("heading", |w| {
+            w.prop::<String>("slug")
+                .prop::<u8>("level")
+                .slots(["default"])
+                .show(|ui, cx| {
+                    let slug = cx.prop::<String>("slug");
+                    if cx.prop::<u8>("level") < 2 {
+                        return cx.slot("default", ui);
+                    }
+                    let theme = cx.theme();
+                    let (fg, subtle, ring) = (
+                        theme.colors.fg.base,
+                        theme.colors.fg.subtle,
+                        theme.focus_ring.stroke(),
+                    );
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let text = cx.slot("default", ui).rect;
+                        heading_link(ui, &slug, text, fg, subtle, ring);
+                    })
+                    .response
+                })
         })
         .widget("code", |w| {
             w.prop::<Option<String>>("lang")
@@ -352,6 +353,70 @@ fn package() -> Package<DocState> {
                 )
             })
         })
+}
+
+/// A level 2 or deeper heading as a link to itself: pointing at it underlines its
+/// text and shows a "#" after it, and a click scrolls to it. Records where the
+/// heading is, for the outline.
+fn heading_link(
+    ui: &mut egui::Ui,
+    slug: &str,
+    text: egui::Rect,
+    fg: egui::Color32,
+    subtle: egui::Color32,
+    ring: egui::Stroke,
+) {
+    let size = (text.height() * 0.62).clamp(14.0, 22.0);
+    let font = egui::FontId::new(
+        size,
+        FONT_MANAGER.get_egui_font_family(
+            ui.ctx(),
+            DEFAULT_FONT_FAMILY_ALIAS,
+            FontWeight::SemiBold,
+            false,
+        ),
+    );
+    let hash = ui.painter().layout_no_wrap("#".into(), font, subtle);
+    let (hash_rect, hash_response) = ui.allocate_exact_size(
+        vec2(hash.size().x + 4.0, text.height()),
+        egui::Sense::click(),
+    );
+    let id = ui.scope_id().with(("heading-link", slug));
+    let text_response = ui.interact(text, id, egui::Sense::click());
+    let row = text.union(hash_rect);
+    let pointed = ui.rect_contains_pointer(row);
+    let focused = hash_response.has_focus();
+    if pointed {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        let y = text.bottom() - 2.0;
+        ui.painter()
+            .hline(text.x_range(), y, egui::Stroke::new(1.5, fg));
+    }
+    if pointed || focused {
+        let at = egui::pos2(
+            hash_rect.left() + 2.0,
+            hash_rect.center().y - hash.size().y / 2.0,
+        );
+        ui.painter().galley(at, hash, subtle);
+    }
+    if focused {
+        ui.painter().rect_stroke(
+            hash_rect.expand(2.0),
+            egui::CornerRadius::same(4),
+            ring,
+            egui::StrokeKind::Outside,
+        );
+    }
+    hash_response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, "Link to this section"));
+    ui.ctx().data_mut(|d| {
+        d.get_temp_mut_or_default::<HashMap<String, f32>>(headings_id())
+            .insert(slug.to_owned(), row.top());
+    });
+    if hash_response.clicked() || text_response.clicked() {
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(jump_id(), slug.to_owned()));
+    }
 }
 
 #[cfg(test)]

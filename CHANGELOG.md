@@ -11,6 +11,7 @@ Breaking changes and migration instructions are recorded here.
 - `ecml::Value` gains `U64(u64)` and `Enum(&'static EnumInfo, usize)`, `ecml::ValueKind` gains `U64` and `Enum(&'static EnumInfo)`, and both are now `#[non_exhaustive]`, so later value types are not breaking. A `match` over either needs a `_` arm.
 - `button::Style` adds `font_weight: FontWeight` (default `FontWeight::Medium`), `slider::Style` adds `thumb_stroke: egui::Stroke`, and `segmented_control::Style` adds `track_fill`, `track_stroke`, `track_corner_radius`, `track_padding`, `gap` and `animation`. Full struct literals need the new fields, or `..Style::new(theme)`; exhaustive destructuring patterns need them or `..`.
 - `button::Options` adds `spinner_side: Side` (default `Side::Start`). Full struct literals need it, or `..Default::default()`; code using `Options::default()` and its builders needs no change.
+- `egui_component_router::Location` adds `hash: Option<String>`, the URL fragment. Full struct literals need it, or `..router.location()`; `Location::new` needs no change and starts without one.
 
 ### New features
 
@@ -25,6 +26,7 @@ Breaking changes and migration instructions are recorded here.
 - `components::Side` (`Start`, the default, or `End`) says which end of a button or badge something goes at. `button::Options::spinner_side` puts a loading button's spinner after the text with `Side::End`, with the builder `.spinner_side(...)`.
 - `code::render_editable(ui, &mut code, language, style, options)` edits code in place, highlighted as `code::render` draws it and again as it changes, with the same `code::Style`. It has no frame or background, so it takes the look of what holds it, its lines do not wrap, and Tab inserts a tab. `code::EditOptions` sets `rows`, the rows shown while the code has fewer lines (default 1), and `aria_label`. It is a text field, not an editor: there are no line numbers, completion or indentation rules. Needs the `code` feature, as `code::render` does.
 - `segmented_control::render_icons(ui, &mut value, &[(value, icon, label)], style, options)` is a segmented control of icons: each choice is a square that shows its icon, and screen readers announce it by its label. The selected icon takes the selected text color where the indicator is, as text does.
+- `egui_component_router` keeps the URL fragment, the part after `#`. `Router::hash()` reads it, decoded and without the `#`; `Router::set_hash(Some(slug), HistoryMode::Push)` sets it on the current route and search params, as a link to a section does, and `None` removes it. `Router::set_location(location, mode)` pushes or replaces a whole location, and `Location::with_hash` sets one on a location. History restores the fragment with the rest, and on the Web it is read from the address bar at start and when the user changes it there. `navigate` and `replace` clear it, as they clear search params.
 
 ### Visual changes
 

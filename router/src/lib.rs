@@ -3,6 +3,7 @@
 //! On Web, construct one router per application. Routes own path parsing,
 //! including unknown paths. The router does not depend on egui or a UI theme.
 
+use percent_encoding::{AsciiSet, CONTROLS, percent_decode_str, utf8_percent_encode};
 use std::{cell::RefCell, rc::Rc};
 
 #[cfg(target_arch = "wasm32")]
@@ -51,24 +52,57 @@ fn validate_path(path: &str) -> Result<(), NavigationError> {
     Ok(())
 }
 
+/// Characters escaped in a fragment: controls, space, `"`, `<`, `>`, `` ` ``, as the
+/// URL standard does, and `%` and `#`, so the fragment reads back as written.
+const FRAGMENT: &AsciiSet = &CONTROLS
+    .add(b' ')
+    .add(b'"')
+    .add(b'<')
+    .add(b'>')
+    .add(b'`')
+    .add(b'%')
+    .add(b'#');
+
 /// One complete navigation entry shared by native and Web.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Location<R> {
     pub route: R,
     pub search: SearchParams,
+    /// The fragment after `#`, decoded and without the `#`, such as a section's slug.
+    /// `None` for a URL without one.
+    pub hash: Option<String>,
 }
 impl<R: Route> Location<R> {
+    /// A location without a fragment.
     pub fn new(route: R, search: SearchParams) -> Self {
-        Self { route, search }
-    }
-    pub fn to_url(&self) -> String {
-        let path = self.route.to_path();
-        if self.search.is_empty() {
-            path
-        } else {
-            format!("{path}?{}", self.search)
+        Self {
+            route,
+            search,
+            hash: None,
         }
     }
+    /// The same location with the fragment `hash`; `None` or an empty one removes it.
+    pub fn with_hash(mut self, hash: Option<impl Into<String>>) -> Self {
+        self.hash = hash.map(Into::into).filter(|hash| !hash.is_empty());
+        self
+    }
+    pub fn to_url(&self) -> String {
+        let mut url = self.route.to_path();
+        if !self.search.is_empty() {
+            url = format!("{url}?{}", self.search);
+        }
+        if let Some(hash) = &self.hash {
+            url = format!("{url}#{}", utf8_percent_encode(hash, FRAGMENT));
+        }
+        url
+    }
+}
+
+/// A fragment as the browser gives it, with or without its `#`, decoded.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn parse_hash(raw: &str) -> Option<String> {
+    let raw = raw.strip_prefix('#').unwrap_or(raw);
+    (!raw.is_empty()).then(|| percent_decode_str(raw).decode_utf8_lossy().into_owned())
 }
 
 /// Whether a search-only update adds a history entry or replaces the current one.
@@ -133,8 +167,13 @@ impl<R: Route> Router<R> {
     pub fn search_params(&self) -> SearchParams {
         self.current.borrow().search.clone()
     }
+    /// The current fragment, decoded and without its `#`, such as a section's slug.
+    pub fn hash(&self) -> Option<String> {
+        self.current.borrow().hash.clone()
+    }
 
-    /// Push a route with empty search params. An identical location is a no-op.
+    /// Push a route with empty search params and no fragment. An identical location is
+    /// a no-op.
     pub fn navigate(&mut self, route: R) -> Result<(), NavigationError> {
         self.navigate_with_search(route, SearchParams::new())
     }
@@ -145,7 +184,7 @@ impl<R: Route> Router<R> {
     ) -> Result<(), NavigationError> {
         self.commit(Location::new(route, search), HistoryMode::Push)
     }
-    /// Replace the current entry, clearing search params.
+    /// Replace the current entry, clearing search params and the fragment.
     pub fn replace(&mut self, route: R) -> Result<(), NavigationError> {
         self.replace_with_search(route, SearchParams::new())
     }
@@ -163,7 +202,27 @@ impl<R: Route> Router<R> {
         search: SearchParams,
         mode: HistoryMode,
     ) -> Result<(), NavigationError> {
-        self.commit(Location::new(self.current(), search), mode)
+        let hash = self.hash();
+        self.commit(Location::new(self.current(), search).with_hash(hash), mode)
+    }
+    /// Set the fragment on the current route and search params, such as the slug of
+    /// the section the user picked; `None` removes it. History restores it with the
+    /// rest of the location.
+    pub fn set_hash(
+        &mut self,
+        hash: Option<&str>,
+        mode: HistoryMode,
+    ) -> Result<(), NavigationError> {
+        let location = self.location().with_hash(hash);
+        self.commit(location, mode)
+    }
+    /// Push or replace a complete location: route, search params and fragment.
+    pub fn set_location(
+        &mut self,
+        location: Location<R>,
+        mode: HistoryMode,
+    ) -> Result<(), NavigationError> {
+        self.commit(location, mode)
     }
     fn commit(&mut self, location: Location<R>, mode: HistoryMode) -> Result<(), NavigationError> {
         validate_path(&location.route.to_path())?;
@@ -323,6 +382,38 @@ mod tests {
             .unwrap();
         r.forward().unwrap();
         assert_eq!(r.search_params().get("tab"), Some("new"));
+    }
+
+    #[test]
+    fn fragments_are_kept_with_their_location_and_cleared_by_navigation() {
+        let mut r = Router::new(page("/docs"), || {}).unwrap();
+        r.set_hash(Some("sizes"), HistoryMode::Push).unwrap();
+        r.set_hash(Some("sizes"), HistoryMode::Push).unwrap();
+        assert_eq!(r.location().to_url(), "/docs#sizes");
+        r.set_search_params(SearchParams::parse("tab=code"), HistoryMode::Replace)
+            .unwrap();
+        assert_eq!(r.location().to_url(), "/docs?tab=code#sizes");
+        r.set_hash(Some("色 a#b%"), HistoryMode::Push).unwrap();
+        assert_eq!(r.location().to_url(), "/docs?tab=code#%E8%89%B2%20a%23b%25");
+        assert_eq!(
+            parse_hash("#%E8%89%B2%20a%23b%25").as_deref(),
+            Some("色 a#b%")
+        );
+        r.back().unwrap();
+        assert_eq!(r.hash().as_deref(), Some("sizes"));
+        r.back().unwrap();
+        assert_eq!(r.hash(), None);
+        r.navigate(page("/component")).unwrap();
+        assert_eq!(r.hash(), None);
+        r.set_location(
+            Location::new(page("/docs"), SearchParams::new()).with_hash(Some("usage")),
+            HistoryMode::Replace,
+        )
+        .unwrap();
+        assert_eq!(r.location().to_url(), "/docs#usage");
+        r.set_hash(None, HistoryMode::Replace).unwrap();
+        assert_eq!(r.location().to_url(), "/docs");
+        assert_eq!(parse_hash("#"), None);
     }
 
     #[test]

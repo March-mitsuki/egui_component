@@ -712,7 +712,7 @@ fn install_box(ui: &mut egui::Ui, theme: &Theme, locale: Locale, wrapped: &str, 
                     left: 16,
                     right: 8,
                     top: 6,
-                    bottom: 6,
+                    bottom: 0,
                 })
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -732,12 +732,6 @@ fn install_box(ui: &mut egui::Ui, theme: &Theme, locale: Locale, wrapped: &str, 
                         });
                     });
                 });
-            let rect = ui.min_rect();
-            ui.painter().hline(
-                rect.x_range(),
-                rect.bottom(),
-                Stroke::new(1.0, shell::line(theme)),
-            );
             // Monospace glyphs run about 0.62 em wide; the body has 20 points each side.
             let room = ui.available_width() - 40.0;
             let fits = line.chars().count() as f32 * SIZE * 0.62 <= room;

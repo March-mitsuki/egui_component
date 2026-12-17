@@ -11,6 +11,7 @@
 - `ecml::Value` 新增 `U64(u64)` 和 `Enum(&'static EnumInfo, usize)`，`ecml::ValueKind` 新增 `U64` 和 `Enum(&'static EnumInfo)`，两者现在都是 `#[non_exhaustive]`，以后再加值类型就不算破坏性变更。对它们的 `match` 需要加上 `_` 分支。
 - `button::Style` 新增 `font_weight: FontWeight`（默认 `FontWeight::Medium`），`slider::Style` 新增 `thumb_stroke: egui::Stroke`，`segmented_control::Style` 新增 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding`、`gap` 和 `animation`。写全字段的结构体字面量需要补上这些字段，或使用 `..Style::new(theme)`；穷尽解构模式需要列出它们或使用 `..`。
 - `button::Options` 新增 `spinner_side: Side`（默认 `Side::Start`）。写全字段的结构体字面量需要补上它，或使用 `..Default::default()`；使用 `Options::default()` 和构造方法的代码不受影响。
+- `egui_component_router::Location` 新增 `hash: Option<String>`，即 URL 的片段。完整写出字段的结构体字面量需要补上它，或用 `..router.location()`；`Location::new` 不用改，创建时不带片段。
 
 ### 新功能
 
@@ -26,6 +27,7 @@
 - `components::Side`（`Start`，默认；或 `End`）表示放在按钮或 badge 的哪一端。`button::Options::spinner_side` 设为 `Side::End` 时，加载中按钮的转圈放在文字后面，构造方法为 `.spinner_side(...)`。
 - `code::render_editable(ui, &mut code, language, style, options)` 就地编辑代码，高亮与 `code::render` 一致，内容改变时重新高亮，使用同一个 `code::Style`。它没有边框和背景，外观随外层容器；代码行不自动换行；Tab 键插入制表符。`code::EditOptions` 设置 `rows`（代码行数不足时显示的行数，默认 1）和 `aria_label`。它是一个文本框，不是编辑器：没有行号、补全和缩进规则。和 `code::render` 一样需要 `code` feature。
 - `segmented_control::render_icons(ui, &mut value, &[(value, icon, label)], style, options)` 是图标版的分段控件：每个选项是只显示图标的正方形，读屏器按它的 label 朗读。选中的图标和文字一样，在指示条覆盖的地方变成选中文字颜色。
+- `egui_component_router` 会保留 URL 的片段，也就是 `#` 后面的部分。`Router::hash()` 读取它（已解码，不含 `#`）；`Router::set_hash(Some(slug), HistoryMode::Push)` 在当前路由和查询参数上设置片段，效果和点到某一节的链接一样，传 `None` 则去掉。`Router::set_location(location, mode)` 推入或替换完整的位置，`Location::with_hash` 给位置设置片段。浏览器历史会连同片段一起恢复；在 Web 上，启动时以及用户在地址栏改片段时都会读取它。`navigate` 和 `replace` 会清掉片段，和清掉查询参数一样。
 
 ### 外观变更
 

@@ -16,7 +16,7 @@ use egui_component::{
     theme::{Theme, UiTheme},
     theme_gen,
 };
-use egui_component_router::{NavigationError, Router};
+use egui_component_router::{HistoryMode, Location, NavigationError, Router};
 
 pub struct GalleryApp {
     router: Router<GalleryRoute>,
@@ -33,6 +33,9 @@ pub struct GalleryApp {
     last_page: Option<Page>,
     /// Scroll the page to its top on the next frame.
     to_top: bool,
+    /// The page and URL fragment last scrolled to, so a fragment that arrives with a
+    /// link or from history scrolls to its heading once.
+    scrolled_hash: Option<(Page, Option<String>)>,
     /// Where the page's scroll area starts on screen, from the last frame.
     page_top: f32,
     /// Whether the URL was canonicalized, on the first frame.
@@ -57,6 +60,7 @@ impl GalleryApp {
             home: Home::new(),
             last_page: None,
             to_top: true,
+            scrolled_hash: None,
             page_top: 0.0,
             canonical: false,
             system_mode: false,
@@ -101,15 +105,21 @@ impl GalleryApp {
         if !self.canonical {
             // Old or bare URLs, such as `/`, become `/en` without a history entry.
             self.canonical = true;
+            // The fragment stays, as in `/en/components/button#sizes`.
+            let location = Location {
+                route: route.clone(),
+                ..self.router.location()
+            };
             self.error = self
                 .router
-                .replace(route.clone())
+                .set_location(location, HistoryMode::Replace)
                 .err()
                 .map(|e| e.to_string());
         }
         if self.last_page.as_ref() != Some(&route.page) {
             self.last_page = Some(route.page.clone());
-            self.to_top = true;
+            // A page opened at a section scrolls to it instead.
+            self.to_top = self.router.hash().is_none();
         }
         self.doc_state.locale = locale;
 
@@ -228,6 +238,7 @@ impl GalleryApp {
             }
             Err(_) => (vec![], String::new()),
         };
+        // A section picked on the page goes into the URL, as a link to it would.
         let mut scroll_to = pages::take_jump(&ctx);
         if width >= 1200.0 {
             let clicked = egui::Panel::right("outline")
@@ -245,6 +256,23 @@ impl GalleryApp {
                 .inner;
             if clicked.is_some() {
                 scroll_to = clicked;
+            }
+        }
+        let page = Page::Component(component);
+        if let Some(slug) = &scroll_to {
+            let hash = (!slug.is_empty()).then_some(slug.as_str());
+            self.error = self
+                .router
+                .set_hash(hash, HistoryMode::Push)
+                .err()
+                .map(|e| e.to_string());
+            self.scrolled_hash = Some((page.clone(), self.router.hash()));
+        } else {
+            // A fragment from a link, the address bar or history scrolls to its heading.
+            let hash = self.router.hash();
+            if self.scrolled_hash.as_ref() != Some(&(page.clone(), hash.clone())) {
+                self.scrolled_hash = Some((page, hash.clone()));
+                scroll_to = hash;
             }
         }
         match scroll_to.as_deref() {

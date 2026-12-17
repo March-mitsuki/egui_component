@@ -1,0 +1,13 @@
+<!-- A heading's text; from level 2 on, a link to itself: pointing at it underlines
+     the text and shows "#" after it, a click scrolls to it, and it records where the
+     heading is, for the outline. -->
+define Props {
+  slug: String,
+  level: u8,
+}
+define Slots {
+  default,
+}
+<x-heading :slug="slug" :level="level">
+  <slot />
+</x-heading>
