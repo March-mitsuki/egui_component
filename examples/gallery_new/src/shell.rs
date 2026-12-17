@@ -17,6 +17,8 @@ use egui_component::{
 
 /// The widest a page's text runs.
 pub const CONTENT_WIDTH: f32 = 780.0;
+/// The widest a page gets that is not text, such as the theme generator.
+pub const WIDE_WIDTH: f32 = 1200.0;
 const GITHUB: &str = "https://github.com/March-mitsuki/egui_component";
 
 /// What the header asks the app to do.
@@ -77,6 +79,18 @@ pub fn header(
                     if nav_link(ui, theme, locale.text(section.key()), &href, current).clicked() {
                         action = Some(HeaderAction::Go(Page::Doc(section.first())));
                     }
+                }
+                let on_generator = matches!(page, Page::ThemeGenerator);
+                if nav_link(
+                    ui,
+                    theme,
+                    locale.text("nav:themeGenerator"),
+                    "/theme-generator",
+                    on_generator,
+                )
+                .clicked()
+                {
+                    action = Some(HeaderAction::Go(Page::ThemeGenerator));
                 }
                 // From the right: the color mode, the language, then GitHub.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

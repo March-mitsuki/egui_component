@@ -43,7 +43,7 @@ let delete = button::Style::new_solid_md_color(theme, theme.colors.red);
 
 ## 做自己的主题
 
-最简单的方式是用主题生成器：选主色、中性色调、圆角大小和焦点环，看一下预览，然后下载 `theme.json`。
+最简单的方式是用[主题生成器](../theme-generator)：选主色、中性色调、圆角大小和焦点环，看一下预览，然后下载 `theme.json`。
 
 也可以在代码里生成。`theme_gen::generate` 保留基础主题的尺寸，用一个种子颜色生成新的颜色、圆角和焦点环：
 

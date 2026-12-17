@@ -9,7 +9,7 @@ description: eframe アプリで ECML を使う：テンプレート、それが
 
 `egui_component` の `ecml` feature を有効にします。ECML は任意の egui `Ui` に描画でき、eframe には依存しません。このガイドではホストに eframe を使います。
 
-`theme.json` はリポジトリの `examples` フォルダからコピーするか、テーマジェネレーターで作成します。
+`theme.json` はリポジトリの `examples` フォルダからコピーするか、[テーマジェネレーター](../theme-generator)で作成します。
 
 ```bash
 cargo add egui_component --features ecml

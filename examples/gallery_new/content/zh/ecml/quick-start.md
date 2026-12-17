@@ -7,7 +7,7 @@ description: 在 eframe 应用里用上 ECML：一个模板、它读取的状态
 
 ## 安装
 
-启用 `egui_component` 的 `ecml` feature。ECML 可以画进任意 egui `Ui`，不依赖 eframe；本指南用 eframe 作为宿主。`theme.json` 可以从仓库的 `examples` 目录复制，也可以用主题生成器创建。
+启用 `egui_component` 的 `ecml` feature。ECML 可以画进任意 egui `Ui`，不依赖 eframe；本指南用 eframe 作为宿主。`theme.json` 可以从仓库的 `examples` 目录复制，也可以用[主题生成器](../theme-generator)创建。
 
 ```bash
 cargo add egui_component --features ecml

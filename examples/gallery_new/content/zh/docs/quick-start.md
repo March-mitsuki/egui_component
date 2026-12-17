@@ -5,7 +5,7 @@ description: 一步步做出第一个带主题和几个组件的 eframe 窗口�
 
 ## 1. 准备主题
 
-组件的颜色和尺寸都来自 `Theme`。主题保存在一个 `theme.json` 文件里，同时包含亮色和暗色两种模式。可以用主题生成器生成一个，也可以从仓库 `examples` 文件夹里的 `theme.json` 开始，把它放在 `main.rs` 旁边。
+组件的颜色和尺寸都来自 `Theme`。主题保存在一个 `theme.json` 文件里，同时包含亮色和暗色两种模式。可以用[主题生成器](../theme-generator)生成一个，也可以从仓库 `examples` 文件夹里的 `theme.json` 开始，把它放在 `main.rs` 旁边。
 
 ## 2. 加载一次
 

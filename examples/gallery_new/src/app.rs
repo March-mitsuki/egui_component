@@ -29,6 +29,8 @@ pub struct GalleryApp {
     pages: Pages,
     doc_state: DocState,
     home: Home,
+    /// The theme generator, made the first time it is opened.
+    generator: Option<crate::theme_generator::Generator>,
     /// The page drawn last frame, to start a new page at its top.
     last_page: Option<Page>,
     /// Scroll the page to its top on the next frame.
@@ -58,6 +60,7 @@ impl GalleryApp {
             pages: Pages::default(),
             doc_state: DocState { locale: Locale::En },
             home: Home::new(),
+            generator: None,
             last_page: None,
             to_top: true,
             scrolled_hash: None,
@@ -141,6 +144,7 @@ impl GalleryApp {
         match route.page {
             Page::Home => self.home_page(ui, &theme, locale),
             Page::Doc(doc) => self.document(ui, &theme, locale, doc),
+            Page::ThemeGenerator => self.theme_generator(ui, &theme, locale),
             Page::NotFound(path) => self.not_found(ui, &theme, locale, &path),
         }
         if let Some(error) = &self.error {
@@ -327,10 +331,33 @@ impl GalleryApp {
     fn follow(&mut self, ctx: &egui::Context, locale: Locale, doc: Doc, link: &str) {
         if link.contains("://") {
             ctx.open_url(egui::OpenUrl::new_tab(link));
-        } else if let Some(target) = link_target(doc.section(), link) {
-            self.go(GalleryRoute::new(locale, Page::Doc(target)));
+        } else if let Some(page) = link_target(doc.section(), link) {
+            self.go(GalleryRoute::new(locale, page));
         } else {
             self.error = Some(format!("No page for the link {link}"));
+        }
+    }
+
+    fn theme_generator(&mut self, ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
+        let base = &self.accents[self.accent];
+        let generator = self
+            .generator
+            .get_or_insert_with(|| crate::theme_generator::Generator::new(base.clone()));
+        let mut apply = None;
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
+            .show(ui, |ui| {
+                page_scroll(ui, theme, &mut self.to_top, &mut self.page_top, |ui| {
+                    column(ui, shell::WIDE_WIDTH, |ui| {
+                        ui.add_space(56.0);
+                        apply = generator.show(ui, theme, locale);
+                        ui.add_space(96.0);
+                    });
+                });
+            });
+        if let Some(applied) = apply {
+            // The site takes the theme in the accent picked on the home page.
+            self.accents[self.accent] = applied;
         }
     }
 
@@ -411,15 +438,19 @@ fn accents(base: &UiTheme) -> Vec<UiTheme> {
 /// The page a link in a page of `section` points to: `name.md` is in the same
 /// section, `../section/name.md` or `/section/name.md` in another. A `#section` after
 /// the file is left out.
-fn link_target(section: Section, link: &str) -> Option<Doc> {
-    let file = link.split('#').next()?.strip_suffix(".md")?;
+fn link_target(section: Section, link: &str) -> Option<Page> {
+    let path = link.split('#').next()?;
+    if path.trim_end_matches('/').rsplit('/').next() == Some("theme-generator") {
+        return Some(Page::ThemeGenerator);
+    }
+    let file = path.strip_suffix(".md")?;
     let mut parts = file.rsplit('/');
     let slug = parts.next()?;
     let section = match parts.next() {
         None | Some("" | ".") => section,
         Some(dir) => *Section::ALL.iter().find(|s| s.dir() == dir)?,
     };
-    Doc::find(section, slug)
+    Doc::find(section, slug).map(Page::Doc)
 }
 
 /// The scroll area every page draws in, started at the top on a new page.
@@ -540,7 +571,7 @@ mod tests {
 
     #[test]
     fn links_find_pages_in_their_own_section_or_another() {
-        let button = Some(Doc::Component(pages::Component::Button));
+        let button = Some(Page::Doc(Doc::Component(pages::Component::Button)));
         assert_eq!(link_target(Section::Components, "button.md"), button);
         assert_eq!(
             link_target(Section::Docs, "../components/button.md"),
@@ -552,7 +583,11 @@ mod tests {
         );
         assert_eq!(
             link_target(Section::Docs, "./quick-start.md"),
-            Doc::find(Section::Docs, "quick-start")
+            Doc::find(Section::Docs, "quick-start").map(Page::Doc)
+        );
+        assert_eq!(
+            link_target(Section::Docs, "../theme-generator"),
+            Some(Page::ThemeGenerator)
         );
         assert_eq!(link_target(Section::Docs, "button.md"), None);
         assert_eq!(link_target(Section::Docs, "../nowhere/button.md"), None);

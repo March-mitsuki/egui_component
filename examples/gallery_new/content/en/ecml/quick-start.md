@@ -7,7 +7,7 @@ Use ECML in a new eframe project: add the dependency, write a template, register
 
 ## Installation
 
-Enable the `ecml` feature of `egui_component`. ECML draws into any egui `Ui` and does not depend on eframe; this guide uses eframe as the host. Copy `theme.json` from the repository's examples folder, or create one with the theme generator.
+Enable the `ecml` feature of `egui_component`. ECML draws into any egui `Ui` and does not depend on eframe; this guide uses eframe as the host. Copy `theme.json` from the repository's examples folder, or create one with [the theme generator](../theme-generator).
 
 ```bash
 cargo add egui_component --features ecml

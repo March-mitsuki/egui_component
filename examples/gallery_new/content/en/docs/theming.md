@@ -43,7 +43,7 @@ let delete = button::Style::new_solid_md_color(theme, theme.colors.red);
 
 ## Make your own
 
-The easiest way is the theme generator: pick a primary color, a neutral tone, a corner size and a focus ring, check the preview, then download `theme.json`.
+The easiest way is [the theme generator](../theme-generator): pick a primary color, a neutral tone, a corner size and a focus ring, check the preview, then download `theme.json`.
 
 You can also generate one in code. `theme_gen::generate` keeps the sizes of a base theme and makes new colors, corners and focus rings from a seed color:
 

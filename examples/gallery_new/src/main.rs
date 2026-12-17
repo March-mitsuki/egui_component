@@ -21,6 +21,7 @@ mod pages;
 mod player;
 mod routes;
 mod shell;
+mod theme_generator;
 mod versions;
 
 use app::GalleryApp;

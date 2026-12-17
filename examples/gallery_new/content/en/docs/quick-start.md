@@ -5,7 +5,7 @@ description: Build a first eframe window with a theme and a few components, step
 
 ## 1. Get a theme
 
-Components take their colors and sizes from a `Theme`. A theme lives in a `theme.json` file that holds a light and a dark mode. Make one with the theme generator, or start from the `theme.json` in the repository's `examples` folder, and put it next to your `main.rs`.
+Components take their colors and sizes from a `Theme`. A theme lives in a `theme.json` file that holds a light and a dark mode. Make one with [the theme generator](../theme-generator), or start from the `theme.json` in the repository's `examples` folder, and put it next to your `main.rs`.
 
 ## 2. Load it once
 

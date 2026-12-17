@@ -1,6 +1,7 @@
 //! URLs: `/{locale}` is the home page and `/{locale}/{section}/{slug}` a page of a
-//! section, such as `/en/docs/introduction` or `/en/components/button`. A path without
-//! a language prefix is read as English.
+//! section, such as `/en/docs/introduction` or `/en/components/button`, and
+//! `/{locale}/theme-generator` the theme generator. A path without a language prefix is
+//! read as English.
 use crate::{
     i18n::Locale,
     pages::{Doc, Section},
@@ -11,12 +12,16 @@ use egui_component_router::{PathPattern, Route};
 pub enum Page {
     Home,
     Doc(Doc),
+    ThemeGenerator,
     NotFound(String),
 }
 impl Route for Page {
     fn from_path(path: &str) -> Self {
         if path == "/" {
             return Self::Home;
+        }
+        if path == "/theme-generator" {
+            return Self::ThemeGenerator;
         }
         for section in Section::ALL {
             let dir = section.dir();
@@ -37,6 +42,7 @@ impl Route for Page {
         match self {
             Self::Home => "/".into(),
             Self::Doc(doc) => format!("/{}/{}", doc.section().dir(), doc.slug()),
+            Self::ThemeGenerator => "/theme-generator".into(),
             Self::NotFound(path) => path.clone(),
         }
     }
