@@ -36,8 +36,8 @@
   "home:readGuide": "ガイドを読む",
   "home:reset": "リセット",
   "home:selectAll": "すべて選択",
-  "home:titleAccent": "自由に作る。",
-  "home:titleLead": "必要なものを選び、",
+  "home:title": "必要に選び、\n{accent}に作る",
+  "home:titleAccent": "自由",
   "nav:components": "コンポーネント",
   "nav:home": "ホーム"
 }

@@ -10,7 +10,9 @@ use crate::{
 };
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke, vec2};
 use egui_component::{
+    animation::{self, Spring},
     components::{badge, button, code, icon, icon_button, link, segmented_control, text},
+    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     font::weight::FontWeight,
     icon::lucide,
     theme::{self, ButtonVariant, Theme},
@@ -163,24 +165,7 @@ impl Home {
         locale: Locale,
         action: &mut Option<HomeAction>,
     ) {
-        let title = text::Style::new(theme)
-            .size(52.0)
-            .font_weight(FontWeight::ExtraBold);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            text::render(
-                ui,
-                locale.text("home:titleLead"),
-                title.clone(),
-                Default::default(),
-            );
-            text::render(
-                ui,
-                locale.text("home:titleAccent"),
-                title.color(theme.colors.primary.l6),
-                Default::default(),
-            );
-        });
+        title(ui, theme, locale);
         ui.add_space(14.0);
         text::render(
             ui,
@@ -520,6 +505,45 @@ enum Term {
     Left,
 }
 
+/// The headline: two lines, with the accent words in the primary color. The size comes
+/// down until each line fits whole, so a line never breaks mid-phrase on a wide page.
+fn title(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
+    let family = FONT_MANAGER.get_egui_font_family(
+        ui.ctx(),
+        DEFAULT_FONT_FAMILY_ALIAS,
+        FontWeight::ExtraBold,
+        false,
+    );
+    // The accent words stand where the sentence puts `{accent}`.
+    let (lead, tail) = locale
+        .text("home:title")
+        .split_once("{accent}")
+        .unwrap_or((locale.text("home:title"), ""));
+    let pieces = [
+        (lead, theme.colors.fg.base),
+        (locale.text("home:titleAccent"), theme.colors.primary.l6),
+        (tail, theme.colors.fg.base),
+    ];
+    let job = |size: f32, wrap: f32| {
+        let mut job = egui::text::LayoutJob::default();
+        for (text, color) in pieces {
+            job.append(
+                text,
+                0.0,
+                egui::TextFormat::simple(egui::FontId::new(size, family.clone()), color),
+            );
+        }
+        job.wrap.max_width = wrap;
+        job.halign = egui::Align::LEFT;
+        job
+    };
+    const MAX: f32 = 52.0;
+    let width = ui.available_width();
+    let natural = ui.fonts_mut(|f| f.layout_job(job(MAX, f32::INFINITY)).size().x);
+    let size = (MAX * width / natural.max(1.0)).clamp(32.0, MAX).floor();
+    ui.add(egui::Label::new(job(size, width)).selectable(false));
+}
+
 /// A line of the sum: a box with a plus, the feature and its Cargo feature. A click
 /// adds or removes a feature; the components cannot be removed.
 fn formula_row(
@@ -583,9 +607,7 @@ fn formula_row(
         Term::Added => {
             let palette = theme.colors.primary.to_button_palette(ButtonVariant::Solid);
             let fill = lerp(palette.normal_bg, palette.hover_bg, hover);
-            // Hovering an added feature turns its plus into a minus, for removing it.
-            let glyph = if hovered { lucide::MINUS } else { lucide::PLUS };
-            (fill, Stroke::NONE, glyph, palette.text_color)
+            (fill, Stroke::NONE, lucide::PLUS, palette.text_color)
         }
         Term::Left => {
             let tint = theme.colors.primary.l6;
@@ -601,9 +623,29 @@ fn formula_row(
     child
         .painter()
         .rect(box_rect, box_corner, fill, stroke, egui::StrokeKind::Inside);
-    child.scope_builder(egui::UiBuilder::new().max_rect(box_rect), |ui| {
-        icon::render(ui, glyph, box_style.color(color), Default::default());
-    });
+    if term == Term::Core {
+        child.scope_builder(egui::UiBuilder::new().max_rect(box_rect), |ui| {
+            icon::render(ui, glyph, box_style.color(color), Default::default());
+        });
+    } else {
+        // The plus is two minus bars. Hovering an added feature turns the upright bar
+        // flat onto the other, so the plus becomes a minus for removing the feature.
+        let turn = animation::animate(
+            ui.ctx(),
+            response.id.with("turn"),
+            if hovered && added { 1.0 } else { 0.0 },
+            Spring::new(0.3, 0.25),
+        );
+        let icon_rect = egui::Rect::from_center_size(box_rect.center(), vec2(18.0, 18.0));
+        let bar = |angle: f32| {
+            egui::Image::new(lucide::MINUS)
+                .tint(color)
+                .rotate(angle, vec2(0.5, 0.5))
+                .paint_at(&child, icon_rect);
+        };
+        bar(0.0);
+        bar(std::f32::consts::FRAC_PI_2 * (1.0 + turn));
+    }
     let color = match term {
         Term::Left => lerp(theme.colors.fg.subtle, theme.colors.primary.l6, hover),
         _ => lerp(theme.colors.fg.base, theme.colors.primary.l6, hover),
@@ -637,22 +679,24 @@ fn formula_row(
     response
 }
 
-/// The install command, with a Copy button; `shown` may wrap where `copied` does not.
-fn install_box(ui: &mut egui::Ui, theme: &Theme, locale: Locale, shown: &str, copied: &str) {
+/// The install command under a bar with the terminal icon and a Copy button. The
+/// command keeps to one line unless the box is too narrow for it, then breaks with `\`.
+fn install_box(ui: &mut egui::Ui, theme: &Theme, locale: Locale, wrapped: &str, line: &str) {
+    const SIZE: f32 = 14.5;
     egui::Frame::NONE
         .fill(theme.colors.bg.subtle)
         .stroke(Stroke::new(1.0, shell::line(theme)))
         .corner_radius(CornerRadius::same(14))
         .inner_margin(Margin {
             left: 16,
-            right: 12,
-            top: 12,
-            bottom: 12,
+            right: 10,
+            top: 10,
+            bottom: 14,
         })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 2.0;
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
                 icon::render(
                     ui,
                     lucide::TERMINAL,
@@ -663,19 +707,19 @@ fn install_box(ui: &mut egui::Ui, theme: &Theme, locale: Locale, shown: &str, co
                     Default::default(),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    copy_icon(ui, theme, locale, copied);
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.set_min_height(44.0);
-                        code::render(
-                            ui,
-                            shown,
-                            "sh",
-                            code::Style::new(theme).size(14.5),
-                            Default::default(),
-                        );
-                    });
+                    copy_icon(ui, theme, locale, line);
                 });
             });
+            // Monospace glyphs run about 0.62 em wide.
+            let fits = line.chars().count() as f32 * SIZE * 0.62 <= ui.available_width() - 6.0;
+            let shown = if fits { line } else { wrapped };
+            code::render(
+                ui,
+                shown,
+                "sh",
+                code::Style::new(theme).size(SIZE),
+                Default::default(),
+            );
         });
 }
 

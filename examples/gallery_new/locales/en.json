@@ -36,8 +36,8 @@
   "home:readGuide": "Read the guide",
   "home:reset": "Reset",
   "home:selectAll": "Select all",
-  "home:titleAccent": "Build freely.",
-  "home:titleLead": "Pick what you need. ",
+  "home:title": "Pick what you need.\nBuild what you {accent}",
+  "home:titleAccent": "imagine.",
   "nav:components": "Components",
   "nav:home": "Home"
 }

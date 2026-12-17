@@ -114,9 +114,13 @@ pub fn header(
                 });
             });
         });
+    // Inside the panel's bottom edge, where the page below cannot paint over it.
     let rect = ui.min_rect();
-    ui.painter()
-        .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, line(theme)));
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, line(theme)),
+    );
     action
 }
 
@@ -150,7 +154,7 @@ fn nav_link(
             .size(14.0)
             .font_weight(FontWeight::Medium)
             .color(color)
-            .hover_color(theme.colors.fg.accent)
+            .hover_color(theme.colors.primary.l6)
             .underline(link::Underline::Never),
         link::Options::default().open(None),
     )

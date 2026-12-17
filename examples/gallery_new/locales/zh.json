@@ -36,8 +36,8 @@
   "home:readGuide": "阅读使用指南",
   "home:reset": "重置",
   "home:selectAll": "全部选中",
-  "home:titleAccent": "随心构建。",
-  "home:titleLead": "按需组合，",
+  "home:title": "按需组合，\n{accent}构建。",
+  "home:titleAccent": "随心",
   "nav:components": "组件",
   "nav:home": "首页"
 }
