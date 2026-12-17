@@ -15,6 +15,7 @@ mod font;
 mod home;
 mod i18n;
 mod pages;
+mod player;
 mod routes;
 mod shell;
 mod versions;

@@ -14,12 +14,17 @@ use egui_component::{
     font::weight::FontWeight,
     icon::lucide,
     theme::{Theme, UiTheme},
+    theme_gen,
 };
 use egui_component_router::{NavigationError, Router};
 
 pub struct GalleryApp {
     router: Router<GalleryRoute>,
-    ui_theme: UiTheme,
+    /// The site's theme in each of the home page's accent colors; the first is
+    /// `theme.json` as it is.
+    accents: Vec<UiTheme>,
+    /// The accent picked on the home page.
+    accent: usize,
     dark: bool,
     pages: Pages,
     doc_state: DocState,
@@ -45,7 +50,8 @@ impl GalleryApp {
                 ctx.request_repaint()
             })?,
             dark: false,
-            ui_theme,
+            accents: accents(&ui_theme),
+            accent: 0,
             pages: Pages::default(),
             doc_state: DocState { locale: Locale::En },
             home: Home::new(),
@@ -79,10 +85,11 @@ impl GalleryApp {
         font::use_locale(locale);
         crate::code_font::use_locale(locale);
         FONT_MANAGER.apply(ui.ctx());
+        let ui_theme = &self.accents[self.accent];
         let theme = if self.dark {
-            self.ui_theme.dark.clone()
+            ui_theme.dark.clone()
         } else {
-            self.ui_theme.light.clone()
+            ui_theme.light.clone()
         };
         let mut visuals = if self.dark {
             egui::Visuals::dark()
@@ -141,15 +148,23 @@ impl GalleryApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
             .show(ui, |ui| {
-                let dark = self.dark;
+                let swatches: Vec<_> = self
+                    .accents
+                    .iter()
+                    .map(|t| {
+                        let theme = if self.dark { &t.dark } else { &t.light };
+                        theme.colors.primary
+                    })
+                    .collect();
                 let home = &mut self.home;
+                let accent = self.accent;
                 page_scroll(ui, theme, &mut self.to_top, &mut self.page_top, |ui| {
-                    action = home.show(ui, theme, locale, dark);
+                    action = home.show(ui, theme, locale, accent, &swatches);
                 });
             });
         match action {
             Some(HomeAction::Go(page)) => self.go(GalleryRoute::new(locale, page)),
-            Some(HomeAction::ToggleDark) => self.dark = !self.dark,
+            Some(HomeAction::Accent(accent)) => self.accent = accent,
             None => {}
         }
     }
@@ -330,6 +345,33 @@ impl eframe::App for GalleryApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.render(ui);
     }
+}
+
+/// `base` with its primary scale, and the focus ring drawn from it, in each of the
+/// home page's accent colors.
+fn accents(base: &UiTheme) -> Vec<UiTheme> {
+    let seeds = crate::home::ACCENTS.iter().skip(1).map(|(_, seed)| *seed);
+    std::iter::once(base.clone())
+        .chain(seeds.map(|seed| {
+            let generated = theme_gen::generate(
+                base,
+                theme_gen::Options {
+                    seed,
+                    ..Default::default()
+                },
+            );
+            let mut theme = base.clone();
+            for (theme, generated) in [
+                (&mut theme.light, &generated.light),
+                (&mut theme.dark, &generated.dark),
+            ] {
+                theme.colors.primary = generated.colors.primary;
+                let width = theme.focus_ring.width;
+                theme_gen::apply_focus_ring(theme, None, width);
+            }
+            theme
+        }))
+        .collect()
 }
 
 /// The scroll area every page draws in, started at the top on a new page.

@@ -1,187 +1,252 @@
-//! The home page: the pitch, a few live components, the features, and an ECML
-//! template drawn live beside its source.
-use crate::{i18n::Locale, pages::Component, routes::Page, shell};
-use eframe::egui::{self, CornerRadius, Margin, Stroke};
+//! The home page: egui_component added up feature by feature, beside a music player
+//! drawn live with the features picked, then how to install it.
+use crate::{
+    i18n::Locale,
+    pages::Component,
+    player::{Features, Player},
+    routes::Page,
+    shell,
+    versions::VERSIONS,
+};
+use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke, vec2};
 use egui_component::{
-    components::{button, icon, progress, segmented_control, slider, switch, text, text_edit},
-    ecml,
+    components::{badge, button, code, icon, icon_button, link, segmented_control, text},
     font::weight::FontWeight,
     icon::lucide,
-    theme::Theme,
-    toast,
+    theme::{self, ButtonVariant, Theme},
 };
 
 /// The widest the home page runs.
-const WIDTH: f32 = 1200.0;
+const WIDTH: f32 = 1160.0;
+const GITHUB: &str = "https://github.com/March-mitsuki/egui_component";
 
-/// The template of "Write a template, see the result", shown and drawn.
-const TEMPLATE: &str = r#"<card>
-  <layout item_spacing.y="12.0">
-    <text size="heading">Hello, {{ name }}</text>
-    <text_edit e-model="name" aria_label="Name" />
-    <button @click="greet">Greet</button>
-  </layout>
-</card>"#;
+/// The player's accent colors: a name for screen readers and the seed of the scale.
+/// The first is the site's own primary color.
+pub const ACCENTS: [(&str, Color32); 5] = [
+    ("Violet", Color32::from_rgb(0x5b, 0x50, 0xdd)),
+    ("Blue", Color32::from_rgb(0x27, 0x74, 0xda)),
+    ("Jade", Color32::from_rgb(0x00, 0x95, 0x79)),
+    ("Orange", Color32::from_rgb(0xe0, 0x75, 0x24)),
+    ("Rose", Color32::from_rgb(0xdb, 0x48, 0x7e)),
+];
 
-#[derive(Default)]
-struct TemplateState {
-    name: String,
-    greeted: bool,
+/// A feature that can be added on top of the components.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Feature {
+    Icons,
+    Theme,
+    Ecml,
+    Markdown,
+}
+impl Feature {
+    const ALL: [Self; 4] = [Self::Icons, Self::Theme, Self::Ecml, Self::Markdown];
+    fn label(self, locale: Locale) -> &'static str {
+        locale.text(match self {
+            Self::Icons => "home:featureIcons",
+            Self::Theme => "home:featureTheme",
+            Self::Ecml => "home:featureEcml",
+            Self::Markdown => "home:featureMarkdown",
+        })
+    }
+    /// The Cargo feature, or what it is when it is none.
+    fn tag(self) -> &'static str {
+        match self {
+            Self::Icons => "lucide_icon",
+            Self::Theme => "online tool",
+            Self::Ecml => "ecml",
+            Self::Markdown => "markdown",
+        }
+    }
+    fn cargo(self) -> Option<&'static str> {
+        match self {
+            Self::Theme => None,
+            feature => Some(feature.tag()),
+        }
+    }
 }
 
+/// The features picked when the page opens, in [`Feature::ALL`]'s order.
+const PICKED: [bool; 4] = [true, true, false, false];
+
 pub struct Home {
-    email: String,
-    volume: f32,
-    period: usize,
-    template: Result<ecml::View<TemplateState>, ecml::Error>,
-    template_state: TemplateState,
+    picked: [bool; 4],
+    player: Player,
+    /// The quick start's code: 0 the command, 1 Cargo.toml.
+    install_tab: usize,
 }
 
 /// What the home page asks the app to do.
 pub enum HomeAction {
     Go(Page),
-    ToggleDark,
+    Accent(usize),
 }
 
 impl Home {
     pub fn new() -> Self {
         Self {
-            email: "ada@example.com".into(),
-            volume: 0.62,
-            period: 0,
-            template: ecml::View::<TemplateState>::builder()
-                .model("name", |s| s.name.clone(), |s, v| s.name = v)
-                .on("greet", |s| s.greeted = true)
-                .error_window(false)
-                .load(ecml::Source::inline("hello.ecml", TEMPLATE)),
-            template_state: TemplateState {
-                name: "Ada".into(),
-                greeted: false,
-            },
+            picked: PICKED,
+            player: Player::new(),
+            install_tab: 0,
         }
     }
 
+    /// `accents` are the primary scales of [`ACCENTS`] in the current color mode, and
+    /// `accent` the one in use.
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
         theme: &Theme,
         locale: Locale,
-        dark: bool,
+        accent: usize,
+        accents: &[theme::Color],
     ) -> Option<HomeAction> {
         let mut action = None;
-        let available = ui.available_width();
-        let width = available.min(WIDTH) - 48.0;
-        ui.horizontal(|ui| {
-            ui.add_space(((available - width) / 2.0).max(0.0));
-            ui.vertical(|ui| {
-                ui.set_width(width);
-                ui.add_space(80.0);
-                let wide = width >= 960.0;
-                let gap = 48.0;
+        centered(ui, |ui, width| {
+            ui.add_space(72.0);
+            let gap = 64.0;
+            let wide = width >= 920.0;
+            let left = if wide { (width - gap) * 0.54 } else { width };
+            // The player is centered beside the intro, by their heights on the last pass.
+            let key = egui::Id::unique("home-hero-heights");
+            let last: (f32, f32) = ui.data(|d| d.get_temp(key)).unwrap_or((700.0, 540.0));
+            let offset = if wide {
+                ((last.0 - last.1) / 2.0).max(0.0)
+            } else {
+                0.0
+            };
+            let mut heights = last;
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                heights.0 = ui
+                    .vertical(|ui| {
+                        ui.set_width(left);
+                        self.intro(ui, theme, locale, &mut action);
+                    })
+                    .response
+                    .rect
+                    .height();
                 if wide {
-                    let left = (width - gap) * 0.55;
-                    ui.horizontal_top(|ui| {
-                        ui.vertical(|ui| {
-                            ui.set_width(left);
-                            self.hero(ui, theme, locale, &mut action);
-                        });
-                        ui.add_space(gap);
-                        ui.vertical(|ui| {
-                            ui.set_width(width - left - gap);
-                            self.showcase(ui, theme, locale, dark, &mut action);
-                        });
+                    ui.add_space(gap);
+                    ui.vertical(|ui| {
+                        ui.set_width(width - left - gap);
+                        let player = self.stage(ui, theme, accent, accents, offset, &mut action);
+                        heights.1 = player;
                     });
-                } else {
-                    self.hero(ui, theme, locale, &mut action);
-                    ui.add_space(40.0);
-                    self.showcase(ui, theme, locale, dark, &mut action);
                 }
-                ui.add_space(88.0);
-                features(ui, theme, locale, width);
-                ui.add_space(88.0);
-                self.template(ui, theme, locale);
-                ui.add_space(72.0);
             });
+            if !wide {
+                ui.add_space(48.0);
+                self.stage(ui, theme, accent, accents, 0.0, &mut action);
+            } else if (heights.0 - last.0).abs() > 0.5 || (heights.1 - last.1).abs() > 0.5 {
+                ui.data_mut(|d| d.insert_temp(key, heights));
+                ui.ctx().request_discard("home hero measured its height");
+                ui.ctx().request_repaint();
+            }
+            ui.add_space(96.0);
+        });
+        rule(ui, theme);
+        centered(ui, |ui, width| {
+            ui.add_space(72.0);
+            self.quick_start(ui, theme, locale, width);
+            ui.add_space(88.0);
         });
         footer(ui, theme, locale);
         action
     }
 
-    fn hero(
+    /// The title, then the features added up into egui_component, and the command
+    /// that installs them.
+    fn intro(
         &mut self,
         ui: &mut egui::Ui,
         theme: &Theme,
         locale: Locale,
         action: &mut Option<HomeAction>,
     ) {
-        // A pill with the version, then the title, the pitch and the two calls to action.
-        egui::Frame::NONE
-            .stroke(Stroke::new(1.0, shell::line(theme)))
-            .corner_radius(CornerRadius::same(255))
-            .inner_margin(Margin {
-                left: 4,
-                right: 12,
-                top: 4,
-                bottom: 4,
-            })
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    egui::Frame::NONE
-                        .fill(theme.colors.primary.l0)
-                        .corner_radius(CornerRadius::same(255))
-                        .inner_margin(Margin::symmetric(8, 1))
-                        .show(ui, |ui| {
-                            text::render(
-                                ui,
-                                &format!("v{}", crate::versions::VERSIONS.component),
-                                text::Style::new(theme)
-                                    .size(13.0)
-                                    .font_weight(FontWeight::SemiBold)
-                                    .color(theme.colors.primary.l6),
-                                text::Options::default().selectable(false),
-                            );
-                        });
-                    text::render(
-                        ui,
-                        locale.text("home:badge"),
-                        text::Style::new(theme).size(13.0),
-                        Default::default(),
-                    );
-                });
-            });
-        ui.add_space(22.0);
         let title = text::Style::new(theme)
-            .size(56.0)
+            .size(52.0)
             .font_weight(FontWeight::ExtraBold);
-        text::render(
-            ui,
-            locale.text("home:titleLine1"),
-            title.clone(),
-            Default::default(),
-        );
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             text::render(
                 ui,
-                locale.text("home:titleAccent"),
-                title.clone().color(theme.colors.primary.l6),
+                locale.text("home:titleLead"),
+                title.clone(),
                 Default::default(),
             );
-            text::render(ui, locale.text("home:titleRest"), title, Default::default());
-        });
-        ui.add_space(18.0);
-        ui.scope(|ui| {
-            ui.set_max_width(ui.available_width().min(540.0));
             text::render(
                 ui,
-                locale.text("home:lead"),
-                text::Style::new(theme)
-                    .size(19.0)
-                    .color(theme.colors.fg.subtle),
+                locale.text("home:titleAccent"),
+                title.color(theme.colors.primary.l6),
                 Default::default(),
             );
         });
-        ui.add_space(30.0);
+        ui.add_space(14.0);
+        text::render(
+            ui,
+            locale.text("home:lead"),
+            text::Style::new(theme)
+                .size(18.0)
+                .color(theme.colors.fg.subtle),
+            Default::default(),
+        );
+        ui.add_space(32.0);
+        ui.spacing_mut().item_spacing.y = 4.0;
+        formula_row(
+            ui,
+            theme,
+            Term::Core,
+            locale.text("home:featureCore"),
+            "default",
+        );
+        for (feature, picked) in Feature::ALL.iter().zip(&mut self.picked) {
+            let term = if *picked { Term::Added } else { Term::Left };
+            if formula_row(ui, theme, term, feature.label(locale), feature.tag()).clicked() {
+                *picked = !*picked;
+            }
+        }
+        ui.add_space(8.0);
+        rule(ui, theme);
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            // Tall enough for the name, so the icon is centered on it.
+            ui.set_min_height(52.0);
+            ui.spacing_mut().item_spacing.x = 16.0;
+            icon::render(
+                ui,
+                lucide::EQUAL,
+                icon::Style::new(theme)
+                    .box_size(32.0)
+                    .icon_size(28.0)
+                    .color(theme.colors.primary.l6),
+                Default::default(),
+            );
+            text::render(
+                ui,
+                "egui_component",
+                text::Style::new(theme)
+                    .size(36.0)
+                    .font_weight(FontWeight::Bold),
+                Default::default(),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if button::render(
+                    ui,
+                    locale.text("home:reset"),
+                    button::Style::new_ghost_sm(theme)
+                        .icon_left(button::ButtonIcon::Some(lucide::ROTATE_CCW)),
+                    Default::default(),
+                )
+                .clicked()
+                {
+                    self.picked = PICKED;
+                    *action = Some(HomeAction::Accent(0));
+                }
+            });
+        });
+        ui.add_space(16.0);
+        install_box(ui, theme, locale, &self.command(true), &self.command(false));
+        ui.add_space(20.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
             if button::render(
@@ -195,322 +260,488 @@ impl Home {
             {
                 *action = Some(HomeAction::Go(Page::Component(Component::ALL[0])));
             }
-            let install = "cargo add egui_component";
+            let all = self.picked.iter().all(|p| *p);
+            let label = if all {
+                "home:coreOnly"
+            } else {
+                "home:selectAll"
+            };
             if button::render(
                 ui,
-                install,
-                button::Style::new_outline_lg(theme)
-                    .icon_left(button::ButtonIcon::Some(lucide::TERMINAL))
-                    .icon_right(button::ButtonIcon::Some(lucide::COPY)),
-                button::Options::default().aria_label(locale.text("home:copyInstall")),
+                locale.text(label),
+                button::Style::new_ghost_lg(theme),
+                Default::default(),
             )
             .clicked()
             {
-                ui.ctx().copy_text(install.to_owned());
-                toast::success(ui.ctx(), locale.text("common:copied"));
+                self.picked = [!all; 4];
             }
         });
     }
 
-    /// Real components, working: the dark mode switch switches the site.
-    fn showcase(
+    /// The player, `top` below where it starts, on a soft wash of the primary color.
+    /// Returns the player's height.
+    fn stage(
         &mut self,
         ui: &mut egui::Ui,
         theme: &Theme,
-        locale: Locale,
-        dark: bool,
+        accent: usize,
+        accents: &[theme::Color],
+        top: f32,
         action: &mut Option<HomeAction>,
-    ) {
-        ui.spacing_mut().item_spacing = egui::vec2(14.0, 14.0);
-        panel(ui, theme, |ui| {
-            strong(ui, theme, locale.text("home:inviteTitle"));
-            muted(ui, theme, locale.text("home:inviteBody"));
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if button::render(
-                        ui,
-                        locale.text("home:invite"),
-                        button::Style::new_solid_md(theme),
-                        Default::default(),
-                    )
-                    .clicked()
-                    {
-                        toast::success(
-                            ui.ctx(),
-                            locale.format("home:invited", &[("email", &self.email)]),
-                        );
-                    }
-                    let field = ui.available_width();
-                    text_edit::render(
-                        ui,
-                        &mut self.email,
-                        text_edit::Style::new_outline_md(theme).width(Some(field)),
-                        text_edit::Options::default().aria_label(locale.text("home:email")),
-                    );
-                })
-            });
-        });
-        let half = (ui.available_width() - 14.0) / 2.0;
-        ui.horizontal_top(|ui| {
+    ) -> f32 {
+        ui.add_space(top);
+        let available = ui.available_width();
+        let width = available.min(444.0);
+        let painter = ui.painter().clone();
+        let glow = painter.add(egui::Shape::Noop);
+        let features = Features {
+            icons: self.picked[0],
+            theme: self.picked[1],
+            ecml: self.picked[2],
+            markdown: self.picked[3],
+        };
+        let player = ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space((available - width) / 2.0);
             ui.vertical(|ui| {
-                ui.set_width(half);
-                panel(ui, theme, |ui| {
-                    ui.horizontal(|ui| {
-                        strong(ui, theme, locale.text("home:darkMode"));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let mut on = dark;
-                            if switch::render(
-                                ui,
-                                &mut on,
-                                switch::Style::new(theme),
-                                switch::Options::default().aria_label(locale.text("home:darkMode")),
-                            )
-                            .changed()
-                            {
-                                *action = Some(HomeAction::ToggleDark);
-                            }
-                        });
-                    });
-                });
-            });
-            ui.vertical(|ui| {
-                ui.set_width(half);
-                panel(ui, theme, |ui| {
-                    ui.horizontal(|ui| {
-                        strong(ui, theme, locale.text("home:volume"));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            strong(ui, theme, &format!("{:.0}%", self.volume * 100.0));
-                        });
-                    });
-                });
-            });
+                ui.set_width(width);
+                self.player.show(ui, theme, features, accent, accents)
+            })
+            .inner
         });
-        panel(ui, theme, |ui| {
-            ui.spacing_mut().item_spacing.y = 10.0;
-            let choices = [
-                (0, locale.text("home:week")),
-                (1, locale.text("home:month")),
-                (2, locale.text("home:year")),
-            ];
-            segmented_control::render(
-                ui,
-                &mut self.period,
-                &choices,
-                segmented_control::Style::new(theme),
-                Default::default(),
-            );
-            slider::render(
-                ui,
-                &mut self.volume,
-                0.0..=1.0,
-                slider::Style::new(theme).width(ui.available_width()),
-                slider::Options::default().aria_label(locale.text("home:volume")),
-            );
-            ui.horizontal(|ui| {
-                muted(ui, theme, locale.text("home:syncing"));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    strong(ui, theme, "72%");
-                });
-            });
-            progress::render(
-                ui,
-                Some(0.72),
-                progress::Style::new(theme).width(ui.available_width()),
-                progress::Options::default().aria_label(locale.text("home:syncing")),
-            );
-        });
-    }
-
-    fn template(&mut self, ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
-        text::render(
-            ui,
-            locale.text("home:templateTitle"),
-            text::Style::new(theme)
-                .size(34.0)
-                .font_weight(FontWeight::Bold),
-            Default::default(),
-        );
-        ui.add_space(6.0);
-        text::render(
-            ui,
-            locale.text("home:templateBody"),
-            text::Style::new(theme)
-                .size(17.0)
-                .color(theme.colors.fg.subtle),
-            Default::default(),
-        );
-        ui.add_space(24.0);
-        egui::Frame::NONE
-            .stroke(Stroke::new(1.0, shell::line(theme)))
-            .corner_radius(CornerRadius::same(18))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let wide = ui.available_width() >= 760.0;
-                let source = |ui: &mut egui::Ui| {
-                    let corners = if wide {
-                        CornerRadius {
-                            nw: 18,
-                            sw: 18,
-                            ne: 0,
-                            se: 0,
-                        }
-                    } else {
-                        CornerRadius {
-                            nw: 18,
-                            ne: 18,
-                            sw: 0,
-                            se: 0,
-                        }
-                    };
-                    egui::Frame::NONE
-                        .fill(theme.colors.bg.subtle)
-                        .corner_radius(corners)
-                        .show(ui, |ui| {
-                            ui.set_min_height(240.0);
-                            shell::code_body(
-                                ui,
-                                theme,
-                                "html",
-                                TEMPLATE,
-                                egui::Id::unique("home-template"),
-                            );
-                        });
-                };
-                let mut result = |ui: &mut egui::Ui| {
-                    egui::Frame::NONE
-                        .inner_margin(Margin::same(32))
-                        .show(ui, |ui| {
-                            ui.set_max_width(340.0);
-                            match &mut self.template {
-                                Ok(view) => view.show(ui, theme, &mut self.template_state),
-                                Err(error) => {
-                                    text::render(
-                                        ui,
-                                        &error.to_string(),
-                                        text::Style::new(theme),
-                                        Default::default(),
-                                    );
-                                }
-                            }
-                        });
-                };
-                if wide {
-                    let half = ui.available_width() / 2.0;
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = 0.0;
-                        ui.vertical(|ui| {
-                            ui.set_width(half);
-                            source(ui);
-                        });
-                        ui.vertical(|ui| {
-                            ui.set_width(half);
-                            result(ui);
-                        });
-                    });
-                } else {
-                    source(ui);
-                    result(ui);
-                }
-            });
-        if std::mem::take(&mut self.template_state.greeted) {
-            let name = self.template_state.name.trim();
-            toast::info(ui.ctx(), locale.format("home:greeted", &[("name", name)]));
+        if let Some(picked) = player.inner {
+            *action = Some(HomeAction::Accent(picked));
         }
+        let rect = player.response.rect.expand2(vec2(120.0, 96.0));
+        painter.set(glow, glow_shape(rect, theme.colors.primary.l2));
+        player.response.rect.height()
     }
-}
 
-/// The four reasons to use it, in as many columns as fit.
-fn features(ui: &mut egui::Ui, theme: &Theme, locale: Locale, width: f32) {
-    let items = [
-        (lucide::MONITOR, "home:nativeTitle", "home:nativeBody"),
-        (lucide::CODE, "home:ecmlTitle", "home:ecmlBody"),
-        (lucide::FILE_TEXT, "home:markdownTitle", "home:markdownBody"),
-        (lucide::PALETTE, "home:themeTitle", "home:themeBody"),
-    ];
-    // Four across, or two, or one: never one left alone on a row.
-    let columns = if width >= 880.0 {
-        4
-    } else if width >= 440.0 {
-        2
-    } else {
-        1
-    };
-    for row in items.chunks(columns) {
-        ui.columns(columns, |cols| {
-            for (ui, (glyph, title, body)) in cols.iter_mut().zip(row) {
-                panel(ui, theme, |ui| {
-                    ui.horizontal(|ui| {
-                        egui::Frame::NONE
-                            .fill(theme.colors.primary.l0)
-                            .corner_radius(CornerRadius::same(10))
-                            .inner_margin(Margin::same(9))
-                            .show(ui, |ui| {
-                                icon::render(
-                                    ui,
-                                    glyph.clone(),
-                                    icon::Style::new(theme)
-                                        .box_size(18.0)
-                                        .icon_size(18.0)
-                                        .color(theme.colors.primary.l6),
-                                    Default::default(),
-                                );
-                            });
-                    });
-                    ui.add_space(6.0);
-                    strong(ui, theme, locale.text(title));
-                    muted(ui, theme, locale.text(body));
+    fn cargo_features(&self) -> Vec<&'static str> {
+        Feature::ALL
+            .iter()
+            .zip(self.picked)
+            .filter(|(_, picked)| *picked)
+            .filter_map(|(feature, _)| feature.cargo())
+            .collect()
+    }
+
+    /// The install command; `wrapped` breaks it before the features, as a shell
+    /// continues a line.
+    fn command(&self, wrapped: bool) -> String {
+        let features = self.cargo_features();
+        let mut command = "cargo add egui_component".to_owned();
+        if !features.is_empty() {
+            command.push_str(if wrapped { " \\\n    " } else { " " });
+            command.push_str("--features ");
+            command.push_str(&features.join(","));
+        }
+        command
+    }
+
+    fn manifest(&self) -> String {
+        let features: Vec<_> = self
+            .cargo_features()
+            .iter()
+            .map(|f| format!("\"{f}\""))
+            .collect();
+        let version = VERSIONS.component;
+        let component = if features.is_empty() {
+            format!("\"{version}\"")
+        } else {
+            format!(
+                "{{ version = \"{version}\", features = [{}] }}",
+                features.join(", ")
+            )
+        };
+        format!(
+            "[dependencies]\negui = \"{}\"\negui_component = {component}",
+            VERSIONS.egui
+        )
+    }
+
+    fn quick_start(&mut self, ui: &mut egui::Ui, theme: &Theme, locale: Locale, width: f32) {
+        let wide = width >= 820.0;
+        let gap = 56.0;
+        let left = if wide { (width - gap) * 0.42 } else { width };
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.vertical(|ui| {
+                ui.set_width(left);
+                text::render(
+                    ui,
+                    locale.text("home:quickStart"),
+                    text::Style::new(theme)
+                        .size(34.0)
+                        .font_weight(FontWeight::Bold),
+                    Default::default(),
+                );
+                ui.add_space(14.0);
+                ui.spacing_mut().item_spacing.y = 12.0;
+                let body = text::Style::new(theme)
+                    .size(16.0)
+                    .color(theme.colors.fg.subtle);
+                text::render(
+                    ui,
+                    &locale.format(
+                        "home:quickStartBody",
+                        &[("version", VERSIONS.component), ("egui", VERSIONS.egui)],
+                    ),
+                    body.clone(),
+                    Default::default(),
+                );
+                text::render(
+                    ui,
+                    locale.text("home:quickStartNote"),
+                    body,
+                    Default::default(),
+                );
+                ui.add_space(12.0);
+                let readme = match locale {
+                    Locale::Zh => format!("{GITHUB}/blob/main/README.zh.md"),
+                    _ => format!("{GITHUB}/blob/main/README.md"),
+                };
+                let style = link::Style::button(
+                    button::Style::new_outline_lg(theme)
+                        .icon_right(button::ButtonIcon::Some(lucide::SQUARE_ARROW_OUT_UP_RIGHT)),
+                );
+                link::render(
+                    ui,
+                    locale.text("home:readGuide"),
+                    &readme,
+                    style,
+                    link::Options::default().open(Some(link::Target::NewTab)),
+                );
+            });
+            if wide {
+                ui.add_space(gap);
+                ui.vertical(|ui| {
+                    ui.set_width(width - left - gap);
+                    self.install_code(ui, theme, locale);
                 });
             }
         });
-        ui.add_space(16.0);
+        if !wide {
+            ui.add_space(32.0);
+            self.install_code(ui, theme, locale);
+        }
+    }
+
+    /// The command or Cargo.toml, with the features picked above.
+    fn install_code(&mut self, ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
+        let (lang, source) = if self.install_tab == 0 {
+            ("sh", self.command(false))
+        } else {
+            ("toml", self.manifest())
+        };
+        egui::Frame::NONE
+            .fill(theme.colors.bg.subtle)
+            .stroke(Stroke::new(1.0, shell::line(theme)))
+            .corner_radius(CornerRadius::same(14))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 0.0;
+                egui::Frame::NONE
+                    .inner_margin(Margin::symmetric(10, 8))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            segmented_control::render(
+                                ui,
+                                &mut self.install_tab,
+                                &[(0, "Terminal"), (1, "Cargo.toml")],
+                                segmented_control::Style::new(theme),
+                                Default::default(),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    shell::copy_button(
+                                        ui,
+                                        theme,
+                                        locale,
+                                        &source,
+                                        egui::Id::unique("home-install-code"),
+                                    );
+                                },
+                            );
+                        });
+                    });
+                let rect = ui.min_rect();
+                ui.painter().hline(
+                    rect.x_range(),
+                    rect.bottom(),
+                    Stroke::new(1.0, shell::line(theme)),
+                );
+                ui.scope(|ui| {
+                    ui.set_min_height(112.0);
+                    shell::code_body(
+                        ui,
+                        theme,
+                        lang,
+                        &source,
+                        egui::Id::unique("home-install-body"),
+                    );
+                });
+            });
     }
 }
 
-fn footer(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
-    let rect = ui.available_rect_before_wrap();
+/// A column at most [`WIDTH`] wide, centered, with a margin on narrow screens.
+fn centered(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui, f32)) {
+    let available = ui.available_width();
+    let width = (available - 48.0).min(WIDTH).max(0.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space(((available - width) / 2.0).max(0.0));
+        ui.vertical(|ui| {
+            ui.set_width(width);
+            add(ui, width);
+        });
+    });
+}
+
+/// A line across the space available.
+fn rule(ui: &mut egui::Ui, theme: &Theme) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), egui::Sense::hover());
     ui.painter().hline(
         rect.x_range(),
-        rect.top(),
+        rect.center().y,
         Stroke::new(1.0, shell::line(theme)),
     );
+}
+
+/// What a line of the sum is: the components, always there, or a feature added or
+/// left out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Term {
+    Core,
+    Added,
+    Left,
+}
+
+/// A line of the sum: a box with a plus, the feature and its Cargo feature. A click
+/// adds or removes a feature; the components cannot be removed.
+fn formula_row(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    term: Term,
+    label: &str,
+    tag: &str,
+) -> egui::Response {
+    let height = 50.0;
+    let sense = if term == Term::Core {
+        egui::Sense::hover()
+    } else {
+        egui::Sense::click()
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), sense);
+    let added = term != Term::Left;
+    if term != Term::Core {
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), added, label)
+        });
+    }
+    let hovered = term != Term::Core && response.hovered();
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("hover"), hovered, 0.15);
+    if hovered {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let corner = CornerRadius::same(theme.corner_radius.lg as u8);
+    let row = rect.expand2(vec2(8.0, 0.0));
+    if hover > 0.0 {
+        ui.painter()
+            .rect_filled(row, corner, theme.colors.bg.subtle.gamma_multiply(hover));
+    }
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            row,
+            corner,
+            theme.focus_ring.stroke(),
+            egui::StrokeKind::Outside,
+        );
+    }
+
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    child.spacing_mut().item_spacing.x = 16.0;
+    // The box: the components' icon, or a plus drawn as a solid or outline button.
+    let box_style = icon::Style::new(theme).box_size(32.0).icon_size(18.0);
+    let box_corner = CornerRadius::same(theme.corner_radius.lg as u8);
+    let (fill, stroke, glyph, color) = match term {
+        Term::Core => (
+            theme.colors.primary.l1,
+            Stroke::NONE,
+            lucide::LAYERS,
+            theme.colors.primary.l6,
+        ),
+        Term::Added => {
+            let palette = theme.colors.primary.to_button_palette(ButtonVariant::Solid);
+            let fill = lerp(palette.normal_bg, palette.hover_bg, hover);
+            // Hovering an added feature turns its plus into a minus, for removing it.
+            let glyph = if hovered { lucide::MINUS } else { lucide::PLUS };
+            (fill, Stroke::NONE, glyph, palette.text_color)
+        }
+        Term::Left => {
+            let tint = theme.colors.primary.l6;
+            (
+                lerp(theme.colors.bg.base, theme.colors.primary.l0, hover),
+                Stroke::new(1.0, lerp(theme.colors.gray.l3, tint, hover)),
+                lucide::PLUS,
+                lerp(theme.colors.fg.subtle, tint, hover),
+            )
+        }
+    };
+    let (box_rect, _) = child.allocate_exact_size(vec2(32.0, 32.0), egui::Sense::hover());
+    child
+        .painter()
+        .rect(box_rect, box_corner, fill, stroke, egui::StrokeKind::Inside);
+    child.scope_builder(egui::UiBuilder::new().max_rect(box_rect), |ui| {
+        icon::render(ui, glyph, box_style.color(color), Default::default());
+    });
+    let color = match term {
+        Term::Left => lerp(theme.colors.fg.subtle, theme.colors.primary.l6, hover),
+        _ => lerp(theme.colors.fg.base, theme.colors.primary.l6, hover),
+    };
+    let weight = if added {
+        FontWeight::SemiBold
+    } else {
+        FontWeight::Medium
+    };
+    child.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        badge::render(
+            ui,
+            tag,
+            badge::Style::new_outline(theme),
+            Default::default(),
+        );
+        ui.add_space(8.0);
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            text::render(
+                ui,
+                label,
+                text::Style::new(theme)
+                    .size(18.0)
+                    .font_weight(weight)
+                    .color(color)
+                    .truncate(true),
+                text::Options::default().selectable(false),
+            );
+        });
+    });
+    response
+}
+
+/// The install command, with a Copy button; `shown` may wrap where `copied` does not.
+fn install_box(ui: &mut egui::Ui, theme: &Theme, locale: Locale, shown: &str, copied: &str) {
+    egui::Frame::NONE
+        .fill(theme.colors.bg.subtle)
+        .stroke(Stroke::new(1.0, shell::line(theme)))
+        .corner_radius(CornerRadius::same(14))
+        .inner_margin(Margin {
+            left: 16,
+            right: 12,
+            top: 12,
+            bottom: 12,
+        })
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                icon::render(
+                    ui,
+                    lucide::TERMINAL,
+                    icon::Style::new(theme)
+                        .box_size(20.0)
+                        .icon_size(18.0)
+                        .color(theme.colors.fg.subtle),
+                    Default::default(),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    copy_icon(ui, theme, locale, copied);
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.set_min_height(44.0);
+                        code::render(
+                            ui,
+                            shown,
+                            "sh",
+                            code::Style::new(theme).size(14.5),
+                            Default::default(),
+                        );
+                    });
+                });
+            });
+        });
+}
+
+/// An outline icon button that copies `text`, showing a check for a moment after.
+fn copy_icon(ui: &mut egui::Ui, theme: &Theme, locale: Locale, text: &str) {
+    let id = egui::Id::unique("home-install-copied");
+    let now = ui.input(|i| i.time);
+    let copied = ui
+        .data(|d| d.get_temp::<f64>(id))
+        .is_some_and(|at| now - at < 1.5);
+    let glyph = if copied { lucide::CHECK } else { lucide::COPY };
+    if icon_button::render(
+        ui,
+        glyph,
+        locale.text("home:copyInstall"),
+        icon_button::Style::new_outline_md(theme),
+    )
+    .clicked()
+    {
+        ui.ctx().copy_text(text.to_owned());
+        ui.data_mut(|d| d.insert_temp(id, now));
+    }
+    if copied {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(250));
+    }
+}
+
+/// A soft wash of `color` filling `rect`, strongest in the middle and gone at the edges.
+fn glow_shape(rect: egui::Rect, color: Color32) -> egui::Shape {
+    let mut mesh = egui::Mesh::default();
+    let center = rect.center();
+    mesh.colored_vertex(center, color);
+    let steps = 64;
+    for i in 0..=steps {
+        let angle = i as f32 / steps as f32 * std::f32::consts::TAU;
+        let point = center
+            + vec2(
+                angle.cos() * rect.width() / 2.0,
+                angle.sin() * rect.height() / 2.0,
+            );
+        mesh.colored_vertex(point, Color32::TRANSPARENT);
+        if i > 0 {
+            mesh.add_triangle(0, i, i + 1);
+        }
+    }
+    egui::Shape::mesh(mesh)
+}
+
+fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
+    a.lerp_to_gamma(b, t.clamp(0.0, 1.0))
+}
+
+fn footer(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
+    rule(ui, theme);
     egui::Frame::NONE
         .inner_margin(Margin::symmetric(24, 28))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            muted(ui, theme, locale.text("home:footer"));
+            text::render(
+                ui,
+                locale.text("home:footer"),
+                text::Style::new(theme)
+                    .size(14.0)
+                    .color(theme.colors.fg.subtle),
+                Default::default(),
+            );
         });
-}
-
-/// A bordered, rounded box.
-fn panel(ui: &mut egui::Ui, theme: &Theme, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::NONE
-        .stroke(Stroke::new(1.0, shell::line(theme)))
-        .corner_radius(CornerRadius::same(18))
-        .inner_margin(Margin::same(20))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 4.0;
-            add(ui);
-        });
-}
-
-fn strong(ui: &mut egui::Ui, theme: &Theme, label: &str) {
-    text::render(
-        ui,
-        label,
-        text::Style::new(theme).font_weight(FontWeight::SemiBold),
-        Default::default(),
-    );
-}
-
-fn muted(ui: &mut egui::Ui, theme: &Theme, label: &str) {
-    text::render(
-        ui,
-        label,
-        text::Style::new(theme)
-            .size(14.0)
-            .color(theme.colors.fg.subtle),
-        Default::default(),
-    );
 }

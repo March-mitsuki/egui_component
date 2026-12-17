@@ -8,7 +8,7 @@ use crate::{
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke};
 use egui_component::{
     components::{
-        badge, button, code, icon_button, link, navigation, scroll_area, segmented_control, text,
+        badge, button, code, icon_button, link, menu_button, navigation, scroll_area, text,
     },
     font::weight::FontWeight,
     icon::lucide,
@@ -66,44 +66,51 @@ pub fn header(
                 }
                 version_pill(ui, theme);
                 ui.add_space(20.0);
+                ui.spacing_mut().item_spacing.x = 24.0;
+                let on_home = matches!(page, Page::Home);
+                if nav_link(ui, theme, locale.text("nav:home"), "/", on_home).clicked() {
+                    action = Some(HeaderAction::Go(Page::Home));
+                }
                 let on_components = matches!(page, Page::Component(_));
-                if nav_link(ui, theme, locale.text("nav:components"), on_components).clicked() {
+                if nav_link(
+                    ui,
+                    theme,
+                    locale.text("nav:components"),
+                    "/components",
+                    on_components,
+                )
+                .clicked()
+                {
                     action = Some(HeaderAction::Go(Page::Component(Component::ALL[0])));
                 }
+                // From the right: the color mode, the language, then GitHub.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    link::render(
-                        ui,
-                        "GitHub",
-                        GITHUB,
-                        link::Style::new_subtle(theme),
-                        link::Options::default(),
-                    );
+                    ui.spacing_mut().item_spacing.x = 4.0;
                     let icon = if dark { lucide::SUN } else { lucide::MOON };
                     if icon_button::render(
                         ui,
                         icon,
                         locale.text("common:toggleDark"),
-                        icon_button::Style::new_outline_md(theme),
+                        icon_button::Style::new_ghost_md(theme),
                     )
                     .clicked()
                     {
                         action = Some(HeaderAction::ToggleDark);
                     }
-                    let mut chosen = locale;
-                    let choices: Vec<_> =
-                        Locale::ALL.iter().map(|l| (*l, l.short_name())).collect();
-                    if segmented_control::render(
-                        ui,
-                        &mut chosen,
-                        &choices,
-                        segmented_control::Style::new(theme),
-                        Default::default(),
-                    )
-                    .changed()
-                    {
+                    if let Some(chosen) = language_menu(ui, theme, locale) {
                         action = Some(HeaderAction::Locale(chosen));
                     }
+                    ui.add_space(12.0);
+                    link::render(
+                        ui,
+                        "GitHub",
+                        GITHUB,
+                        link::Style::new_subtle(theme)
+                            .font_weight(FontWeight::Medium)
+                            .underline(link::Underline::Never)
+                            .icon_right(lucide::SQUARE_ARROW_OUT_UP_RIGHT),
+                        link::Options::default().open(Some(link::Target::NewTab)),
+                    );
                 });
             });
         });
@@ -122,24 +129,71 @@ fn version_pill(ui: &mut egui::Ui, theme: &Theme) {
     );
 }
 
-fn nav_link(ui: &mut egui::Ui, theme: &Theme, label: &str, current: bool) -> egui::Response {
+/// A page in the header's navigation: muted, and darker when hovered or current.
+fn nav_link(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    label: &str,
+    href: &str,
+    current: bool,
+) -> egui::Response {
     let color = if current {
         theme.colors.fg.base
     } else {
         theme.colors.fg.subtle
     };
-    text::render(
+    link::render(
         ui,
         label,
-        text::Style::new(theme)
+        href,
+        link::Style::new(theme)
             .size(14.0)
             .font_weight(FontWeight::Medium)
-            .color(color),
-        text::Options::default()
-            .selectable(false)
-            .sense(egui::Sense::click()),
+            .color(color)
+            .hover_color(theme.colors.fg.accent)
+            .underline(link::Underline::Never),
+        link::Options::default().open(None),
     )
-    .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// The language menu: an icon button that lists the languages, the current one
+/// filled. Returns the one picked.
+fn language_menu(ui: &mut egui::Ui, theme: &Theme, locale: Locale) -> Option<Locale> {
+    let mut chosen = None;
+    menu_button::render(
+        ui,
+        ui.scope_id().with("language-menu"),
+        |ui| {
+            icon_button::render(
+                ui,
+                lucide::LANGUAGES,
+                locale.text("common:language"),
+                icon_button::Style::new_ghost_md(theme),
+            )
+        },
+        |ui| {
+            ui.set_width(140.0);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for option in Locale::ALL {
+                // The current language is filled, as a selected item.
+                let style = if option == locale {
+                    button::Style::new_surface_sm(theme)
+                } else {
+                    button::Style::new_ghost_sm(theme)
+                };
+                let style = style
+                    .width(Some(ui.available_width()))
+                    .content_align(egui::Align::Min)
+                    .font_weight(FontWeight::Regular);
+                if button::render(ui, option.native_name(), style, Default::default()).clicked() {
+                    chosen = Some(option);
+                }
+            }
+        },
+        menu_button::Style::new(theme).align(egui::RectAlign::BOTTOM_END),
+        Default::default(),
+    );
+    chosen.filter(|chosen| *chosen != locale)
 }
 
 /// The logo, drawn: a rounded tile holding the rows of shapes, with the purple pill.

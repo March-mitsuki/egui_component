@@ -23,10 +23,10 @@ impl Locale {
             Self::Ja => "ja",
         }
     }
-    /// The name in the header's language switch.
-    pub fn short_name(self) -> &'static str {
+    /// The name in the header's language menu, in the language itself.
+    pub fn native_name(self) -> &'static str {
         match self {
-            Self::En => "EN",
+            Self::En => "English",
             Self::Zh => "中文",
             Self::Ja => "日本語",
         }
