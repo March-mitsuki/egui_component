@@ -57,7 +57,8 @@ impl Style {
             .corner_radius(egui::CornerRadius::same(theme.corner_radius.lg as u8))
             .frame;
         Self {
-            frame: card_frame.frame,
+            // It floats over the page, so it casts a dialog's shadow.
+            frame: card_frame.frame.shadow(super::utils::dialog_shadow()),
             header_frame,
             min_width: None,
             min_height: None,

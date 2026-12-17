@@ -4,12 +4,12 @@ use crate::{
     home::{Home, HomeAction},
     i18n::Locale,
     pages::{self, Component, DocState, Pages},
-    routes::{GalleryRoute, Page},
+    routes::{self, GalleryRoute, Page},
     shell::{self, HeaderAction},
 };
 use eframe::egui::{self, Margin};
 use egui_component::{
-    components::{button, scroll_area, text},
+    components::{button, link, scroll_area, text},
     consts::FONT_MANAGER,
     font::weight::FontWeight,
     icon::lucide,
@@ -463,14 +463,31 @@ fn page_header(
         ),
     );
     ui.add_space(6.0);
-    text::render(
-        ui,
-        &title,
-        text::Style::new(theme)
-            .size(40.0)
-            .font_weight(FontWeight::Bold),
-        Default::default(),
-    );
+    ui.horizontal(|ui| {
+        text::render(
+            ui,
+            &title,
+            text::Style::new(theme)
+                .size(40.0)
+                .font_weight(FontWeight::Bold),
+            Default::default(),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let markdown = egui::include_image!("../assets/icons/markdown.svg");
+            link::render(
+                ui,
+                locale.text("common:viewAsMarkdown"),
+                &routes::markdown_path(locale, component),
+                link::Style::button(
+                    button::Style::new_outline_sm(theme)
+                        .icon_left(button::ButtonIcon::Some(markdown))
+                        // The mark is wide, so a larger square shows it at about text height.
+                        .icon_size(18.0),
+                ),
+                link::Options::default().open(Some(link::Target::NewTab)),
+            );
+        });
+    });
     ui.add_space(8.0);
     text::render(
         ui,

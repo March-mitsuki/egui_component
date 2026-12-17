@@ -61,6 +61,7 @@ fn main() {
     use wasm_bindgen::JsCast as _;
     eframe::WebLogger::init(log::LevelFilter::Debug).ok();
     console_error_panic_hook::set_once();
+    routes::open_plain_text_with_language();
     let canvas = web_sys::window()
         .and_then(|window| window.document())
         .and_then(|document| document.get_element_by_id("the_canvas_id"))

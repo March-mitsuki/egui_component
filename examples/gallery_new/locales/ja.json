@@ -10,6 +10,7 @@
   "common:onThisPage": "このページの内容",
   "common:overview": "概要",
   "common:toggleDark": "ダークモードを切り替え",
+  "common:viewAsMarkdown": "Markdown で表示",
   "demo:hideCode": "コードを隠す",
   "demo:viewCode": "コードを表示",
   "error:backHome": "ホームに戻る",

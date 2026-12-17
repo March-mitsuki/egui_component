@@ -22,7 +22,17 @@ pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
                     ui.label("Inspector");
                 },
                 |ui, _| {
-                    ui.label("Drag the header to move the window.");
+                    // The body has no padding of its own, so give it some.
+                    egui::Frame::NONE
+                        .inner_margin(egui::Margin {
+                            left: 12,
+                            right: 12,
+                            top: 4,
+                            bottom: 12,
+                        })
+                        .show(ui, |ui| {
+                            ui.label("Drag the header to move the window.");
+                        });
                 },
                 window::Style::new(theme),
                 window::Options {

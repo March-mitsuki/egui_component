@@ -24,7 +24,11 @@ pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
                 ui.scope_id().with(index),
                 title,
                 Some(&mut open),
-                |ui| ui.label(body),
+                |ui| {
+                    ui.label(body);
+                    // The body has no padding of its own, so leave room above the line.
+                    ui.add_space(8.0);
+                },
                 accordion::Style::new(theme),
                 Default::default(),
             );
@@ -47,7 +51,10 @@ pub fn independent(ui: &mut egui::Ui, theme: &Theme) {
         ui.scope_id().with("shipping"),
         "Shipping",
         None,
-        |ui| ui.label("We ship to most countries within five working days."),
+        |ui| {
+            ui.label("We ship to most countries within five working days.");
+            ui.add_space(8.0);
+        },
         accordion::Style::new(theme).show_body_guide(true),
         accordion::Options::default()
             .default_open(true)
@@ -59,7 +66,10 @@ pub fn independent(ui: &mut egui::Ui, theme: &Theme) {
         ui.scope_id().with("returns"),
         "Returns",
         None,
-        |ui| ui.label("Not available for this order."),
+        |ui| {
+            ui.label("Not available for this order.");
+            ui.add_space(8.0);
+        },
         accordion::Style::new(theme),
         accordion::Options::default().disabled(true),
     );

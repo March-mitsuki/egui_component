@@ -1,7 +1,8 @@
 //! Writes the component pages as plain Markdown into a built gallery, so that AI tools
 //! can read a page at its own address with `.md` added, such as
-//! `components/accordion.md` or `zh/components/accordion.md`, and writes `llms.txt`,
-//! which lists them.
+//! `en/components/accordion.md` or `zh/components/accordion.md`, and writes each
+//! language's `llms.txt`, such as `en/llms.txt`, which lists them. The gallery sends an
+//! address without a language, such as `components/accordion.md`, to English.
 //!
 //! Each `<x-demo of="Component::Button" example="sizes" />` becomes a `rust` code
 //! block holding that example's function, the same code the page shows under the
@@ -24,28 +25,31 @@ use std::{
 
 const MANIFEST_DIR: &str = env!("CARGO_MANIFEST_DIR");
 
-/// The page languages: their folder under `content/`, their path prefix on the site,
-/// the heading of their list in `llms.txt`, and the note ending a page whose examples
-/// call the gallery's `with_state`.
+/// The page languages: their folder under `content/` and on the site, the start of
+/// their `llms.txt`, its list's heading, and the note ending a page whose examples call
+/// the gallery's `with_state`.
 const LANGUAGES: &[(&str, &str, &str, &str)] = &[
     (
         "en",
-        "",
+        "Composable UI components for egui. Each page below is plain Markdown: what the \
+         component is for, how to style it, and the Rust code of every example.",
         "Components",
         "`with_state` in these examples is the gallery's helper: it keeps a value between \
          frames, as your app would keep it in its own state.",
     ),
     (
         "zh",
-        "zh/",
-        "组件（中文）",
+        "egui 的可组合 UI 组件。下面每一页都是纯 Markdown：组件的用途、样式写法，\
+         以及每个示例的 Rust 代码。",
+        "组件",
         "示例里的 `with_state` 是 gallery 的辅助函数，用来在帧之间保存一个值，\
          实际应用里这个值放在你自己的状态里。",
     ),
     (
         "ja",
-        "ja/",
-        "コンポーネント（日本語）",
+        "egui のための組み合わせて使える UI コンポーネント。各ページはプレーンな Markdown で、\
+         用途、スタイルの指定方法、すべての例の Rust コードを載せています。",
+        "コンポーネント",
         "例の `with_state` はギャラリーの補助関数で、フレーム間で値を保持します。\
          実際のアプリでは、その値を自分の状態に持ちます。",
     ),
@@ -84,28 +88,25 @@ fn base_path(path: Option<&str>) -> String {
 }
 
 fn export(manifest: &Path, dist: &Path, base: &str) -> Result<(), String> {
-    let mut index = String::from(
-        "# egui_component\n\n\
-         > Composable UI components for egui. Each page below is plain Markdown: what the \
-         component is for, how to style it, and the Rust code of every example.\n",
-    );
-    for &(language, prefix, heading, state_note) in LANGUAGES {
+    for &(language, summary, heading, state_note) in LANGUAGES {
         let pages = read_pages(manifest, language, state_note)?;
-        let folder = dist.join(prefix).join("components");
-        fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        let _ = write!(index, "\n## {heading}\n\n");
+        let folder = dist.join(language);
+        let components = folder.join("components");
+        fs::create_dir_all(&components).map_err(|e| format!("{}: {e}", components.display()))?;
+        let mut index = format!("# egui_component\n\n> {summary}\n\n## {heading}\n\n");
         for page in pages {
-            let path = folder.join(format!("{}.md", page.slug));
+            let path = components.join(format!("{}.md", page.slug));
             fs::write(&path, &page.markdown).map_err(|e| format!("{}: {e}", path.display()))?;
             let _ = writeln!(
                 index,
-                "- [{}]({base}{prefix}components/{}.md): {}",
+                "- [{}]({base}{language}/components/{}.md): {}",
                 page.title, page.slug, page.description
             );
         }
+        let path = folder.join("llms.txt");
+        fs::write(&path, index).map_err(|e| format!("{}: {e}", path.display()))?;
     }
-    let path = dist.join("llms.txt");
-    fs::write(&path, index).map_err(|e| format!("{}: {e}", path.display()))
+    Ok(())
 }
 
 /// The component pages of `language`, by file name. `state_note` ends each page whose
@@ -255,11 +256,14 @@ mod tests {
         assert!(page.starts_with("# Button\n"));
         assert!(page.contains("pub fn sizes("));
         assert!(!page.contains("<x-demo"));
-        let accordion = fs::read_to_string(dist.join("components/accordion.md")).unwrap();
+        let accordion = fs::read_to_string(dist.join("en/components/accordion.md")).unwrap();
         assert!(accordion.ends_with("in its own state.\n"));
-        let index = fs::read_to_string(dist.join("llms.txt")).unwrap();
-        assert!(index.contains("(/egui_component/components/button.md)"));
-        assert!(index.contains("(/egui_component/ja/components/accordion.md)"));
+        let english = fs::read_to_string(dist.join("en/llms.txt")).unwrap();
+        assert!(english.contains("(/egui_component/en/components/button.md)"));
+        assert!(!english.contains("/ja/"));
+        let japanese = fs::read_to_string(dist.join("ja/llms.txt")).unwrap();
+        assert!(japanese.contains("(/egui_component/ja/components/accordion.md)"));
+        assert!(!dist.join("llms.txt").exists());
         fs::remove_dir_all(dist).unwrap();
     }
 
