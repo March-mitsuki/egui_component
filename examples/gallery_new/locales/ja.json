@@ -20,7 +20,6 @@
   "group:inputs": "入力",
   "group:layout": "レイアウト",
   "group:overlays": "オーバーレイ",
-  "home:copyInstall": "インストールコマンドをコピー",
   "home:coreOnly": "基本のみ",
   "home:featureCore": "丁寧に設計されたモダンな UI コンポーネント",
   "home:featureEcml": "ホットリロード対応の ECML テンプレート言語",

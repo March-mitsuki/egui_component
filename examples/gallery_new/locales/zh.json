@@ -20,7 +20,6 @@
   "group:inputs": "输入",
   "group:layout": "布局",
   "group:overlays": "浮层",
-  "home:copyInstall": "复制安装命令",
   "home:coreOnly": "仅用基础组件",
   "home:featureCore": "一套精心设计的现代 UI 组件",
   "home:featureEcml": "支持热重载的 ECML 模板语言",

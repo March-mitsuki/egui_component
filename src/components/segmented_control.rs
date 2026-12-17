@@ -52,6 +52,7 @@ impl Style {
             style
                 .height(height)
                 .text_size(theme.button.md.text_size)
+                .icon_size(theme.button.md.icon_size)
                 .corner_radius(CornerRadius::same(theme.corner_radius.md as u8))
         };
         let mut unselected = item(button::Style::new_ghost_sm(theme));
@@ -111,10 +112,43 @@ pub fn render<T: Copy + PartialEq>(
     style: Style,
     options: Options,
 ) -> egui::Response {
+    let choices: Vec<_> = choices
+        .iter()
+        .map(|(choice, label)| (*choice, *label, None))
+        .collect();
+    group(ui, value, &choices, style, options)
+}
+
+/// Like [`render`], with an icon for each choice in place of its text: square choices
+/// that show `icon`, which screen readers announce by `label`. The icon takes the
+/// selected text color where the indicator is, as text does.
+pub fn render_icons<T: Copy + PartialEq>(
+    ui: &mut egui::Ui,
+    value: &mut T,
+    choices: &[(T, egui::ImageSource<'static>, &str)],
+    style: Style,
+    options: Options,
+) -> egui::Response {
+    let choices: Vec<_> = choices
+        .iter()
+        .map(|(choice, icon, label)| (*choice, *label, Some(icon.clone())))
+        .collect();
+    group(ui, value, &choices, style, options)
+}
+
+type Choice<'a, T> = (T, &'a str, Option<egui::ImageSource<'static>>);
+
+fn group<T: Copy + PartialEq>(
+    ui: &mut egui::Ui,
+    value: &mut T,
+    choices: &[Choice<'_, T>],
+    style: Style,
+    options: Options,
+) -> egui::Response {
     let mut changed = false;
     let tab_index = choices
         .iter()
-        .position(|(choice, _)| *choice == *value)
+        .position(|(choice, _, _)| *choice == *value)
         .unwrap_or(0);
     let group = ui
         .add_enabled_ui(!options.disabled, |ui| {
@@ -135,9 +169,9 @@ pub fn render<T: Copy + PartialEq>(
                 // indicator is.
                 let layer = ui.layer_id();
                 let mut painted = Vec::with_capacity(choices.len());
-                for (index, (choice, label)) in choices.iter().enumerate() {
+                for (index, (choice, label, icon)) in choices.iter().enumerate() {
                     let selected = *value == *choice;
-                    let button_style = if selected {
+                    let mut button_style = if selected {
                         // The indicator draws the background and border, and the text
                         // takes the selected color where the indicator is, below.
                         let mut selected = style.selected.clone();
@@ -158,11 +192,20 @@ pub fn render<T: Copy + PartialEq>(
                     let start = ui
                         .ctx()
                         .graphics(|g| g.get(layer).map_or(0, |list| list.next_idx().0));
+                    // An icon choice is a square that shows the icon alone.
+                    let text = match icon {
+                        Some(icon) => {
+                            button_style.width = Some(button_style.height);
+                            button_style.icon_left = button::ButtonIcon::Some(icon.clone());
+                            ""
+                        }
+                        None => label,
+                    };
                     let response = button::render_inner(
                         ui,
-                        label,
+                        text,
                         button_style,
-                        button::Options::default().state(state),
+                        button::Options::default().state(state).aria_label(label),
                         index == tab_index,
                     );
                     let end = ui
@@ -270,20 +313,39 @@ pub fn render<T: Copy + PartialEq>(
                             for i in range.clone() {
                                 let mut text = None;
                                 list.mutate_shape(egui::layers::ShapeIdx(i), |clipped| {
-                                    if let egui::Shape::Text(shape) = &clipped.shape
-                                        && shape.visual_bounding_rect().intersects(rect)
-                                    {
-                                        text = Some((clipped.clip_rect, shape.clone()));
+                                    let recolored = match &clipped.shape {
+                                        egui::Shape::Text(shape)
+                                            if shape.visual_bounding_rect().intersects(rect) =>
+                                        {
+                                            let mut selected = shape.clone();
+                                            selected.override_text_color = Some(text_color);
+                                            Some(selected.into())
+                                        }
+                                        // An icon: an image tinted with the text color.
+                                        egui::Shape::Rect(shape)
+                                            if shape.brush.is_some()
+                                                && shape.rect.intersects(rect) =>
+                                        {
+                                            let mut selected = shape.clone();
+                                            selected.fill = text_color;
+                                            Some(egui::Shape::Rect(selected))
+                                        }
+                                        _ => None,
+                                    };
+                                    if let Some(selected) = recolored {
+                                        text = Some((
+                                            clipped.clip_rect,
+                                            clipped.shape.clone(),
+                                            selected,
+                                        ));
                                         clipped.clip_rect = clipped.clip_rect.intersect(outside[0]);
                                     }
                                 });
-                                let Some((own_clip, shape)) = text else {
+                                let Some((own_clip, shape, selected)) = text else {
                                     continue;
                                 };
-                                list.add(own_clip.intersect(outside[1]), shape.clone().into());
-                                let mut selected = shape;
-                                selected.override_text_color = Some(text_color);
-                                list.add(own_clip.intersect(inside), selected.into());
+                                list.add(own_clip.intersect(outside[1]), shape);
+                                list.add(own_clip.intersect(inside), selected);
                             }
                         }
                     });
@@ -639,6 +701,9 @@ mod tests {
         let selected_color = style.selected.palette.text_color;
         let (start, _) = indicator_frame(&ctx, &style, 0, 0.0);
         let (end_target, _) = indicator_frame(&egui::Context::default(), &style, 2, 0.0);
+        // Three frames at 60 per second.
+        indicator_frame(&ctx, &style, 2, 1.0 / 60.0);
+        indicator_frame(&ctx, &style, 2, 2.0 / 60.0);
         let (mid, texts) = indicator_frame(&ctx, &style, 2, 0.05);
         assert!(
             mid.left() > start.left() && mid.left() < end_target.left(),
@@ -793,5 +858,53 @@ mod tests {
         let (moved, _) = indicator_frame(&ctx, &style, 2, 0.01);
         let (target, _) = indicator_frame(&egui::Context::default(), &style, 2, 0.0);
         assert_eq!(moved, target);
+    }
+
+    #[test]
+    fn icon_choices_are_squares_whose_icon_takes_the_selected_color() {
+        let ctx = egui::Context::default();
+        egui_extras::install_image_loaders(&ctx);
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light;
+        let style = Style::new(&theme);
+        let selected_color = style.selected.palette.text_color;
+        let icon = egui::include_image!("../../assets/icons/close.svg");
+        let mut rect = egui::Rect::NOTHING;
+        let mut shapes = Vec::new();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(RawInput::default(), |ui| {
+                rect = render_icons(
+                    ui,
+                    &mut 1,
+                    &[(0, icon.clone(), "List"), (1, icon.clone(), "Grid")],
+                    style.clone(),
+                    Default::default(),
+                )
+                .rect;
+            });
+            output.textures_delta.clear();
+            shapes = output.shapes;
+        }
+        let side = style.selected.height;
+        let padding = style.track_padding;
+        assert!(
+            (rect.width() - (2.0 * side + style.gap + 2.0 * padding)).abs() < 0.5,
+            "{rect:?}"
+        );
+        let tinted: Vec<_> = shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Rect(r) if r.brush.is_some() => Some((c.clip_rect, r.fill)),
+                _ => None,
+            })
+            .collect();
+        // The selected icon has a copy in the selected color, drawn inside the indicator.
+        assert!(
+            tinted
+                .iter()
+                .any(|(clip, fill)| *fill == selected_color && clip.left() > rect.center().x),
+            "{tinted:?}"
+        );
     }
 }

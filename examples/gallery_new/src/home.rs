@@ -3,7 +3,7 @@
 use crate::{
     i18n::Locale,
     pages::Component,
-    player::{Features, Player},
+    player::{self, Features, Player},
     routes::Page,
     shell,
     versions::VERSIONS,
@@ -11,7 +11,7 @@ use crate::{
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke, vec2};
 use egui_component::{
     animation::{self, Spring},
-    components::{badge, button, code, icon, icon_button, link, segmented_control, text},
+    components::{badge, button, icon, link, segmented_control, text},
     consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     font::weight::FontWeight,
     icon::lucide,
@@ -286,21 +286,36 @@ impl Home {
             ecml: self.picked[2],
             markdown: self.picked[3],
         };
-        let player = ui.horizontal(|ui| {
+        let start = ui.cursor().top();
+        let stage = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.add_space((available - width) / 2.0);
             ui.vertical(|ui| {
                 ui.set_width(width);
-                self.player.show(ui, theme, features, accent, accents)
+                ui.spacing_mut().item_spacing.y = 0.0;
+                // The tools sit apart from the player, so that the card reads as what
+                // the library draws.
+                let picked = if features.theme {
+                    let picked = player::accent_card(ui, theme, accent, accents);
+                    ui.add_space(16.0);
+                    picked
+                } else {
+                    None
+                };
+                let player = ui.scope(|ui| self.player.show(ui, theme, features));
+                (picked, player.response.rect)
             })
             .inner
         });
-        if let Some(picked) = player.inner {
+        let (picked, player) = stage.inner;
+        if let Some(picked) = picked {
             *action = Some(HomeAction::Accent(picked));
         }
-        let rect = player.response.rect.expand2(vec2(120.0, 96.0));
-        painter.set(glow, glow_shape(rect, theme.colors.primary.l2));
-        player.response.rect.height()
+        painter.set(
+            glow,
+            glow_shape(player.expand2(vec2(120.0, 96.0)), theme.colors.primary.l2),
+        );
+        stage.response.rect.bottom() - start
     }
 
     fn cargo_features(&self) -> Vec<&'static str> {
@@ -679,73 +694,55 @@ fn formula_row(
     response
 }
 
-/// The install command under a bar with the terminal icon and a Copy button. The
-/// command keeps to one line unless the box is too narrow for it, then breaks with `\`.
+/// The install command as a code card: a bar with the terminal icon and Copy, a line,
+/// then the command. It keeps to one line unless the card is too narrow for it, then
+/// breaks with `\`.
 fn install_box(ui: &mut egui::Ui, theme: &Theme, locale: Locale, wrapped: &str, line: &str) {
-    const SIZE: f32 = 14.5;
+    const SIZE: f32 = 13.5;
+    let id = egui::Id::unique("home-install");
     egui::Frame::NONE
         .fill(theme.colors.bg.subtle)
         .stroke(Stroke::new(1.0, shell::line(theme)))
         .corner_radius(CornerRadius::same(14))
-        .inner_margin(Margin {
-            left: 16,
-            right: 10,
-            top: 10,
-            bottom: 14,
-        })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 2.0;
-            ui.horizontal(|ui| {
-                icon::render(
-                    ui,
-                    lucide::TERMINAL,
-                    icon::Style::new(theme)
-                        .box_size(20.0)
-                        .icon_size(18.0)
-                        .color(theme.colors.fg.subtle),
-                    Default::default(),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    copy_icon(ui, theme, locale, line);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            egui::Frame::NONE
+                .inner_margin(Margin {
+                    left: 16,
+                    right: 8,
+                    top: 6,
+                    bottom: 6,
+                })
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        // As tall as the button, so the icon centers on it.
+                        ui.set_min_height(theme.button.sm.size);
+                        icon::render(
+                            ui,
+                            lucide::TERMINAL,
+                            icon::Style::new(theme)
+                                .box_size(16.0)
+                                .icon_size(16.0)
+                                .color(theme.colors.fg.subtle),
+                            Default::default(),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            shell::copy_button(ui, theme, locale, line, id);
+                        });
+                    });
                 });
-            });
-            // Monospace glyphs run about 0.62 em wide.
-            let fits = line.chars().count() as f32 * SIZE * 0.62 <= ui.available_width() - 6.0;
-            let shown = if fits { line } else { wrapped };
-            code::render(
-                ui,
-                shown,
-                "sh",
-                code::Style::new(theme).size(SIZE),
-                Default::default(),
+            let rect = ui.min_rect();
+            ui.painter().hline(
+                rect.x_range(),
+                rect.bottom(),
+                Stroke::new(1.0, shell::line(theme)),
             );
+            // Monospace glyphs run about 0.62 em wide; the body has 20 points each side.
+            let room = ui.available_width() - 40.0;
+            let fits = line.chars().count() as f32 * SIZE * 0.62 <= room;
+            shell::code_body(ui, theme, "sh", if fits { line } else { wrapped }, id);
         });
-}
-
-/// An outline icon button that copies `text`, showing a check for a moment after.
-fn copy_icon(ui: &mut egui::Ui, theme: &Theme, locale: Locale, text: &str) {
-    let id = egui::Id::unique("home-install-copied");
-    let now = ui.input(|i| i.time);
-    let copied = ui
-        .data(|d| d.get_temp::<f64>(id))
-        .is_some_and(|at| now - at < 1.5);
-    let glyph = if copied { lucide::CHECK } else { lucide::COPY };
-    if icon_button::render(
-        ui,
-        glyph,
-        locale.text("home:copyInstall"),
-        icon_button::Style::new_outline_md(theme),
-    )
-    .clicked()
-    {
-        ui.ctx().copy_text(text.to_owned());
-        ui.data_mut(|d| d.insert_temp(id, now));
-    }
-    if copied {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(250));
-    }
 }
 
 /// A soft wash of `color` filling `rect`, strongest in the middle and gone at the edges.

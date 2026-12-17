@@ -99,8 +99,9 @@ fn animate_starts_at_its_target_and_moves_by_time() {
             assert_eq!(repaint, time < 2.0, "{time}");
         }
     }
+    // Starting from rest, the first step is one frame long however long it rested.
     let mut expected = SpringState::new(10.0);
-    expected.step(Spring::SMOOTH, 110.0, 0.1);
+    expected.step(Spring::SMOOTH, 110.0, 1.0 / 60.0);
     assert_eq!(values[0], expected.value);
     assert_eq!(values[1], values[0]);
     assert!(values[2] > values[1] && values[2] < 110.0);
@@ -123,4 +124,18 @@ fn rects_move_by_their_corners() {
     assert!(rect.left() > 0.0 && rect.left() < 100.0);
     assert!(rect.width() > 10.0 && rect.width() < 30.0);
     assert_eq!(rect.top(), 0.0);
+}
+
+#[test]
+fn a_value_that_rested_long_still_moves_when_its_target_changes() {
+    let ctx = Context::default();
+    let id = Id::unique("rested");
+    frame(&ctx, 0.0, |ui| {
+        animate(ui.ctx(), id, 0.0, Spring::SMOOTH);
+    });
+    let mut value = 0.0;
+    frame(&ctx, 30.0, |ui| {
+        value = animate(ui.ctx(), id, 1.0, Spring::SMOOTH)
+    });
+    assert!(value > 0.0 && value < 0.5, "{value}");
 }

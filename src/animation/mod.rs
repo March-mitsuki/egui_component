@@ -66,14 +66,19 @@ struct Animated<const N: usize> {
 }
 
 fn animate_n<const N: usize>(ctx: &Context, id: Id, target: [f32; N], spring: Spring) -> [f32; N] {
-    let time = ctx.input(|i| i.time);
+    let (time, predicted_dt) = ctx.input(|i| (i.time, i.predicted_dt));
     let id = id.with("egui_component_spring");
     let (values, moving) = ctx.data_mut(|d| {
         let animated = d.get_temp_mut_or_insert_with(id, || Animated {
             states: target.map(SpringState::new),
             time,
         });
-        let dt = (time - animated.time).max(0.0) as f32;
+        let mut dt = (time - animated.time).max(0.0) as f32;
+        // A value at rest asks for no repaints, so the time since its last call can be
+        // long; it starts moving with a frame's worth instead of arriving at once.
+        if animated.states.iter().all(|state| state.velocity == 0.0) {
+            dt = dt.min(predicted_dt);
+        }
         animated.time = time;
         let mut moving = false;
         for (state, target) in animated.states.iter_mut().zip(target) {

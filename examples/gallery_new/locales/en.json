@@ -20,7 +20,6 @@
   "group:inputs": "Inputs",
   "group:layout": "Layout",
   "group:overlays": "Overlays",
-  "home:copyInstall": "Copy the install command",
   "home:coreOnly": "Core only",
   "home:featureCore": "A set of carefully designed modern UI components",
   "home:featureEcml": "ECML templates with hot reload",
