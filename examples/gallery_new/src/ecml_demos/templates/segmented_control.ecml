@@ -1,0 +1,18 @@
+<layout item_spacing.y="12.0">
+    <!-- The model takes the value of the chosen choice; labels support interpolation. -->
+    <segmented_control e-model="filter">
+        <choice value="all">All {{ total }}</choice>
+        <choice value="active">Active {{ remaining }}</choice>
+        <choice value="completed">Completed {{ done }}</choice>
+    </segmented_control>
+    <text size="sm" color="$theme.colors.fg.subtle">filter = {{ filter }}</text>
+    <!-- A frame draws a track around the group. -->
+    <frame fill="$theme.colors.bg.subtle" stroke.width="1.0" stroke.color="$theme.colors.gray.l2"
+           corner_radius="8" inner_margin="3">
+        <segmented_control e-model="filter" :disabled="!enabled">
+            <choice value="all">All</choice>
+            <choice value="active">Active</choice>
+            <choice value="completed">Completed</choice>
+        </segmented_control>
+    </frame>
+</layout>

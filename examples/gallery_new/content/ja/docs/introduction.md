@@ -40,7 +40,7 @@ if button::render(ui, "Save", button::Style::new_solid_md(theme), Default::defau
 | `code` | シンタックスハイライト付きの `code` |
 | `lucide_icon` | Lucide アイコン全セット |
 | `markdown` | テーマに沿って描画される Markdown 文書 |
-| `ecml` | ホットリロード対応の egui 用マークアップ言語 ECML |
+| `ecml` | ホットリロード対応の egui 用マークアップ言語 [ECML](../ecml/quick-start.md) |
 | `full` | 上記すべて |
 
 ## 次に読むもの

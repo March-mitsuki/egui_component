@@ -1,0 +1,6 @@
+import TodoItem from "./todo_item.ecml"
+
+<layout item_spacing.y="6.0">
+    <TodoItem e-for="todo in todos" :todo="todo" />
+    <text size="sm" color="$theme.colors.fg.subtle">{{ remaining }} left</text>
+</layout>

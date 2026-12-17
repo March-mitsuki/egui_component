@@ -61,7 +61,7 @@ Every heading gets a slug, and `doc.headings()` lists them, which is enough for 
 
 ## With ECML
 
-With the `ecml` feature too, a Markdown file can hold ECML tags and live components. Every page of this site is one: `Builder::load_markdown` loads it, and `Builder::markdown_element` draws chosen elements with ECML components. See the [ECML Markdown example](https://github.com/March-mitsuki/egui_component/tree/main/examples) in the repository.
+With the `ecml` feature too, a Markdown file can hold [ECML](../ecml/quick-start.md) tags and live components. Every page of this site is one: `Builder::load_markdown` loads it, and `Builder::markdown_element` draws chosen elements with ECML components. See the [ECML Markdown example](https://github.com/March-mitsuki/egui_component/tree/main/examples) in the repository.
 
 ## Examples in the repository
 

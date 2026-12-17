@@ -1,0 +1,22 @@
+<layout item_spacing.y="12.0">
+    <!-- An icon_button draws only its icon, so aria_label names it for screen readers. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <icon_button :icon="plus" aria_label="Add" />
+        <icon_button variant="surface" :icon="pencil" aria_label="Edit" />
+        <icon_button variant="outline" :icon="settings" aria_label="Settings" />
+        <icon_button variant="ghost" color="$theme.colors.red" :icon="trash" aria_label="Delete" />
+    </layout>
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <icon_button size="xs" variant="outline" :icon="settings" aria_label="Settings, xs" />
+        <icon_button size="sm" variant="outline" :icon="settings" aria_label="Settings, sm" />
+        <icon_button size="md" variant="outline" :icon="settings" aria_label="Settings, md" />
+        <icon_button size="lg" variant="outline" :icon="settings" aria_label="Settings, lg" />
+    </layout>
+    <!-- tooltip shows while the pointer is over it or it has keyboard focus. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <icon_button variant="outline" :icon="enabled ? sun : moon"
+                     :aria_label="enabled ? 'Turn off' : 'Turn on'"
+                     :tooltip="enabled ? 'Turn off' : 'Turn on'" @click="toggle_enabled" />
+        <text>enabled = {{ enabled }}</text>
+    </layout>
+</layout>

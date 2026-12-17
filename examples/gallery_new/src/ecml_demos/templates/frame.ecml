@@ -1,0 +1,25 @@
+<layout item_spacing.y="16.0">
+    <!-- inner_margin sets every side; a side attribute such as inner_margin.left overrides one.
+         The stroke width counts toward the margin, as in egui. -->
+    <frame inner_margin="12" inner_margin.left="20" corner_radius="6"
+           fill="$theme.colors.gray.l1" stroke.width="1.0" stroke.color="$theme.colors.gray.l4">
+        <text>inner_margin = 12, left = 20</text>
+    </frame>
+    <!-- A frame keeps the parent's layout: in this row, its children also go left to right. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <frame inner_margin="8" corner_radius="4" stroke.width="1.0" stroke.color="$theme.colors.primary.l5">
+            <button size="sm" variant="outline">One</button>
+            <button size="sm" variant="outline">Two</button>
+        </frame>
+        <text size="sm" color="$theme.colors.fg.subtle">Children follow the row</text>
+    </layout>
+    <!-- Nest a layout to change direction or spacing. Colors take a $theme path or, with a
+         colon, an expression; corner_radius.nw and friends round one corner. -->
+    <frame inner_margin="12" outer_margin.left="16" corner_radius="12" corner_radius.ne="0"
+           :fill="enabled ? $theme.colors.primary.l1 : $theme.colors.gray.l1">
+        <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+            <switch size="sm" e-model="enabled" />
+            <text>:fill follows the switch</text>
+        </layout>
+    </frame>
+</layout>

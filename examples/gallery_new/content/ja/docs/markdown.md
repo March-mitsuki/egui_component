@@ -61,7 +61,7 @@ markdown::render(ui, "page", &doc, markdown::Style::new(theme), markdown::Option
 
 ## ECML と組み合わせる
 
-`ecml` feature も有効にすると、Markdown ファイルに ECML のタグやライブのコンポーネントを書けます。このサイトの各ページがそうです。`Builder::load_markdown` でページを読み込み、`Builder::markdown_element` で指定した要素を ECML コンポーネントで描きます。リポジトリの [ECML Markdown の例](https://github.com/March-mitsuki/egui_component/tree/main/examples)を参照してください。
+`ecml` feature も有効にすると、Markdown ファイルに [ECML](../ecml/quick-start.md) のタグやライブのコンポーネントを書けます。このサイトの各ページがそうです。`Builder::load_markdown` でページを読み込み、`Builder::markdown_element` で指定した要素を ECML コンポーネントで描きます。リポジトリの [ECML Markdown の例](https://github.com/March-mitsuki/egui_component/tree/main/examples)を参照してください。
 
 ## リポジトリの例
 

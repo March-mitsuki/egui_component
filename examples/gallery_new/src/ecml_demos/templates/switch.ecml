@@ -1,0 +1,8 @@
+<layout main_dir="left_to_right" item_spacing.x="12.0" cross_align="center">
+    <switch size="sm" e-model="enabled" />
+    <switch e-model="enabled" />
+    <switch size="lg" e-model="enabled" />
+    <switch color="$theme.colors.green" e-model="enabled" />
+    <switch disabled="true" e-model="enabled" />
+    <text>enabled = {{ enabled }}</text>
+</layout>

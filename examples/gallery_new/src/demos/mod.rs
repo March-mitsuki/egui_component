@@ -108,7 +108,7 @@ pub fn show(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
-            canvas(ui, theme, id, *draw);
+            canvas(ui, theme, id, draw);
             let rect = ui.min_rect();
             ui.painter()
                 .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, line));
@@ -118,7 +118,12 @@ pub fn show(
 }
 
 /// The demo on a dotted ground, centered by the size it took on the last pass.
-fn canvas(ui: &mut egui::Ui, theme: &Theme, id: egui::Id, draw: Draw) {
+pub fn canvas(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    id: egui::Id,
+    draw: impl FnOnce(&mut egui::Ui, &Theme),
+) {
     const MIN_HEIGHT: f32 = 120.0;
     let dots = ui.painter().add(egui::Shape::Noop);
     let size_id = id.with("size");

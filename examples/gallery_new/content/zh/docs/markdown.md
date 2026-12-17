@@ -61,7 +61,7 @@ markdown::render(ui, "page", &doc, markdown::Style::new(theme), markdown::Option
 
 ## 配合 ECML
 
-同时打开 `ecml` feature 后，Markdown 文件里可以写 ECML 标签和实时组件。本站的每一页都是这样：`Builder::load_markdown` 加载页面，`Builder::markdown_element` 用 ECML 组件绘制指定的元素。见仓库里的 [ECML Markdown 示例](https://github.com/March-mitsuki/egui_component/tree/main/examples)。
+同时打开 `ecml` feature 后，Markdown 文件里可以写 [ECML](../ecml/quick-start.md) 标签和实时组件。本站的每一页都是这样：`Builder::load_markdown` 加载页面，`Builder::markdown_element` 用 ECML 组件绘制指定的元素。见仓库里的 [ECML Markdown 示例](https://github.com/March-mitsuki/egui_component/tree/main/examples)。
 
 ## 仓库里的示例
 

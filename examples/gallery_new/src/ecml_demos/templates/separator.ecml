@@ -1,0 +1,14 @@
+<layout item_spacing.y="12.0">
+    <text>Above</text>
+    <!-- In a top_down layout the line runs across, the full available width by default. -->
+    <separator />
+    <text>Between</text>
+    <!-- ratio sets the length as a share of the available length, from 0 to 1. -->
+    <separator ratio="0.5" />
+    <!-- In a row the line runs top to bottom. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <text>Left</text>
+        <separator />
+        <text>Right</text>
+    </layout>
+</layout>

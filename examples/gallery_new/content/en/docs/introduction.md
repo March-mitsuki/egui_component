@@ -40,7 +40,7 @@ The core components need nothing extra. A few parts are optional Cargo features,
 | `code` | The syntax-highlighted `code` component |
 | `lucide_icon` | The full set of Lucide icons |
 | `markdown` | Markdown documents drawn with the theme |
-| `ecml` | ECML, a markup language for egui UI with hot reload |
+| `ecml` | [ECML](../ecml/quick-start.md), a markup language for egui UI with hot reload |
 | `full` | All of the above |
 
 ## Where to go next

@@ -40,7 +40,7 @@ if button::render(ui, "Save", button::Style::new_solid_md(theme), Default::defau
 | `code` | 带语法高亮的 `code` 组件 |
 | `lucide_icon` | 全套 Lucide 图标 |
 | `markdown` | 按主题绘制的 Markdown 文档 |
-| `ecml` | ECML，一种支持热重载的 egui 界面标记语言 |
+| `ecml` | [ECML](../ecml/quick-start.md)，一种支持热重载的 egui 界面标记语言 |
 | `full` | 以上全部 |
 
 ## 接下来

@@ -13,6 +13,7 @@ mod catalog;
 mod code_font;
 mod demo_source;
 mod demos;
+mod ecml_demos;
 mod font;
 mod home;
 mod i18n;

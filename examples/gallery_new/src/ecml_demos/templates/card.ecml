@@ -1,0 +1,17 @@
+<layout item_spacing.y="16.0">
+    <!-- In a vertical parent a card spans the width. Its children stack top-down;
+         nest a layout for spacing or another direction. -->
+    <card size="sm">
+        <layout item_spacing.y="8.0">
+            <text font_weight="semi_bold">size = sm</text>
+            <text size="sm" color="$theme.colors.fg.subtle">The theme sets the padding, corner radius, background and border.</text>
+        </layout>
+    </card>
+    <!-- In a row a card fits its content; :size picks the size from state. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <card :size="enabled ? 'lg' : 'sm'">
+            <text>:size follows the switch</text>
+        </card>
+        <switch size="sm" e-model="enabled" aria_label="Large card" />
+    </layout>
+</layout>

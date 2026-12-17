@@ -5,7 +5,8 @@
 //! code blocks with a Copy button, block quotes as callouts. Those components see only
 //! what they import, so the Rust widgets they need come from the `gallery` package in
 //! `ui/`. Pages show live demos with `<x-demo of="Component::Button" />`, and pick
-//! one of a component's examples with `example="sizes"`.
+//! one of a component's examples with `example="sizes"`. ECML pages show an editable
+//! template with `<x-ecml of="button" />`.
 use crate::{catalog, i18n::Locale};
 use eframe::egui::{self, vec2};
 use egui_component::{
@@ -201,13 +202,15 @@ impl Group {
 pub enum Section {
     Docs,
     Components,
+    Ecml,
 }
 impl Section {
-    pub const ALL: [Self; 2] = [Self::Docs, Self::Components];
+    pub const ALL: [Self; 3] = [Self::Docs, Self::Components, Self::Ecml];
     pub fn dir(self) -> &'static str {
         match self {
             Self::Docs => "docs",
             Self::Components => "components",
+            Self::Ecml => "ecml",
         }
     }
     /// The key of its name in the header.
@@ -215,13 +218,24 @@ impl Section {
         match self {
             Self::Docs => "nav:docs",
             Self::Components => "nav:components",
+            Self::Ecml => "nav:ecml",
+        }
+    }
+    /// The pages listed in [`catalog`], for the sections whose order is set by hand.
+    fn entries(self) -> &'static [catalog::Entry] {
+        match self {
+            Self::Docs => catalog::DOCS,
+            Self::Ecml => catalog::ECML,
+            Self::Components => &[],
         }
     }
     /// Its pages in reading order.
     pub fn docs(self) -> Vec<Doc> {
         match self {
-            Self::Docs => (0..catalog::DOCS.len()).map(Doc::Guide).collect(),
             Self::Components => Component::ALL.iter().map(|c| Doc::Component(*c)).collect(),
+            _ => (0..self.entries().len())
+                .map(|i| Doc::Guide(self, i))
+                .collect(),
         }
     }
     /// The first page, where the header's link goes.
@@ -245,11 +259,11 @@ impl Section {
     }
 }
 
-/// A page with a sidebar: a guide under Docs or a component.
+/// A page with a sidebar: a component, or a page of Docs or ECML.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Doc {
-    /// A page of [`catalog::DOCS`], by its place there.
-    Guide(usize),
+    /// A page of a section listed in [`catalog`], by its place there.
+    Guide(Section, usize),
     Component(Component),
 }
 impl Doc {
@@ -260,20 +274,20 @@ impl Doc {
     }
     pub fn section(self) -> Section {
         match self {
-            Self::Guide(_) => Section::Docs,
+            Self::Guide(section, _) => section,
             Self::Component(_) => Section::Components,
         }
     }
     pub fn slug(self) -> &'static str {
         match self {
-            Self::Guide(i) => catalog::DOCS[i].slug,
+            Self::Guide(section, i) => section.entries()[i].slug,
             Self::Component(component) => component.slug(),
         }
     }
     /// The key of its sidebar group's label.
     pub fn group(self) -> &'static str {
         match self {
-            Self::Guide(i) => catalog::DOCS[i].group,
+            Self::Guide(section, i) => section.entries()[i].group,
             Self::Component(component) => component.group().key(),
         }
     }
@@ -358,6 +372,13 @@ fn builder() -> Result<ecml::Builder<DocState>, ecml::Error> {
                     let locale = cx.state().locale;
                     crate::demos::show(ui, cx.theme(), locale, of, example.as_deref(), cx.id())
                 })
+        })
+        .widget("ecml", |w| {
+            w.prop::<String>("of").show(|ui, cx| {
+                let of = cx.prop::<String>("of");
+                let locale = cx.state().locale;
+                crate::ecml_demos::show(ui, cx.theme(), locale, &of, cx.id())
+            })
         })
         // Links are routed by the app; `#slug` links still scroll.
         .markdown_options(markdown::Options::default().open_urls(None))

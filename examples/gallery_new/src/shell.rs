@@ -381,6 +381,8 @@ fn copy_with(
 
 /// Highlighted code that scrolls sideways when it is wide.
 pub fn code_body(ui: &mut egui::Ui, theme: &Theme, lang: &str, source: &str, id: egui::Id) {
+    // ECML is HTML-shaped, and highlights well as HTML.
+    let lang = if lang == "ecml" { "html" } else { lang };
     egui::Frame::NONE
         .inner_margin(Margin::symmetric(20, 16))
         .show(ui, |ui| {

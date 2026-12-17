@@ -1,0 +1,12 @@
+<layout item_spacing.y="12.0">
+    <!-- x-volume is egui code registered in Rust; tooltip, :disabled and events work on any widget. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <x-volume id="volume" :disabled="!enabled" tooltip="Drawn by Rust" />
+        <text>Volume: {{ volume_percent }}%</text>
+    </layout>
+    <!-- A container: its children fill the slot that Rust draws inside the frame. -->
+    <x-group title="A Rust frame">
+        <button size="sm" @click="increment">Count: {{ count }}</button>
+        <switch size="sm" e-model="enabled" aria_label="Enabled" />
+    </x-group>
+</layout>

@@ -1,4 +1,4 @@
-//! Writes the Docs and component pages as plain Markdown into a built gallery, so that
+//! Writes the Docs, component and ECML pages as plain Markdown into a built gallery, so that
 //! AI tools can read a page at its own address with `.md` added, such as
 //! `en/docs/introduction.md` or `zh/components/accordion.md`, and writes each
 //! language's `llms.txt`, such as `en/llms.txt`, which lists them by section. English
@@ -7,7 +7,9 @@
 //!
 //! Each `<x-demo of="Component::Button" example="sizes" />` becomes a `rust` code
 //! block holding that example's function, the same code the page shows under the
-//! live demo, and the front matter becomes the page's title and description.
+//! live demo, each `<x-ecml of="button" />` an `ecml` code block holding the template
+//! the page lets you edit, and the front matter becomes the page's title and
+//! description.
 //!
 //! ```sh
 //! GALLERY_BASE_PATH=/egui_component/ cargo run -p egui-component-gallery-new --bin export-md -- dist
@@ -33,30 +35,30 @@ const MANIFEST_DIR: &str = env!("CARGO_MANIFEST_DIR");
 /// The page languages: their folder under `content/` and on the site, the start of
 /// their `llms.txt`, each section's heading there in the order of [`SECTIONS`], and the
 /// note ending a page whose examples call the gallery's `with_state`.
-const LANGUAGES: &[(&str, &str, [&str; 2], &str)] = &[
+const LANGUAGES: &[(&str, &str, [&str; 3], &str)] = &[
     (
         "en",
         "Modern UI components for egui. Each page below is plain Markdown: the guides to \
-         the library, and for each component what it is for, how to style it, and the Rust \
-         code of every example.",
-        ["Docs", "Components"],
+         the library, for each component what it is for, how to style it, and the Rust \
+         code of every example, and ECML, the markup that describes a UI in templates.",
+        ["Docs", "Components", "ECML"],
         "`with_state` in these examples is the gallery's helper: it keeps a value between \
          frames, as your app would keep it in its own state.",
     ),
     (
         "zh",
         "为 egui 打造的现代 UI 组件。下面每一页都是纯 Markdown：库的使用指南，\
-         以及每个组件的用途、样式写法和每个示例的 Rust 代码。",
-        ["文档", "组件"],
+         每个组件的用途、样式写法和每个示例的 Rust 代码，以及用模板描述界面的标记语言 ECML。",
+        ["文档", "组件", "ECML"],
         "示例里的 `with_state` 是 gallery 的辅助函数，用来在帧之间保存一个值，\
          实际应用里这个值放在你自己的状态里。",
     ),
     (
         "ja",
         "egui のためのモダンな UI コンポーネント。各ページはプレーンな Markdown で、\
-         ライブラリのガイドと、各コンポーネントの用途、スタイルの指定方法、すべての例の \
-         Rust コードを載せています。",
-        ["ドキュメント", "コンポーネント"],
+         ライブラリのガイド、各コンポーネントの用途、スタイルの指定方法、すべての例の \
+         Rust コード、そしてテンプレートで UI を記述するマークアップ ECML を載せています。",
+        ["ドキュメント", "コンポーネント", "ECML"],
         "例の `with_state` はギャラリーの補助関数で、フレーム間で値を保持します。\
          実際のアプリでは、その値を自分の状態に持ちます。",
     ),
@@ -64,8 +66,11 @@ const LANGUAGES: &[(&str, &str, [&str; 2], &str)] = &[
 
 /// The sections, by their folder under `content/{language}/` and on the site, with
 /// their pages in reading order, or `None` to list a section's files by name.
-const SECTIONS: [(&str, Option<&[catalog::Entry]>); 2] =
-    [("docs", Some(catalog::DOCS)), ("components", None)];
+const SECTIONS: [(&str, Option<&[catalog::Entry]>); 3] = [
+    ("docs", Some(catalog::DOCS)),
+    ("components", None),
+    ("ecml", Some(catalog::ECML)),
+];
 
 /// One page, ready to write.
 struct Page {
@@ -174,8 +179,8 @@ fn read_pages(
                 .and_then(|s| s.to_str())
                 .unwrap_or_default()
                 .to_owned();
-            let mut page = page(&slug, &source, &|module| {
-                let path = manifest.join("src/demos").join(format!("{module}.rs"));
+            let mut page = page(&slug, &source, &|file| {
+                let path = manifest.join("src").join(file);
                 fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))
             })
             .map_err(|message| format!("{}: {message}", path.display()))?;
@@ -188,12 +193,12 @@ fn read_pages(
 }
 
 /// The page `slug` from its source: the front matter turned into a title and a
-/// description, and each demo into its code. `demos` reads a demo module's source by
-/// its file name, such as `icon_button`.
+/// description, and each demo into its code. `read` reads a file under `src/`, such as
+/// `demos/icon_button.rs`.
 fn page(
     slug: &str,
     source: &str,
-    demos: &dyn Fn(&str) -> Result<String, String>,
+    read: &dyn Fn(&str) -> Result<String, String>,
 ) -> Result<Page, String> {
     let (front, body) = front_matter(source).ok_or("no front matter")?;
     let field = |key: &str| {
@@ -206,13 +211,24 @@ fn page(
     let (title, description) = (field("title")?, field("description")?);
     let mut markdown = format!("# {title}\n\n{description}\n");
     let mut rest = body;
-    while let Some(start) = rest.find("<x-demo") {
+    let next = |rest: &str| {
+        ["<x-demo ", "<x-ecml "]
+            .iter()
+            .filter_map(|t| rest.find(t))
+            .min()
+    };
+    while let Some(start) = next(rest) {
         let end = rest[start..]
             .find("/>")
             .map(|i| start + i + 2)
-            .ok_or("an `<x-demo` that never closes with `/>`")?;
+            .ok_or("an `<x-demo` or `<x-ecml` that never closes with `/>`")?;
+        let tag = &rest[start..end];
         markdown.push_str(&rest[..start]);
-        markdown.push_str(&demo_block(&rest[start..end], demos)?);
+        if tag.starts_with("<x-ecml") {
+            markdown.push_str(&ecml_block(tag, read)?);
+        } else {
+            markdown.push_str(&demo_block(tag, read)?);
+        }
         rest = &rest[end..];
     }
     markdown.push_str(rest);
@@ -231,22 +247,32 @@ fn front_matter(source: &str) -> Option<(&str, &str)> {
     Some((&rest[..end], &rest[end + 5..]))
 }
 
+/// The value of the attribute `name` in `tag`.
+fn attribute<'t>(tag: &'t str, name: &str) -> Option<&'t str> {
+    let head = format!(" {name}=\"");
+    let start = tag.find(&head)? + head.len();
+    let end = tag[start..].find('"')? + start;
+    Some(&tag[start..end])
+}
+
 /// The `rust` code block of one `<x-demo ... />` tag.
-fn demo_block(tag: &str, demos: &dyn Fn(&str) -> Result<String, String>) -> Result<String, String> {
-    let attribute = |name: &str| {
-        let head = format!("{name}=\"");
-        let start = tag.find(&head)? + head.len();
-        let end = tag[start..].find('"')? + start;
-        Some(&tag[start..end])
-    };
+fn demo_block(tag: &str, read: &dyn Fn(&str) -> Result<String, String>) -> Result<String, String> {
+    let attribute = |name: &str| attribute(tag, name);
     let component = attribute("of")
         .and_then(|of| of.strip_prefix("Component::"))
         .ok_or(format!("`{tag}` has no `of=\"Component::...\"`"))?;
     let example = attribute("example").unwrap_or("preview");
-    let file = demos(&snake_case(component))?;
+    let file = read(&format!("demos/{}.rs", snake_case(component)))?;
     let code = demo_source::function_source(&file, example)
         .ok_or(format!("no example `{example}` for {component}"))?;
     Ok(format!("```rust\n{code}\n```"))
+}
+
+/// The `ecml` code block of one `<x-ecml of="button" />` tag: the template as shipped.
+fn ecml_block(tag: &str, read: &dyn Fn(&str) -> Result<String, String>) -> Result<String, String> {
+    let name = attribute(tag, "of").ok_or(format!("`{tag}` has no `of`"))?;
+    let template = read(&format!("ecml_demos/templates/{name}.ecml"))?;
+    Ok(format!("```ecml\n{}\n```", template.trim_end()))
 }
 
 /// `IconButton` as `icon_button`, the name of its demo module.
@@ -270,8 +296,8 @@ mod tests {
         let source = "---\ntitle: Button\ndescription: Starts an action.\n---\n\n\
                       <x-demo of=\"Component::IconButton\" />\n\n## Sizes\n\n\
                       <x-demo of=\"Component::IconButton\" example=\"sizes\" />\n";
-        let demos = |module: &str| {
-            assert_eq!(module, "icon_button");
+        let demos = |file: &str| {
+            assert_eq!(file, "demos/icon_button.rs");
             Ok("pub fn preview(ui: &mut Ui) {\n    a();\n}\n\n\
                 pub fn sizes(ui: &mut Ui) {\n    b();\n}\n"
                 .to_owned())
@@ -301,6 +327,10 @@ mod tests {
         assert!(page.starts_with("# Button\n"));
         assert!(page.contains("pub fn sizes("));
         assert!(!page.contains("<x-demo"));
+        let ecml = fs::read_to_string(dist.join("ja/ecml/button.md")).unwrap();
+        assert!(ecml.starts_with("# button\n"));
+        assert!(ecml.contains("```ecml\n<layout"));
+        assert!(!ecml.contains("<x-ecml"));
         let accordion = fs::read_to_string(dist.join("en/components/accordion.md")).unwrap();
         assert!(accordion.ends_with("in its own state.\n"));
         let english = fs::read_to_string(dist.join("en/llms.txt")).unwrap();
@@ -310,6 +340,10 @@ mod tests {
             english.find("\n## Docs\n\n- [Introduction](/egui_component/en/docs/introduction.md)");
         let components = english.find("\n## Components\n");
         assert!(docs.is_some() && docs < components, "{english}");
+        // ECML comes last, the language before the tags.
+        let ecml =
+            english.find("\n## ECML\n\n- [Quick start](/egui_component/en/ecml/quick-start.md)");
+        assert!(ecml.is_some() && components < ecml, "{english}");
         let styling = fs::read_to_string(dist.join("ja/docs/styling.md")).unwrap();
         assert!(styling.contains("pub fn custom("));
         assert!(!english.contains("/ja/"));
