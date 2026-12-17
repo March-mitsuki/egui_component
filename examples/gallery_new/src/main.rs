@@ -10,6 +10,7 @@ mod logging;
 
 mod app;
 mod code_font;
+mod demo_source;
 mod demos;
 mod font;
 mod home;

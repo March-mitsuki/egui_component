@@ -11,6 +11,12 @@ publish = false
 name = "gallery"
 path = "src/main.rs"
 
+# Writes each component page as plain Markdown, with its demos' code in place of
+# `<x-demo>`, and an llms.txt that lists them, into a built site. See its docs.
+[[bin]]
+name = "export-md"
+path = "src/bin/export_md.rs"
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

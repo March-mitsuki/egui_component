@@ -1,0 +1,276 @@
+//! Writes the component pages as plain Markdown into a built gallery, so that AI tools
+//! can read a page at its own address with `.md` added, such as
+//! `components/accordion.md` or `zh/components/accordion.md`, and writes `llms.txt`,
+//! which lists them.
+//!
+//! Each `<x-demo of="Component::Button" example="sizes" />` becomes a `rust` code
+//! block holding that example's function, the same code the page shows under the
+//! live demo, and the front matter becomes the page's title and description.
+//!
+//! ```sh
+//! GALLERY_BASE_PATH=/egui_component/ cargo run -p egui-component-gallery-new --bin export-md -- dist
+//! ```
+//!
+//! `GALLERY_BASE_PATH` is the site's base path, as for the build; it is `/` if unset.
+
+#[path = "../demo_source.rs"]
+mod demo_source;
+
+use std::{
+    fmt::Write as _,
+    fs,
+    path::{Path, PathBuf},
+};
+
+const MANIFEST_DIR: &str = env!("CARGO_MANIFEST_DIR");
+
+/// The page languages: their folder under `content/`, their path prefix on the site,
+/// the heading of their list in `llms.txt`, and the note ending a page whose examples
+/// call the gallery's `with_state`.
+const LANGUAGES: &[(&str, &str, &str, &str)] = &[
+    (
+        "en",
+        "",
+        "Components",
+        "`with_state` in these examples is the gallery's helper: it keeps a value between \
+         frames, as your app would keep it in its own state.",
+    ),
+    (
+        "zh",
+        "zh/",
+        "组件（中文）",
+        "示例里的 `with_state` 是 gallery 的辅助函数，用来在帧之间保存一个值，\
+         实际应用里这个值放在你自己的状态里。",
+    ),
+    (
+        "ja",
+        "ja/",
+        "コンポーネント（日本語）",
+        "例の `with_state` はギャラリーの補助関数で、フレーム間で値を保持します。\
+         実際のアプリでは、その値を自分の状態に持ちます。",
+    ),
+];
+
+/// One component page, ready to write.
+struct Page {
+    /// The file name without `.md`, which is also the last part of its address.
+    slug: String,
+    title: String,
+    description: String,
+    markdown: String,
+}
+
+fn main() {
+    let Some(dist) = std::env::args_os().nth(1).map(PathBuf::from) else {
+        eprintln!("usage: export-md <built site folder>");
+        std::process::exit(2);
+    };
+    let base = base_path(std::env::var("GALLERY_BASE_PATH").ok().as_deref());
+    let manifest = Path::new(MANIFEST_DIR);
+    if let Err(message) = export(manifest, &dist, &base) {
+        eprintln!("export-md: {message}");
+        std::process::exit(1);
+    }
+}
+
+/// `path` with one slash at each end, `/` when unset or empty.
+fn base_path(path: Option<&str>) -> String {
+    let trimmed = path.unwrap_or("").trim_matches('/');
+    if trimmed.is_empty() {
+        "/".to_owned()
+    } else {
+        format!("/{trimmed}/")
+    }
+}
+
+fn export(manifest: &Path, dist: &Path, base: &str) -> Result<(), String> {
+    let mut index = String::from(
+        "# egui_component\n\n\
+         > Composable UI components for egui. Each page below is plain Markdown: what the \
+         component is for, how to style it, and the Rust code of every example.\n",
+    );
+    for &(language, prefix, heading, state_note) in LANGUAGES {
+        let pages = read_pages(manifest, language, state_note)?;
+        let folder = dist.join(prefix).join("components");
+        fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        let _ = write!(index, "\n## {heading}\n\n");
+        for page in pages {
+            let path = folder.join(format!("{}.md", page.slug));
+            fs::write(&path, &page.markdown).map_err(|e| format!("{}: {e}", path.display()))?;
+            let _ = writeln!(
+                index,
+                "- [{}]({base}{prefix}components/{}.md): {}",
+                page.title, page.slug, page.description
+            );
+        }
+    }
+    let path = dist.join("llms.txt");
+    fs::write(&path, index).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The component pages of `language`, by file name. `state_note` ends each page whose
+/// examples call `with_state`.
+fn read_pages(manifest: &Path, language: &str, state_note: &str) -> Result<Vec<Page>, String> {
+    let folder = manifest.join("content").join(language).join("components");
+    let mut files: Vec<PathBuf> = fs::read_dir(&folder)
+        .map_err(|e| format!("{}: {e}", folder.display()))?
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(|path| path.extension().is_some_and(|e| e == "md"))
+        .collect();
+    files.sort();
+    files
+        .iter()
+        .map(|path| {
+            let source =
+                fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let slug = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_owned();
+            let mut page = page(&slug, &source, &|module| {
+                let path = manifest.join("src/demos").join(format!("{module}.rs"));
+                fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))
+            })
+            .map_err(|message| format!("{}: {message}", path.display()))?;
+            if page.markdown.contains("with_state(") {
+                page.markdown = format!("{}\n\n> {state_note}\n", page.markdown.trim_end());
+            }
+            Ok(page)
+        })
+        .collect()
+}
+
+/// The page `slug` from its source: the front matter turned into a title and a
+/// description, and each demo into its code. `demos` reads a demo module's source by
+/// its file name, such as `icon_button`.
+fn page(
+    slug: &str,
+    source: &str,
+    demos: &dyn Fn(&str) -> Result<String, String>,
+) -> Result<Page, String> {
+    let (front, body) = front_matter(source).ok_or("no front matter")?;
+    let field = |key: &str| {
+        front
+            .lines()
+            .find_map(|line| line.strip_prefix(key)?.strip_prefix(':'))
+            .map(|value| value.trim().trim_matches('"').to_owned())
+            .ok_or(format!("no `{key}` in the front matter"))
+    };
+    let (title, description) = (field("title")?, field("description")?);
+    let mut markdown = format!("# {title}\n\n{description}\n");
+    let mut rest = body;
+    while let Some(start) = rest.find("<x-demo") {
+        let end = rest[start..]
+            .find("/>")
+            .map(|i| start + i + 2)
+            .ok_or("an `<x-demo` that never closes with `/>`")?;
+        markdown.push_str(&rest[..start]);
+        markdown.push_str(&demo_block(&rest[start..end], demos)?);
+        rest = &rest[end..];
+    }
+    markdown.push_str(rest);
+    Ok(Page {
+        slug: slug.to_owned(),
+        title,
+        description,
+        markdown,
+    })
+}
+
+/// The front matter between the `---` lines at the top, and the text after it.
+fn front_matter(source: &str) -> Option<(&str, &str)> {
+    let rest = source.strip_prefix("---\n")?;
+    let end = rest.find("\n---\n")?;
+    Some((&rest[..end], &rest[end + 5..]))
+}
+
+/// The `rust` code block of one `<x-demo ... />` tag.
+fn demo_block(tag: &str, demos: &dyn Fn(&str) -> Result<String, String>) -> Result<String, String> {
+    let attribute = |name: &str| {
+        let head = format!("{name}=\"");
+        let start = tag.find(&head)? + head.len();
+        let end = tag[start..].find('"')? + start;
+        Some(&tag[start..end])
+    };
+    let component = attribute("of")
+        .and_then(|of| of.strip_prefix("Component::"))
+        .ok_or(format!("`{tag}` has no `of=\"Component::...\"`"))?;
+    let example = attribute("example").unwrap_or("preview");
+    let file = demos(&snake_case(component))?;
+    let code = demo_source::function_source(&file, example)
+        .ok_or(format!("no example `{example}` for {component}"))?;
+    Ok(format!("```rust\n{code}\n```"))
+}
+
+/// `IconButton` as `icon_button`, the name of its demo module.
+fn snake_case(name: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in name.chars().enumerate() {
+        if c.is_uppercase() && i > 0 {
+            out.push('_');
+        }
+        out.extend(c.to_lowercase());
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn demos_become_their_code_and_the_front_matter_a_title() {
+        let source = "---\ntitle: Button\ndescription: Starts an action.\n---\n\n\
+                      <x-demo of=\"Component::IconButton\" />\n\n## Sizes\n\n\
+                      <x-demo of=\"Component::IconButton\" example=\"sizes\" />\n";
+        let demos = |module: &str| {
+            assert_eq!(module, "icon_button");
+            Ok("pub fn preview(ui: &mut Ui) {\n    a();\n}\n\n\
+                pub fn sizes(ui: &mut Ui) {\n    b();\n}\n"
+                .to_owned())
+        };
+        let page = page("icon-button", source, &demos).unwrap();
+        assert_eq!(page.title, "Button");
+        assert_eq!(
+            page.markdown,
+            "# Button\n\nStarts an action.\n\n\
+             ```rust\npub fn preview(ui: &mut Ui) {\n    a();\n}\n```\n\n## Sizes\n\n\
+             ```rust\npub fn sizes(ui: &mut Ui) {\n    b();\n}\n```\n"
+        );
+    }
+
+    #[test]
+    fn a_demo_that_is_not_there_is_an_error() {
+        let source = "---\ntitle: A\ndescription: B\n---\n<x-demo of=\"Component::Card\" example=\"nope\" />\n";
+        let demos = |_: &str| Ok("pub fn preview() {\n}\n".to_owned());
+        assert!(page("card", source, &demos).is_err());
+    }
+
+    #[test]
+    fn every_page_exports_in_every_language() {
+        let dist = std::env::temp_dir().join(format!("gallery-export-md-{}", std::process::id()));
+        export(Path::new(MANIFEST_DIR), &dist, "/egui_component/").unwrap();
+        let page = fs::read_to_string(dist.join("zh/components/button.md")).unwrap();
+        assert!(page.starts_with("# Button\n"));
+        assert!(page.contains("pub fn sizes("));
+        assert!(!page.contains("<x-demo"));
+        let accordion = fs::read_to_string(dist.join("components/accordion.md")).unwrap();
+        assert!(accordion.ends_with("in its own state.\n"));
+        let index = fs::read_to_string(dist.join("llms.txt")).unwrap();
+        assert!(index.contains("(/egui_component/components/button.md)"));
+        assert!(index.contains("(/egui_component/ja/components/accordion.md)"));
+        fs::remove_dir_all(dist).unwrap();
+    }
+
+    #[test]
+    fn base_paths_get_one_slash_at_each_end() {
+        assert_eq!(base_path(None), "/");
+        assert_eq!(base_path(Some("/")), "/");
+        assert_eq!(
+            base_path(Some("/egui_component/nova-style/")),
+            "/egui_component/nova-style/"
+        );
+        assert_eq!(base_path(Some("egui_component")), "/egui_component/");
+    }
+}

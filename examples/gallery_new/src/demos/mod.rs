@@ -4,7 +4,7 @@
 //! A demo module lists its examples in `EXAMPLES`; a page picks one with
 //! `example="sizes"`, and `preview` by default. Each example is a plain function, so the
 //! code under the canvas is exactly the code that drew it.
-use crate::{i18n::Locale, pages::Component, shell};
+use crate::{demo_source::function_source, i18n::Locale, pages::Component, shell};
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke};
 use egui_component::{components::button as button_component, theme::Theme};
 
@@ -77,17 +77,6 @@ where
     let r = f(ui, &mut value);
     ui.data_mut(|d| d.insert_temp(id, value));
     r
-}
-
-/// The function `name` in `file`, from `pub fn name(` to its closing brace.
-fn function_source(file: &'static str, name: &str) -> Option<&'static str> {
-    let head = format!("pub fn {name}(");
-    let start = file
-        .match_indices(&head)
-        .map(|(i, _)| i)
-        .find(|i| *i == 0 || file.as_bytes()[i - 1] == b'\n')?;
-    let end = file[start..].find("\n}\n")? + start + 2;
-    Some(&file[start..end])
 }
 
 /// Lines of code shown before "View code".
