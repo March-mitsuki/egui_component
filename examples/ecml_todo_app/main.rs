@@ -46,7 +46,7 @@ pub(crate) struct State {
     next_id: u64,
     draft: String,
     filter: Filter,
-    /// Flipped by the template's theme button; the host picks the theme from it.
+    /// Flipped by the template's theme button; the host sets egui's dark or light mode from it.
     dark: bool,
 }
 impl State {
@@ -173,24 +173,27 @@ pub(crate) fn builder() -> ecml::Builder<State> {
 struct App {
     state: State,
     view: ecml::View<State>,
-    ui_theme: UiTheme,
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         FONT_MANAGER.apply(ui.ctx());
-        // The theme button flips `dark`; the host passes the matching theme to the View and
-        // keeps egui's own visuals (panel fill, scrollbars, selection) in step.
-        let (theme, mut visuals) = if self.state.dark {
-            (&self.ui_theme.dark, egui::Visuals::dark())
-        } else {
-            (&self.ui_theme.light, egui::Visuals::light())
-        };
-        visuals.panel_fill = theme.colors.bg.base;
-        ui.ctx().set_visuals(visuals);
-        egui::CentralPanel::default().show(ui, |ui| {
+        // The template's theme button flips `dark` in the state; the host sets egui's
+        // visuals from it, and the components draw the theme's dark or light half to
+        // match. The pass is drawn again so this frame already shows the new mode.
+        if ui.visuals().dark_mode != self.state.dark {
+            ui.ctx().set_theme(if self.state.dark {
+                egui::Theme::Dark
+            } else {
+                egui::Theme::Light
+            });
+            ui.ctx().request_discard("switch between light and dark");
+        }
+        let page = egui_component::theme::current(ui).colors.bg.base;
+        let panel = egui::Frame::central_panel(ui.style()).fill(page);
+        egui::CentralPanel::default().frame(panel).show(ui, |ui| {
             // ECML layouts do not scroll; the host decides where scrolling happens.
             egui::ScrollArea::vertical().show(ui, |ui| {
-                self.view.show(ui, theme, &mut self.state);
+                self.view.show(ui, &mut self.state);
             });
         });
     }
@@ -223,11 +226,7 @@ fn main() -> eframe::Result {
         state.add(title);
     }
     state.todos[0].done = true;
-    let app = App {
-        state,
-        view,
-        ui_theme: UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap(),
-    };
+    let app = App { state, view };
     eframe::run_native(
         "ECML todos — edit examples/ecml_todo_app/todos.ecml",
         eframe::NativeOptions {
@@ -235,6 +234,8 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(move |cc| {
+            let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
+            egui_component::set_theme(&cc.egui_ctx, theme);
             // The icons are SVGs from `include_image!`; egui needs a loader to decode them.
             egui_extras::install_image_loaders(&cc.egui_ctx);
             Ok(Box::new(app))
@@ -253,7 +254,6 @@ mod tests {
         state: &mut State,
         events: Vec<Event>,
     ) {
-        let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
         // A frame and its follow-up pass, as egui does after an interaction.
         for events in [events, vec![]] {
             ctx.run_ui(
@@ -265,7 +265,7 @@ mod tests {
                     )),
                     ..Default::default()
                 },
-                |ui| view.show(ui, &theme.dark, state),
+                |ui| view.show(ui, state),
             )
             .drop_without_applying_deltas();
         }
@@ -426,7 +426,7 @@ mod tests {
         };
         frame(&ctx, &mut view, &mut state, vec![]);
         click(&ctx, &mut view, &mut state, "theme");
-        assert!(!state.dark, "the host now passes the light theme");
+        assert!(!state.dark, "the host now sets light mode");
         click(&ctx, &mut view, &mut state, "theme");
         assert!(state.dark);
     }

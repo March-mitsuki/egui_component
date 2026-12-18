@@ -6,7 +6,6 @@ use std::{
 use egui_component::{
     components::text,
     ecml::{self, Source, View},
-    theme::Theme,
 };
 
 use crate::{ROUNDS, report};
@@ -56,15 +55,10 @@ impl Scenario {
         }
     }
 
-    fn draw_rust(self, ui: &mut egui::Ui, theme: &Theme, state: &State, scoped: bool) {
+    fn draw_rust(self, ui: &mut egui::Ui, state: &State, scoped: bool) {
         let mut label = |key: usize, content: &str| {
             let draw = |ui: &mut egui::Ui| {
-                text::render(
-                    ui,
-                    content,
-                    text::Style::new(theme),
-                    text::Options::default(),
-                );
+                ui.add(text::Text::new(content));
             };
             if scoped {
                 ui.scope_builder(egui::UiBuilder::new().scope_id(egui::Id::unique(key)), draw);
@@ -103,7 +97,7 @@ struct Run {
 impl Run {
     fn new(scoped: bool, view: Option<View<State>>) -> Self {
         Self {
-            context: egui::Context::default(),
+            context: crate::context(),
             state: State {
                 count: 0,
                 rows: (0..100).collect(),
@@ -113,16 +107,16 @@ impl Run {
         }
     }
 
-    fn sample(&mut self, scenario: Scenario, theme: &Theme, frames: u32) -> f64 {
+    fn sample(&mut self, scenario: Scenario, frames: u32) -> f64 {
         let mut elapsed = Duration::ZERO;
         for frame in 0..frames {
             self.state.count = (self.state.count + 1) % 100;
             let (draw_time, output) =
                 crate::frame(&self.context, egui::vec2(800.0, 3000.0), Vec::new(), |ui| {
                     if let Some(view) = &mut self.view {
-                        view.show(ui, theme, &mut self.state);
+                        view.show(ui, &mut self.state);
                     } else {
-                        scenario.draw_rust(ui, theme, &self.state, self.scoped);
+                        scenario.draw_rust(ui, &self.state, self.scoped);
                     }
                 });
             elapsed += draw_time;
@@ -157,7 +151,7 @@ fn sample_load(scenario: Scenario, template: &str) -> f64 {
     elapsed.as_secs_f64() * 1e6 / f64::from(LOADS_PER_SAMPLE)
 }
 
-pub fn run(theme: &Theme) {
+pub fn run() {
     println!("\nECML Base");
     for scenario in [Scenario::StaticText, Scenario::BoundText, Scenario::List] {
         let template = scenario.template();
@@ -171,7 +165,7 @@ pub fn run(theme: &Theme) {
             Run::new(false, Some(view)),
         ];
         for run in &mut runs {
-            run.sample(scenario, theme, 200);
+            run.sample(scenario, 200);
         }
 
         let mut draw_samples = [[0.0; ROUNDS]; 3];
@@ -181,7 +175,7 @@ pub fn run(theme: &Theme) {
             // Rotate execution order so one mode does not always run first.
             for offset in 0..runs.len() {
                 let index = (round + offset) % runs.len();
-                draw_samples[index][round] = runs[index].sample(scenario, theme, FRAMES_PER_SAMPLE);
+                draw_samples[index][round] = runs[index].sample(scenario, FRAMES_PER_SAMPLE);
             }
         }
 

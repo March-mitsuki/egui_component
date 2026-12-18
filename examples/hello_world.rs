@@ -1,12 +1,8 @@
 use eframe::egui;
-use egui_component::components::button;
-use egui_component::theme::UiTheme;
+use egui_component::components::button::{Button, ButtonStyle};
+use egui_component::theme::{ButtonSize, ButtonVariant, UiTheme};
 
 fn main() -> eframe::Result {
-    // Load theme from theme.json file
-    let ui_theme =
-        UiTheme::from_json_bytes(include_bytes!("theme.json")).expect("Failed to load theme.json");
-
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([320.0, 500.0]),
         ..Default::default()
@@ -15,24 +11,21 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "egui_component demo",
         options,
-        Box::new(move |_cc| {
+        Box::new(|cc| {
+            // Load the theme from theme.json; components draw its light or dark half,
+            // as egui's visuals are.
+            let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json"))
+                .expect("Failed to load theme.json");
+            egui_component::set_theme(&cc.egui_ctx, ui_theme);
+            cc.egui_ctx.set_theme(egui::Theme::Dark);
             Ok(Box::new(MyApp {
-                ui_theme,
-                color_mode: ColorMode::Dark,
                 test_text: String::new(),
             }))
         }),
     )
 }
 
-enum ColorMode {
-    Dark,
-    Light,
-}
-
 struct MyApp {
-    ui_theme: UiTheme,
-    color_mode: ColorMode,
     test_text: String,
 }
 
@@ -43,21 +36,6 @@ impl eframe::App for MyApp {
             std::process::exit(0);
         }
 
-        let theme = match self.color_mode {
-            ColorMode::Dark => {
-                // set egui to dark mode
-                ui.ctx().set_visuals(egui::Visuals::dark());
-
-                // set egui_component theme to dark mode here too
-                // you can even render components using a different theme
-                &self.ui_theme.dark
-            }
-            ColorMode::Light => {
-                ui.ctx().set_visuals(egui::Visuals::light());
-                &self.ui_theme.light
-            }
-        };
-
         egui::CentralPanel::default().show(ui, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space(80.0);
@@ -67,19 +45,17 @@ impl eframe::App for MyApp {
 
                 let button_width = 128.0;
 
-                // egui_component button
-                if button::render(
-                    ui,
-                    "Toggle Theme",
-                    button::Style::new_solid_md(theme).width(Some(button_width)),
-                    Default::default(),
-                )
-                .clicked()
+                // egui_component button: solid and medium unless styled.
+                if ui
+                    .add(Button::new("Toggle Theme").width(button_width))
+                    .clicked()
                 {
-                    self.color_mode = match self.color_mode {
-                        ColorMode::Dark => ColorMode::Light,
-                        ColorMode::Light => ColorMode::Dark,
-                    };
+                    let dark = ui.visuals().dark_mode;
+                    ui.ctx().set_theme(if dark {
+                        egui::Theme::Light
+                    } else {
+                        egui::Theme::Dark
+                    });
                 }
 
                 ui.add_space(24.0);
@@ -93,31 +69,16 @@ impl eframe::App for MyApp {
                         println!("Button clicked!");
                     }
 
-                    // egui_component button
-                    button::render(
-                        ui,
-                        "Solid",
-                        button::Style::new_solid_md(theme).width(Some(button_width)),
-                        Default::default(),
-                    );
-                    button::render(
-                        ui,
-                        "Surface",
-                        button::Style::new_surface_md(theme).width(Some(button_width)),
-                        Default::default(),
-                    );
-                    button::render(
-                        ui,
-                        "Outline",
-                        button::Style::new_outline_md(theme).width(Some(button_width)),
-                        Default::default(),
-                    );
-                    button::render(
-                        ui,
-                        "Ghost",
-                        button::Style::new_ghost_md(theme).width(Some(button_width)),
-                        Default::default(),
-                    );
+                    // egui_component buttons, one per variant
+                    for (text, variant) in [
+                        ("Solid", ButtonVariant::Solid),
+                        ("Surface", ButtonVariant::Surface),
+                        ("Outline", ButtonVariant::Outline),
+                        ("Ghost", ButtonVariant::Ghost),
+                    ] {
+                        let style = ButtonStyle::from_theme(ui, variant, None, ButtonSize::Md);
+                        ui.add(Button::new(text).style(style).width(button_width));
+                    }
                 });
             });
         });
