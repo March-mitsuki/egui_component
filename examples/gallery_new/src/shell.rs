@@ -258,8 +258,8 @@ pub fn sidebar(
     navigation::group(ui, locale.text(section.key()), |ui| {
         for (i, group) in section.groups().into_iter().enumerate() {
             ui.add_space(if i == 0 { 8.0 } else { 28.0 });
-            // A heading a little larger than the items, starting where their background
-            // does.
+            // A muted heading a little larger than the items, starting where their
+            // background does.
             ui.horizontal(|ui| {
                 text::render(
                     ui,
@@ -267,7 +267,7 @@ pub fn sidebar(
                     text::Style::new(theme)
                         .size(theme.text_size.md + 2.0)
                         .font_weight(FontWeight::SemiBold)
-                        .color(theme.colors.fg.base),
+                        .color(theme.colors.fg.subtle),
                     text::Options::default().selectable(false),
                 );
             });
