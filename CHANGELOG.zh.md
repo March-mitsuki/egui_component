@@ -103,7 +103,7 @@
 ### 仓库变更
 
 - Gallery 已重写：页面是 `examples/gallery/content/{en,zh,ja}/` 下带可运行 demo 的 Markdown，原生和 Web 用同一个应用，包含 Docs、Components、ECML 和 Theme Generator。旧版 Gallery 已删除，新版接替它放在 `examples/gallery`，工作区包名为 `egui-component-gallery`。`cargo run --example gallery` 不再可用，改用 `cargo run -p egui-component-gallery`；在仓库根目录运行 `trunk serve` 不变。crate 不再打包 Gallery 源码。
-- Gallery 改为每次推送到 `main`（比如合并 PR）时部署到 GitHub Pages，不再由推送 tag 触发。站点还会附带每个页面的 Markdown 和列出它们的 `llms.txt`。如果 `github-pages` 环境只允许从 tag 部署，请在 Settings → Environments → github-pages 中允许 `main`。
+- Gallery 仍在推送 `main` 上的 tag 时部署到 GitHub Pages，站点现在还会附带每个页面的 Markdown 和列出它们的 `llms.txt`。
 
 ## 0.4.0
 

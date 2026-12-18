@@ -37,7 +37,7 @@
    git pull --ff-only
    ```
 
-4. 在同一个提交上创建并推送 tag。Gallery 已经从 `main` 部署（见 Gallery 部署）：
+4. 在同一个提交上创建并推送 tag，这也会部署 Gallery（见 Gallery 部署）：
 
    ```sh
    git tag v0.4.0
@@ -246,16 +246,25 @@ Lucide ISC 和 Feather MIT 声明，见 [assets/lucide/LICENSE](assets/lucide/LI
 
 ## Gallery 部署
 
-每次推送到 `main`（比如合并 PR）都会通过 `.github/workflows/gallery-pages.yml`
-构建 Gallery 并部署到 GitHub Pages。在 `main` 上手动运行也会部署；其他分支只构建不部署。
-tag 不再触发部署。
-
 1. 打开仓库 **Settings → Pages → Build and deployment**，将 **Source** 设置为
    **GitHub Actions**。
-2. 如果 `github-pages` 环境配置了部署限制，在 **Settings → Environments →
-   github-pages → Deployment branches and tags** 中允许 `main`。
+2. 将 `.github/workflows/gallery-pages.yml` 和 Gallery 路由修改合并到 `main`。
+   在属于 `main` 的提交上创建并推送 tag，才会构建部署该 tag 对应的版本。
+   普通分支推送和手动运行均不会触发部署；tag 指向的提交不属于 `main` 时会拒绝部署。
 3. 打开 `github-pages` 部署显示的地址。本仓库预期地址为
    <https://march-mitsuki.github.io/egui_component/>。
+
+例如，更新本地 `main` 后：
+
+```sh
+git switch main
+git pull --ff-only
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+如果 `github-pages` 环境配置了部署限制，还需在 **Settings → Environments →
+github-pages → Deployment branches and tags** 中允许 tag 部署。
 
 Workflow 根据 Pages 元数据同时设置 Trunk 资源路径和 `GALLERY_BASE_PATH`，再运行
 `export-md`，把每个页面的 Markdown 和 `llms.txt` 放进站点。

@@ -2,8 +2,7 @@ name: Deploy gallery to GitHub Pages
 
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
+    tags: ["**"]
 
 permissions:
   contents: read
@@ -24,6 +23,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Require tag commit to belong to main
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::The tag must point to a commit on main. Deployment refused."
+            exit 1
+          fi
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v6
@@ -66,7 +73,7 @@ jobs:
           path: dist
 
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -102,7 +102,7 @@ These change only how components look by default. A `Style` field or a theme tok
 ### Repository changes
 
 - The gallery is rewritten: pages are Markdown with live demos under `examples/gallery/content/{en,zh,ja}/`, served by the same app natively and on the Web, with Docs, Components, ECML and a Theme Generator. The old gallery is removed, and the new one takes its place in `examples/gallery` as the workspace package `egui-component-gallery`. `cargo run --example gallery` no longer exists; run `cargo run -p egui-component-gallery`, and `trunk serve` from the repository root as before. The crate no longer packages the gallery's sources.
-- The gallery deploys to GitHub Pages on every push to `main`, such as a merged PR, instead of on a pushed tag. The site also carries each page as Markdown and an `llms.txt` that lists them. If the `github-pages` environment limits deployments to tags, allow `main` under Settings → Environments → github-pages.
+- The gallery still deploys to GitHub Pages when a tag on `main` is pushed, and the site now also carries each page as Markdown and an `llms.txt` that lists them.
 
 ## 0.4.0
 

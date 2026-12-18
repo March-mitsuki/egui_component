@@ -44,8 +44,8 @@ commit and the release tag are the same commit:
    git pull --ff-only
    ```
 
-4. Tag that same commit and push the tag. The gallery is already deployed from
-   `main` (see Gallery deployment):
+4. Tag that same commit and push the tag. This also deploys the gallery (see
+   Gallery deployment):
 
    ```sh
    git tag v0.4.0
@@ -301,16 +301,26 @@ in [assets/lucide/LICENSE](assets/lucide/LICENSE).
 
 ## Gallery deployment
 
-Every push to `main`, such as a merged PR, builds the gallery and deploys it to
-GitHub Pages through `.github/workflows/gallery-pages.yml`. A manual run on `main`
-deploys too; runs on other branches only build. Tags do not deploy.
-
 1. In the repository's **Settings → Pages → Build and deployment**, set **Source**
    to **GitHub Actions**.
-2. If the `github-pages` environment has deployment rules, allow `main` under
-   **Settings → Environments → github-pages → Deployment branches and tags**.
+2. Merge `.github/workflows/gallery-pages.yml` and the gallery routing changes into
+   `main`. Create and push a tag on a commit belonging to `main` to deploy that
+   tagged version. Branch pushes and manual runs do not trigger deployment.
+   The workflow refuses tags whose commits are not contained in `main`.
 3. Open the URL shown by the `github-pages` deployment. For this repository it is
    <https://march-mitsuki.github.io/egui_component/>.
+
+For example, after updating local `main`:
+
+```sh
+git switch main
+git pull --ff-only
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+If `github-pages` has environment deployment rules, allow tags under **Settings →
+Environments → github-pages → Deployment branches and tags** as well.
 
 The workflow sets both Trunk's asset URL and `GALLERY_BASE_PATH` from Pages
 metadata, then runs `export-md` to put each page's Markdown and `llms.txt` in the
