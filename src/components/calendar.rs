@@ -743,7 +743,7 @@ fn navigation_button(
     options: &Options<'_>,
 ) -> Response {
     let mut button_style =
-        icon_button::Style::new(&style.theme, None, ButtonSize::Sm, ButtonVariant::Ghost);
+        icon_button::IconButtonStyle::of(&style.theme, ButtonVariant::Ghost, None, ButtonSize::Sm);
     button_style.width = 24.0;
     button_style.height = 24.0;
     let icon = if next {
@@ -758,7 +758,7 @@ fn navigation_button(
     });
     let response = ui
         .add_enabled_ui(enabled, |ui| {
-            icon_button::render(ui, icon, &label, button_style)
+            ui.add(icon_button::IconButton::new(icon, label.as_str()).style(button_style))
         })
         .inner;
     response.on_hover_text(label)

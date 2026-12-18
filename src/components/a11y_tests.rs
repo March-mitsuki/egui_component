@@ -39,12 +39,7 @@ fn controls_expose_roles_names_and_states() {
     let mut on = true;
     let nodes = nodes(&ctx, |ui| {
         ui.add(button::Button::new("Save"));
-        icon_button::render(
-            ui,
-            ICONS.close.clone(),
-            "Close",
-            icon_button::Style::new_ghost_sm(&theme),
-        );
+        ui.add(icon_button::IconButton::new(ICONS.close.clone(), "Close"));
         switch::render(ui, &mut on, switch::Style::new(&theme), Default::default());
         select::render(
             ui,

@@ -41,7 +41,7 @@ pub struct Style {
     /// Header bar height
     pub header_height: f32,
     /// Close button style
-    pub close_button_style: icon_button::Style,
+    pub close_button_style: icon_button::IconButtonStyle,
 }
 
 impl Style {
@@ -65,7 +65,15 @@ impl Style {
             width: None,
             height: None,
             header_height: 36.0,
-            close_button_style: icon_button::Style::new_ghost_sm(theme).icon_size(14.0),
+            close_button_style: icon_button::IconButtonStyle {
+                icon_size: 14.0,
+                ..icon_button::IconButtonStyle::of(
+                    theme,
+                    crate::theme::ButtonVariant::Ghost,
+                    None,
+                    crate::theme::ButtonSize::Sm,
+                )
+            },
         }
     }
 
@@ -99,7 +107,7 @@ impl Style {
         self
     }
 
-    pub fn close_button_style(mut self, close_button_style: icon_button::Style) -> Self {
+    pub fn close_button_style(mut self, close_button_style: icon_button::IconButtonStyle) -> Self {
         self.close_button_style = close_button_style;
         self
     }
@@ -299,13 +307,15 @@ pub fn render(
 
                 // 3. Close Button
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if icon_button::render(
-                        ui,
-                        ICONS.close.clone(),
-                        options.close_aria_label,
-                        style.close_button_style.clone(),
-                    )
-                    .clicked()
+                    if ui
+                        .add(
+                            icon_button::IconButton::new(
+                                ICONS.close.clone(),
+                                options.close_aria_label,
+                            )
+                            .style(style.close_button_style),
+                        )
+                        .clicked()
                     {
                         state.is_open = false;
                     }

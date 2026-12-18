@@ -69,13 +69,21 @@ pub fn render_header(ui: &mut Ui, theme: &Theme, title: &str, options: HeaderOpt
         );
         super::modal_focus::label_dialog(ui.ctx(), title.id);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            clicked = super::icon_button::render(
-                ui,
-                crate::icon::ICONS.close.clone(),
-                options.close_aria_label,
-                super::icon_button::Style::new_ghost_sm(theme),
-            )
-            .clicked();
+            let style = super::icon_button::IconButtonStyle::of(
+                theme,
+                crate::theme::ButtonVariant::Ghost,
+                None,
+                crate::theme::ButtonSize::Sm,
+            );
+            clicked = ui
+                .add(
+                    super::icon_button::IconButton::new(
+                        crate::icon::ICONS.close.clone(),
+                        options.close_aria_label,
+                    )
+                    .style(style),
+                )
+                .clicked();
         });
     });
     if clicked {

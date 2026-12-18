@@ -192,16 +192,16 @@ pub(super) fn icon_button<S: 'static>(
     else {
         unreachable!()
     };
-    let style = icon_button::Style::new(
+    let style = icon_button::IconButtonStyle::of(
         theme,
+        rt.value(access, variant),
         color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
         rt.value(access, size),
-        rt.value(access, variant),
     );
     let style = rt.style(access, theme, style, &style::ICON_BUTTON, &node.style);
     let source = rt.icon(access, icon);
     let aria_label = rt.text_expr(access, aria_label);
-    let response = icon_button::render(ui, source, &aria_label, style);
+    let response = ui.add(icon_button::IconButton::new(source, aria_label).style(style));
     if rt.first
         && response.clicked()
         && let Some(click) = click

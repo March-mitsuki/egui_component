@@ -7,7 +7,7 @@ use crate::icon::ICONS;
 use crate::theme::Theme;
 
 pub struct Style {
-    pub button: icon_button::Style,
+    pub button: icon_button::IconButtonStyle,
     pub menu: MenuStyle,
     pub gap: f32,
     pub menu_handle_width: f32,
@@ -16,7 +16,12 @@ pub struct Style {
 impl Style {
     pub fn new(theme: &Theme) -> Self {
         Self {
-            button: icon_button::Style::new_ghost_lg(theme),
+            button: icon_button::IconButtonStyle::of(
+                theme,
+                crate::theme::ButtonVariant::Ghost,
+                None,
+                crate::theme::ButtonSize::Lg,
+            ),
             menu: MenuStyle::new(theme),
             gap: 0.0,
             menu_handle_width: 12.0,
@@ -223,11 +228,12 @@ pub fn render<'a>(
         .show(|ui| {
             super::menu_nav::content(ui, &menu_handle_response, id, |ui| {
                 for (index, icon_with_tooltip) in icons.iter().skip(1).enumerate() {
-                    let btn_resp = icon_button::render(
-                        ui,
-                        icon_with_tooltip.icon.clone(),
-                        &icon_with_tooltip.tooltip,
-                        style.button.clone(),
+                    let btn_resp = ui.add(
+                        icon_button::IconButton::new(
+                            icon_with_tooltip.icon.clone(),
+                            icon_with_tooltip.tooltip.as_str(),
+                        )
+                        .style(style.button),
                     );
                     tooltip::render(
                         &btn_resp,

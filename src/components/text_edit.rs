@@ -26,7 +26,7 @@ pub struct Style {
 
     pub variant: TextEditVariant,
     /// The show/hide button of password inputs.
-    pub password_toggle_style: icon_button::Style,
+    pub password_toggle_style: icon_button::IconButtonStyle,
     /// Multiline only: the editor grows with its text up to this many rows,
     /// then scrolls inside its frame. `None` grows without limit. Defaults
     /// to 5; set it equal to `rows` for a fixed height like an HTML textarea.
@@ -85,11 +85,11 @@ impl Style {
             TextEditSize::Md => crate::theme::ButtonSize::Sm,
             TextEditSize::Lg => crate::theme::ButtonSize::Md,
         };
-        let password_toggle_style = icon_button::Style::new(
+        let password_toggle_style = icon_button::IconButtonStyle::of(
             theme,
+            crate::theme::ButtonVariant::Ghost,
             color,
             button_size,
-            crate::theme::ButtonVariant::Ghost,
         );
 
         let palette = match_text_edit_palette(theme, color, &variant);
@@ -521,13 +521,12 @@ fn render_singleline(
                     egui::Direction::LeftToRight,
                 )),
         );
-        let toggle = icon_button::render(
-            &mut button_ui,
-            icon,
-            options.password_toggle_aria_label,
-            style.password_toggle_style.clone(),
-        )
-        .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let toggle = button_ui
+            .add(
+                icon_button::IconButton::new(icon, options.password_toggle_aria_label)
+                    .style(style.password_toggle_style),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
         // A toggle button: pressed while the password is visible.
         toggle.widget_info(|| {
             egui::WidgetInfo::selected(

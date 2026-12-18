@@ -304,14 +304,15 @@ pub(super) static BADGE: LazyLock<Schema<badge::Style>> = LazyLock::new(|| {
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
         .nested("palette", |s| &mut s.palette, &BADGE_PALETTE)
 });
-pub(super) static ICON_BUTTON: LazyLock<Schema<icon_button::Style>> = LazyLock::new(|| {
-    Schema::<icon_button::Style>::new()
-        .length("width", |s| &mut s.width)
-        .length("height", |s| &mut s.height)
-        .length("icon_size", |s| &mut s.icon_size)
-        .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
-        .nested("palette", |s| &mut s.palette, &BUTTON_PALETTE)
-});
+pub(super) static ICON_BUTTON: LazyLock<Schema<icon_button::IconButtonStyle>> =
+    LazyLock::new(|| {
+        Schema::<icon_button::IconButtonStyle>::new()
+            .length("width", |s| &mut s.width)
+            .length("height", |s| &mut s.height)
+            .length("icon_size", |s| &mut s.icon_size)
+            .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
+            .nested("palette", |s| &mut s.palette, &BUTTON_PALETTE)
+    });
 pub(super) static SEGMENTED_CONTROL: LazyLock<Schema<SegmentedControlStyle>> =
     LazyLock::new(|| {
         Schema::<SegmentedControlStyle>::new()
