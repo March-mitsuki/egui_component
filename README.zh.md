@@ -184,6 +184,7 @@ FONT_MANAGER.replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[
 let cjk = FontManager::read_file("/path/to/NotoSansCJK-VF.otf.ttc")?; // native only
 FONT_MANAGER.load_from_bytes("cjk", cjk.clone(), 2)?; // face 2: Simplified Chinese
 FONT_MANAGER.set_fallback_chain(&["cjk"]);
+FONT_MANAGER.set_y_offset_factor("cjk", -0.07); // 让 CJK 字形画得稍高一些。
 ctx.request_repaint(); // 异步加载完成后唤醒空闲的应用。
 
 // 在 UI pass 中，渲染组件之前：
@@ -191,9 +192,11 @@ FONT_MANAGER.apply(ctx);
 let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Bold, false);
 ```
 
-使用 `replace_family` 替换整个字体族，使用 `load_from_bytes` 添加或替换单个字体，使用 `set_fallback_chain` 配置缺字回退。字体字节是共享的，不会被复制：用 `Arc` 包装后传入；要按索引登记一个合集（`.ttc`/`.otc`）里的多个字形，克隆同一份即可。带 `wght` 轴的可变字体可以绘制所有字重，一个文件就能为字体族提供从 Regular 到 Bold 的各种粗细。可通过 `remove_face` 或 `remove_family` 删除字体。异步加载完成后调用 `ctx.request_repaint()`，让应用显示更新。
+使用 `replace_family` 替换整个字体族，使用 `load_from_bytes` 添加或替换单个字体，使用 `set_fallback_chain` 配置缺字回退。等宽文字同样会回退：egui 的等宽字体之后，依次是默认字体族和回退链中各字体族的 Regular 字重，所以代码块和 `code` 组件也能显示中日韩文字。字体字节是共享的，不会被复制：用 `Arc` 包装后传入；要按索引登记一个合集（`.ttc`/`.otc`）里的多个字形，克隆同一份即可。带 `wght` 轴的可变字体可以绘制所有字重，一个文件就能为字体族提供从 Regular 到 Bold 的各种粗细。可通过 `remove_face` 或 `remove_family` 删除字体。异步加载完成后调用 `ctx.request_repaint()`，让应用显示更新。
 
 Noto Sans CJK 这类中日韩字体合集，各个字形覆盖的字符相同，但按不同地区的写法绘制（Noto Sans CJK：0 日文、1 韩文、2 简体中文、3 繁体中文、4 香港）。把与界面语言一致的字形登记为默认字体族，或放在回退链首位；其他语言的字形各自登记一个名字，需要时通过文本样式的 `font_family` 选用。
+
+egui 会把一行的整个高度（从上伸部到下伸部）居中，中日韩字体的字母上方往往比下方留白多得多，放在图标和其他字体旁边就会显得偏低。`set_y_offset_factor(family, factor)` 把字体族的字形向下移动字号的 `factor` 倍，负数则向上移动；不论这个字体族在哪里绘制（包括作为回退字体）都会生效，行高和布局保持不变。Noto Sans CJK 设为 `-0.07` 左右可让大写字母居中；设为 `0.0` 取消偏移。
 
 文件和系统字体加载仅支持原生平台；Web 应用请传入字体字节。应用已有的字体可通过 `FontManager::with_base_fonts` 或 `set_base_fonts` 提供，之后统一由该管理器更新 Context 字体。
 

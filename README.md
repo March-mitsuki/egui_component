@@ -184,6 +184,7 @@ FONT_MANAGER.replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[
 let cjk = FontManager::read_file("/path/to/NotoSansCJK-VF.otf.ttc")?; // native only
 FONT_MANAGER.load_from_bytes("cjk", cjk.clone(), 2)?; // face 2: Simplified Chinese
 FONT_MANAGER.set_fallback_chain(&["cjk"]);
+FONT_MANAGER.set_y_offset_factor("cjk", -0.07); // Draw CJK glyphs a little higher.
 ctx.request_repaint(); // Wake an idle application after asynchronous loading.
 
 // During the UI pass, before rendering components:
@@ -191,9 +192,11 @@ FONT_MANAGER.apply(ctx);
 let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Bold, false);
 ```
 
-Use `replace_family` to replace a whole family, `load_from_bytes` to add or replace a single font, and `set_fallback_chain` to configure missing-character fallback. Font bytes are shared, not copied: pass them in an `Arc`, and clone one to register several faces of a collection (`.ttc`/`.otc`) by index. A variable font with a `wght` axis draws every weight, so one file gives a family Regular through Bold. Remove fonts with `remove_face` or `remove_family`. After asynchronous loading, call `ctx.request_repaint()` to display the update.
+Use `replace_family` to replace a whole family, `load_from_bytes` to add or replace a single font, and `set_fallback_chain` to configure missing-character fallback. Monospace text falls back too: after egui's monospace fonts come the default family and each family in the fallback chain, at Regular weight, so code blocks and `code` show CJK characters as well. Font bytes are shared, not copied: pass them in an `Arc`, and clone one to register several faces of a collection (`.ttc`/`.otc`) by index. A variable font with a `wght` axis draws every weight, so one file gives a family Regular through Bold. Remove fonts with `remove_face` or `remove_family`. After asynchronous loading, call `ctx.request_repaint()` to display the update.
 
 The faces of a CJK collection such as Noto Sans CJK cover the same characters but draw them in different regions' shapes (Noto Sans CJK: 0 Japanese, 1 Korean, 2 Simplified Chinese, 3 Traditional Chinese, 4 Hong Kong). Register the face that matches the UI's language as the default family or first in the fallback chain, and others under their own names for text in another language, selected with the text style's `font_family`.
+
+egui centers a line's whole box, ascent to descent, so a font with much more room above its letters than below, as CJK fonts often have, draws text low next to icons and other fonts. `set_y_offset_factor(family, factor)` moves a family's glyphs down by `factor` times the font size, or up when negative, wherever they are drawn, fallbacks included, without changing line heights or layout. About `-0.07` centers Noto Sans CJK's capitals; `0.0` removes the shift.
 
 File and system font loading are native-only; Web applications should supply font bytes. Provide existing application fonts through `FontManager::with_base_fonts` or `set_base_fonts`, then let that manager handle subsequent Context font updates.
 
