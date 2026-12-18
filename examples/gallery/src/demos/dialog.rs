@@ -1,53 +1,43 @@
 use super::{Draw, with_state};
 use eframe::egui;
 use egui_component::{
-    components::{button, dialog, modal, text},
-    theme::Theme,
+    components::{
+        button::{Button, ButtonStyle},
+        dialog::Dialog,
+        text::{Text, TextStyle, TextVariant},
+    },
+    theme::{ButtonSize, ButtonVariant},
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview)];
 
-pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
+pub fn preview(ui: &mut egui::Ui) {
+    let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+    let muted = TextStyle {
+        color: egui_component::theme::current(ui).colors.gray.l6,
+        ..TextStyle::from_theme(ui, TextVariant::Body)
+    };
     with_state(ui, false, |ui, open: &mut bool| {
-        if button::render(ui, "Edit profile", button::Style::new_outline_md(theme), Default::default())
-            .clicked()
-        {
+        if ui.add(Button::new("Edit profile").style(outline)).clicked() {
             *open = true;
         }
-        let response = dialog::render(
-            ui.ctx(),
-            ui.scope_id().with("dialog"),
-            *open,
-            |slots| {
-                slots.header(|ui| {
-                    modal::render_header(ui, theme, "Edit profile", Default::default());
+        Dialog::new(ui.scope_id().with("dialog"))
+            .open(open)
+            .title("Edit profile")
+            .footer(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // `ui.close()` asks the dialog to close, like the close button.
+                    if ui.add(Button::new("Save")).clicked() {
+                        ui.close();
+                    }
+                    if ui.add(Button::new("Cancel").style(outline)).clicked() {
+                        ui.close();
+                    }
                 });
-                slots.body(|ui| {
-                    let muted = text::Style::new(theme).color(theme.colors.gray.l6);
-                    let body = "Make changes to your profile here. Save when you're done.";
-                    text::render(ui, body, muted, Default::default());
-                });
-                slots.footer(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // `ui.close()` asks the dialog to close, like the close button.
-                        if button::render(ui, "Save", button::Style::new_solid_md(theme), Default::default())
-                            .clicked()
-                        {
-                            ui.close();
-                        }
-                        if button::render(ui, "Cancel", button::Style::new_outline_md(theme), Default::default())
-                            .clicked()
-                        {
-                            ui.close();
-                        }
-                    });
-                });
-            },
-            dialog::Style::new(theme),
-            Default::default(),
-        );
-        if response.should_close() {
-            *open = false;
-        }
+            })
+            .show(ui.ctx(), |ui| {
+                let body = "Make changes to your profile here. Save when you're done.";
+                ui.add(Text::new(body).style(muted));
+            });
     });
 }

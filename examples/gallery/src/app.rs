@@ -9,11 +9,16 @@ use crate::{
 };
 use eframe::egui::{self, Margin};
 use egui_component::{
-    components::{button, link, scroll_area, text},
+    components::{
+        button::{Button, ButtonStyle},
+        link::{Link, Target},
+        scroll_area::{ScrollArea, ScrollAreaStyle},
+        text::{Text, TextStyle, TextVariant},
+    },
     consts::FONT_MANAGER,
     font::weight::FontWeight,
     icon::lucide,
-    theme::{Theme, UiTheme},
+    theme::{ButtonSize, ButtonVariant, Theme, UiTheme},
     theme_gen,
 };
 use egui_component_router::{HistoryMode, Location, NavigationError, Router};
@@ -106,7 +111,9 @@ impl GalleryApp {
             egui::Visuals::light()
         };
         visuals.panel_fill = theme.colors.bg.base;
-        ui.ctx().set_visuals(visuals);
+        // This frame's `ui` too, so components read the new mode at once.
+        ui.ctx().set_visuals(visuals.clone());
+        *ui.visuals_mut() = visuals;
         if !self.canonical {
             // Old or bare URLs, such as `/`, become `/en` without a history entry.
             self.canonical = true;
@@ -153,10 +160,10 @@ impl GalleryApp {
             egui::Window::new("Navigation error")
                 .id(egui::Id::unique("navigation-error"))
                 .show(ui.ctx(), |ui| {
-                    text::render(ui, error, text::Style::new(&theme), Default::default());
+                    ui.add(Text::new(error));
                 });
         }
-        egui_component::toast::renderer(ui, &theme);
+        egui_component::toast::draw(ui.ctx());
     }
 
     fn home_page(&mut self, ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
@@ -174,7 +181,7 @@ impl GalleryApp {
                     .collect();
                 let home = &mut self.home;
                 let accent = self.accent;
-                page_scroll(ui, theme, &mut self.to_top, &mut self.page_top, |ui| {
+                page_scroll(ui, &mut self.to_top, &mut self.page_top, |ui| {
                     action = home.show(ui, theme, locale, accent, &swatches);
                 });
             });
@@ -198,11 +205,14 @@ impl GalleryApp {
                 .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
                 .show(ui, |ui| {
                     let mut clicked = None;
-                    scroll_area::render(
-                        ui,
-                        "sidebar",
-                        scroll_area::ScrollAxes::Vertical,
-                        |ui| {
+                    // Padding inside the viewport, so the scrollbar stays at the edge.
+                    let mut style = ScrollAreaStyle::from_theme(ui, false);
+                    style.inner_frame = style.inner_frame.inner_margin(Margin::symmetric(16, 16));
+                    ScrollArea::vertical()
+                        .id_salt("sidebar")
+                        .style(style)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
                             clicked = shell::sidebar(
                                 ui,
                                 theme,
@@ -211,12 +221,7 @@ impl GalleryApp {
                                 doc.section(),
                                 Some(doc),
                             );
-                        },
-                        scroll_area::Style::new(theme)
-                            .auto_shrink([false, false])
-                            .padding(Margin::symmetric(16, 16)),
-                        Default::default(),
-                    );
+                        });
                     clicked
                 })
                 .inner;
@@ -304,7 +309,7 @@ impl GalleryApp {
             .show(ui, |ui| {
                 let pages = &mut self.pages;
                 let doc_state = &mut self.doc_state;
-                page_scroll(ui, theme, &mut self.to_top, &mut self.page_top, |ui| {
+                page_scroll(ui, &mut self.to_top, &mut self.page_top, |ui| {
                     column(ui, shell::CONTENT_WIDTH, |ui| {
                         ui.add_space(36.0);
                         page_header(ui, theme, locale, pages, doc);
@@ -314,7 +319,7 @@ impl GalleryApp {
                                 if let Some(error) = view.last_error() {
                                     error_note(ui, theme, &error.to_string());
                                 }
-                                view.show(ui, theme, doc_state);
+                                view.show(ui, doc_state);
                                 link = view
                                     .clicked_link()
                                     .map(str::to_owned)
@@ -356,7 +361,7 @@ impl GalleryApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
             .show(ui, |ui| {
-                page_scroll(ui, theme, &mut self.to_top, &mut self.page_top, |ui| {
+                page_scroll(ui, &mut self.to_top, &mut self.page_top, |ui| {
                     // The generator has many settings, so it takes the whole width.
                     column(ui, f32::INFINITY, |ui| {
                         ui.add_space(56.0);
@@ -378,27 +383,25 @@ impl GalleryApp {
             .show(ui, |ui| {
                 column(ui, shell::CONTENT_WIDTH, |ui| {
                     ui.add_space(96.0);
-                    text::render(
-                        ui,
-                        locale.text("error:title"),
-                        text::Style::new(theme)
-                            .size(40.0)
-                            .font_weight(FontWeight::Bold),
-                        Default::default(),
-                    );
+                    ui.add(Text::new(locale.text("error:title")).style(TextStyle {
+                        size: 40.0,
+                        font_weight: FontWeight::Bold,
+                        ..TextStyle::from_theme(ui, TextVariant::Body)
+                    }));
                     ui.add_space(8.0);
-                    text::render(
-                        ui,
-                        &locale.format("error:notFound", &[("path", path)]),
-                        text::Style::new(theme)
-                            .size(17.0)
-                            .color(theme.colors.fg.subtle),
-                        Default::default(),
+                    ui.add(
+                        Text::new(locale.format("error:notFound", &[("path", path)])).style(
+                            TextStyle {
+                                size: 17.0,
+                                color: theme.colors.fg.subtle,
+                                ..TextStyle::from_theme(ui, TextVariant::Body)
+                            },
+                        ),
                     );
                     ui.add_space(24.0);
                     home = ui
                         .add(
-                            button::Button::new(locale.text("error:backHome"))
+                            Button::new(locale.text("error:backHome"))
                                 .icon_left(lucide::ARROW_LEFT),
                         )
                         .clicked();
@@ -464,24 +467,18 @@ fn link_target(section: Section, link: &str) -> Option<Page> {
 /// The scroll area every page draws in, started at the top on a new page.
 fn page_scroll(
     ui: &mut egui::Ui,
-    theme: &Theme,
     to_top: &mut bool,
     page_top: &mut f32,
     add: impl FnOnce(&mut egui::Ui),
 ) {
     *page_top = ui.max_rect().top();
-    let mut options = scroll_area::Options::default();
+    let mut area = ScrollArea::vertical()
+        .id_salt("page")
+        .auto_shrink([false, false]);
     if std::mem::take(to_top) {
-        options = options.scroll_offset(egui::Vec2::ZERO);
+        area = area.scroll_offset(egui::Vec2::ZERO);
     }
-    scroll_area::render(
-        ui,
-        "page",
-        scroll_area::ScrollAxes::Vertical,
-        add,
-        scroll_area::Style::new(theme).auto_shrink([false, false]),
-        options,
-    );
+    area.show(ui, add);
 }
 
 /// A column at most `max` wide, centered, with a margin on narrow screens.
@@ -518,39 +515,33 @@ fn page_header(ui: &mut egui::Ui, theme: &Theme, locale: Locale, pages: &mut Pag
     );
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        text::render(
-            ui,
-            &title,
-            text::Style::new(theme)
-                .size(40.0)
-                .font_weight(FontWeight::Bold),
-            Default::default(),
-        );
+        ui.add(Text::new(title).style(TextStyle {
+            size: 40.0,
+            font_weight: FontWeight::Bold,
+            ..TextStyle::from_theme(ui, TextVariant::Body)
+        }));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let markdown = egui::include_image!("../assets/icons/markdown.svg");
-            link::render(
-                ui,
+            let mut style =
+                ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Sm);
+            // The mark is wide, so a larger square shows it at about text height.
+            style.metrics.icon_size = 18.0;
+            let link = Link::new(
                 locale.text("common:viewAsMarkdown"),
-                &routes::markdown_path(locale, doc),
-                link::Style::button(
-                    button::Style::new_outline_sm(theme)
-                        .icon_left(button::ButtonIcon::Some(markdown))
-                        // The mark is wide, so a larger square shows it at about text height.
-                        .icon_size(18.0),
-                ),
-                link::Options::default().open(Some(link::Target::NewTab)),
-            );
+                routes::markdown_path(locale, doc),
+            )
+            .button(style)
+            .icon_left(markdown)
+            .open(Some(Target::NewTab));
+            ui.add(link);
         });
     });
     ui.add_space(8.0);
-    text::render(
-        ui,
-        &description,
-        text::Style::new(theme)
-            .size(18.0)
-            .color(theme.colors.fg.subtle),
-        Default::default(),
-    );
+    ui.add(Text::new(description).style(TextStyle {
+        size: 18.0,
+        color: theme.colors.fg.subtle,
+        ..TextStyle::from_theme(ui, TextVariant::Body)
+    }));
 }
 
 /// A template error, shown above the page; the last valid page stays below it.
@@ -561,14 +552,11 @@ fn error_note(ui: &mut egui::Ui, theme: &Theme, message: &str) {
         .inner_margin(Margin::same(14))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            text::render(
-                ui,
-                message,
-                text::Style::new(theme)
-                    .size(13.0)
-                    .color(theme.colors.red.l7),
-                Default::default(),
-            );
+            ui.add(Text::new(message).style(TextStyle {
+                size: 13.0,
+                color: theme.colors.red.l7,
+                ..TextStyle::from_theme(ui, TextVariant::Body)
+            }));
         });
     ui.add_space(16.0);
 }

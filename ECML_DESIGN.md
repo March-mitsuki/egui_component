@@ -1010,7 +1010,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
 ## Style fields
 
 ```html
-<button height="40.0" corner_radius="20" palette.fill="$theme.colors.red.l6"
+<button metrics.height="40.0" metrics.corner_radius="20" palette.fill="$theme.colors.red.l6"
         :palette.text_color="busy ? $theme.colors.gray.l6 : $theme.colors.red.foreground">Delete</button>
 <select e-model="project" popup_frame.fill="$theme.colors.bg.accent" palette.focus_stroke.width="2.0">...</select>
 <card frame.inner_margin="24" frame.inner_margin.top="8">...</card>

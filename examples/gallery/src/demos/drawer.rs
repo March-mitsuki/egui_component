@@ -1,52 +1,38 @@
 use super::{Draw, with_state};
 use eframe::egui;
 use egui_component::{
-    components::{button, drawer, modal},
-    theme::Theme,
+    components::{
+        button::{Button, ButtonStyle},
+        drawer::Drawer,
+    },
+    theme::{ButtonSize, ButtonVariant},
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview)];
 
-pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
+pub fn preview(ui: &mut egui::Ui) {
+    let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
     with_state(ui, false, |ui, open: &mut bool| {
-        if button::render(ui, "Open filters", button::Style::new_outline_md(theme), Default::default())
-            .clicked()
-        {
+        if ui.add(Button::new("Open filters").style(outline)).clicked() {
             *open = true;
         }
-        let response = drawer::render(
-            ui.ctx(),
-            ui.scope_id().with("drawer"),
-            *open,
-            |slots| {
-                slots.header(|ui| {
-                    modal::render_header(ui, theme, "Filters", Default::default());
-                });
-                slots.body(|ui| {
-                    for index in 1..=30 {
-                        ui.label(format!("Filter {index}"));
+        Drawer::new(ui.scope_id().with("drawer"))
+            .open(open)
+            .title("Filters")
+            .footer(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(Button::new("Apply")).clicked() {
+                        ui.close();
+                    }
+                    if ui.add(Button::new("Reset").style(outline)).clicked() {
+                        ui.close();
                     }
                 });
-                slots.footer(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if button::render(ui, "Apply", button::Style::new_solid_md(theme), Default::default())
-                            .clicked()
-                        {
-                            ui.close();
-                        }
-                        if button::render(ui, "Reset", button::Style::new_outline_md(theme), Default::default())
-                            .clicked()
-                        {
-                            ui.close();
-                        }
-                    });
-                });
-            },
-            drawer::Style::new(theme),
-            Default::default(),
-        );
-        if response.should_close() {
-            *open = false;
-        }
+            })
+            .show(ui.ctx(), |ui| {
+                for index in 1..=30 {
+                    ui.label(format!("Filter {index}"));
+                }
+            });
     });
 }

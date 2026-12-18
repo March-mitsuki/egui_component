@@ -3,11 +3,10 @@ use eframe::egui;
 use egui_component::{
     components::{
         Side,
-        badge::{self, Options},
-        button::ButtonIcon,
+        badge::{Badge, BadgeStyle},
     },
     icon::lucide,
-    theme::Theme,
+    theme::BadgeVariant,
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[
@@ -17,42 +16,46 @@ pub const EXAMPLES: &[(&str, Draw)] = &[
     ("colors", colors),
 ];
 
-pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
+pub fn preview(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        badge::render(ui, "Badge", badge::Style::new_solid(theme), Default::default());
-        badge::render(ui, "Secondary", badge::Style::new_surface(theme), Default::default());
-        let destructive = badge::Style::new_surface_color(theme, theme.colors.red);
-        badge::render(ui, "Destructive", destructive, Default::default());
-        badge::render(ui, "Outline", badge::Style::new_outline(theme), Default::default());
+        ui.add(Badge::new("Badge"));
+        let surface = BadgeStyle::from_theme(ui, BadgeVariant::Surface, None);
+        ui.add(Badge::new("Secondary").style(surface));
+        let red = egui_component::theme::current(ui).colors.red;
+        let destructive = BadgeStyle::from_theme(ui, BadgeVariant::Surface, Some(red));
+        ui.add(Badge::new("Destructive").style(destructive));
+        let outline = BadgeStyle::from_theme(ui, BadgeVariant::Outline, None);
+        ui.add(Badge::new("Outline").style(outline));
     });
 }
 
-pub fn icons(ui: &mut egui::Ui, theme: &Theme) {
+pub fn icons(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        let style = badge::Style::new_surface(theme).icon_left(ButtonIcon::Some(lucide::BADGE_CHECK));
-        badge::render(ui, "Verified", style, Default::default());
-        let style = badge::Style::new_outline(theme).icon_right(ButtonIcon::Some(lucide::BOOKMARK));
-        badge::render(ui, "Bookmark", style, Default::default());
+        let surface = BadgeStyle::from_theme(ui, BadgeVariant::Surface, None);
+        ui.add(Badge::new("Verified").style(surface).icon_left(lucide::BADGE_CHECK));
+        let outline = BadgeStyle::from_theme(ui, BadgeVariant::Outline, None);
+        ui.add(Badge::new("Bookmark").style(outline).icon_right(lucide::BOOKMARK));
     });
 }
 
-pub fn loading(ui: &mut egui::Ui, theme: &Theme) {
+pub fn loading(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         // The spinner takes the place of the icon on its side.
-        let style = badge::Style::new_surface_color(theme, theme.colors.red);
-        badge::render(ui, "Deleting", style, Options::default().loading(true));
-        let options = Options::default().loading(true).spinner_side(Side::End);
-        badge::render(ui, "Generating", badge::Style::new_surface(theme), options);
+        let red = egui_component::theme::current(ui).colors.red;
+        let style = BadgeStyle::from_theme(ui, BadgeVariant::Surface, Some(red));
+        ui.add(Badge::new("Deleting").style(style).loading(true));
+        let surface = BadgeStyle::from_theme(ui, BadgeVariant::Surface, None);
+        let generating = Badge::new("Generating").style(surface).loading(true);
+        ui.add(generating.spinner_side(Side::End));
     });
 }
 
-pub fn colors(ui: &mut egui::Ui, theme: &Theme) {
+pub fn colors(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        let blue = badge::Style::new_surface_color(theme, theme.colors.blue);
-        badge::render(ui, "Blue", blue, Default::default());
-        let green = badge::Style::new_surface_color(theme, theme.colors.green);
-        badge::render(ui, "Green", green, Default::default());
-        let red = badge::Style::new_surface_color(theme, theme.colors.red);
-        badge::render(ui, "Red", red, Default::default());
+        let colors = egui_component::theme::current(ui).colors;
+        for (name, color) in [("Blue", colors.blue), ("Green", colors.green), ("Red", colors.red)] {
+            let style = BadgeStyle::from_theme(ui, BadgeVariant::Surface, Some(color));
+            ui.add(Badge::new(name).style(style));
+        }
     });
 }

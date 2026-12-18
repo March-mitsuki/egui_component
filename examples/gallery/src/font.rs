@@ -5,10 +5,10 @@
 use crate::i18n::Locale;
 use eframe::egui;
 use egui_component::{
-    components::progress,
+    components::progress::{Progress, ProgressStyle},
     consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     font::manager::Blob,
-    toast,
+    toast::{self, Toast, ToastKind},
 };
 use std::{
     ops::ControlFlow,
@@ -137,7 +137,7 @@ fn download(ctx: &egui::Context) {
     let content_state = state.clone();
     let id = Arc::new(AtomicU64::new(u64::MAX));
     let content_id = id.clone();
-    let toast_id = toast::custom(ctx, toast::ToastKind::Info, None, None, move |ui, theme| {
+    let content = move |ui: &mut egui::Ui| {
         let (received, total, error, done) = {
             let state = content_state.lock().unwrap();
             (
@@ -163,14 +163,16 @@ fn download(ctx: &egui::Context) {
             let value = total
                 .filter(|total| *total > 0)
                 .map(|total| received as f32 / total as f32);
-            let mut style = progress::Style::new(theme).width(260.0);
-            style.fill_color = egui::Color32::WHITE;
-            style.track_color = egui::Color32::from_white_alpha(60);
-            progress::render(
-                ui,
-                value,
-                style,
-                progress::Options::default().aria_label("Font download"),
+            let style = ProgressStyle {
+                width: 260.0,
+                fill: egui::Color32::WHITE,
+                track_fill: egui::Color32::from_white_alpha(60),
+                ..ProgressStyle::from_theme(ui)
+            };
+            ui.add(
+                Progress::new(value)
+                    .style(style)
+                    .aria_label("Font download"),
             );
             ui.label(match total {
                 Some(total) => format!(
@@ -181,7 +183,12 @@ fn download(ctx: &egui::Context) {
                 None => format!("{:.1} MiB downloaded", received as f32 / 1048576.0),
             });
         }
-    });
+    };
+    // Stays until the download ends; the content announces itself.
+    let toast_id = Toast::new(ToastKind::Info, "")
+        .content(content)
+        .duration(None)
+        .show(ctx);
     id.store(toast_id, Ordering::Relaxed);
     let ctx = ctx.clone();
     ehttp::streaming::fetch(ehttp::Request::get(FONT_URL), move |part| {
@@ -219,7 +226,7 @@ fn download(ctx: &egui::Context) {
                 state.bytes = Vec::new();
                 state.done = true;
                 toast::dismiss(&ctx, toast_id);
-                toast::success(&ctx, "Multilingual font ready");
+                Toast::new(ToastKind::Success, "Multilingual font ready").show(&ctx);
                 ControlFlow::Break(())
             }
             Ok(false) => ControlFlow::Continue(()),

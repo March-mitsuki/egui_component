@@ -129,6 +129,7 @@ pub struct Link<'a> {
     href: String,
     style: Option<LinkStyle>,
     button: Option<ButtonStyle>,
+    icon_left: Option<ImageSource<'a>>,
     icon_right: Option<ImageSource<'a>>,
     open: Option<Target>,
     aria_label: Option<String>,
@@ -141,6 +142,7 @@ impl<'a> Link<'a> {
             href: href.into(),
             style: None,
             button: None,
+            icon_left: None,
             icon_right: None,
             open: Some(Target::SameTab),
             aria_label: None,
@@ -159,6 +161,14 @@ impl<'a> Link<'a> {
     #[inline]
     pub fn button(mut self, style: ButtonStyle) -> Self {
         self.button = Some(style);
+        self
+    }
+
+    /// An icon before the text of a link drawn as a [`button`](Self::button); a text
+    /// link draws none.
+    #[inline]
+    pub fn icon_left(mut self, icon: impl Into<ImageSource<'a>>) -> Self {
+        self.icon_left = Some(icon.into());
         self
     }
 
@@ -195,6 +205,9 @@ impl Widget for Link<'_> {
                 let mut button = Button::new(self.text.as_str())
                     .style(style)
                     .role(egui::Role::Link);
+                if let Some(icon) = self.icon_left.clone() {
+                    button = button.icon_left(icon);
+                }
                 if let Some(icon) = self.icon_right.clone() {
                     button = button.icon_right(icon);
                 }

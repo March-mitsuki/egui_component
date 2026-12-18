@@ -1,10 +1,10 @@
 //! Reads the library's component modules and writes what the API reference on each
-//! component page is built from: every public struct's fields with their types, each
-//! `impl` block's public functions, and the module's own public functions with their
-//! signatures. So the pages list what the code has, and only the descriptions, under
+//! component page is built from: every public struct's fields with their types, the
+//! public functions of each `impl` block, and the module's own public functions, each
+//! with its signature. So the pages list what the code has, and only the descriptions, under
 //! `reference/`, are written by hand. Uses only `std`.
 
-use std::{env, fmt::Write as _, fs, path::Path};
+use std::{collections::HashMap, env, fmt::Write as _, fs, path::Path};
 
 fn main() {
     let manifest = env::var("CARGO_MANIFEST_DIR").unwrap();
@@ -20,12 +20,26 @@ fn main() {
     files.push(root.join("toast.rs"));
     files.sort();
 
+    let sources: Vec<(String, String)> = files
+        .iter()
+        .map(|path| {
+            println!("cargo:rerun-if-changed={}", path.display());
+            let module = path.file_stem().unwrap().to_str().unwrap().to_owned();
+            (
+                module,
+                fs::read_to_string(path).expect("a component module"),
+            )
+        })
+        .collect();
+    // Methods that a `macro_rules!` writes into the `impl` blocks that call it.
+    let mut macros = HashMap::new();
+    for (_, source) in &sources {
+        collect_macros(source, &mut macros);
+    }
+
     let mut out = String::from("&[\n");
-    for path in files {
-        let module = path.file_stem().unwrap().to_str().unwrap().to_owned();
-        println!("cargo:rerun-if-changed={}", path.display());
-        let source = fs::read_to_string(&path).expect("a component module");
-        let module_items = parse(&source);
+    for (module, source) in &sources {
+        let module_items = parse(source, &macros);
         write!(out, "    Module {{ name: {module:?}, structs: &[").unwrap();
         for s in &module_items.structs {
             write!(out, "Struct {{ name: {:?}, fields: &[", s.name).unwrap();
@@ -39,7 +53,7 @@ fn main() {
                 .filter(|(of, _)| *of == s.name)
                 .flat_map(|(_, methods)| methods)
             {
-                write!(out, "{m:?}, ").unwrap();
+                write!(out, "({:?}, {:?}), ", m.0, m.1).unwrap();
             }
             out.push_str("] }, ");
         }
@@ -56,8 +70,9 @@ fn main() {
 
 struct Items {
     structs: Vec<StructItem>,
-    /// Each `impl` block: the type it is for, and its public functions.
-    impls: Vec<(String, Vec<String>)>,
+    /// Each `impl` block: the type it is for, and the name and signature of each of its
+    /// public functions.
+    impls: Vec<(String, Vec<(String, String)>)>,
     /// Public functions outside any block: name and signature.
     functions: Vec<(String, String)>,
 }
@@ -106,7 +121,42 @@ fn code_only(line: &str) -> String {
     out
 }
 
-fn parse(source: &str) -> Items {
+/// The public functions inside each `macro_rules!`, by the macro's name.
+fn collect_macros(source: &str, macros: &mut HashMap<String, Vec<(String, String)>>) {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut depth = 0i32;
+    let mut current: Option<(String, Vec<(String, String)>)> = None;
+    for (i, line) in lines.iter().enumerate() {
+        let code = code_only(line);
+        let trimmed = code.trim();
+        if depth == 0
+            && let Some(rest) = trimmed.strip_prefix("macro_rules! ")
+        {
+            current = Some((ident(rest), vec![]));
+        } else if let Some((_, methods)) = &mut current
+            && let Some(rest) = trimmed.strip_prefix("pub fn ")
+        {
+            let signature = signature(&lines[i..], true).replace("$crate::", "crate::");
+            methods.push((ident(rest), signature));
+        }
+        for c in code.chars() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0
+                        && let Some((name, methods)) = current.take()
+                    {
+                        macros.insert(name, methods);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+fn parse(source: &str, macros: &HashMap<String, Vec<(String, String)>>) -> Items {
     let mut items = Items {
         structs: vec![],
         impls: vec![],
@@ -116,7 +166,7 @@ fn parse(source: &str) -> Items {
     let mut depth = 0i32;
     // What the block opened at depth 1 is: a struct being read, or an impl.
     let mut current_struct: Option<StructItem> = None;
-    let mut current_impl: Option<(String, Vec<String>)> = None;
+    let mut current_impl: Option<(String, Vec<(String, String)>)> = None;
     let mut field = String::new();
     let mut i = 0;
     while i < lines.len() {
@@ -155,27 +205,9 @@ fn parse(source: &str) -> Items {
                     .collect();
                 current_impl = Some((name, vec![]));
             } else if let Some(after) = trimmed.strip_prefix("pub fn ") {
-                // The signature runs to the line that opens the body.
-                let mut signature = vec![];
-                let mut j = i;
-                loop {
-                    let l = lines[j];
-                    let c = code_only(l);
-                    if c.trim_end().ends_with('{') {
-                        let head = l.trim_end().trim_end_matches('{').trim_end();
-                        if !head.is_empty() {
-                            signature.push(head.to_owned());
-                        }
-                        break;
-                    }
-                    signature.push(l.trim_end().to_owned());
-                    j += 1;
-                }
-                let name: String = after
-                    .chars()
-                    .take_while(|c| c.is_alphanumeric() || *c == '_')
-                    .collect();
-                items.functions.push((name, signature.join("\n")));
+                items
+                    .functions
+                    .push((ident(after), signature(&lines[i..], false)));
             }
         } else if depth == 1 {
             if let Some(s) = &mut current_struct {
@@ -191,14 +223,18 @@ fn parse(source: &str) -> Items {
                         .push((name.trim().to_owned(), ty.trim().to_owned()));
                     field.clear();
                 }
-            } else if let Some((_, methods)) = &mut current_impl
-                && let Some(rest) = trimmed.strip_prefix("pub fn ")
-            {
-                methods.push(
-                    rest.chars()
-                        .take_while(|c| c.is_alphanumeric() || *c == '_')
-                        .collect(),
-                );
+            } else if let Some((_, methods)) = &mut current_impl {
+                if let Some(rest) = trimmed.strip_prefix("pub fn ") {
+                    methods.push((ident(rest), signature(&lines[i..], true)));
+                } else if let Some((name, args)) = trimmed.split_once("!(")
+                    && let Some(written) = macros.get(name)
+                {
+                    // `config_methods!('a);`: its methods, with `$lt` as the lifetime given.
+                    let lifetime = args.trim_end_matches(';').trim_end_matches(')').trim();
+                    for (method, signature) in written {
+                        methods.push((method.clone(), signature.replace("$lt", lifetime)));
+                    }
+                }
             }
         }
         for c in code.chars() {
@@ -221,6 +257,42 @@ fn parse(source: &str) -> Items {
         i += 1;
     }
     items
+}
+
+/// The name at the start of `text`.
+fn ident(text: &str) -> String {
+    text.chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .collect()
+}
+
+/// The signature that starts on the first of `lines` and runs to the `{` that opens the
+/// body. A method's is put on one line; a free function keeps its own lines.
+fn signature(lines: &[&str], one_line: bool) -> String {
+    let mut parts = vec![];
+    for line in lines {
+        let code = code_only(line);
+        let done = code.trim_end().ends_with('{');
+        let text = if done {
+            line.trim_end().trim_end_matches('{').trim_end()
+        } else {
+            line.trim_end()
+        };
+        if !text.is_empty() {
+            parts.push(text.to_owned());
+        }
+        if done {
+            break;
+        }
+    }
+    if !one_line {
+        return parts.join("\n");
+    }
+    let joined = parts.iter().map(|p| p.trim()).collect::<Vec<_>>().join(" ");
+    joined
+        .replace("( ", "(")
+        .replace(", )", ")")
+        .replace(",)", ")")
 }
 
 /// `rest` after the `<...>` it starts with.

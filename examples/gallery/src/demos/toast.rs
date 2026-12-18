@@ -1,23 +1,24 @@
 use super::Draw;
 use eframe::egui;
 use egui_component::{
-    components::button,
-    theme::Theme,
-    toast,
+    components::button::{Button, ButtonStyle},
+    theme::{ButtonSize, ButtonVariant},
+    toast::{Toast, ToastKind},
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview)];
 
-pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
+pub fn preview(ui: &mut egui::Ui) {
+    let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
     ui.horizontal_wrapped(|ui| {
         for (label, kind, message) in [
-            ("Info", toast::ToastKind::Info, "Event has been created"),
-            ("Success", toast::ToastKind::Success, "Changes saved"),
-            ("Warning", toast::ToastKind::Warning, "Storage is almost full"),
-            ("Error", toast::ToastKind::Error, "Something went wrong"),
+            ("Info", ToastKind::Info, "Event has been created"),
+            ("Success", ToastKind::Success, "Changes saved"),
+            ("Warning", ToastKind::Warning, "Storage is almost full"),
+            ("Error", ToastKind::Error, "Something went wrong"),
         ] {
-            if button::render(ui, label, button::Style::new_outline_md(theme), Default::default()).clicked() {
-                toast::create(ui.ctx(), message, kind);
+            if ui.add(Button::new(label).style(outline)).clicked() {
+                Toast::new(kind, message).show(ui.ctx());
             }
         }
     });

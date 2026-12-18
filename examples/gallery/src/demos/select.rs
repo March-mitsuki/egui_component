@@ -1,31 +1,35 @@
 use super::{Draw, with_state};
 use eframe::egui;
 use egui_component::{
-    components::select::{self, SelectSize},
-    theme::Theme,
+    components::select::{Select, SelectItem, SelectStyle},
+    theme::SelectSize,
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview), ("sizes", sizes)];
 
-pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
+pub fn preview(ui: &mut egui::Ui) {
     let fruits = ["Apple", "Banana", "Blueberry", "Grapes", "Pineapple"];
     with_state(ui, None, |ui, picked: &mut Option<usize>| {
-        let style = select::Style::new(theme, None, SelectSize::Md).width(Some(200.0));
-        let id = ui.scope_id().with("fruit");
+        let style = SelectStyle {
+            width: Some(200.0),
+            ..SelectStyle::from_theme(ui, None, SelectSize::Md)
+        };
         let text = picked.map_or("", |i| fruits[i]);
-        let options = select::Options::default().placeholder("Select a fruit");
-        select::render(ui, id, text, style.clone(), options, |ui| {
-            for (index, fruit) in fruits.into_iter().enumerate() {
-                if select::render_item(ui, fruit, *picked == Some(index), &style, theme).clicked() {
-                    *picked = Some(index);
-                    egui::Popup::close_id(ui.ctx(), id);
+        // Clicking an item closes the popup.
+        Select::new("fruit", text)
+            .style(style)
+            .placeholder("Select a fruit")
+            .show(ui, |ui| {
+                for (index, fruit) in fruits.into_iter().enumerate() {
+                    if ui.add(SelectItem::new(fruit, *picked == Some(index))).clicked() {
+                        *picked = Some(index);
+                    }
                 }
-            }
-        });
+            });
     });
 }
 
-pub fn sizes(ui: &mut egui::Ui, theme: &Theme) {
+pub fn sizes(ui: &mut egui::Ui) {
     // One row as tall as the tallest item, so each is centered in it.
     let row = egui::Layout::left_to_right(egui::Align::Center);
     ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 36.0), row, |ui| {
@@ -35,8 +39,11 @@ pub fn sizes(ui: &mut egui::Ui, theme: &Theme) {
             (SelectSize::Md, "Medium"),
             (SelectSize::Lg, "Large"),
         ] {
-            let style = select::Style::new(theme, None, size).width(Some(128.0));
-            select::render(ui, ui.scope_id().with(label), label, style, Default::default(), |_| {});
+            let style = SelectStyle {
+                width: Some(128.0),
+                ..SelectStyle::from_theme(ui, None, size)
+            };
+            Select::new(label, label).style(style).show(ui, |_| {});
         }
     });
 }

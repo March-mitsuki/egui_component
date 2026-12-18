@@ -1,7 +1,11 @@
 use eframe::egui;
 use egui_component::{
-    components::{button, separator, text},
-    theme::UiTheme,
+    components::{
+        button::{Button, ButtonStyle},
+        separator::Separator,
+        text::{Text, TextStyle, TextVariant},
+    },
+    theme::{ButtonSize, ButtonVariant, UiTheme},
 };
 use egui_component_router::{HistoryMode, PathPattern, Route, Router, SearchParams};
 
@@ -50,7 +54,6 @@ impl Route for Page {
 
 struct App {
     router: Router<Page>,
-    theme: UiTheme,
     error: Option<String>,
 }
 impl App {
@@ -58,9 +61,12 @@ impl App {
         cc: &eframe::CreationContext<'_>,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let ctx = cc.egui_ctx.clone();
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../theme.json"))?;
+        egui_component::set_theme(&ctx, theme);
+        ctx.set_theme(egui::Theme::Dark);
+        egui_component::consts::FONT_MANAGER.apply(&ctx);
         Ok(Self {
             router: Router::new(Page::Home, move || ctx.request_repaint())?,
-            theme: UiTheme::from_json_bytes(include_bytes!("../../theme.json"))?,
             error: None,
         })
     }
@@ -73,16 +79,14 @@ impl eframe::App for App {
             std::process::exit(0);
         }
 
-        let theme = &self.theme.dark;
-        ui.ctx().set_visuals(egui::Visuals::dark());
-        egui_component::consts::FONT_MANAGER.apply(ui.ctx());
+        let heading = |ui: &egui::Ui| TextStyle::from_theme(ui, TextVariant::Heading);
+        let outline = |ui: &egui::Ui| {
+            ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md)
+        };
         egui::CentralPanel::default().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.set_min_height(56.0);
-                text::render(
-                    ui,
-                    "egui_component / router",
-                    text::Style::new_heading(theme), Default::default());
+                ui.add(Text::new("egui_component / router").style(heading(ui)));
                 ui.add_space(24.0);
                 for (page, label) in [
                     (Page::Home, "Home"),
@@ -91,17 +95,18 @@ impl eframe::App for App {
                 ] {
                     let selected = self.router.current() == page ||
                         (page == Page::Component && matches!(self.router.current(), Page::ComponentDetail { .. }));
-                    let style = if selected {
-                        button::Style::new_solid_md(theme)
+                    let variant = if selected {
+                        ButtonVariant::Solid
                     } else {
-                        button::Style::new_ghost_md(theme)
+                        ButtonVariant::Ghost
                     };
-                    if button::render(ui, label, style, Default::default()).clicked() {
+                    let style = ButtonStyle::from_theme(ui, variant, None, ButtonSize::Md);
+                    if ui.add(Button::new(label).style(style)).clicked() {
                         self.error = self.router.navigate(page).err().map(|e| e.to_string());
                     }
                 }
             });
-            separator::render(ui, 1.0);
+            ui.add(Separator::new());
             ui.add_space(32.0);
             let (title, body) = match self.router.current() {
                 Page::Home => (
@@ -125,19 +130,17 @@ impl eframe::App for App {
                     "Choose a page from the header to continue.",
                 ),
             };
-            text::render(ui, title, text::Style::new_heading(theme).size(32.0), Default::default());
+            let title_style = TextStyle { size: 32.0, ..heading(ui) };
+            ui.add(Text::new(title).style(title_style));
             ui.add_space(12.0);
-            text::render(ui, body, text::Style::new(theme), Default::default());
+            ui.add(Text::new(body));
             ui.add_space(24.0);
-            text::render(
-                ui,
-                &format!("URL: {}", self.router.location().to_url()),
-                text::Style::new(theme), Default::default());
+            ui.add(Text::new(format!("URL: {}", self.router.location().to_url())));
             if matches!(self.router.current(), Page::Component | Page::ComponentDetail { .. }) {
                 ui.add_space(16.0);
                 ui.horizontal_wrapped(|ui| {
                     for name in ["button", "text edit", "a/b"] {
-                        if button::render(ui, name, button::Style::new_outline_md(theme), Default::default()).clicked() {
+                        if ui.add(Button::new(name).style(outline(ui))).clicked() {
                             self.error = self.router.navigate_with_search(
                                 Page::ComponentDetail { name: name.into() },
                                 SearchParams::parse("tab=preview"),
@@ -146,25 +149,25 @@ impl eframe::App for App {
                     }
                 });
                 if let Page::ComponentDetail { name } = self.router.current() {
-                    text::render(ui, &format!("Path param — name: {name}"), text::Style::new(theme), Default::default());
+                    ui.add(Text::new(format!("Path param — name: {name}")));
                     let params = self.router.search_params();
                     let tab = params.get("tab").unwrap_or("preview");
-                    text::render(ui, &format!("Search param — tab: {tab}"), text::Style::new(theme), Default::default());
-                    text::render(ui, if tab == "code" { "Code tab content" } else { "Preview tab content" }, text::Style::new(theme), Default::default());
+                    ui.add(Text::new(format!("Search param — tab: {tab}")));
+                    ui.add(Text::new(if tab == "code" { "Code tab content" } else { "Preview tab content" }));
                     ui.horizontal_wrapped(|ui| {
                         for tab in ["preview", "code"] {
-                            if button::render(ui, tab, button::Style::new_outline_md(theme), Default::default()).clicked() {
+                            if ui.add(Button::new(tab).style(outline(ui))).clicked() {
                                 let mut params = self.router.search_params();
                                 params.set("tab", tab);
                                 self.error = self.router.set_search_params(params, HistoryMode::Push).err().map(|e| e.to_string());
                             }
                         }
-                        if button::render(ui, "Replace with code", button::Style::new_outline_md(theme), Default::default()).clicked() {
+                        if ui.add(Button::new("Replace with code").style(outline(ui))).clicked() {
                             let mut params = self.router.search_params();
                             params.set("tab", "code");
                             self.error = self.router.set_search_params(params, HistoryMode::Replace).err().map(|e| e.to_string());
                         }
-                        if button::render(ui, "Clear tab", button::Style::new_outline_md(theme), Default::default()).clicked() {
+                        if ui.add(Button::new("Clear tab").style(outline(ui))).clicked() {
                             let mut params = self.router.search_params();
                             params.remove("tab");
                             self.error = self.router.set_search_params(params, HistoryMode::Push).err().map(|e| e.to_string());
@@ -174,15 +177,15 @@ impl eframe::App for App {
                 ui.add_space(16.0);
             }
             ui.horizontal(|ui| {
-                if button::render(ui, "Back", button::Style::new_outline_md(theme), Default::default()).clicked() {
+                if ui.add(Button::new("Back").style(outline(ui))).clicked() {
                     self.error = self.router.back().err().map(|e| e.to_string());
                 }
-                if button::render(ui, "Forward", button::Style::new_outline_md(theme), Default::default()).clicked() {
+                if ui.add(Button::new("Forward").style(outline(ui))).clicked() {
                     self.error = self.router.forward().err().map(|e| e.to_string());
                 }
             });
             if let Some(error) = &self.error {
-                text::render(ui, error, text::Style::new(theme), Default::default());
+                ui.add(Text::new(error));
             }
         });
     }

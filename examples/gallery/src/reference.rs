@@ -1,11 +1,11 @@
 //! The reference tables on the pages, written out as Markdown before a page loads.
 //!
-//! `<x-api of="switch" />` on a component page becomes its API, Style and Options
-//! sections: the module's public functions with their parameters, a minimal example
-//! from `api_examples.rs`, and the fields of its `Style`, `Options` and other public
-//! structs. The build script reads names, types and signatures from the library's
-//! source, and `Options` defaults come from `Options::default()`, so only the
-//! descriptions are written by hand, in `reference/{locale}.txt`.
+//! `<x-api of="switch" />` on a component page becomes its API, Style and
+//! Accessibility sections: each builder's methods with their signatures, the module's
+//! own functions, a minimal example from `api_examples.rs`, the data it hands back, and
+//! each style's `from_theme` and fields. The build script reads names, types and
+//! signatures from the library's source, so only the descriptions are written by hand,
+//! in `reference/{locale}.txt`.
 //!
 //! `<x-attrs of="switch" />` on an ECML page becomes its Attributes section: the tag's
 //! attributes, binding, events and `Style` fields, from the compiler's own lists, with
@@ -25,8 +25,8 @@ pub struct Struct {
     pub name: &'static str,
     /// Name and type of each public field.
     pub fields: &'static [(&'static str, &'static str)],
-    /// The public functions of its `impl` blocks.
-    pub methods: &'static [&'static str],
+    /// Name and signature of each public function of its `impl` blocks.
+    pub methods: &'static [(&'static str, &'static str)],
 }
 
 /// Every module under `src/components`, and `src/toast.rs`.
@@ -207,67 +207,82 @@ fn table(headers: &[String], rows: &[Vec<String>]) -> String {
 // ---------------------------------------------------------------------------------
 // Rust components
 
-/// The `name: type` parameters of a signature, `mut` dropped.
-fn parameters(signature: &str) -> Vec<(String, String)> {
-    let Some(open) = signature.find('(') else {
-        return vec![];
-    };
-    let mut depth = 0;
-    let mut params = vec![];
-    let mut current = String::new();
-    for c in signature[open + 1..].chars() {
-        match c {
-            '(' | '[' | '<' => depth += 1,
-            ')' | ']' | '>' if depth > 0 => depth -= 1,
-            ')' if depth == 0 => break,
-            _ => {}
-        }
-        if c == ',' && depth == 0 {
-            params.push(std::mem::take(&mut current));
-        } else {
-            current.push(c);
-        }
+/// What a struct is on the page: a builder with methods, a style, or plain data.
+enum Kind {
+    Builder,
+    Style,
+    Data,
+}
+fn kind(s: &Struct) -> Option<Kind> {
+    if s.name.ends_with("Style") {
+        Some(Kind::Style)
+    } else if !s.fields.is_empty() {
+        Some(Kind::Data)
+    } else if !s.methods.is_empty() {
+        Some(Kind::Builder)
+    } else {
+        None
     }
-    params.push(current);
-    params
-        .into_iter()
-        .filter_map(|p| {
-            let p = p.split_whitespace().collect::<Vec<_>>().join(" ");
-            // `->` in a closure's type must not split the pattern from it.
-            let (name, ty) = split_param(&p)?;
-            let name = name.trim().trim_start_matches("mut ").to_owned();
-            Some((name, ty.trim().to_owned()))
-        })
-        .collect()
 }
 
-/// `name: type` at its first top-level colon, which a pattern like `[r, g]` may precede.
-fn split_param(param: &str) -> Option<(&str, &str)> {
-    let mut depth = 0;
-    for (i, c) in param.char_indices() {
-        match c {
-            '[' | '(' => depth += 1,
-            ']' | ')' => depth -= 1,
-            ':' if depth == 0 && !param[i + 1..].starts_with(':') && !param[..i].ends_with(':') => {
-                return Some((&param[..i], &param[i + 1..]));
-            }
-            _ => {}
+/// The signatures of `s`'s methods as an `impl` block.
+fn impl_block(s: &Struct) -> String {
+    let mut out = format!("impl {} {{\n", s.name);
+    for (_, signature) in s.methods {
+        out.push_str(&format!("    {}\n", type_name(signature)));
+    }
+    out.push('}');
+    out
+}
+
+/// Structs that live in a module without a page of its own, shown on the pages of the
+/// components that use them: page, module and struct.
+const SHARED: &[(&str, &str, &str)] = &[
+    ("dialog", "modal", "ModalResponse"),
+    ("dialog", "modal", "ModalHeaderStyle"),
+    ("drawer", "modal", "ModalResponse"),
+    ("drawer", "modal", "ModalHeaderStyle"),
+];
+
+/// The structs a module's page lists: its own, then the shared ones it uses.
+fn structs_of(module: &Module) -> Vec<&'static Struct> {
+    let mut structs: Vec<&Struct> = module.structs.iter().collect();
+    for (page, from, name) in SHARED {
+        if *page == module.name
+            && let Some(s) = API
+                .iter()
+                .find(|m| m.name == *from)
+                .and_then(|m| m.structs.iter().find(|s| s.name == *name))
+        {
+            structs.push(s);
         }
     }
-    None
+    structs
 }
 
 fn api(module: &Module, lookup: &mut Lookup) -> String {
     let section = format!("rust {}", module.name);
     let mut out = String::new();
+    let structs = structs_of(module);
 
-    // API: signatures, what each function is for, render's parameters, an example.
+    // API: each builder's methods, then an example, then the data it hands back.
     out.push_str(&format!("## {}\n\n", lookup.label("api")));
+    for s in structs
+        .iter()
+        .filter(|s| matches!(kind(s), Some(Kind::Builder)))
+    {
+        out.push_str(&format!("### `{}`\n\n", s.name));
+        if let Some(intro) = lookup.optional(&section, &format!("{}.intro", s.name)) {
+            out.push_str(&format!("{intro}\n\n"));
+        }
+        out.push_str(&format!("```rust\n{}\n```\n\n", impl_block(s)));
+        out.push_str(&methods_table(&section, s, lookup));
+        out.push('\n');
+    }
     if !module.functions.is_empty() {
+        out.push_str(&format!("### {}\n\n", lookup.label("functions")));
         let signatures: Vec<&str> = module.functions.iter().map(|(_, s)| *s).collect();
         out.push_str(&format!("```rust\n{}\n```\n\n", signatures.join("\n\n")));
-    }
-    if module.functions.len() > 1 {
         let rows: Vec<Vec<String>> = module
             .functions
             .iter()
@@ -279,101 +294,49 @@ fn api(module: &Module, lookup: &mut Lookup) -> String {
         ));
         out.push('\n');
     }
-    // The parameters of `render`, or of the module's only function.
-    let main = module
-        .functions
-        .iter()
-        .find(|(name, _)| *name == "render")
-        .or(match module.functions {
-            [only] => Some(only),
-            _ => None,
-        });
-    if let Some((name, signature)) = main {
-        let rows: Vec<Vec<String>> = parameters(signature)
-            .into_iter()
-            .map(|(param, ty)| {
-                let description = lookup.find(
-                    &section,
-                    &[format!("param.{name}.{param}"), format!("param.{param}")],
-                );
-                vec![code(&param), code(&ty), description]
-            })
-            .collect();
-        out.push_str(&format!(
-            "{}\n\n",
-            lookup
-                .label("parameters")
-                .replace("{fn}", &format!("`{name}`"))
-        ));
-        out.push_str(&table(
-            &[
-                lookup.label("parameter"),
-                lookup.label("type"),
-                lookup.label("description"),
-            ],
-            &rows,
-        ));
-        out.push('\n');
-    }
     if let Some(example) = crate::demo_source::function_source(EXAMPLES, module.name) {
         out.push_str(&format!("{}\n\n", lookup.label("example")));
         out.push_str(&format!("```rust\n{example}\n```\n\n"));
     }
-    // Other public structs, such as a response or a state, under the API.
-    for s in module
-        .structs
+    // Plain data, such as what `show` returns.
+    for s in structs
         .iter()
-        .filter(|s| !matches!(s.name, "Style" | "Options") && !s.fields.is_empty())
+        .filter(|s| matches!(kind(s), Some(Kind::Data)))
     {
         out.push_str(&format!("### `{}`\n\n", s.name));
         if let Some(intro) = lookup.optional(&section, &format!("{}.intro", s.name)) {
             out.push_str(&format!("{intro}\n\n"));
         }
-        out.push_str(&fields_table(&section, s, None, lookup));
+        out.push_str(&fields_table(&section, s, lookup));
         out.push('\n');
-    }
-
-    if let Some(style) = module.structs.iter().find(|s| s.name == "Style") {
-        out.push_str("## Style\n\n");
-        // A preset whose `_color` twin exists is listed once, with a note on the twins.
-        let names: Vec<&str> = style
-            .methods
-            .iter()
-            .copied()
-            .filter(|m| m.starts_with("new"))
-            .collect();
-        let twin = |m: &str| names.contains(&format!("{m}_color").as_str());
-        let has_twins = names.iter().any(|m| twin(m));
-        let presets: Vec<String> = names
-            .iter()
-            .filter(|m| !(has_twins && m.strip_suffix("_color").is_some_and(&twin)))
-            .map(|m| format!("`{m}`"))
-            .collect();
-        if !presets.is_empty() {
-            let mut line = lookup
-                .label("presets")
-                .replace("{presets}", &presets.join(" "));
-            if has_twins {
-                line.push(' ');
-                let example = names.iter().find(|m| m.ends_with("_color")).unwrap_or(&"");
-                line.push_str(
-                    &lookup
-                        .label("color_presets")
-                        .replace("{example}", &format!("`{example}`")),
-                );
-            }
-            out.push_str(&format!("{line}\n\n"));
-        }
-        if !style.fields.is_empty() {
-            out.push_str(&fields_table(&section, style, None, lookup));
+        if !s.methods.is_empty() {
+            out.push_str(&format!("```rust\n{}\n```\n\n", impl_block(s)));
+            out.push_str(&methods_table(&section, s, lookup));
             out.push('\n');
         }
     }
-    if let Some(options) = module.structs.iter().find(|s| s.name == "Options") {
-        out.push_str("## Options\n\n");
-        let defaults = options_defaults(module.name);
-        out.push_str(&fields_table(&section, options, Some(&defaults), lookup));
-        out.push('\n');
+
+    // Each style: how to build it from the theme, then its fields.
+    let styles: Vec<&Struct> = structs
+        .iter()
+        .copied()
+        .filter(|s| matches!(kind(s), Some(Kind::Style)))
+        .collect();
+    if !styles.is_empty() {
+        out.push_str(&format!("## {}\n\n", lookup.label("style")));
+        out.push_str(&format!("{}\n\n", lookup.label("style_intro")));
+        for s in styles {
+            out.push_str(&format!("### `{}`\n\n", s.name));
+            if !s.methods.is_empty() {
+                out.push_str(&format!("```rust\n{}\n```\n\n", impl_block(s)));
+                out.push_str(&methods_table(&section, s, lookup));
+                out.push('\n');
+            }
+            if !s.fields.is_empty() {
+                out.push_str(&fields_table(&section, s, lookup));
+                out.push('\n');
+            }
+        }
     }
     // What a screen reader hears, which keys it takes, and where its name comes from.
     out.push_str(&format!("## {}\n\n", lookup.label("accessibility")));
@@ -386,182 +349,42 @@ fn api(module: &Module, lookup: &mut Lookup) -> String {
     out
 }
 
-/// The fields of `s`: name, type, the default where `defaults` is given, description.
-fn fields_table(
-    section: &str,
-    s: &Struct,
-    defaults: Option<&HashMap<String, String>>,
-    lookup: &mut Lookup,
-) -> String {
+/// The methods of `s` and what each does.
+fn methods_table(section: &str, s: &Struct, lookup: &mut Lookup) -> String {
+    let rows: Vec<Vec<String>> = s
+        .methods
+        .iter()
+        .map(|(name, _)| {
+            let description =
+                lookup.find(section, &[format!("{}.{name}", s.name), (*name).to_owned()]);
+            vec![code(name), description]
+        })
+        .collect();
+    table(
+        &[lookup.label("method"), lookup.label("description")],
+        &rows,
+    )
+}
+
+/// The fields of `s`: name, type and description.
+fn fields_table(section: &str, s: &Struct, lookup: &mut Lookup) -> String {
     let rows: Vec<Vec<String>> = s
         .fields
         .iter()
         .map(|(name, ty)| {
             let description =
                 lookup.find(section, &[format!("{}.{name}", s.name), (*name).to_owned()]);
-            let mut row = vec![code(name), code(&type_name(ty))];
-            if let Some(defaults) = defaults {
-                let default = lookup
-                    .optional(section, &format!("default.{}.{name}", s.name))
-                    .or_else(|| defaults.get(*name).map(|d| code(&default_value(d, ty))))
-                    .unwrap_or_else(|| "—".to_owned());
-                row.push(default);
-            }
-            row.push(description);
-            row
+            vec![code(name), code(&type_name(ty)), description]
         })
         .collect();
-    let mut headers = vec![lookup.label("field"), lookup.label("type")];
-    if defaults.is_some() {
-        headers.push(lookup.label("default"));
-    }
-    headers.push(lookup.label("description"));
-    table(&headers, &rows)
-}
-
-/// A field's default as Rust: an enum variant gets its type's name, so `ButtonState`'s
-/// `None` is not read as `Option`'s.
-fn default_value(debug: &str, ty: &str) -> String {
-    let ty = type_name(ty);
-    // `Debug` texts that read wrong as Rust.
-    if debug == "Sense { }" {
-        return "Sense::hover()".to_owned();
-    }
-    if let (Some(inner), Some(inner_ty)) = (
-        debug
-            .strip_prefix("Some(")
-            .and_then(|d| d.strip_suffix(')')),
-        ty.strip_prefix("Option<").and_then(|t| t.strip_suffix('>')),
-    ) {
-        return format!("Some({})", default_value(inner, inner_ty));
-    }
-    if (ty.ends_with("Pos2") || ty.ends_with("Vec2"))
-        && let Some(parts) = debug.strip_prefix('[').and_then(|d| d.strip_suffix(']'))
-    {
-        let call = if ty.ends_with("Pos2") { "pos2" } else { "vec2" };
-        let parts: Vec<&str> = parts.split_whitespace().collect();
-        return format!("{call}({})", parts.join(", "));
-    }
-    let plain = ty
-        .chars()
-        .all(|c| c.is_alphanumeric() || c == '_' || c == ':');
-    let variant = debug.chars().all(|c| c.is_alphanumeric() || c == '_')
-        && debug.starts_with(|c: char| c.is_uppercase());
-    if plain && variant && !ty.starts_with("Option") {
-        let short = ty.rsplit("::").next().unwrap_or(&ty);
-        format!("{short}::{debug}")
-    } else {
-        debug.to_owned()
-    }
-}
-
-/// Each field of the module's `Options::default()`, by its `Debug` text.
-fn options_defaults(module: &str) -> HashMap<String, String> {
-    use egui_component::components::*;
-    let debug = match module {
-        "accordion" => format!("{:?}", accordion::Options::default()),
-        "avatar" => format!("{:?}", avatar::Options::default()),
-        "badge" => format!("{:?}", badge::Options::default()),
-        "button" => format!("{:?}", button::Options::default()),
-        "checkbox" => format!("{:?}", checkbox::Options::default()),
-        "code" => format!("{:?}", code::Options::default()),
-        "dialog" => format!("{:?}", dialog::Options::default()),
-        "drawer" => format!("{:?}", drawer::Options::default()),
-        "icon" => format!("{:?}", icon::Options::default()),
-        "icon_menu_button" => format!("{:?}", icon_menu_button::Options::default()),
-        "link" => format!("{:?}", link::Options::default()),
-        "menu_button" => format!("{:?}", menu_button::Options::default()),
-        "navigation" => format!("{:?}", navigation::Options::default()),
-        "progress" => format!("{:?}", progress::Options::default()),
-        "scroll_area" => format!("{:?}", scroll_area::Options::default()),
-        "segmented_control" => format!("{:?}", segmented_control::Options::default()),
-        "select" => format!("{:?}", select::Options::default()),
-        "slider" => format!("{:?}", slider::Options::default()),
-        "switch" => format!("{:?}", switch::Options::default()),
-        "text" => format!("{:?}", text::Options::default()),
-        "text_edit" => format!("{:?}", text_edit::Options::default()),
-        "tooltip" => format!("{:?}", tooltip::Options::default()),
-        "virtual_list" => format!("{:?}", virtual_list::Options::default()),
-        "window" => format!("{:?}", window::Options::default()),
-        // These have fields that cannot be printed, such as callbacks, so their
-        // defaults are listed here; a test checks they match the fields.
-        _ => {
-            return MANUAL_DEFAULTS
-                .iter()
-                .filter(|(m, ..)| *m == module)
-                .map(|(_, field, value)| ((*field).to_owned(), (*value).to_owned()))
-                .collect();
-        }
-    };
-    debug_fields(&debug)
-}
-
-/// Module, field and default of the `Options` that have no `Debug`.
-const MANUAL_DEFAULTS: &[(&str, &str, &str)] = &[
-    ("calendar", "first_weekday", "Sunday"),
-    ("calendar", "number_of_months", "1"),
-    ("calendar", "fixed_weeks", "false"),
-    ("calendar", "show_outside_days", "true"),
-    ("calendar", "caption_layout", "Label"),
-    ("calendar", "caption_order", "MonthYear"),
-    ("calendar", "year_range", "None"),
-    ("calendar", "min_date", "None"),
-    ("calendar", "max_date", "None"),
-    ("calendar", "is_date_disabled", "None"),
-    ("calendar", "today", "None"),
-    ("calendar", "labels", "None"),
-    ("calendar", "disabled", "false"),
-    ("color_picker", "alpha", "false"),
-    ("color_picker", "disabled", "false"),
-    ("color_picker", "error_message", "None"),
-    ("color_picker", "aria_labels", "AriaLabels::default()"),
-    ("date_picker", "calendar", "calendar::Options::default()"),
-    ("date_picker", "placeholder", "\"Select date\""),
-    ("date_picker", "format_selection", "None"),
-    ("date_picker", "close_on_selection", "true"),
-    ("date_picker", "disabled", "false"),
-];
-
-/// The top-level fields of a struct's `Debug` text, `Options { a: 1, b: Some("x") }`.
-fn debug_fields(debug: &str) -> HashMap<String, String> {
-    let Some(open) = debug.find('{') else {
-        return HashMap::new();
-    };
-    let body = debug[open + 1..].trim_end().trim_end_matches('}');
-    let mut fields = HashMap::new();
-    let (mut depth, mut in_str, mut escaped) = (0, false, false);
-    let mut current = String::new();
-    let mut push = |current: &mut String| {
-        if let Some((name, value)) = current.split_once(": ") {
-            fields.insert(name.trim().to_owned(), value.trim().to_owned());
-        }
-        current.clear();
-    };
-    for c in body.chars() {
-        if in_str {
-            current.push(c);
-            match c {
-                _ if escaped => escaped = false,
-                '\\' => escaped = true,
-                '"' => in_str = false,
-                _ => {}
-            }
-            continue;
-        }
-        match c {
-            '"' => in_str = true,
-            '(' | '[' | '{' => depth += 1,
-            ')' | ']' | '}' => depth -= 1,
-            ',' if depth == 0 => {
-                push(&mut current);
-                continue;
-            }
-            _ => {}
-        }
-        current.push(c);
-    }
-    push(&mut current);
-    fields
+    table(
+        &[
+            lookup.label("field"),
+            lookup.label("type"),
+            lookup.label("description"),
+        ],
+        &rows,
+    )
 }
 
 // ---------------------------------------------------------------------------------
@@ -790,50 +613,4 @@ mod tests {
         "dialog",
         "drawer",
     ];
-
-    #[test]
-    fn parameters_split_at_top_level_commas() {
-        let params = parameters(
-            "pub fn render<R>(\n    ui: &mut Ui,\n    body: impl FnOnce(&mut Ui, u8) -> R,\n    [r, g]: [u8; 2],\n    mut open: Option<&mut bool>,\n) -> R",
-        );
-        assert_eq!(
-            params,
-            [
-                ("ui".into(), "&mut Ui".into()),
-                ("body".into(), "impl FnOnce(&mut Ui, u8) -> R".into()),
-                ("[r, g]".into(), "[u8; 2]".into()),
-                ("open".into(), "Option<&mut bool>".into()),
-            ]
-        );
-    }
-
-    /// The listed defaults name each field of their `Options`, and a type with its
-    /// own `Debug` is not listed.
-    #[test]
-    fn manual_defaults_cover_their_options() {
-        for module in ["calendar", "color_picker", "date_picker"] {
-            let options = API
-                .iter()
-                .find(|m| m.name == module)
-                .and_then(|m| m.structs.iter().find(|s| s.name == "Options"))
-                .unwrap();
-            let listed: Vec<&str> = MANUAL_DEFAULTS
-                .iter()
-                .filter(|(m, ..)| *m == module)
-                .map(|(_, field, _)| *field)
-                .collect();
-            let fields: Vec<&str> = options.fields.iter().map(|(name, _)| *name).collect();
-            assert_eq!(listed, fields, "{module}");
-        }
-    }
-
-    #[test]
-    fn options_defaults_come_from_debug() {
-        let defaults = options_defaults("button");
-        assert_eq!(
-            default_value(&defaults["state"], "ButtonState"),
-            "ButtonState::None"
-        );
-        assert_eq!(defaults["aria_label"], "None");
-    }
 }

@@ -6,13 +6,21 @@ use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke, vec2};
 use egui_component::{
     animation::{self, Spring},
     components::{
-        button, card, code, icon, icon_button, scroll_area, segmented_control, slider, text,
+        button::{Button, ButtonStyle},
+        card::{Card, CardStyle},
+        code::{Code, CodeStyle},
+        icon::{Icon, IconStyle},
+        icon_button::{IconButton, IconButtonStyle},
+        scroll_area::ScrollArea,
+        segmented_control::{Choice, SegmentedControl},
+        slider::{Slider, SliderStyle},
+        text::{Text, TextStyle, TextVariant},
     },
     ecml,
     font::weight::FontWeight,
     icon::lucide,
-    markdown,
-    theme::{self, Theme},
+    markdown::{self, Markdown, MarkdownStyle},
+    theme::{self, ButtonSize, ButtonVariant, CardSize, Theme},
 };
 
 /// The cover: a lake at dusk.
@@ -242,35 +250,33 @@ impl Player {
         if !features.markdown {
             self.page = Page::Player;
         }
-        let style = card::Style::new_lg(theme)
+        let mut style = CardStyle::from_theme(ui, CardSize::Lg);
+        style.frame = style
+            .frame
             .fill(theme.colors.bg.base)
             .corner_radius(CornerRadius::same(CORNER))
             .inner_margin(Margin::ZERO)
             .shadow(shadow());
-        card::render(
-            ui,
-            |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 0.0;
-                egui::Frame::NONE
-                    .inner_margin(Margin {
-                        left: 18,
-                        right: 18,
-                        top: 4,
-                        bottom: 18,
-                    })
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        self.header(ui, theme, features);
-                        self.pages(ui, theme, features);
-                    });
-                if features.ecml || features.markdown {
-                    self.code_panel(ui, theme, features);
-                }
-            },
-            style,
-        );
+        Card::new().style(style).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            egui::Frame::NONE
+                .inner_margin(Margin {
+                    left: 18,
+                    right: 18,
+                    top: 4,
+                    bottom: 18,
+                })
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    self.header(ui, theme, features);
+                    self.pages(ui, theme, features);
+                });
+            if features.ecml || features.markdown {
+                self.code_panel(ui, theme, features);
+            }
+        });
     }
 
     /// Moves the position on while playing, to the next track at the end.
@@ -325,54 +331,35 @@ impl Player {
             ui.set_min_height(56.0);
             ui.spacing_mut().item_spacing.x = 8.0;
             if features.icons {
-                icon::render(
-                    ui,
-                    lucide::AUDIO_WAVEFORM,
-                    icon::Style::new(theme)
-                        .box_size(18.0)
-                        .icon_size(18.0)
-                        .color(theme.colors.primary.l6),
-                    Default::default(),
-                );
+                let style = IconStyle {
+                    box_size: 18.0,
+                    icon_size: 18.0,
+                    color: theme.colors.primary.l6,
+                    ..IconStyle::from_theme(ui)
+                };
+                ui.add(Icon::new(lucide::AUDIO_WAVEFORM).style(style));
             }
-            text::render(
-                ui,
-                "Live preview",
-                text::Style::new(theme).font_weight(FontWeight::SemiBold),
-                text::Options::default().selectable(false),
+            ui.add(
+                Text::new("Live preview")
+                    .style(TextStyle {
+                        font_weight: FontWeight::SemiBold,
+                        ..TextStyle::from_theme(ui, TextVariant::Body)
+                    })
+                    .selectable(false),
             );
             if !features.markdown {
                 return;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let style = segmented_control::Style::new(theme);
                 if features.icons {
-                    segmented_control::render(
-                        ui,
-                        &mut self.page,
-                        &[
-                            segmented_control::Choice::icon_only(
-                                Page::Notes,
-                                lucide::LIBRARY,
-                                "Track notes",
-                            ),
-                            segmented_control::Choice::icon_only(
-                                Page::Player,
-                                lucide::DISC_3,
-                                "Player",
-                            ),
-                        ],
-                        style,
-                        Default::default(),
-                    );
+                    let choices = [
+                        Choice::icon_only(Page::Notes, lucide::LIBRARY, "Track notes"),
+                        Choice::icon_only(Page::Player, lucide::DISC_3, "Player"),
+                    ];
+                    ui.add(SegmentedControl::new(&mut self.page, choices));
                 } else {
-                    segmented_control::render(
-                        ui,
-                        &mut self.page,
-                        &[(Page::Notes, "Notes"), (Page::Player, "Player")],
-                        style,
-                        Default::default(),
-                    );
+                    let choices = [(Page::Notes, "Notes"), (Page::Player, "Player")];
+                    ui.add(SegmentedControl::new(&mut self.page, choices));
                 }
             });
         });
@@ -465,56 +452,47 @@ impl Player {
                 ui.add_space(10.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
                 let track = self.track();
-                text::render(
-                    ui,
-                    track.title,
-                    text::Style::new(theme)
-                        .size(theme.text_size.lg)
-                        .font_weight(FontWeight::Bold)
-                        .truncate(true),
-                    Default::default(),
-                );
-                text::render(
-                    ui,
-                    &format!("Chiyo Sounds · {} · {}", track.genre, clock(track.length)),
-                    text::Style::new(theme)
-                        .size(13.0)
-                        .color(theme.colors.fg.subtle),
-                    Default::default(),
+                ui.add(Text::new(track.title).style(TextStyle {
+                    size: theme.text_size.lg,
+                    font_weight: FontWeight::Bold,
+                    truncate: true,
+                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                }));
+                ui.add(
+                    Text::new(format!(
+                        "Chiyo Sounds · {} · {}",
+                        track.genre,
+                        clock(track.length)
+                    ))
+                    .style(TextStyle {
+                        size: 13.0,
+                        color: theme.colors.fg.subtle,
+                        ..TextStyle::from_theme(ui, TextVariant::Body)
+                    }),
                 );
             });
         });
         ui.add_space(12.0);
         let mut play_next = false;
-        scroll_area::render(
-            ui,
-            ("player-notes", current),
-            scroll_area::ScrollAxes::Vertical,
-            |ui| {
+        ScrollArea::vertical()
+            .id_salt(("player-notes", current))
+            .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 let track = &mut self.tracks[current];
                 if features.ecml {
                     if let Some(view) = &mut track.view {
                         let mut state = NotesState::default();
-                        view.show(ui, theme, &mut state);
+                        view.show(ui, &mut state);
                         play_next = state.play_next;
                     }
                 } else if let Some(doc) = &track.doc {
-                    let mut style = markdown::Style::new(theme);
-                    style.text = style.text.size(14.0);
-                    markdown::render(
-                        ui,
-                        ("player-notes-doc", current),
-                        doc,
-                        style,
-                        Default::default(),
-                        |_, _, _| false,
-                    );
+                    let mut style = MarkdownStyle::from_theme(ui);
+                    style.text.size = 14.0;
+                    Markdown::new(("player-notes-doc", current), doc)
+                        .style(style)
+                        .show(ui);
                 }
-            },
-            scroll_area::Style::new(theme),
-            Default::default(),
-        );
+            });
         if play_next {
             self.next();
             self.playing = true;
@@ -534,26 +512,22 @@ impl Player {
                             title: track.title.to_owned(),
                             genre: track.genre.to_owned(),
                         };
-                        view.show(ui, theme, &mut state);
+                        view.show(ui, &mut state);
                     }
                     _ => {
-                        text::render(
-                            ui,
-                            track.title,
-                            text::Style::new(theme)
-                                .size(theme.text_size.xl)
-                                .font_weight(FontWeight::Bold)
-                                .truncate(true),
-                            Default::default(),
-                        );
-                        text::render(
-                            ui,
-                            &format!("Chiyo Sounds · {}", track.genre),
-                            text::Style::new(theme)
-                                .size(theme.text_size.sm)
-                                .color(theme.colors.fg.subtle),
-                            Default::default(),
-                        );
+                        ui.add(Text::new(track.title).style(TextStyle {
+                            size: theme.text_size.xl,
+                            font_weight: FontWeight::Bold,
+                            truncate: true,
+                            ..TextStyle::from_theme(ui, TextVariant::Body)
+                        }));
+                        ui.add(Text::new(format!("Chiyo Sounds · {}", track.genre)).style(
+                            TextStyle {
+                                size: theme.text_size.sm,
+                                color: theme.colors.fg.subtle,
+                                ..TextStyle::from_theme(ui, TextVariant::Body)
+                            },
+                        ));
                     }
                 }
             });
@@ -561,20 +535,20 @@ impl Player {
                 let liked = self.track().liked;
                 let label = if liked { "Saved" } else { "Save" };
                 let clicked = if features.icons {
-                    let style = if liked {
-                        icon_button::Style::new_ghost_md_color(theme, theme.colors.red)
-                    } else {
-                        icon_button::Style::new_ghost_md(theme)
-                    };
-                    icon_button::render(ui, lucide::HEART, label, style.icon_size(20.0)).clicked()
-                } else {
-                    button::render(
+                    let color = liked.then_some(theme.colors.red);
+                    let mut style = IconButtonStyle::from_theme(
                         ui,
-                        label,
-                        button::Style::new_ghost_sm(theme),
-                        Default::default(),
-                    )
-                    .clicked()
+                        ButtonVariant::Ghost,
+                        color,
+                        ButtonSize::Md,
+                    );
+                    style.icon_size = 20.0;
+                    ui.add(IconButton::new(lucide::HEART, label).style(style))
+                        .clicked()
+                } else {
+                    let ghost =
+                        ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+                    ui.add(Button::new(label).style(ghost)).clicked()
                 };
                 if clicked {
                     let current = self.current;
@@ -586,32 +560,28 @@ impl Player {
 
     fn seek(&mut self, ui: &mut egui::Ui, theme: &Theme) {
         let length = self.track().length;
-        slider::render(
-            ui,
-            &mut self.position,
-            0.0..=length,
-            slider::Style::new(theme).width(ui.available_width()),
-            slider::Options::default()
-                .step(5.0)
-                .aria_label("Playback position"),
-        );
+        let style = SliderStyle {
+            width: ui.available_width(),
+            ..SliderStyle::from_theme(ui)
+        };
+        let slider = Slider::new(&mut self.position, 0.0..=length)
+            .style(style)
+            .step(5.0)
+            .aria_label("Playback position");
+        ui.add(slider);
         ui.horizontal(|ui| {
-            let time = text::Style::new(theme)
-                .size(13.0)
-                .color(theme.colors.fg.subtle);
-            text::render(
-                ui,
-                &clock(self.position),
-                time.clone(),
-                text::Options::default().selectable(false),
+            let time = TextStyle {
+                size: 13.0,
+                color: theme.colors.fg.subtle,
+                ..TextStyle::from_theme(ui, TextVariant::Body)
+            };
+            ui.add(
+                Text::new(clock(self.position))
+                    .style(time.clone())
+                    .selectable(false),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                text::render(
-                    ui,
-                    &clock(length),
-                    time,
-                    text::Options::default().selectable(false),
-                );
+                ui.add(Text::new(clock(length)).style(time).selectable(false));
             });
         });
     }
@@ -619,13 +589,22 @@ impl Player {
     /// Shuffle, previous, play, next and repeat, spread across the card.
     fn controls(&mut self, ui: &mut egui::Ui, theme: &Theme, features: Features) {
         let play = if self.playing { "Pause" } else { "Play" };
-        let toggled = |on: bool| {
-            if on {
-                icon_button::Style::new_surface_md_color(theme, theme.colors.primary)
-            } else {
-                icon_button::Style::new_ghost_md(theme)
-            }
-        };
+        let primary = theme.colors.primary;
+        let ghost = IconButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Md);
+        let surface =
+            IconButtonStyle::from_theme(ui, ButtonVariant::Surface, Some(primary), ButtonSize::Md);
+        let toggled = |on: bool| if on { surface } else { ghost };
+        let mut play_style =
+            IconButtonStyle::from_theme(ui, ButtonVariant::Solid, Some(primary), ButtonSize::Lg);
+        play_style.width = 56.0;
+        play_style.height = 56.0;
+        play_style.icon_size = 24.0;
+        play_style.corner_radius = CornerRadius::same(255);
+        let text_ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+        let text_on =
+            ButtonStyle::from_theme(ui, ButtonVariant::Surface, Some(primary), ButtonSize::Sm);
+        let mut text_play =
+            ButtonStyle::from_theme(ui, ButtonVariant::Solid, Some(primary), ButtonSize::Md);
         let big = 56.0;
         // The play button is the tallest; the others are centered on it.
         let (main, other) = if features.icons {
@@ -633,6 +612,7 @@ impl Player {
         } else {
             (big - 16.0, theme.button.sm.size)
         };
+        text_play.metrics.height = main;
         ui.columns(5, |columns| {
             let mut pressed = [false; 5];
             for (i, ui) in columns.iter_mut().enumerate() {
@@ -642,11 +622,7 @@ impl Player {
                     }
                     let (glyph, label, style) = match i {
                         0 => (lucide::SHUFFLE, "Shuffle", toggled(self.shuffle)),
-                        1 => (
-                            lucide::SKIP_BACK,
-                            "Previous",
-                            icon_button::Style::new_ghost_md(theme),
-                        ),
+                        1 => (lucide::SKIP_BACK, "Previous", ghost),
                         2 => (
                             if self.playing {
                                 lucide::PAUSE
@@ -654,31 +630,19 @@ impl Player {
                                 lucide::PLAY
                             },
                             play,
-                            icon_button::Style::new_solid_lg_color(theme, theme.colors.primary)
-                                .size(big)
-                                .icon_size(24.0)
-                                .corner_radius(CornerRadius::same(255)),
+                            play_style,
                         ),
-                        3 => (
-                            lucide::SKIP_FORWARD,
-                            "Next",
-                            icon_button::Style::new_ghost_md(theme),
-                        ),
+                        3 => (lucide::SKIP_FORWARD, "Next", ghost),
                         _ => (lucide::REPEAT, "Repeat", toggled(self.repeat)),
                     };
                     pressed[i] = if features.icons {
-                        icon_button::render(ui, glyph, label, style).clicked()
+                        ui.add(IconButton::new(glyph, label).style(style)).clicked()
                     } else {
                         let style = match i {
-                            2 => button::Style::new_solid_md_color(theme, theme.colors.primary)
-                                .height(main),
-                            0 if self.shuffle => {
-                                button::Style::new_surface_sm_color(theme, theme.colors.primary)
-                            }
-                            4 if self.repeat => {
-                                button::Style::new_surface_sm_color(theme, theme.colors.primary)
-                            }
-                            _ => button::Style::new_ghost_sm(theme),
+                            2 => text_play,
+                            0 if self.shuffle => text_on,
+                            4 if self.repeat => text_on,
+                            _ => text_ghost,
                         };
                         let short = match i {
                             0 => "Mix",
@@ -686,13 +650,8 @@ impl Player {
                             4 => "Loop",
                             _ => label,
                         };
-                        button::render(
-                            ui,
-                            short,
-                            style,
-                            button::Options::default().aria_label(label),
-                        )
-                        .clicked()
+                        ui.add(Button::new(short).style(style).aria_label(label))
+                            .clicked()
                     };
                 });
             }
@@ -742,29 +701,25 @@ impl Player {
                 ui.horizontal(|ui| {
                     ui.set_min_height(theme.button.md.size);
                     if features.ecml && features.markdown {
-                        segmented_control::render(
-                            ui,
-                            &mut self.tab,
-                            &[(Tab::Ecml, "ecml"), (Tab::Markdown, "md")],
-                            segmented_control::Style::new(theme),
-                            Default::default(),
-                        );
+                        let choices = [(Tab::Ecml, "ecml"), (Tab::Markdown, "md")];
+                        ui.add(SegmentedControl::new(&mut self.tab, choices));
                     } else {
                         let name = match self.tab {
                             Tab::Ecml => "ecml",
                             Tab::Markdown => "md",
                         };
-                        text::render(
-                            ui,
-                            name,
-                            text::Style::new(theme)
-                                .size(12.0)
-                                .color(theme.colors.fg.subtle),
-                            text::Options::default().selectable(false),
+                        ui.add(
+                            Text::new(name)
+                                .style(TextStyle {
+                                    size: 12.0,
+                                    color: theme.colors.fg.subtle,
+                                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                                })
+                                .selectable(false),
                         );
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        self.copy_button(ui, theme, features);
+                        self.copy_button(ui, features);
                     });
                 });
                 let current = self.current;
@@ -774,23 +729,16 @@ impl Player {
                     Tab::Markdown => (&mut self.tracks[current].notes, "md", "Track notes"),
                 };
                 let mut changed = false;
-                scroll_area::render(
-                    ui,
-                    ("player-code", tab as u8),
-                    scroll_area::ScrollAxes::Horizontal,
-                    |ui| {
-                        changed = code::render(
-                            ui,
-                            source,
-                            language,
-                            code::Style::new(theme).size(13.0),
-                            code::Options::default().aria_label(label),
-                        )
-                        .changed();
-                    },
-                    scroll_area::Style::new(theme),
-                    Default::default(),
-                );
+                let style = CodeStyle {
+                    size: 13.0,
+                    ..CodeStyle::from_theme(ui)
+                };
+                ScrollArea::horizontal()
+                    .id_salt(("player-code", tab as u8))
+                    .show(ui, |ui| {
+                        let code = Code::new(source, language).style(style).aria_label(label);
+                        changed = ui.add(code).changed();
+                    });
                 if changed {
                     match tab {
                         Tab::Ecml => self.load_template(),
@@ -805,14 +753,11 @@ impl Player {
                     }
                 };
                 if let Some(error) = error {
-                    text::render(
-                        ui,
-                        error,
-                        text::Style::new(theme)
-                            .size(12.0)
-                            .color(theme.colors.red.l6),
-                        Default::default(),
-                    );
+                    ui.add(Text::new(error).style(TextStyle {
+                        size: 12.0,
+                        color: theme.colors.red.l6,
+                        ..TextStyle::from_theme(ui, TextVariant::Body)
+                    }));
                 }
             });
         let rect = response.response.rect;
@@ -823,16 +768,17 @@ impl Player {
         );
     }
 
-    fn copy_button(&mut self, ui: &mut egui::Ui, theme: &Theme, features: Features) {
+    fn copy_button(&mut self, ui: &mut egui::Ui, features: Features) {
         let now = ui.input(|i| i.time);
         let copied = self.copied_at.is_some_and(|at| now - at < 1.5);
         let label = if copied { "Copied" } else { "Copy" };
-        let mut style = button::Style::new_ghost_sm(theme);
+        let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+        let mut button = Button::new(label).style(ghost);
         if features.icons {
             let glyph = if copied { lucide::CHECK } else { lucide::COPY };
-            style = style.icon_left(button::ButtonIcon::Some(glyph));
+            button = button.icon_left(glyph);
         }
-        if button::render(ui, label, style, Default::default()).clicked() {
+        if ui.add(button).clicked() {
             let source = match self.tab {
                 Tab::Ecml => &self.template,
                 Tab::Markdown => &self.track().notes,
@@ -866,7 +812,9 @@ pub fn accent_card(
     accents: &[theme::Color],
 ) -> Option<usize> {
     let mut picked = None;
-    let style = card::Style::new_lg(theme)
+    let mut style = CardStyle::from_theme(ui, CardSize::Lg);
+    style.frame = style
+        .frame
         .fill(theme.colors.bg.base)
         .corner_radius(CornerRadius::same(18))
         .inner_margin(Margin::symmetric(18, 12))
@@ -876,61 +824,62 @@ pub fn accent_card(
             spread: 0,
             color: Color32::from_black_alpha(16),
         });
-    card::render(
-        ui,
-        |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.set_min_height(32.0);
-                ui.spacing_mut().item_spacing.x = 8.0;
-                icon::render(
-                    ui,
-                    lucide::PALETTE,
-                    icon::Style::new(theme)
-                        .box_size(18.0)
-                        .icon_size(18.0)
-                        .color(theme.colors.fg.subtle),
-                    Default::default(),
-                );
-                text::render(
-                    ui,
-                    "Accent",
-                    text::Style::new(theme)
-                        .size(14.0)
-                        .font_weight(FontWeight::Medium),
-                    text::Options::default().selectable(false),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 12.0;
-                    for (i, scale) in accents.iter().enumerate().rev() {
-                        let mut style = icon_button::Style::new_solid_xs_color(theme, *scale)
-                            .size(24.0)
-                            .icon_size(14.0)
-                            .corner_radius(CornerRadius::same(255));
-                        let chosen = i == accent;
-                        if !chosen {
-                            style.palette.text_color = Color32::TRANSPARENT;
-                        }
-                        let name = crate::home::ACCENTS
-                            .get(i)
-                            .map_or("Accent", |(name, _)| name);
-                        let response = icon_button::render(ui, lucide::CHECK, name, style);
-                        if chosen {
-                            ui.painter().circle_stroke(
-                                response.rect.center(),
-                                response.rect.width() / 2.0 + 3.5,
-                                Stroke::new(2.0, scale.l6),
-                            );
-                        }
-                        if response.clicked() {
-                            picked = Some(i);
-                        }
+    Card::new().style(style).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.set_min_height(32.0);
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let style = IconStyle {
+                box_size: 18.0,
+                icon_size: 18.0,
+                color: theme.colors.fg.subtle,
+                ..IconStyle::from_theme(ui)
+            };
+            ui.add(Icon::new(lucide::PALETTE).style(style));
+            ui.add(
+                Text::new("Accent")
+                    .style(TextStyle {
+                        size: 14.0,
+                        font_weight: FontWeight::Medium,
+                        ..TextStyle::from_theme(ui, TextVariant::Body)
+                    })
+                    .selectable(false),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                for (i, scale) in accents.iter().enumerate().rev() {
+                    let mut style = IconButtonStyle::from_theme(
+                        ui,
+                        ButtonVariant::Solid,
+                        Some(*scale),
+                        ButtonSize::Xs,
+                    );
+                    style.width = 24.0;
+                    style.height = 24.0;
+                    style.icon_size = 14.0;
+                    style.corner_radius = CornerRadius::same(255);
+                    let chosen = i == accent;
+                    if !chosen {
+                        style.palette.text_color = Color32::TRANSPARENT;
                     }
-                });
+                    let name = crate::home::ACCENTS
+                        .get(i)
+                        .map_or("Accent", |(name, _)| name);
+                    let response = ui.add(IconButton::new(lucide::CHECK, name).style(style));
+                    if chosen {
+                        ui.painter().circle_stroke(
+                            response.rect.center(),
+                            response.rect.width() / 2.0 + 3.5,
+                            Stroke::new(2.0, scale.l6),
+                        );
+                    }
+                    if response.clicked() {
+                        picked = Some(i);
+                    }
+                }
             });
-        },
-        style,
-    );
+        });
+    });
     picked
 }
 

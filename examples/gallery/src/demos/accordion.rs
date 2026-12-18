@@ -1,13 +1,13 @@
 use super::{Draw, with_state};
 use eframe::egui;
-use egui_component::{
-    components::{accordion, separator},
-    theme::Theme,
+use egui_component::components::{
+    accordion::{Accordion, AccordionStyle},
+    separator::Separator,
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview), ("independent", independent)];
 
-pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
+pub fn preview(ui: &mut egui::Ui) {
     ui.set_width(360.0);
     ui.spacing_mut().item_spacing.y = 0.0;
     let items = [
@@ -19,58 +19,42 @@ pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
     with_state(ui, Some(0), |ui, open_item: &mut Option<usize>| {
         for (index, (title, body)) in items.into_iter().enumerate() {
             let mut open = *open_item == Some(index);
-            accordion::render(
-                ui,
-                ui.scope_id().with(index),
-                title,
-                Some(&mut open),
-                |ui| {
-                    ui.label(body);
-                    // The body has no padding of its own, so leave room above the line.
-                    ui.add_space(8.0);
-                },
-                accordion::Style::new(theme),
-                Default::default(),
-            );
+            Accordion::new(title).open(&mut open).show(ui, |ui| {
+                ui.label(body);
+                // The body has no padding of its own, so leave room above the line.
+                ui.add_space(8.0);
+            });
             if open {
                 *open_item = Some(index);
             } else if *open_item == Some(index) {
                 *open_item = None;
             }
-            separator::render(ui, 1.0);
+            ui.add(Separator::new());
         }
     });
 }
 
-pub fn independent(ui: &mut egui::Ui, theme: &Theme) {
+pub fn independent(ui: &mut egui::Ui) {
     ui.set_width(360.0);
     ui.spacing_mut().item_spacing.y = 0.0;
     // Without `open`, egui remembers each item's state by its ID.
-    accordion::render(
-        ui,
-        ui.scope_id().with("shipping"),
-        "Shipping",
-        None,
-        |ui| {
+    let style = AccordionStyle {
+        show_body_guide: true,
+        ..AccordionStyle::from_theme(ui)
+    };
+    Accordion::new("Shipping")
+        .description("Times and costs")
+        .default_open(true)
+        .style(style)
+        .show(ui, |ui| {
             ui.label("We ship to most countries within five working days.");
             ui.add_space(8.0);
-        },
-        accordion::Style::new(theme).show_body_guide(true),
-        accordion::Options::default()
-            .default_open(true)
-            .description("Times and costs"),
-    );
-    separator::render(ui, 1.0);
-    accordion::render(
-        ui,
-        ui.scope_id().with("returns"),
-        "Returns",
-        None,
-        |ui| {
+        });
+    ui.add(Separator::new());
+    ui.add_enabled_ui(false, |ui| {
+        Accordion::new("Returns").show(ui, |ui| {
             ui.label("Not available for this order.");
             ui.add_space(8.0);
-        },
-        accordion::Style::new(theme),
-        accordion::Options::default().disabled(true),
-    );
+        });
+    });
 }
