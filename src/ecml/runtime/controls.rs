@@ -4,7 +4,7 @@ use super::form;
 use super::render::render;
 use super::{Error, Value};
 use crate::ecml::style;
-use crate::ecml::template::{Kind, LinkOpen, LinkVariant, Node, OptIcon, OptText};
+use crate::ecml::template::{InputType, Kind, LinkOpen, LinkVariant, Node, OptIcon, OptText};
 use crate::{
     components::button::ButtonStyle,
     components::{
@@ -609,42 +609,45 @@ pub(super) fn text_edit<S: 'static>(
     {
         ui.memory_mut(|m| m.request_focus(*widget));
     }
-    let style = text_edit::Style::new(
+    let mut style = text_edit::TextEditStyle::of(
         theme,
+        rt.value(access, variant),
         color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
         rt.value(access, size),
-        rt.value(access, variant),
     );
-    let style = style.width(width.as_ref().and_then(|w| rt.optional_float(access, w)));
-    let style = rt.style(access, theme, style, &style::TEXT_EDIT, &node.style);
+    style.width = width.as_ref().and_then(|w| rt.optional_float(access, w));
+    let mut style = rt.style(access, theme, style, &style::TEXT_EDIT, &node.style);
     let read_only = rt.boolean(access, read_only);
     let placeholder = rt
         .optional_text(access, placeholder.as_ref())
         .unwrap_or_default();
     let toggle_label = rt.optional_text(access, password_toggle_aria_label.as_ref());
     let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let mut options = text_edit::Options::default()
-        .placeholder(&placeholder)
-        .input_type(rt.value(access, input_type))
-        .disabled(disabled)
-        .is_invalid(rt.boolean(access, is_invalid) || std::mem::take(&mut rt.invalid))
-        // Later passes of a frame must not apply the same typing again.
-        .read_only(read_only || !rt.first);
-    if let Some(label) = &toggle_label {
-        options = options.password_toggle_aria_label(label);
-    }
-    options.aria_label = aria_label.as_deref();
-    let style = match multiline {
-        Some(lines) => {
-            options = options.multiline(usize::from(rt.number(access, &lines.rows)));
-            match &lines.max_rows {
-                Some(max) => style.max_rows(rt.optional_number(access, max).map(usize::from)),
-                None => style,
-            }
+    let invalid = rt.boolean(access, is_invalid) || std::mem::take(&mut rt.invalid);
+    let password = rt.value(access, input_type) == InputType::Password;
+    let rows = multiline.as_ref().map(|lines| {
+        if let Some(max) = &lines.max_rows {
+            style.max_rows = rt.optional_number(access, max).map(usize::from);
         }
-        None => style,
-    };
-    let response = text_edit::render(ui, &mut value, style, options);
+        usize::from(rt.number(access, &lines.rows))
+    });
+    let mut edit = match rows {
+        Some(rows) => text_edit::TextEdit::multiline(&mut value).rows(rows),
+        None => text_edit::TextEdit::singleline(&mut value),
+    }
+    .style(style)
+    .placeholder(placeholder)
+    .password(password)
+    .invalid(invalid)
+    // Later passes of a frame must not apply the same typing again.
+    .read_only(read_only || !rt.first);
+    if let Some(label) = toggle_label {
+        edit = edit.password_toggle_aria_label(label);
+    }
+    if let Some(label) = aria_label {
+        edit = edit.aria_label(label);
+    }
+    let response = ui.add_enabled(!disabled, edit);
     if response.changed() {
         rt.write(access, *model, Value::String(value));
     }

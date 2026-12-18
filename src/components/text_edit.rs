@@ -1,5 +1,5 @@
 use super::focus;
-use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
+use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui, Widget};
 
 use crate::{
     components::icon_button,
@@ -7,434 +7,222 @@ use crate::{
     theme::{Color, InputPalette, TextEditSize, TextEditVariant, Theme},
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
-pub enum InputType {
-    #[default]
-    Text,
-    Password,
-}
-
-#[derive(Clone)]
-pub struct Style {
-    pub padding_x: f32,
+/// How a [`TextEdit`] looks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextEditStyle {
+    /// Single-line only: the input's height.
     pub height: f32,
+    pub padding_x: f32,
     pub corner_radius: CornerRadius,
     pub text_size: f32,
     pub palette: InputPalette,
-    /// 是否强制固定宽度（None = 占满可用宽度）
+    /// A fixed width; `None` fills the available width.
     pub width: Option<f32>,
-
+    /// `Flushed` draws only an underline; the others a box.
     pub variant: TextEditVariant,
     /// The show/hide button of password inputs.
     pub password_toggle_style: icon_button::IconButtonStyle,
-    /// Multiline only: the editor grows with its text up to this many rows,
-    /// then scrolls inside its frame. `None` grows without limit. Defaults
-    /// to 5; set it equal to `rows` for a fixed height like an HTML textarea.
+    /// Multiline only: the editor grows with its text up to this many rows, then
+    /// scrolls inside its frame. `None` grows without limit. Defaults to 5; set it equal
+    /// to [`TextEdit::rows`] for a fixed height like an HTML textarea.
     pub max_rows: Option<usize>,
 }
-
-pub const TEXT_EDIT_HEIGHT_XS: f32 = 24.0;
-pub const TEXT_EDIT_HEIGHT_SM: f32 = 28.0;
-pub const TEXT_EDIT_HEIGHT_MD: f32 = 32.0;
-pub const TEXT_EDIT_HEIGHT_LG: f32 = 36.0;
-
-impl Style {
-    pub fn new(
-        theme: &Theme,
+impl TextEditStyle {
+    /// The theme's input at `size` and `variant`. `color` tints the focus border;
+    /// `None` uses the theme's focus ring color.
+    pub fn from_theme(
+        ui: &Ui,
+        variant: TextEditVariant,
         color: Option<Color>,
         size: TextEditSize,
+    ) -> Self {
+        crate::theme::with_current(ui, |theme| Self::of(theme, variant, color, size))
+    }
+
+    pub(crate) fn of(
+        theme: &Theme,
         variant: TextEditVariant,
+        color: Option<Color>,
+        size: TextEditSize,
     ) -> Self {
         let (height, padding_x, text_size, corner_radius) = match size {
-            TextEditSize::Xs => (
-                TEXT_EDIT_HEIGHT_XS,
-                8.0,
-                12.0,
-                CornerRadius::same(theme.corner_radius.md as u8),
-            ),
-            TextEditSize::Sm => (
-                TEXT_EDIT_HEIGHT_SM,
-                10.0,
-                13.0,
-                CornerRadius::same(theme.corner_radius.md as u8),
-            ),
-            TextEditSize::Md => (
-                TEXT_EDIT_HEIGHT_MD,
-                10.0,
-                14.0,
-                CornerRadius::same(theme.corner_radius.lg as u8),
-            ),
-            TextEditSize::Lg => (
-                TEXT_EDIT_HEIGHT_LG,
-                12.0,
-                15.0,
-                CornerRadius::same(theme.corner_radius.lg as u8),
-            ),
+            TextEditSize::Xs => (24.0, 8.0, 12.0, theme.corner_radius.md),
+            TextEditSize::Sm => (28.0, 10.0, 13.0, theme.corner_radius.md),
+            TextEditSize::Md => (32.0, 10.0, 14.0, theme.corner_radius.lg),
+            TextEditSize::Lg => (36.0, 12.0, 15.0, theme.corner_radius.lg),
         };
-
-        // Flushed 变体不需要圆角和水平内边距
+        // The flushed variant has no box, so no rounding and no side padding.
         let (corner_radius, padding_x) = if variant == TextEditVariant::Flushed {
             (CornerRadius::ZERO, 0.0)
         } else {
-            (corner_radius, padding_x)
+            (CornerRadius::same(corner_radius as u8), padding_x)
         };
-
         let button_size = match size {
-            TextEditSize::Xs => crate::theme::ButtonSize::Xs,
-            TextEditSize::Sm => crate::theme::ButtonSize::Xs,
+            TextEditSize::Xs | TextEditSize::Sm => crate::theme::ButtonSize::Xs,
             TextEditSize::Md => crate::theme::ButtonSize::Sm,
             TextEditSize::Lg => crate::theme::ButtonSize::Md,
         };
-        let password_toggle_style = icon_button::IconButtonStyle::of(
-            theme,
-            crate::theme::ButtonVariant::Ghost,
-            color,
-            button_size,
-        );
-
-        let palette = match_text_edit_palette(theme, color, &variant);
         Self {
             height,
             padding_x,
             text_size,
             corner_radius,
-            palette,
+            palette: palette(theme, color, variant),
             width: None,
             variant,
-            password_toggle_style,
+            password_toggle_style: icon_button::IconButtonStyle::of(
+                theme,
+                crate::theme::ButtonVariant::Ghost,
+                color,
+                button_size,
+            ),
             max_rows: Some(5),
         }
     }
-
-    // ── Subtle 便捷构造 ──
-
-    pub fn new_subtle_xs(theme: &Theme) -> Self {
-        Self::new(theme, None, TextEditSize::Xs, TextEditVariant::Subtle)
-    }
-
-    pub fn new_subtle_xs_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            TextEditSize::Xs,
-            TextEditVariant::Subtle,
-        )
-    }
-
-    pub fn new_subtle_sm(theme: &Theme) -> Self {
-        Self::new(theme, None, TextEditSize::Sm, TextEditVariant::Subtle)
-    }
-
-    pub fn new_subtle_sm_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            TextEditSize::Sm,
-            TextEditVariant::Subtle,
-        )
-    }
-
-    pub fn new_subtle_md(theme: &Theme) -> Self {
-        Self::new(theme, None, TextEditSize::Md, TextEditVariant::Subtle)
-    }
-
-    pub fn new_subtle_md_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            TextEditSize::Md,
-            TextEditVariant::Subtle,
-        )
-    }
-
-    pub fn new_subtle_lg(theme: &Theme) -> Self {
-        Self::new(theme, None, TextEditSize::Lg, TextEditVariant::Subtle)
-    }
-
-    pub fn new_subtle_lg_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            TextEditSize::Lg,
-            TextEditVariant::Subtle,
-        )
-    }
-
-    // ── Outline 便捷构造 ──
-
-    pub fn new_outline_xs(theme: &Theme) -> Self {
-        Self::new(theme, None, TextEditSize::Xs, TextEditVariant::Outline)
-    }
-
-    pub fn new_outline_xs_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            TextEditSize::Xs,
-            TextEditVariant::Outline,
-        )
-    }
-
-    pub fn new_outline_sm(theme: &Theme) -> Self {
-        Self::new(theme, None, TextEditSize::Sm, TextEditVariant::Outline)
-    }
-
-    pub fn new_outline_sm_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            TextEditSize::Sm,
-            TextEditVariant::Outline,
-        )
-    }
-
-    pub fn new_outline_md(theme: &Theme) -> Self {
-        Self::new(theme, None, TextEditSize::Md, TextEditVariant::Outline)
-    }
-
-    pub fn new_outline_md_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            TextEditSize::Md,
-            TextEditVariant::Outline,
-        )
-    }
-
-    pub fn new_outline_lg(theme: &Theme) -> Self {
-        Self::new(theme, None, TextEditSize::Lg, TextEditVariant::Outline)
-    }
-
-    pub fn new_outline_lg_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            TextEditSize::Lg,
-            TextEditVariant::Outline,
-        )
-    }
-
-    // ── Flushed 便捷构造 ──
-
-    pub fn new_flushed_xs(theme: &Theme) -> Self {
-        Self::new(theme, None, TextEditSize::Xs, TextEditVariant::Flushed)
-    }
-
-    pub fn new_flushed_xs_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            TextEditSize::Xs,
-            TextEditVariant::Flushed,
-        )
-    }
-
-    pub fn new_flushed_sm(theme: &Theme) -> Self {
-        Self::new(theme, None, TextEditSize::Sm, TextEditVariant::Flushed)
-    }
-
-    pub fn new_flushed_sm_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            TextEditSize::Sm,
-            TextEditVariant::Flushed,
-        )
-    }
-
-    pub fn new_flushed_md(theme: &Theme) -> Self {
-        Self::new(theme, None, TextEditSize::Md, TextEditVariant::Flushed)
-    }
-
-    pub fn new_flushed_md_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            TextEditSize::Md,
-            TextEditVariant::Flushed,
-        )
-    }
-
-    pub fn new_flushed_lg(theme: &Theme) -> Self {
-        Self::new(theme, None, TextEditSize::Lg, TextEditVariant::Flushed)
-    }
-
-    pub fn new_flushed_lg_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            TextEditSize::Lg,
-            TextEditVariant::Flushed,
-        )
-    }
-
-    // ── Builder setters ──
-
-    pub fn padding_x(mut self, padding_x: f32) -> Self {
-        self.padding_x = padding_x;
-        self
-    }
-
-    pub fn height(mut self, height: f32) -> Self {
-        self.height = height;
-        self
-    }
-
-    pub fn corner_radius(mut self, corner_radius: CornerRadius) -> Self {
-        self.corner_radius = corner_radius;
-        self
-    }
-
-    pub fn text_size(mut self, text_size: f32) -> Self {
-        self.text_size = text_size;
-        self
-    }
-
-    pub fn palette(mut self, palette: InputPalette) -> Self {
-        self.palette = palette;
-        self
-    }
-
-    /// See [`Style::max_rows`].
-    pub fn max_rows(mut self, max_rows: Option<usize>) -> Self {
-        self.max_rows = max_rows;
-        self
-    }
-
-    pub fn width(mut self, width: Option<f32>) -> Self {
-        self.width = width;
-        self
-    }
 }
 
-/// Behavior and content of [`render`], separate from visual
-/// styling.
-#[derive(Clone, Copy, Debug)]
-pub struct Options<'a> {
-    /// Shown while the input is empty. Defaults to none.
-    pub placeholder: &'a str,
-    /// Single-line only: `InputType::Password` hides the text and adds a visibility toggle.
-    pub input_type: InputType,
-    /// Disable focus and interaction for the entire input.
-    pub disabled: bool,
-    /// Allow selection and copying while preventing edits.
-    pub read_only: bool,
-    /// Draws the invalid border, e.g. after failed validation, and marks the
-    /// input invalid for screen readers, like `aria-invalid`.
-    pub is_invalid: bool,
-    /// Accessible name of the password visibility toggle. Defaults to
-    /// "Show password"; the pressed state tells whether it is visible.
-    pub password_toggle_aria_label: &'a str,
-    /// Screen-reader name of the input, like `aria-label`; never drawn. `None` (default)
-    /// leaves the name to a [`field`](super::field) label, if any. The placeholder is
-    /// not a name: it disappears once there is text.
-    pub aria_label: Option<&'a str>,
-    /// `Some(rows)` makes a multiline input, like a textarea: it shows at least `rows`
-    /// rows and grows with its text up to [`Style::max_rows`], then scrolls inside its
-    /// frame. `None` (default) is a single-line input.
-    pub multiline: Option<usize>,
+/// A text input bound to a `String`, single-line or multiline like a textarea. It uses
+/// egui's text editing engine for selection, clipboard, undo and IME. Disable it with
+/// `ui.add_enabled`.
+///
+/// ```ignore
+/// ui.add(TextEdit::singleline(&mut name).placeholder("Name"));
+/// ui.add(TextEdit::multiline(&mut bio).rows(3));
+/// ```
+#[must_use = "add it with `ui.add(..)`"]
+pub struct TextEdit<'t> {
+    text: &'t mut String,
+    style: Option<TextEditStyle>,
+    options: Options,
 }
-impl Default for Options<'_> {
-    fn default() -> Self {
+
+struct Options {
+    placeholder: String,
+    password: bool,
+    read_only: bool,
+    invalid: bool,
+    password_toggle_aria_label: String,
+    aria_label: Option<String>,
+    /// `Some(rows)` for a multiline input.
+    multiline: Option<usize>,
+}
+
+impl<'t> TextEdit<'t> {
+    pub fn singleline(text: &'t mut String) -> Self {
         Self {
-            placeholder: "",
-            input_type: InputType::Text,
-            disabled: false,
-            read_only: false,
-            is_invalid: false,
-            password_toggle_aria_label: "Show password",
-            aria_label: None,
-            multiline: None,
+            text,
+            style: None,
+            options: Options {
+                placeholder: String::new(),
+                password: false,
+                read_only: false,
+                invalid: false,
+                password_toggle_aria_label: "Show password".to_owned(),
+                aria_label: None,
+                multiline: None,
+            },
         }
     }
-}
-impl<'a> Options<'a> {
-    pub fn placeholder(mut self, placeholder: &'a str) -> Self {
-        self.placeholder = placeholder;
+
+    /// A multiline input showing at least 4 rows; see [`TextEdit::rows`].
+    pub fn multiline(text: &'t mut String) -> Self {
+        let mut edit = Self::singleline(text);
+        edit.options.multiline = Some(4);
+        edit
+    }
+
+    /// Defaults to [`TextEditStyle::from_theme`] with `Outline`, no color and `Md`.
+    pub fn style(mut self, style: TextEditStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
-    pub fn input_type(mut self, input_type: InputType) -> Self {
-        self.input_type = input_type;
+    /// Shown while the input is empty.
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.options.placeholder = placeholder.into();
         self
     }
 
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
+    /// Multiline only: the rows shown at least. It grows with its text up to
+    /// [`TextEditStyle::max_rows`], then scrolls inside its frame.
+    pub fn rows(mut self, rows: usize) -> Self {
+        if self.options.multiline.is_some() {
+            self.options.multiline = Some(rows);
+        }
         self
     }
 
+    /// Single-line only: hide the text and add a show/hide toggle.
+    pub fn password(mut self, password: bool) -> Self {
+        self.options.password = password;
+        self
+    }
+
+    /// Allow selection and copying while preventing edits.
     pub fn read_only(mut self, read_only: bool) -> Self {
-        self.read_only = read_only;
+        self.options.read_only = read_only;
         self
     }
 
-    pub fn is_invalid(mut self, is_invalid: bool) -> Self {
-        self.is_invalid = is_invalid;
+    /// Draw the invalid border, e.g. after failed validation, and mark the input
+    /// invalid for screen readers, like `aria-invalid`.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.options.invalid = invalid;
         self
     }
 
-    /// Localize the password toggle's accessible name.
-    pub fn password_toggle_aria_label(mut self, label: &'a str) -> Self {
-        self.password_toggle_aria_label = label;
+    /// The password toggle's accessible name; "Show password" by default. Its pressed
+    /// state tells whether the password is visible.
+    pub fn password_toggle_aria_label(mut self, label: impl Into<String>) -> Self {
+        self.options.password_toggle_aria_label = label.into();
         self
     }
 
     /// Name the input for screen readers when no visible label names it, e.g.
-    /// "Search".
-    pub fn aria_label(mut self, label: &'a str) -> Self {
-        self.aria_label = Some(label);
-        self
-    }
-
-    /// Make a multiline input showing at least `rows` rows.
-    pub fn multiline(mut self, rows: usize) -> Self {
-        self.multiline = Some(rows);
+    /// "Search". Like `aria-label`, it is never drawn; the placeholder is not a name, as
+    /// it disappears once there is text.
+    pub fn aria_label(mut self, label: impl Into<String>) -> Self {
+        self.options.aria_label = Some(label.into());
         self
     }
 }
+impl Widget for TextEdit<'_> {
+    fn ui(self, ui: &mut Ui) -> egui::Response {
+        let style = self.style.unwrap_or_else(|| {
+            TextEditStyle::from_theme(ui, TextEditVariant::Outline, None, TextEditSize::Md)
+        });
+        match self.options.multiline {
+            Some(rows) => render_multiline(ui, self.text, rows, style, self.options),
+            None => render_singleline(ui, self.text, style, self.options),
+        }
+    }
+}
 
-/// Gives the editor `options.aria_label` as its accessible name, and marks it
-/// invalid with `options.is_invalid`.
-fn set_accessibility(ui: &Ui, response: &egui::Response, options: &Options<'_>) {
+/// Gives the editor its `aria_label` as its accessible name, and marks it invalid.
+fn set_accessibility(ui: &Ui, response: &egui::Response, options: &Options) {
     // An empty label would take precedence over a field's `labelled_by`.
-    let label = options.aria_label.filter(|label| !label.is_empty());
-    if label.is_none() && !options.is_invalid {
+    let label = options
+        .aria_label
+        .as_deref()
+        .filter(|label| !label.is_empty());
+    if label.is_none() && !options.invalid {
         return;
     }
     ui.ctx().accesskit_node_builder(response.id, |node| {
         if let Some(label) = label {
             node.set_label(label);
         }
-        if options.is_invalid {
+        if options.invalid {
             node.set_invalid(egui::accesskit::Invalid::True);
         }
     });
 }
 
-/// A text input, single-line by default or multiline with [`Options::multiline`].
-/// Styles stay local to this editor. Uses egui's text editing engine for selection,
-/// clipboard, undo, and IME.
-pub fn render(
-    ui: &mut Ui,
-    text: &mut String,
-    style: Style,
-    options: Options<'_>,
-) -> egui::Response {
-    if let Some(rows) = options.multiline {
-        return render_multiline(ui, text, rows, style, options);
-    }
-    ui.add_enabled_ui(!options.disabled, |ui| {
-        render_singleline(ui, text, style, options)
-    })
-    .inner
-}
-
 fn render_singleline(
     ui: &mut Ui,
     text: &mut String,
-    style: Style,
-    options: Options<'_>,
+    style: TextEditStyle,
+    options: Options,
 ) -> egui::Response {
     let font_id = egui::FontId::new(
         style.text_size,
@@ -445,7 +233,7 @@ fn render_singleline(
     let background = ui.painter().add(egui::Shape::Noop);
 
     let mut editor_rect = rect;
-    let password = options.input_type == InputType::Password;
+    let password = options.password;
     let visibility_id = id.with("password_visible");
     let mut password_visible = false;
     let mut icon_rect = egui::Rect::NOTHING;
@@ -472,7 +260,7 @@ fn render_singleline(
     visuals.text_cursor.stroke = style.palette.focus_stroke;
     visuals.selection.bg_fill = style.palette.focus_stroke.color.gamma_multiply(0.25);
 
-    let hint = egui::RichText::new(options.placeholder)
+    let hint = egui::RichText::new(options.placeholder.as_str())
         .font(font_id.clone())
         .color(style.palette.placeholder_color);
     let mut read_only_text;
@@ -523,7 +311,7 @@ fn render_singleline(
         );
         let toggle = button_ui
             .add(
-                icon_button::IconButton::new(icon, options.password_toggle_aria_label)
+                icon_button::IconButton::new(icon, options.password_toggle_aria_label.as_str())
                     .style(style.password_toggle_style),
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -533,7 +321,7 @@ fn render_singleline(
                 egui::Role::Button,
                 toggle.enabled(),
                 password_visible,
-                options.password_toggle_aria_label,
+                &options.password_toggle_aria_label,
             )
         });
         toggle_hovered = toggle.hovered();
@@ -573,11 +361,11 @@ fn render_singleline(
         ui.painter().rect_stroke(
             rect,
             style.corner_radius,
-            style.palette.border(hover, options.is_invalid),
+            style.palette.border(hover, options.invalid),
             StrokeKind::Inside,
         );
     }
-    paint_focus(ui, &response, rect, &style, hover, options.is_invalid);
+    paint_focus(ui, &response, rect, &style, hover, options.invalid);
 
     response.rect = rect;
     response
@@ -589,7 +377,7 @@ fn paint_focus(
     ui: &Ui,
     response: &egui::Response,
     rect: egui::Rect,
-    style: &Style,
+    style: &TextEditStyle,
     hover: f32,
     invalid: bool,
 ) {
@@ -616,11 +404,7 @@ fn paint_focus(
     }
 }
 
-pub fn match_text_edit_palette(
-    theme: &Theme,
-    color: Option<Color>,
-    variant: &TextEditVariant,
-) -> InputPalette {
+fn palette(theme: &Theme, color: Option<Color>, variant: TextEditVariant) -> InputPalette {
     // The focused border is the focus indicator: theme width, and the
     // control's own color when one is given.
     let focus_stroke = Stroke::new(
@@ -678,22 +462,22 @@ pub fn match_text_edit_palette(
 }
 
 /// The multiline input: shows at least `rows` rows and grows with its text up to
-/// [`Style::max_rows`], then scrolls inside its frame, which keeps the border and focus
+/// [`TextEditStyle::max_rows`], then scrolls inside its frame, which keeps the border and focus
 /// ring in place.
 fn render_multiline(
     ui: &mut Ui,
     text: &mut String,
     rows: usize,
-    style: Style,
-    options: Options<'_>,
+    style: TextEditStyle,
+    options: Options,
 ) -> egui::Response {
-    ui.add_enabled_ui(!options.disabled, |ui| {
+    ui.scope(|ui| {
         let font_id = egui::FontId::new(
             style.text_size,
             FONT_MANAGER.default_egui_font_family(ui.ctx()),
         );
         // egui lays out the hint separately from the editable text.
-        let hint = egui::RichText::new(options.placeholder).font(font_id.clone());
+        let hint = egui::RichText::new(options.placeholder.as_str()).font(font_id.clone());
         let visuals = ui.visuals_mut();
         visuals.override_text_color = Some(style.palette.text_color);
         visuals.weak_text_color = Some(style.palette.placeholder_color);
@@ -775,11 +559,11 @@ fn render_multiline(
             ui.painter().rect_stroke(
                 rect,
                 style.corner_radius,
-                style.palette.border(hover, options.is_invalid),
+                style.palette.border(hover, options.invalid),
                 StrokeKind::Inside,
             );
         }
-        paint_focus(ui, &response, rect, &style, hover, options.is_invalid);
+        paint_focus(ui, &response, rect, &style, hover, options.invalid);
         response
     })
     .inner
@@ -788,6 +572,15 @@ fn render_multiline(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn outline_md(theme: &crate::theme::UiTheme) -> TextEditStyle {
+        TextEditStyle::of(
+            &theme.light,
+            TextEditVariant::Outline,
+            None,
+            TextEditSize::Md,
+        )
+    }
 
     #[test]
     fn input_modes_control_editing_and_interaction() {
@@ -806,8 +599,7 @@ mod tests {
                 (false, false, "", "a"),
                 (false, false, "d", "ad"),
             ] {
-                let style = Style::new_outline_md(&theme.light);
-                let options = Options::default().read_only(read_only).disabled(disabled);
+                let style = outline_md(&theme);
                 let events = if input.is_empty() {
                     vec![]
                 } else {
@@ -819,11 +611,13 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        let response = if multiline {
-                            render_multiline(ui, &mut text, 4, style.clone(), options)
+                        let edit = if multiline {
+                            TextEdit::multiline(&mut text)
                         } else {
-                            render(ui, &mut text, style.clone(), options)
+                            TextEdit::singleline(&mut text)
                         };
+                        let edit = edit.style(style).read_only(read_only);
+                        let response = ui.add_enabled(!disabled, edit);
                         assert_eq!(response.enabled(), !disabled);
                         assert_eq!(response.sense.is_focusable(), !disabled);
                         if !disabled {
@@ -844,7 +638,10 @@ mod tests {
         let theme =
             crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
                 .unwrap();
-        let style = Style::new_outline_md(&theme.light).width(Some(200.0));
+        let style = TextEditStyle {
+            width: Some(200.0),
+            ..outline_md(&theme)
+        };
         let mut text = String::new();
 
         for events in [
@@ -862,7 +659,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let response = render(ui, &mut text, style.clone(), Options::default());
+                    let response = ui.add(TextEdit::singleline(&mut text).style(style));
                     response.request_focus();
                     assert_eq!(response.rect.size(), egui::vec2(200.0, style.height));
                 },
@@ -892,13 +689,17 @@ mod tests {
         let theme =
             crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
                 .unwrap();
-        let style = Style::new_outline_md(&theme.light);
-        let options = Options::default().placeholder("中");
+        let style = outline_md(&theme);
         let expected = egui::FontId::proportional(style.text_size);
         let mut output = ctx.run_ui(Default::default(), |ui| {
             ui.style_mut().override_font_id = Some(egui::FontId::monospace(20.0));
             assert!(ui.fonts_mut(|fonts| fonts.has_glyph(&expected, '中')));
-            render_multiline(ui, &mut String::new(), 4, style.clone(), options);
+            let mut text = String::new();
+            ui.add(
+                TextEdit::multiline(&mut text)
+                    .style(style)
+                    .placeholder("中"),
+            );
         });
         output.textures_delta.clear();
 
@@ -914,7 +715,7 @@ mod tests {
         let theme =
             crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
                 .unwrap();
-        let palette = Style::new_outline_md(&theme.light).palette;
+        let palette = outline_md(&theme).palette;
         let red = palette.invalid_stroke;
         assert_ne!(red, palette.border_stroke);
         for hover in [0.0, 1.0] {
@@ -935,13 +736,13 @@ mod tests {
         for multiline in [false, true] {
             let ctx = egui::Context::default();
             let mut output = ctx.run_ui(Default::default(), |ui| {
-                let style = Style::new_outline_md(&theme.light);
-                let options = Options::default().is_invalid(true);
-                if multiline {
-                    render_multiline(ui, &mut String::new(), 3, style, options);
+                let mut text = String::new();
+                let edit = if multiline {
+                    TextEdit::multiline(&mut text).rows(3)
                 } else {
-                    render(ui, &mut String::new(), style, options);
-                }
+                    TextEdit::singleline(&mut text)
+                };
+                ui.add(edit.style(outline_md(&theme)).invalid(true));
             });
             output.textures_delta.clear();
             let painted = output
@@ -959,8 +760,10 @@ mod tests {
         let theme =
             crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
                 .unwrap();
-        let style = Style::new_outline_md(&theme.light).width(Some(200.0));
-        let password = Options::default().input_type(InputType::Password);
+        let style = TextEditStyle {
+            width: Some(200.0),
+            ..outline_md(&theme)
+        };
         let (mut secret, mut next) = (String::new(), String::new());
         let tab = || Event::Key {
             key: Key::Tab,
@@ -978,8 +781,12 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let a = render(ui, &mut secret, style.clone(), password);
-                    let b = render(ui, &mut next, style.clone(), Options::default());
+                    let a = ui.add(
+                        TextEdit::singleline(&mut secret)
+                            .style(style)
+                            .password(true),
+                    );
+                    let b = ui.add(TextEdit::singleline(&mut next).style(style));
                     if focus_password {
                         a.request_focus();
                     }
@@ -1036,17 +843,18 @@ mod tests {
             .join("\n");
         // Returns (frame rect, editor rect).
         let frame = |ctx: &egui::Context, events, max_rows, text: &mut String, focus| {
-            let style = Style::new_outline_md(&theme.light)
-                .width(Some(200.0))
-                .max_rows(max_rows);
+            let style = TextEditStyle {
+                width: Some(200.0),
+                max_rows,
+                ..outline_md(&theme)
+            };
             let mut rects = None;
             let input = egui::RawInput {
                 events,
                 ..Default::default()
             };
             ctx.run_ui(input, |ui| {
-                let scope =
-                    ui.scope(|ui| render_multiline(ui, text, 2, style.clone(), Options::default()));
+                let scope = ui.scope(|ui| ui.add(TextEdit::multiline(text).rows(2).style(style)));
                 if focus {
                     scope.inner.request_focus();
                 }
@@ -1056,7 +864,7 @@ mod tests {
             .clear();
             rects.unwrap()
         };
-        let row = Style::new_outline_md(&theme.light).text_size;
+        let row = outline_md(&theme).text_size;
 
         let ctx = egui::Context::default();
         let (unbounded, _) = frame(&ctx, vec![], None, &mut text, false);
@@ -1101,7 +909,10 @@ mod tests {
         let theme =
             crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
                 .unwrap();
-        let style = Style::new_outline_md(&theme.light).max_rows(Some(12));
+        let style = TextEditStyle {
+            max_rows: Some(12),
+            ..outline_md(&theme)
+        };
         let row = style.text_size;
         let mut text = (1..=10)
             .map(|i| format!("line {i}"))
@@ -1129,13 +940,7 @@ mod tests {
                         // Measure the visible frame, not the scrolled text inside it.
                         height = columns[0]
                             .scope(|ui| {
-                                render_multiline(
-                                    ui,
-                                    &mut text,
-                                    10,
-                                    style.clone(),
-                                    Options::default(),
-                                )
+                                ui.add(TextEdit::multiline(&mut text).rows(10).style(style))
                             })
                             .response
                             .rect

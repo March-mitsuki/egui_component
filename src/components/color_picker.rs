@@ -1,7 +1,7 @@
 //! A themed swatch with an HSV color plane and HEX/RGB(A) editors.
 use crate::{
     components::{button, text, text_edit},
-    theme::{ButtonSize, ButtonVariant, Theme},
+    theme::{ButtonSize, ButtonVariant, TextEditSize, TextEditVariant, Theme},
 };
 use egui::{
     Color32, ColorImage, CornerRadius, Id, Pos2, Rect, Response, Sense, Stroke, StrokeKind,
@@ -480,13 +480,18 @@ fn picker_ui(ui: &mut Ui, state: &mut Editor, theme: &Theme, options: &Options<'
                     / count as f32;
                 for i in 0..count {
                     ui.push_id(i, |ui| {
-                        let response = text_edit::render(
-                            ui,
-                            &mut state.drafts[i],
-                            text_edit::Style::new_outline_sm(theme)
-                                .padding_x(5.0)
-                                .width(Some(width)),
-                            Default::default(),
+                        let style = text_edit::TextEditStyle {
+                            padding_x: 5.0,
+                            width: Some(width),
+                            ..text_edit::TextEditStyle::of(
+                                theme,
+                                TextEditVariant::Outline,
+                                None,
+                                TextEditSize::Sm,
+                            )
+                        };
+                        let response = ui.add(
+                            text_edit::TextEdit::singleline(&mut state.drafts[i]).style(style),
                         );
                         let response = response.on_hover_text(if state.hex_mode {
                             "HEX"

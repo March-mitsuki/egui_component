@@ -195,14 +195,7 @@ mod tests {
                 |ui| {
                     let r = Field::new("Name")
                         .style(FieldStyle::of(&theme))
-                        .show(ui, |ui| {
-                            text_edit::render(
-                                ui,
-                                text,
-                                text_edit::Style::new_outline_md(&theme),
-                                Default::default(),
-                            )
-                        });
+                        .show(ui, |ui| ui.add(text_edit::TextEdit::singleline(text)));
                     *focused = r.inner.has_focus();
                     rects.0 = r.response.rect.with_max_x(r.response.rect.left() + 20.0);
                     let r = Field::new("Notify")
@@ -282,14 +275,7 @@ mod tests {
                 |ui| {
                     let r = Field::new("Name")
                         .style(FieldStyle::of(&theme))
-                        .show(ui, |ui| {
-                            text_edit::render(
-                                ui,
-                                &mut text,
-                                text_edit::Style::new_outline_md(&theme),
-                                Default::default(),
-                            )
-                        });
+                        .show(ui, |ui| ui.add(text_edit::TextEdit::singleline(&mut text)));
                     *label = r.response.rect.with_max_x(r.response.rect.left() + 20.0);
                     crate::toast::renderer(ui, &theme);
                     *focused = r.inner.has_focus();
@@ -332,23 +318,11 @@ mod tests {
                 |ui| {
                     let a = Field::new("First")
                         .style(FieldStyle::of(&theme))
-                        .show(ui, |ui| {
-                            text_edit::render(
-                                ui,
-                                &mut first,
-                                text_edit::Style::new_outline_md(&theme),
-                                Default::default(),
-                            )
-                        });
+                        .show(ui, |ui| ui.add(text_edit::TextEdit::singleline(&mut first)));
                     let b = Field::new("Second")
                         .style(FieldStyle::of(&theme))
                         .show(ui, |ui| {
-                            text_edit::render(
-                                ui,
-                                &mut second,
-                                text_edit::Style::new_outline_md(&theme),
-                                Default::default(),
-                            )
+                            ui.add(text_edit::TextEdit::singleline(&mut second))
                         });
                     if pass == 0 {
                         a.inner.request_focus();

@@ -370,12 +370,7 @@ fn field_label_names_its_control_and_form_errors_describe_it() {
                     super::field::Field::new("Email")
                         .style(super::field::FieldStyle::of(&theme))
                         .show(ui, |ui| {
-                            super::text_edit::render(
-                                ui,
-                                value,
-                                super::text_edit::Style::new_outline_md(&theme),
-                                Default::default(),
-                            )
+                            ui.add(super::text_edit::TextEdit::singleline(value))
                         })
                         .inner
                 },
@@ -821,23 +816,15 @@ fn aria_label_names_inputs_without_a_visible_label() {
             project,
             |_| {},
         );
-        let search = text_edit::Options::default()
-            .placeholder("Type to search")
-            .aria_label("Search");
-        text_edit::render(
-            ui,
-            &mut query,
-            text_edit::Style::new_outline_md(&theme),
-            search,
+        ui.add(
+            text_edit::TextEdit::singleline(&mut query)
+                .placeholder("Type to search")
+                .aria_label("Search"),
         );
-        let notes = text_edit::Options::default()
-            .aria_label("Notes")
-            .multiline(3);
-        text_edit::render(
-            ui,
-            &mut note,
-            text_edit::Style::new_outline_md(&theme),
-            notes,
+        ui.add(
+            text_edit::TextEdit::multiline(&mut note)
+                .rows(3)
+                .aria_label("Notes"),
         );
     });
     let named = |role: Role| -> std::collections::BTreeSet<_> {
@@ -874,10 +861,12 @@ fn is_invalid_marks_inputs_invalid() {
     let theme = theme();
     let (mut single, mut multi) = (String::new(), String::new());
     let nodes = nodes(&ctx, |ui| {
-        let invalid = text_edit::Options::default().is_invalid(true);
-        let style = text_edit::Style::new_outline_md(&theme);
-        text_edit::render(ui, &mut single, style.clone(), invalid);
-        text_edit::render(ui, &mut multi, style, invalid.multiline(3));
+        ui.add(text_edit::TextEdit::singleline(&mut single).invalid(true));
+        ui.add(
+            text_edit::TextEdit::multiline(&mut multi)
+                .rows(3)
+                .invalid(true),
+        );
         select::render(
             ui,
             egui::Id::unique("project"),
@@ -887,12 +876,7 @@ fn is_invalid_marks_inputs_invalid() {
             |_| {},
         );
         // A valid input is not marked.
-        text_edit::render(
-            ui,
-            &mut String::new(),
-            text_edit::Style::new_outline_md(&theme),
-            text_edit::Options::default().aria_label("Valid"),
-        );
+        ui.add(text_edit::TextEdit::singleline(&mut String::new()).aria_label("Valid"));
     });
     let invalid = |n: &Node| n.invalid() == Some(egui::accesskit::Invalid::True);
     for role in [Role::TextInput, Role::MultilineTextInput, Role::ComboBox] {

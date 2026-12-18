@@ -328,8 +328,8 @@ pub(super) static SEGMENTED_CONTROL: LazyLock<Schema<SegmentedControlStyle>> =
             .length("track_padding", |s| &mut s.track_padding)
             .length("gap", |s| &mut s.gap)
     });
-pub(super) static TEXT_EDIT: LazyLock<Schema<text_edit::Style>> = LazyLock::new(|| {
-    Schema::<text_edit::Style>::new()
+pub(super) static TEXT_EDIT: LazyLock<Schema<text_edit::TextEditStyle>> = LazyLock::new(|| {
+    Schema::<text_edit::TextEditStyle>::new()
         .length("padding_x", |s| &mut s.padding_x)
         .length("height", |s| &mut s.height)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)

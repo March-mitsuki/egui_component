@@ -12,12 +12,20 @@ use crate::theme::{
     self, AvatarSize, ButtonSize, ButtonVariant, SetColor, TextEditSize, TextEditVariant, Theme,
 };
 use crate::{
-    components::{drawer::Side, field::FieldDirection, select::SelectSize, text_edit::InputType},
+    components::{drawer::Side, field::FieldDirection, select::SelectSize},
     font::weight::FontWeight,
 };
 use egui::Color32;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+
+/// `<text_edit type>`: `password` hides the text behind a show/hide toggle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::ecml) enum InputType {
+    #[default]
+    Text,
+    Password,
+}
 
 mod attrs;
 mod compiler;

@@ -294,7 +294,7 @@ impl FormUi {
     /// Render a field, then validate its updated value. Validation runs each pass;
     /// messages appear after focus loss or a submit attempt. `render` receives
     /// whether the field shows its error, to draw the control invalid, for example
-    /// with `text_edit::Options::is_invalid`. Pressing Enter in a
+    /// with `TextEdit::invalid`. Pressing Enter in a
     /// single-line input requests submission unless disabled with
     /// [`Form::submit_on_enter`]. Keys must be unique
     /// within a form. Hidden/unregistered fields do not participate in validation.
