@@ -11,7 +11,7 @@ use crate::{
         avatar, badge, button, checkbox, field, icon, icon_button, link, navigation, progress,
         segmented_control, select, slider, switch, text, text_edit, tooltip,
     },
-    theme::Theme,
+    theme::{CheckboxSize, SwitchSize, Theme},
 };
 
 pub(super) fn text<S: 'static>(
@@ -729,13 +729,14 @@ pub(super) fn slider<S: 'static>(
             ),
         });
     }
-    let mut style = slider::Style::new(theme);
+    let mut style = slider::SliderStyle::of(theme);
     if let Some(width) = width {
-        style = style.width(rt.float(access, width));
+        style.width = rt.float(access, width);
     }
     let style = rt.style(access, theme, style, &style::SLIDER, &node.style);
     let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let mut options = slider::Options::default().disabled(rt.boolean(access, disabled));
+    let disabled = rt.boolean(access, disabled);
+    let mut slider = slider::Slider::new(&mut value, lo..=hi).style(style);
     if let Some(step) = step {
         let step = rt.float(access, step);
         if step == 0.0 && rt.runtime_error.is_none() {
@@ -749,11 +750,13 @@ pub(super) fn slider<S: 'static>(
             });
         }
         if step > 0.0 {
-            options = options.step(step);
+            slider = slider.step(step);
         }
     }
-    options.aria_label = aria_label.as_deref();
-    let response = slider::render(ui, &mut value, lo..=hi, style, options);
+    if let Some(label) = aria_label {
+        slider = slider.aria_label(label);
+    }
+    let response = ui.add_enabled(!disabled, slider);
     if response.changed() {
         rt.write(access, *model, Value::F32(value));
     }
@@ -779,21 +782,19 @@ pub(super) fn switch<S: 'static>(
     let Value::Bool(mut value) = rt.get(access, *model) else {
         unreachable!()
     };
-    let color = color
-        .as_ref()
-        .map_or(theme.colors.primary, |c| *(rt.value(access, c).0)(theme));
-    let style = match rt.value(access, size) {
-        "sm" => switch::Style::new_sm_color(theme, color),
-        "lg" => switch::Style::new_lg_color(theme, color),
-        _ => switch::Style::new_md_color(theme, color),
+    let color = color.as_ref().map(|c| *(rt.value(access, c).0)(theme));
+    let size = match rt.value(access, size) {
+        "sm" => SwitchSize::Sm,
+        "lg" => SwitchSize::Lg,
+        _ => SwitchSize::Md,
     };
+    let style = switch::SwitchStyle::of(theme, size, color);
     let style = rt.style(access, theme, style, &style::SWITCH, &node.style);
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let options = switch::Options {
-        disabled: rt.boolean(access, disabled),
-        aria_label: aria_label.as_deref(),
-    };
-    let response = switch::render(ui, &mut value, style, options);
+    let mut switch = switch::Switch::new(&mut value).style(style);
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        switch = switch.aria_label(label);
+    }
+    let response = ui.add_enabled(!rt.boolean(access, disabled), switch);
     if response.changed() {
         rt.write(access, *model, Value::Bool(value));
     }
@@ -822,29 +823,26 @@ pub(super) fn checkbox<S: 'static>(
     let Value::Bool(mut value) = rt.get(access, *model) else {
         unreachable!()
     };
-    let color = color
-        .as_ref()
-        .map_or(theme.colors.primary, |c| *(rt.value(access, c).0)(theme));
-    let mut style = match rt.value(access, size) {
-        "sm" => checkbox::Style::new_sm_color(theme, color),
-        "lg" => checkbox::Style::new_lg_color(theme, color),
-        _ => checkbox::Style::new_md_color(theme, color),
+    let color = color.as_ref().map(|c| *(rt.value(access, c).0)(theme));
+    let size = match rt.value(access, size) {
+        "sm" => CheckboxSize::Sm,
+        "lg" => CheckboxSize::Lg,
+        _ => CheckboxSize::Md,
     };
+    let mut style = checkbox::CheckboxStyle::of(theme, size, color);
     let base = std::mem::replace(
         &mut style.label_style,
         text::TextStyle::of(theme, text::TextVariant::Body),
     );
     style.label_style = rt.text_style(access, theme, base, label_style);
     let style = rt.style(access, theme, style, &style::CHECKBOX, &node.style);
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let label = rt.text(access, label);
-    let options = checkbox::Options {
-        disabled: rt.boolean(access, disabled),
-        indeterminate: rt.boolean(access, indeterminate),
-        label: Some(label.as_str()).filter(|label| !label.is_empty()),
-        aria_label: aria_label.as_deref(),
-    };
-    let response = checkbox::render(ui, &mut value, style, options);
+    let mut checkbox = checkbox::Checkbox::new(&mut value, rt.text(access, label))
+        .style(style)
+        .indeterminate(rt.boolean(access, indeterminate));
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        checkbox = checkbox.aria_label(label);
+    }
+    let response = ui.add_enabled(!rt.boolean(access, disabled), checkbox);
     if response.changed() {
         rt.write(access, *model, Value::Bool(value));
     }

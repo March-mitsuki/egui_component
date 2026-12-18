@@ -40,7 +40,7 @@ fn controls_expose_roles_names_and_states() {
     let nodes = nodes(&ctx, |ui| {
         ui.add(button::Button::new("Save"));
         ui.add(icon_button::IconButton::new(ICONS.close.clone(), "Close"));
-        switch::render(ui, &mut on, switch::Style::new(&theme), Default::default());
+        ui.add(switch::Switch::new(&mut on).style(switch_style(&theme)));
         select::render(
             ui,
             egui::Id::unique("fruit"),
@@ -652,12 +652,10 @@ fn disclosure_popup_and_value_states_are_exposed() {
                 ..Default::default()
             },
         );
-        slider::render(
-            ui,
-            &mut value,
-            0.0..=10.0,
-            slider::Style::new(&theme),
-            slider::Options::default().step(1.0),
+        ui.add(
+            slider::Slider::new(&mut value, 0.0..=10.0)
+                .style(slider::SliderStyle::of(&theme))
+                .step(1.0),
         );
     });
     let accordion = nodes
@@ -698,19 +696,15 @@ fn arrow_keys_on_a_slider_do_not_move_focus() {
             },
             |ui| {
                 ui.horizontal(|ui| {
-                    let r = slider::render(
-                        ui,
-                        &mut a,
-                        0.0..=10.0,
-                        slider::Style::new(&theme),
-                        slider::Options::default().step(1.0),
+                    let r = ui.add(
+                        slider::Slider::new(&mut a, 0.0..=10.0)
+                            .style(slider::SliderStyle::of(&theme))
+                            .step(1.0),
                     );
-                    slider::render(
-                        ui,
-                        &mut b,
-                        0.0..=10.0,
-                        slider::Style::new(&theme),
-                        slider::Options::default().step(1.0),
+                    ui.add(
+                        slider::Slider::new(&mut b, 0.0..=10.0)
+                            .style(slider::SliderStyle::of(&theme))
+                            .step(1.0),
                     );
                     if focus {
                         r.request_focus();
@@ -769,17 +763,22 @@ fn aria_label_replaces_the_visible_name() {
     let nodes = nodes(&ctx, |ui| {
         ui.add(button::Button::new("Delete").aria_label("Delete Buy milk"));
         ui.add(button::Button::new("Edit"));
-        let named = |label| checkbox::Options::default().aria_label(label);
-        checkbox::render(
-            ui,
-            &mut done,
-            checkbox::Style::new(&theme),
-            named("Buy milk"),
+        let style = checkbox::CheckboxStyle::of(&theme, crate::theme::CheckboxSize::Md, None);
+        ui.add(
+            checkbox::Checkbox::without_text(&mut done)
+                .style(style.clone())
+                .aria_label("Buy milk"),
         );
-        let all = named("Mark all as complete").label("All");
-        checkbox::render(ui, &mut done, checkbox::Style::new(&theme), all);
-        let dark = switch::Options::default().aria_label("Dark mode");
-        switch::render(ui, &mut on, switch::Style::new(&theme), dark);
+        ui.add(
+            checkbox::Checkbox::new(&mut done, "All")
+                .style(style)
+                .aria_label("Mark all as complete"),
+        );
+        ui.add(
+            switch::Switch::new(&mut on)
+                .style(switch_style(&theme))
+                .aria_label("Dark mode"),
+        );
     });
     // AccessKit's update lists nodes in no fixed order.
     let name_of = |role: Role| -> std::collections::BTreeSet<_> {
@@ -808,13 +807,10 @@ fn aria_label_names_inputs_without_a_visible_label() {
     let theme = theme();
     let (mut volume, mut query, mut note) = (0.5, String::new(), String::new());
     let nodes = nodes(&ctx, |ui| {
-        let volume_label = slider::Options::default().aria_label("Volume");
-        slider::render(
-            ui,
-            &mut volume,
-            0.0..=1.0,
-            slider::Style::new(&theme),
-            volume_label,
+        ui.add(
+            slider::Slider::new(&mut volume, 0.0..=1.0)
+                .style(slider::SliderStyle::of(&theme))
+                .aria_label("Volume"),
         );
         let project = select::Options::default().aria_label("Project");
         select::render(
@@ -907,4 +903,8 @@ fn is_invalid_marks_inputs_invalid() {
     }
     let valid = nodes.iter().find(|n| n.label() == Some("Valid")).unwrap();
     assert_eq!(valid.invalid(), None);
+}
+
+fn switch_style(theme: &crate::theme::Theme) -> switch::SwitchStyle {
+    switch::SwitchStyle::of(theme, crate::theme::SwitchSize::Md, None)
 }

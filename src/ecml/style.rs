@@ -377,29 +377,29 @@ pub(super) static PROGRESS: LazyLock<Schema<progress::ProgressStyle>> = LazyLock
         .color("track_fill", |s| &mut s.track_fill)
         .color("fill", |s| &mut s.fill)
 });
-pub(super) static SLIDER: LazyLock<Schema<slider::Style>> = LazyLock::new(|| {
-    Schema::<slider::Style>::new()
+pub(super) static SLIDER: LazyLock<Schema<slider::SliderStyle>> = LazyLock::new(|| {
+    Schema::<slider::SliderStyle>::new()
         .length("height", |s| &mut s.height)
         .length("track_height", |s| &mut s.track_height)
         .length("thumb_radius", |s| &mut s.thumb_radius)
-        .color("track_color", |s| &mut s.track_color)
-        .color("fill_color", |s| &mut s.fill_color)
-        .color("thumb_color", |s| &mut s.thumb_color)
+        .color("track_fill", |s| &mut s.track_fill)
+        .color("fill", |s| &mut s.fill)
+        .color("thumb_fill", |s| &mut s.thumb_fill)
         .nested("thumb_stroke", |s| &mut s.thumb_stroke, &STROKE)
 });
-pub(super) static SWITCH: LazyLock<Schema<switch::Style>> = LazyLock::new(|| {
-    Schema::<switch::Style>::new()
+pub(super) static SWITCH: LazyLock<Schema<switch::SwitchStyle>> = LazyLock::new(|| {
+    Schema::<switch::SwitchStyle>::new()
         .length("height", |s| &mut s.height)
         .length("width", |s| &mut s.width)
-        .color("on_bg", |s| &mut s.on_bg)
-        .color("off_bg", |s| &mut s.off_bg)
+        .color("on_fill", |s| &mut s.on_fill)
+        .color("off_fill", |s| &mut s.off_fill)
         .color("knob_color", |s| &mut s.knob_color)
 });
-pub(super) static CHECKBOX: LazyLock<Schema<checkbox::Style>> = LazyLock::new(|| {
-    Schema::<checkbox::Style>::new()
+pub(super) static CHECKBOX: LazyLock<Schema<checkbox::CheckboxStyle>> = LazyLock::new(|| {
+    Schema::<checkbox::CheckboxStyle>::new()
         .length("box_size", |s| &mut s.box_size)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
-        .color("checked_bg", |s| &mut s.checked_bg)
+        .color("checked_fill", |s| &mut s.checked_fill)
         .color("border_color", |s| &mut s.border_color)
         .color("check_color", |s| &mut s.check_color)
         .length("gap", |s| &mut s.gap)
@@ -470,7 +470,7 @@ mod tests {
         let fields = style_fields("switch");
         let names: Vec<&str> = fields.iter().map(|(n, _)| *n).collect();
         assert_eq!(names, style_attributes("switch"));
-        assert!(fields.contains(&("on_bg", "color")));
+        assert!(fields.contains(&("on_fill", "color")));
         assert!(fields.contains(&("height", "length")));
         assert!(style_fields("template").is_empty());
     }

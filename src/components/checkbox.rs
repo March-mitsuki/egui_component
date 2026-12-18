@@ -5,20 +5,21 @@
 //! a `bool`, and clicking an indeterminate checkbox checks it.
 use egui::{
     Color32, CornerRadius, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, TextWrapMode, Ui,
-    WidgetInfo, pos2, vec2,
+    Widget, WidgetInfo, pos2, vec2,
 };
 
 use super::focus;
 use super::text;
-use crate::theme::{Color, Theme};
+use crate::theme::{CheckboxSize, Color, FocusRing, Theme};
 
-#[derive(Clone)]
-pub struct Style {
+/// How a [`Checkbox`] looks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckboxStyle {
     /// Side length of the box.
     pub box_size: f32,
     pub corner_radius: CornerRadius,
     /// Fill of a checked or indeterminate box.
-    pub checked_bg: Color32,
+    pub checked_fill: Color32,
     /// Border of an unchecked box.
     pub border_color: Color32,
     /// Check mark and indeterminate dash.
@@ -26,15 +27,26 @@ pub struct Style {
     pub label_style: text::TextStyle,
     /// Space between the box and its label.
     pub gap: f32,
-    pub focus_ring: crate::theme::FocusRing,
+    pub focus_ring: FocusRing,
 }
+impl CheckboxStyle {
+    /// The theme's checkbox at `size`, filled with `color` when checked; `None` is the
+    /// primary color.
+    pub fn from_theme(ui: &Ui, size: CheckboxSize, color: Option<Color>) -> Self {
+        crate::theme::with_current(ui, |theme| Self::of(theme, size, color))
+    }
 
-impl Style {
-    fn sized(theme: &Theme, color: Color, box_size: f32, radius: u8, text_size: f32) -> Self {
+    pub(crate) fn of(theme: &Theme, size: CheckboxSize, color: Option<Color>) -> Self {
+        let color = color.unwrap_or(theme.colors.primary);
+        let (box_size, radius, text_size) = match size {
+            CheckboxSize::Sm => (14.0, 3, theme.text_size.sm),
+            CheckboxSize::Md => (16.0, 4, theme.text_size.md),
+            CheckboxSize::Lg => (20.0, 5, theme.text_size.lg),
+        };
         Self {
             box_size,
             corner_radius: CornerRadius::same(radius),
-            checked_bg: color.l6,
+            checked_fill: color.l6,
             // Strong enough to show an unchecked box (3:1 on the background).
             border_color: theme.colors.gray.l4,
             check_color: color.foreground,
@@ -46,106 +58,81 @@ impl Style {
             focus_ring: theme.focus_ring,
         }
     }
-
-    pub fn new(theme: &Theme) -> Self {
-        Self::new_md(theme)
-    }
-
-    pub fn new_sm(theme: &Theme) -> Self {
-        Self::new_sm_color(theme, theme.colors.primary)
-    }
-
-    pub fn new_md(theme: &Theme) -> Self {
-        Self::new_md_color(theme, theme.colors.primary)
-    }
-
-    pub fn new_lg(theme: &Theme) -> Self {
-        Self::new_lg_color(theme, theme.colors.primary)
-    }
-
-    pub fn new_sm_color(theme: &Theme, color: Color) -> Self {
-        Self::sized(theme, color, 14.0, 3, theme.text_size.sm)
-    }
-
-    pub fn new_md_color(theme: &Theme, color: Color) -> Self {
-        Self::sized(theme, color, 16.0, 4, theme.text_size.md)
-    }
-
-    pub fn new_lg_color(theme: &Theme, color: Color) -> Self {
-        Self::sized(theme, color, 20.0, 5, theme.text_size.lg)
-    }
-
-    pub fn checked_bg(mut self, color: Color32) -> Self {
-        self.checked_bg = color;
-        self
-    }
-
-    pub fn border_color(mut self, color: Color32) -> Self {
-        self.border_color = color;
-        self
-    }
-
-    pub fn check_color(mut self, color: Color32) -> Self {
-        self.check_color = color;
-        self
-    }
-
-    pub fn label_style(mut self, label_style: text::TextStyle) -> Self {
-        self.label_style = label_style;
-        self
-    }
-
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
-        self
-    }
 }
 
-/// Behavior of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Options<'a> {
-    pub disabled: bool,
-    /// Show a dash instead of a check mark, e.g. for a partially selected
-    /// "select all". Like HTML, it does not change the value; clicking still sets
-    /// `checked` to `true`.
-    pub indeterminate: bool,
-    /// Text drawn after the box. Box and label are one control: clicking either
-    /// toggles it, and it is a single Tab stop. `None` (default) draws only the box.
-    pub label: Option<&'a str>,
-    /// Screen-reader name, like `aria-label`; never drawn. `None` (default) uses the label.
-    pub aria_label: Option<&'a str>,
+/// A checkbox bound to a `bool`, with an optional label after the box. Box and label
+/// are one control: clicking either toggles it, and it is a single Tab stop. Inside a
+/// [`Field`](super::field::Field), clicking the field label toggles it. Disable it with
+/// `ui.add_enabled`.
+///
+/// ```ignore
+/// ui.add(Checkbox::new(&mut agreed, "I agree"));
+/// ```
+#[must_use = "add it with `ui.add(..)`"]
+pub struct Checkbox<'a> {
+    checked: &'a mut bool,
+    label: Option<String>,
+    style: Option<CheckboxStyle>,
+    indeterminate: bool,
+    aria_label: Option<String>,
 }
-impl<'a> Options<'a> {
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
+impl<'a> Checkbox<'a> {
+    pub fn new(checked: &'a mut bool, label: impl Into<String>) -> Self {
+        let label = label.into();
+        Self {
+            label: (!label.is_empty()).then_some(label),
+            ..Self::without_text(checked)
+        }
+    }
+
+    /// Only the box, like `egui::Checkbox::without_text`.
+    pub fn without_text(checked: &'a mut bool) -> Self {
+        Self {
+            checked,
+            label: None,
+            style: None,
+            indeterminate: false,
+            aria_label: None,
+        }
+    }
+
+    /// Defaults to [`CheckboxStyle::from_theme`] at [`CheckboxSize::Md`] in the primary
+    /// color.
+    pub fn style(mut self, style: CheckboxStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
+    /// Show a dash instead of a check mark, e.g. for a partially selected "select all".
+    /// Like HTML, it does not change the value; clicking still checks it.
     pub fn indeterminate(mut self, indeterminate: bool) -> Self {
         self.indeterminate = indeterminate;
         self
     }
 
-    pub fn label(mut self, label: &'a str) -> Self {
-        self.label = Some(label);
-        self
-    }
-
     /// Name the checkbox for screen readers when it has no label, or the label alone is
-    /// unclear, e.g. "Buy milk" for the done box of a todo. Like `aria-label`, it replaces
-    /// the label.
-    pub fn aria_label(mut self, label: &'a str) -> Self {
-        self.aria_label = Some(label);
+    /// unclear, e.g. "Buy milk" for the done box of a todo. Like `aria-label`, it
+    /// replaces the label.
+    pub fn aria_label(mut self, label: impl Into<String>) -> Self {
+        self.aria_label = Some(label.into());
         self
     }
 }
+impl Widget for Checkbox<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let style = self
+            .style
+            .clone()
+            .unwrap_or_else(|| CheckboxStyle::from_theme(ui, CheckboxSize::Md, None));
+        draw(ui, self, &style)
+    }
+}
 
-/// Render the box, followed by [`Options::label`] when it is set. Inside
-/// [`field`](super::field), clicking the field label toggles it.
-pub fn render(ui: &mut Ui, checked: &mut bool, style: Style, options: Options<'_>) -> Response {
-    let label = options.label;
-    // A disabled parent Ui also disables (and dims) the checkbox.
-    let disabled = options.disabled || !ui.is_enabled();
+fn draw(ui: &mut Ui, options: Checkbox<'_>, style: &CheckboxStyle) -> Response {
+    let checked = options.checked;
+    let label = options.label.as_deref();
+    // A disabled Ui, from `ui.add_enabled(false, ..)` or a parent, dims it.
+    let disabled = !ui.is_enabled();
     let galley = label.map(|label| {
         text::rich_text(ui, label, &style.label_style).into_galley(
             ui,
@@ -174,7 +161,7 @@ pub fn render(ui: &mut Ui, checked: &mut bool, style: Style, options: Options<'_
             Role::CheckBox,
             !disabled,
             *checked,
-            options.aria_label.or(label).unwrap_or_default(),
+            options.aria_label.as_deref().or(label).unwrap_or_default(),
         );
         if indeterminate {
             info.selected = None;
@@ -193,20 +180,14 @@ pub fn render(ui: &mut Ui, checked: &mut bool, style: Style, options: Options<'_
         *checked,
         indeterminate,
         disabled,
-        &style,
+        style,
     );
     if let Some(galley) = galley {
         let pos = pos2(
             box_rect.right() + style.gap,
             rect.center().y - galley.size().y / 2.0,
         );
-        if disabled {
-            let color = style.label_style.color.gamma_multiply(0.5);
-            ui.painter()
-                .galley_with_override_text_color(pos, galley, color);
-        } else {
-            ui.painter().galley(pos, galley, style.label_style.color);
-        }
+        ui.painter().galley(pos, galley, style.label_style.color);
     }
 
     focus::ring(
@@ -230,20 +211,21 @@ fn paint_box(
     checked: bool,
     indeterminate: bool,
     disabled: bool,
-    style: &Style,
+    style: &CheckboxStyle,
 ) {
     let on = checked || indeterminate;
     let t = ui.ctx().animate_bool_with_time(response.id, on, 0.12);
-    let alpha = if disabled { 0.4 } else { 1.0 };
+    // A disabled Ui already fades what it paints.
+    let alpha = 1.0;
     let radius = style.corner_radius;
     let painter = ui.painter();
 
-    let fill = style.checked_bg.gamma_multiply(t * alpha);
+    let fill = style.checked_fill.gamma_multiply(t * alpha);
     let mut border = style.border_color;
     if response.hovered() && !disabled {
-        border = style.checked_bg;
+        border = style.checked_fill;
     }
-    let border = lerp_color(border, style.checked_bg, t).gamma_multiply(alpha);
+    let border = lerp_color(border, style.checked_fill, t).gamma_multiply(alpha);
     painter.rect(
         rect,
         radius,
@@ -314,7 +296,7 @@ mod tests {
         ctx: &egui::Context,
         events: Vec<Event>,
         checked: &mut bool,
-        style: &(Style, Options<'static>),
+        style: &(bool, bool),
     ) -> Response {
         let mut out = None;
         ctx.run_ui(
@@ -323,12 +305,11 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                out = Some(render(
-                    ui,
-                    checked,
-                    style.0.clone(),
-                    style.1.label("Accept"),
-                ))
+                let (enabled, indeterminate) = *style;
+                let checkbox = Checkbox::new(checked, "Accept")
+                    .style(CheckboxStyle::of(&theme(), CheckboxSize::Md, None))
+                    .indeterminate(indeterminate);
+                out = Some(ui.add_enabled(enabled, checkbox))
             },
         )
         .textures_delta
@@ -339,7 +320,7 @@ mod tests {
     #[test]
     fn clicking_box_or_label_toggles() {
         let ctx = egui::Context::default();
-        let style = (Style::new(&theme()), Options::default());
+        let style = (true, false);
         let mut checked = false;
         let r = pass(&ctx, vec![], &mut checked, &style);
         let (box_pos, label_pos) = (
@@ -359,7 +340,7 @@ mod tests {
     #[test]
     fn space_toggles_but_enter_does_not() {
         let ctx = egui::Context::default();
-        let style = (Style::new(&theme()), Options::default());
+        let style = (true, false);
         let mut checked = false;
         pass(&ctx, vec![], &mut checked, &style).request_focus();
         pass(&ctx, vec![], &mut checked, &style);
@@ -372,16 +353,15 @@ mod tests {
     #[test]
     fn disabled_ignores_input_and_indeterminate_click_checks() {
         let ctx = egui::Context::default();
-        let theme = theme();
         let mut checked = false;
-        let disabled = (Style::new(&theme), Options::default().disabled(true));
+        let disabled = (false, false);
         let r = pass(&ctx, vec![], &mut checked, &disabled);
         for events in click(r.rect.center()) {
             pass(&ctx, events, &mut checked, &disabled);
         }
         assert!(!checked);
 
-        let mixed = (Style::new(&theme), Options::default().indeterminate(true));
+        let mixed = (true, true);
         let r = pass(&ctx, vec![], &mut checked, &mixed);
         for events in click(r.rect.center()) {
             pass(&ctx, events, &mut checked, &mixed);
@@ -405,7 +385,11 @@ mod tests {
                     let r = field::Field::new("Subscribe")
                         .style(field::FieldStyle::of(&theme))
                         .show(ui, |ui| {
-                            render(ui, checked, Style::new(&theme), Options::default())
+                            ui.add(Checkbox::without_text(checked).style(CheckboxStyle::of(
+                                &theme,
+                                CheckboxSize::Md,
+                                None,
+                            )))
                         });
                     label_pos = pos2(r.response.rect.left() + 10.0, r.response.rect.center().y);
                 },

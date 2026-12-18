@@ -3,132 +3,99 @@
 //! Space toggles a focused switch; Enter does not, matching checkbox, so Enter
 //! stays free for form submission.
 use super::focus;
-use egui::{Color32, CornerRadius, Response, Sense, Stroke, StrokeKind, Ui, emath::GuiRounding};
+use egui::{
+    Color32, CornerRadius, Response, Sense, Stroke, StrokeKind, Ui, Widget, emath::GuiRounding,
+};
 
-use crate::theme::{Color, Theme};
+use crate::theme::{Color, FocusRing, SwitchSize, Theme};
 
-#[derive(Clone)]
-pub struct Style {
-    pub focus_ring: crate::theme::FocusRing,
-    pub height: f32,
+/// How a [`Switch`] looks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SwitchStyle {
     pub width: f32,
-    pub on_bg: Color32,
-    pub off_bg: Color32,
+    pub height: f32,
+    /// The track while on.
+    pub on_fill: Color32,
+    /// The track while off.
+    pub off_fill: Color32,
     pub knob_color: Color32,
+    pub focus_ring: FocusRing,
 }
-
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
-        Self {
-            height: 18.0,
-            width: 32.0,
-            on_bg: theme.colors.primary.l6,
-            off_bg: super::utils::control_border(theme),
-            knob_color: theme.colors.primary.foreground,
-            focus_ring: theme.focus_ring,
-        }
+impl SwitchStyle {
+    /// The theme's switch at `size`, filled with `color` while on; `None` is the
+    /// primary color.
+    pub fn from_theme(ui: &Ui, size: SwitchSize, color: Option<Color>) -> Self {
+        crate::theme::with_current(ui, |theme| Self::of(theme, size, color))
     }
 
-    pub fn new_sm(theme: &Theme) -> Self {
+    pub(crate) fn of(theme: &Theme, size: SwitchSize, color: Option<Color>) -> Self {
+        let color = color.unwrap_or(theme.colors.primary);
+        let (width, height) = match size {
+            SwitchSize::Sm => (24.0, 14.0),
+            SwitchSize::Md => (32.0, 18.0),
+            SwitchSize::Lg => (40.0, 22.0),
+        };
         Self {
-            height: 14.0,
-            width: 24.0,
-            on_bg: theme.colors.primary.l6,
-            off_bg: super::utils::control_border(theme),
-            knob_color: theme.colors.primary.foreground,
-            focus_ring: theme.focus_ring,
-        }
-    }
-
-    pub fn new_md(theme: &Theme) -> Self {
-        Self::new(theme)
-    }
-
-    pub fn new_lg(theme: &Theme) -> Self {
-        Self {
-            height: 22.0,
-            width: 40.0,
-            on_bg: theme.colors.primary.l6,
-            off_bg: super::utils::control_border(theme),
-            knob_color: theme.colors.primary.foreground,
-            focus_ring: theme.focus_ring,
-        }
-    }
-
-    pub fn new_sm_color(theme: &Theme, color: Color) -> Self {
-        Self {
-            height: 14.0,
-            width: 24.0,
-            on_bg: color.l6,
-            off_bg: super::utils::control_border(theme),
+            width,
+            height,
+            on_fill: color.l6,
+            off_fill: super::utils::control_border(theme),
             knob_color: color.foreground,
             focus_ring: theme.focus_ring,
         }
     }
+}
 
-    pub fn new_md_color(theme: &Theme, color: Color) -> Self {
+/// An on/off switch bound to a `bool`. It draws no text, so give it an
+/// [`Switch::aria_label`] unless a [`Field`](super::field::Field) label names it.
+/// Disable it with `ui.add_enabled`.
+///
+/// ```ignore
+/// ui.add(Switch::new(&mut dark_mode).aria_label("Dark mode"));
+/// ```
+#[must_use = "add it with `ui.add(..)`"]
+pub struct Switch<'a> {
+    on: &'a mut bool,
+    style: Option<SwitchStyle>,
+    aria_label: Option<String>,
+}
+impl<'a> Switch<'a> {
+    pub fn new(on: &'a mut bool) -> Self {
         Self {
-            height: 18.0,
-            width: 32.0,
-            on_bg: color.l6,
-            off_bg: super::utils::control_border(theme),
-            knob_color: color.foreground,
-            focus_ring: theme.focus_ring,
+            on,
+            style: None,
+            aria_label: None,
         }
     }
 
-    pub fn new_lg_color(theme: &Theme, color: Color) -> Self {
-        Self {
-            height: 22.0,
-            width: 40.0,
-            on_bg: color.l6,
-            off_bg: super::utils::control_border(theme),
-            knob_color: color.foreground,
-            focus_ring: theme.focus_ring,
-        }
-    }
-
-    pub fn on_bg(mut self, color: Color32) -> Self {
-        self.on_bg = color;
+    /// Defaults to [`SwitchStyle::from_theme`] at [`SwitchSize::Md`] in the primary
+    /// color.
+    pub fn style(mut self, style: SwitchStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
-    pub fn off_bg(mut self, color: Color32) -> Self {
-        self.off_bg = color;
-        self
-    }
-
-    pub fn knob_color(mut self, color: Color32) -> Self {
-        self.knob_color = color;
+    /// Screen-reader name, like `aria-label`, e.g. "Dark mode"; never drawn.
+    pub fn aria_label(mut self, label: impl Into<String>) -> Self {
+        self.aria_label = Some(label.into());
         self
     }
 }
-
-/// Behavior of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Options<'a> {
-    pub disabled: bool,
-    /// Screen-reader name, like `aria-label`; never drawn. `None` (default) leaves the
-    /// switch unnamed, or named by its [`field`](super::field) label.
-    pub aria_label: Option<&'a str>,
-}
-impl<'a> Options<'a> {
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-
-    /// Name the switch for screen readers, e.g. "Dark mode". A switch draws no text,
-    /// so give it a name unless a [`field`](super::field) label names it.
-    pub fn aria_label(mut self, label: &'a str) -> Self {
-        self.aria_label = Some(label);
-        self
+impl Widget for Switch<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let style = self
+            .style
+            .unwrap_or_else(|| SwitchStyle::from_theme(ui, SwitchSize::Md, None));
+        draw(ui, self, &style)
     }
 }
 
-pub fn render(ui: &mut Ui, on: &mut bool, style: Style, options: Options<'_>) -> Response {
+fn draw(ui: &mut Ui, switch: Switch<'_>, style: &SwitchStyle) -> Response {
+    let on = switch.on;
+    // A disabled Ui, from `ui.add_enabled(false, ..)` or a parent, fades what it paints.
+    let disabled = !ui.is_enabled();
     let size = egui::vec2(style.width, style.height);
-    let sense = if options.disabled {
+    let sense = if disabled {
         Sense::hover()
     } else {
         Sense::click()
@@ -139,35 +106,26 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style, options: Options<'_>) ->
     // track's center. Round here so both use the same rect.
     let rect = rect.round_to_pixels(ui.pixels_per_point());
 
-    if super::activation::toggle_requested(ui, &response) && !options.disabled {
+    if super::activation::toggle_requested(ui, &response) && !disabled {
         *on = !*on;
         response.mark_changed();
     }
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::Role::Switch,
-            !options.disabled && ui.is_enabled(),
+            !disabled,
             *on,
-            options.aria_label.unwrap_or_default(),
+            switch.aria_label.as_deref().unwrap_or_default(),
         )
     });
 
     // Smooth transition animations
     let animation_factor = ui.ctx().animate_bool_with_time(response.id, *on, 0.15);
 
-    let active_fill = style.on_bg;
-    let inactive_bg = style.off_bg;
-
-    // Background color (disabled has opacity adjustment)
-    let fill_color = if options.disabled {
-        let base = if *on { active_fill } else { inactive_bg };
-        base.gamma_multiply(0.4)
-    } else {
-        let active_rgba = egui::Rgba::from(active_fill);
-        let inactive_rgba = egui::Rgba::from(inactive_bg);
-        let mixed_rgba = inactive_rgba * (1.0 - animation_factor) + active_rgba * animation_factor;
-        Color32::from(mixed_rgba)
-    };
+    let active_rgba = egui::Rgba::from(style.on_fill);
+    let inactive_rgba = egui::Rgba::from(style.off_fill);
+    let fill_color =
+        Color32::from(inactive_rgba * (1.0 - animation_factor) + active_rgba * animation_factor);
 
     // Draw track
     let corner_radius = CornerRadius::same((rect.height() / 2.0).round() as u8);
@@ -187,14 +145,10 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style, options: Options<'_>) ->
     let knob_center_x = x_start + (x_end - x_start) * animation_factor;
     let knob_center = egui::pos2(knob_center_x, rect.center().y);
 
-    let knob_color = if options.disabled {
-        style.knob_color.gamma_multiply(0.6)
-    } else {
-        style.knob_color
-    };
+    let knob_color = style.knob_color;
 
     // Knob shadow
-    if !options.disabled {
+    if !disabled {
         let shadow_center = knob_center + egui::vec2(0.0, 1.0);
         ui.painter()
             .circle_filled(shadow_center, r, Color32::from_black_alpha(24));
@@ -203,7 +157,7 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style, options: Options<'_>) ->
     ui.painter().circle_filled(knob_center, r, knob_color);
 
     focus::ring(ui, &response, rect, corner_radius, style.focus_ring);
-    if options.disabled {
+    if disabled {
         response.on_hover_cursor(egui::CursorIcon::NotAllowed)
     } else {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -226,14 +180,19 @@ mod tests {
         }
     }
 
-    fn pass(ctx: &egui::Context, events: Vec<Event>, on: &mut bool, style: &Style) -> Response {
+    fn pass(
+        ctx: &egui::Context,
+        events: Vec<Event>,
+        on: &mut bool,
+        style: &SwitchStyle,
+    ) -> Response {
         let mut out = None;
         ctx.run_ui(
             RawInput {
                 events,
                 ..Default::default()
             },
-            |ui| out = Some(render(ui, on, style.clone(), Options::default())),
+            |ui| out = Some(ui.add(Switch::new(on).style(*style))),
         )
         .textures_delta
         .clear();
@@ -250,7 +209,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut output = ctx.run_ui(RawInput::default(), |ui| {
             ui.add_space(10.5 - ui.spacing().item_spacing.y);
-            render(ui, &mut false, Style::new(&theme), Options::default());
+            ui.add(Switch::new(&mut false).style(SwitchStyle::of(&theme, SwitchSize::Md, None)));
         });
         output.textures_delta.clear();
         let mut track = None;
@@ -272,7 +231,7 @@ mod tests {
             .unwrap()
             .light;
         let ctx = egui::Context::default();
-        let style = Style::new(&theme);
+        let style = SwitchStyle::of(&theme, SwitchSize::Md, None);
         let mut on = false;
         pass(&ctx, vec![], &mut on, &style).request_focus();
         pass(&ctx, vec![], &mut on, &style);

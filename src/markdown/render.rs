@@ -532,11 +532,10 @@ impl<'a> Renderer<'a> {
                 |ui| {
                     ui.set_min_size(egui::vec2(style.list_indent, height));
                     if let Some(mut checked) = task {
-                        checkbox::render(
-                            ui,
-                            &mut checked,
-                            style.checkbox.clone(),
-                            checkbox::Options::default().disabled(true),
+                        ui.add_enabled(
+                            false,
+                            checkbox::Checkbox::without_text(&mut checked)
+                                .style(style.checkbox.clone()),
                         );
                     } else if let Some(marker) = marker {
                         let text = egui::RichText::new(marker)

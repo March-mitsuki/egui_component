@@ -68,7 +68,7 @@ pub struct Style {
     pub list_indent: f32,
     pub marker_color: Color32,
     /// The read-only checkbox of a task list item.
-    pub checkbox: checkbox::Style,
+    pub checkbox: checkbox::CheckboxStyle,
     /// A table's outer border and the line under its header row.
     pub table_stroke: Stroke,
     /// The lines between a table's body rows.
@@ -126,7 +126,7 @@ impl Style {
             },
             list_indent: 24.0,
             marker_color: colors.fg.subtle,
-            checkbox: checkbox::Style::new_sm(theme),
+            checkbox: checkbox::CheckboxStyle::of(theme, crate::theme::CheckboxSize::Sm, None),
             table_stroke: Stroke::new(1.0, colors.gray.l2),
             table_row_stroke: Stroke::new(1.0, colors.gray.l1),
             table_header_fill: colors.gray.l0,

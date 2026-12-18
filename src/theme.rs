@@ -127,6 +127,22 @@ pub struct BadgePalette {
     pub stroke: Stroke,
 }
 
+/// Sizes of a [`checkbox`](crate::components::checkbox).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CheckboxSize {
+    Sm,
+    #[default]
+    Md,
+    Lg,
+}
+/// Sizes of a [`switch`](crate::components::switch).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SwitchSize {
+    Sm,
+    #[default]
+    Md,
+    Lg,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextEditSize {
     Xs,
@@ -466,7 +482,7 @@ mod tests {
             let palette = theme.colors.primary.to_button_palette(ButtonVariant::Solid);
             assert_eq!(palette.text_color, Color32::from_hex(on_primary).unwrap());
             assert_eq!(
-                crate::components::switch::Style::new(theme).knob_color,
+                crate::components::switch::SwitchStyle::of(theme, SwitchSize::Md, None).knob_color,
                 palette.text_color
             );
         }

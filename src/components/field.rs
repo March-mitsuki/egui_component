@@ -208,7 +208,11 @@ mod tests {
                     let r = Field::new("Notify")
                         .style(FieldStyle::of(&theme))
                         .show(ui, |ui| {
-                            switch::render(ui, on, switch::Style::new(&theme), Default::default())
+                            ui.add(switch::Switch::new(on).style(switch::SwitchStyle::of(
+                                &theme,
+                                crate::theme::SwitchSize::Md,
+                                None,
+                            )))
                         });
                     rects.1 = r.response.rect.with_max_x(r.response.rect.left() + 20.0);
                 },
@@ -369,7 +373,11 @@ mod tests {
             let r = Field::new("Notify")
                 .style(FieldStyle::of(&theme))
                 .show(ui, |ui| {
-                    switch::render(ui, &mut on, switch::Style::new(&theme), Default::default())
+                    ui.add(switch::Switch::new(&mut on).style(switch::SwitchStyle::of(
+                        &theme,
+                        crate::theme::SwitchSize::Md,
+                        None,
+                    )))
                 });
             // The row is only as tall as the taller of the label line and the
             // control, and the shorter one sits at its center rather than low.
