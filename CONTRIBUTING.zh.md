@@ -40,8 +40,8 @@
 4. 在同一个提交上创建并推送 tag，这也会部署 Gallery（见 Gallery 部署）：
 
    ```sh
-   git tag v0.5.0
-   git push origin v0.5.0
+   git tag v0.5.1
+   git push origin v0.5.1
    ```
 
 不要在发版分支上发布或打 tag：squash 合并会在 `main` 上生成新的提交，

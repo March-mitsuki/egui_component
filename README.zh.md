@@ -1,93 +1,102 @@
 # egui_component
 
-[English](README.md) | [中文](README.zh.md)
-
-![egui_component_logo](images/logo.png)
-
 [![Crates.io](https://img.shields.io/crates/v/egui_component.svg)](https://crates.io/crates/egui_component)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[实际案例 & 开发文档](https://march-mitsuki.github.io/egui_component/)
+<br/>
+<div align="center">
+<a href="https://march-mitsuki.github.io/egui_component/"><img src="https://raw.githubusercontent.com/March-mitsuki/egui_component/refs/heads/main/images/logo.png" width="400" alt="egui_component"></a>
 
-![egui_component light screenshot](images/kv_light.png)
+<br/>
 
-![egui_component dark screenshot](images/kv_dark.png)
+👉 [在线演示与开发文档](https://march-mitsuki.github.io/egui_component/) 👈
 
-## 🚀 简介
+<br/>
 
-**egui_component** 是一个专为 [egui](https://github.com/emilk/egui) 打造的现代化、非侵入式组件库。它同时提供了一套预设的组件样式和一个功能完善的样式系统，在开箱即用的同时开发者也有完全控制组件外观的能力。
+[English](README.md) | [中文](README.zh.md)
+</div>
 
-并且得益于非侵入式设计，你可以无缝地在任何 `eframe` 或自定义 `egui` 框架中使用它，而无需修改现有的 UI 架构。
+egui_component 是一个专为 [egui](https://github.com/emilk/egui) 打造的现代化、非侵入式组件库。
 
-## ✨ 特性
+egui_component 不绑定特定的应用框架。你可以在**任何**支持 egui 的框架中使用它，包括 `eframe` 和 `bevy`。
 
-- **🧩 非侵入式 (Non-Intrusive)**：不强制接管全局 `Visuals`，可以与原生 egui 控件完美并存。
-- **✨ 现代样式**： 开箱即用的现代组件样式，提升应用视觉质感。
-- **🎨 灵活的样式系统**：高度解耦，每个组件的视觉属性均可完全自定义。
-- **🌓 颜色模式友好**：原生支持深色/浅色模式切换。
+![egui_component 浅色模式截图](images/kv_light_zh.png)
+
+![egui_component 深色模式截图](images/kv_dark_zh.png)
+
+## 🚀 特性
+
+- **🧩 非侵入式**：不修改全局 `Visuals`，可与原生 egui 控件及其他 egui 组件库一起使用。
+- **✨ 现代设计**：精心设计的组件样式。开箱即用，轻松提升应用的视觉质感。
+- **🎨 灵活的样式系统**：各组件的样式彼此独立，你可以自由定制每个组件的外观。官方[主题生成器](https://march-mitsuki.github.io/egui_component/zh/theme-generator)还能帮你快速创建自己的品牌色板。
+- **🌓 深浅色模式**：内置深色与浅色模式，支持随时切换。
 
 ## 支持的 egui 版本
 
 | `egui_component` | 支持的 egui 版本 |
 | --- | --- |
-| 0.5.0 | 0.37 |
-| 0.4.0 | 0.37 |
-| 0.3.0 | 0.34 |
-| 0.2.0 | 0.34 |
+| 0.5.x | 0.37 |
+| 0.4.x | 0.37 |
+| 0.3.x | 0.34 |
+| 0.2.x | 0.34 |
 
 ## 📦 安装
 
-### 稳定版 (从 crates.io 中安装)
-将以下依赖添加到你的 `Cargo.toml` 文件中：
+### 稳定版（从 crates.io 安装）
+
+在 `Cargo.toml` 中添加以下依赖：
 
 ```toml
 [dependencies]
-egui_component = "0.5.0"
+egui_component = "0.5.1"
 ```
 
-### 先行版 (直接添加我们的 main branch)
-将以下依赖添加到你的 `Cargo.toml` 文件中：
+### 开发版（从 main 分支安装）
+
+在 `Cargo.toml` 中添加以下依赖：
 
 ```toml
 egui_component = { git = "https://github.com/March-mitsuki/egui_component", branch = "main" }
 ```
 
-### 可选 feature
+### 可选 Feature
 
-| Feature | 提供的功能 |
+| Feature | 功能 |
 | --- | --- |
-| `calendar` | `calendar` 和 `date_picker` 组件（引入 `time`） |
-| `code` | 带语法高亮的 `code` 组件（引入 `syntect`） |
+| `calendar` | 日历（`calendar`）和日期选择器（`date_picker`）组件，引入 `time` |
+| `code` | 支持语法高亮的 `code` 组件，引入 `syntect` |
 | `lucide_icon` | 完整的 Lucide SVG 图标集 |
 | `ecml` | 实验性的 ECML 标记语言运行时 |
-| `markdown` | 用主题绘制 Markdown 文档，可映射元素（引入 `pulldown-cmark`），见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md) |
-| `full` | 以上全部 |
+| `markdown` | 按主题渲染 Markdown 文档，支持自定义元素映射，引入 `pulldown-cmark`。详见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md) |
+| `full` | 以上全部功能 |
 
 ```toml
-egui_component = { version = "0.5.0", features = ["full"] }
+egui_component = { version = "0.5.1", features = ["full"] }
 ```
 
-### 可选日历组件
+### 日历组件（可选）
 
-`calendar` 和 `date_picker` 依赖日期库 [`time`](https://crates.io/crates/time)，因此放在 `calendar` feature 之后：
+`calendar` 和 `date_picker` 组件依赖日期库 [`time`](https://crates.io/crates/time)，使用时需启用 `calendar` feature：
 
 ```toml
-egui_component = { version = "0.5.0", features = ["calendar"] }
+egui_component = { version = "0.5.1", features = ["calendar"] }
 ```
 
-未启用该 feature 时，这两个组件和 `time` 依赖都不会被编译。
+未启用该 feature 时，`egui_component` 不会编译这两个组件，也不会引入 `time` 依赖。
 
-### 可选代码组件
+### 代码组件（可选）
 
-带语法高亮的 `code` 组件依赖开启了 [`syntect`](https://crates.io/crates/syntect) 的 `egui_extras`，体积较大，因此放在 `code` feature 之后：
+`code` 组件通过 `egui_extras` 的 [`syntect`](https://crates.io/crates/syntect) feature 实现语法高亮。由于这项依赖体积较大，使用该组件时需显式启用 `code` feature：
 
 ```toml
-egui_component = { version = "0.5.0", features = ["code"] }
+egui_component = { version = "0.5.1", features = ["code"] }
 ```
 
 ### 图片加载器
 
-`egui_component` 只启用 `egui_extras` 的 SVG 加载器，供内置图标使用。初始化时调用一次 `egui_extras::install_image_loaders(ctx)`。如需加载其他图片，例如 `avatar` 通过 `http(s)://` 或 `file://` 加载的头像，请在你自己的 `egui_extras` 依赖中启用对应的加载器：
+`egui_component` 仅启用 `egui_extras` 的 SVG 加载器，用于渲染内置图标。请在初始化时调用一次 `egui_extras::install_image_loaders(ctx)`。
+
+如果需要加载其他图片，例如在 `avatar` 组件中通过 `http(s)://` 或 `file://` 加载头像，请在你**自己的**项目的 `egui_extras` 依赖中启用相应的加载器：
 
 ```toml
 egui_extras = { version = "0.37", features = ["http", "file", "image"] }
@@ -95,12 +104,12 @@ egui_extras = { version = "0.37", features = ["http", "file", "image"] }
 # egui_extras = { version = "0.37", features = ["all_loaders"] }
 ```
 
-### 可选 Lucide 图标
+### Lucide 图标（可选）
 
 启用 `lucide_icon` feature 即可使用完整的 Lucide SVG 图标集：
 
 ```toml
-egui_component = { version = "0.5.0", features = ["lucide_icon"] }
+egui_component = { version = "0.5.1", features = ["lucide_icon"] }
 ```
 
 ```rust
@@ -108,34 +117,39 @@ use egui_component::icon::lucide;
 
 let heart = lucide::HEART;
 let arrow = lucide::get("arrow-down").unwrap();
-// lucide::NAMES 包含所有上游图标名称。
+// lucide::NAMES 包含上游图标集中的所有图标名称。
 ```
 
-这些图像源可以直接传给现有图标和按钮组件。SVG 描边使用白色，支持 egui
-的 tint 着色，透明填充保持不变。不开启 feature 时，只编译现有的 `icon::ICONS`。
-初始化时调用一次 `egui_extras::install_image_loaders(ctx)` 以支持 SVG 渲染。
-图标随 crate 分发，构建和运行时均不需要下载。
+这些图像源可以直接传给现有的图标和按钮组件。SVG 图标采用白色描边，方便通过 egui 的 `tint` 设置颜色，透明填充区域则保持不变。
+
+未启用该 feature 时，仅编译原有的 `icon::ICONS` 图标集。
+
+请在初始化时调用一次 `egui_extras::install_image_loaders(ctx)` 以支持 SVG 渲染。
+
+所有图标均随 crate 分发，构建和运行时都无需额外下载。
 
 ## 📝 快速开始
 
-`egui_component` 遵循 egui 的立即模式（Immediate Mode）设计哲学。如果你熟悉 egui，上手将非常自然。
+`egui_component` 沿用 egui 的即时模式（Immediate Mode）设计。如果你已经熟悉 egui，就能很快上手。
 
 ```rust
 use egui_component::components::button;
-use egui_component::theme::{UiTheme, ColorMode};
+use egui_component::theme::UiTheme;
 
 fn my_page(ui: &mut egui::Ui) {
-    // 1. 加载主题配置 (建议在应用初始化时加载一次并存储在全局或持久化状态中)
-    // 示例代码假定你有一个合法的 theme.json
-    // 如果你还没有，那么可以去我们的官网生成一个:
+    // 1. 加载主题配置。
+    // 建议在应用初始化时加载一次，并将其保存在全局状态或持久化的应用状态中。
+    //
+    // 本示例假定你已有一个有效的 theme.json 文件。
+    // 如果还没有，可以使用官方主题生成器创建：
     // https://march-mitsuki.github.io/egui_component/zh/theme-generator
     let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
 
-    // 2. 选择当前使用的颜色模式（例如使用暗色主题）
+    // 2. 选择当前的颜色模式（本例使用深色模式）。
     let theme = &ui_theme.dark;
 
     ui.horizontal(|ui| {
-        // 使用内置的预设样式快速渲染并处理交互
+        // 使用内置预设样式渲染组件并处理交互。
         if button::render(ui, "Solid", button::Style::new_solid_md(theme), Default::default()).clicked() {
             println!("Solid button clicked!");
         }
@@ -149,7 +163,7 @@ fn my_page(ui: &mut egui::Ui) {
 
 ## 📖 示例
 
-更多示例请查看 [examples/](examples/) 目录。可以通过[在线 Gallery](https://march-mitsuki.github.io/egui_component/)体验组件，也可以在仓库根目录运行桌面版：
+更多示例请查看 [examples/](examples/) 目录。你可以在[在线 Gallery](https://march-mitsuki.github.io/egui_component/) 中体验各个组件，也可以在仓库根目录运行桌面版：
 
 ```sh
 cargo run -p egui-component-gallery
@@ -157,75 +171,114 @@ cargo run -p egui-component-gallery
 
 浏览器版的本地运行与构建方法见[贡献指南](CONTRIBUTING.zh.md#开发环境)。
 
-### 在 bevy 中使用
+### 在 Bevy 中使用 egui_component
 
 请查看 [examples/bevy](examples/bevy/) 目录。
 
 ### 动态字体
 
-应用可以使用 egui 默认字体，也可以通过 `FONT_MANAGER` 加载内嵌字体或运行时获取的字体字节。每帧在 egui UI pass 中、渲染组件之前调用 `FONT_MANAGER.apply(ctx)`；字体查询方法也应在 UI pass 中调用。
+应用可以使用 egui 的默认字体，也可以通过 `FONT_MANAGER` 加载内嵌字体或运行时获取的字体字节。
+
+在每次 egui UI pass 中，请先调用 `FONT_MANAGER.apply(ctx)`，再渲染组件。字体查询方法也应在 UI pass 中调用。
 
 ```rust,ignore
 use egui_component::consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
 use egui_component::font::{manager::FontManager, weight::FontWeight};
 use std::sync::Arc;
 
-// 应用完成下载或读取字体后，将字节交给管理器：
+// 应用下载或读取字体数据后，将字体字节传给管理器。
 FONT_MANAGER.replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[
     (Arc::new(regular_bytes), 0),
     (Arc::new(bold_bytes), 0),
 ])?;
-// One collection file, read once: its faces share the bytes.
-let cjk = FontManager::read_file("/path/to/NotoSansCJK-VF.otf.ttc")?; // native only
-FONT_MANAGER.load_from_bytes("cjk", cjk.clone(), 2)?; // face 2: Simplified Chinese
-FONT_MANAGER.set_fallback_chain(&["cjk"]);
-ctx.request_repaint(); // 异步加载完成后唤醒空闲的应用。
 
-// 在 UI pass 中，渲染组件之前：
+// 字体合集文件只需读取一次，所有字体面共享同一份字节。
+let cjk = FontManager::read_file("/path/to/NotoSansCJK-VF.otf.ttc")?; // 仅限原生平台
+FONT_MANAGER.load_from_bytes("cjk", cjk.clone(), 2)?; // 索引 2 对应简体中文
+FONT_MANAGER.set_fallback_chain(&["cjk"]);
+FONT_MANAGER.set_y_offset_factor("cjk", -0.07); // 将中日韩字形稍微上移。
+ctx.request_repaint(); // 异步加载完成后，唤醒空闲的应用。
+
+// 在 UI pass 中、渲染组件之前调用：
 FONT_MANAGER.apply(ctx);
 let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Bold, false);
 ```
 
-使用 `replace_family` 替换整个字体族，使用 `load_from_bytes` 添加或替换单个字体，使用 `set_fallback_chain` 配置缺字回退。字体字节是共享的，不会被复制：用 `Arc` 包装后传入；要按索引登记一个合集（`.ttc`/`.otc`）里的多个字形，克隆同一份即可。带 `wght` 轴的可变字体可以绘制所有字重，一个文件就能为字体族提供从 Regular 到 Bold 的各种粗细。可通过 `remove_face` 或 `remove_family` 删除字体。异步加载完成后调用 `ctx.request_repaint()`，让应用显示更新。
+使用 `replace_family` 替换整个字体族，使用 `load_from_bytes` 添加或替换单个字体面，使用 `set_fallback_chain` 配置缺字时的字体回退顺序。
 
-Noto Sans CJK 这类中日韩字体合集，各个字形覆盖的字符相同，但按不同地区的写法绘制（Noto Sans CJK：0 日文、1 韩文、2 简体中文、3 繁体中文、4 香港）。把与界面语言一致的字形登记为默认字体族，或放在回退链首位；其他语言的字形各自登记一个名字，需要时通过文本样式的 `font_family` 选用。
+等宽文本也支持字体回退。如果 egui 的等宽字体缺少某个字形，字体管理器会先查找默认字体族，再依次查找回退链中各字体族的 Regular 字重。因此，代码块和 `code` 组件也能显示中日韩（CJK）文字。
 
-文件和系统字体加载仅支持原生平台；Web 应用请传入字体字节。应用已有的字体可通过 `FontManager::with_base_fonts` 或 `set_base_fonts` 提供，之后统一由该管理器更新 Context 字体。
+字体字节可以共享，无需复制。传入字体字节前，先用 `Arc` 包装。如果要按索引注册同一个字体合集（`.ttc` 或 `.otc`）中的多个字体面，只需克隆同一个 `Arc`。
 
-Gallery 的[字体指南](https://march-mitsuki.github.io/egui_component/zh/docs/fonts)介绍字体切换、缺字回退和运行时加载字体数据。
+带有 `wght` 轴的可变字体支持多种字重。一个文件就能为整个字体族提供从 Regular 到 Bold 的多种粗细。
+
+使用 `remove_face` 或 `remove_family` 可以移除单个字体面或整个字体族。异步加载完成后，调用 `ctx.request_repaint()` 让应用显示更新后的字体。
+
+在 Noto Sans CJK 这类中日韩字体合集中，各个字体面覆盖相同的字符，但会按不同地区的书写习惯显示对应的字形。Noto Sans CJK 的字体面索引如下：
+
+| 索引 | 语言或地区 |
+| --- | --- |
+| 0 | 日文 |
+| 1 | 韩文 |
+| 2 | 简体中文 |
+| 3 | 繁体中文 |
+| 4 | 香港 |
+
+建议将与界面语言对应的字体面注册为默认字体族，或放在回退链首位。其他语言的字体面可以分别注册到不同的名称下，需要时通过文本样式的 `font_family` 属性选用。
+
+egui 会将整行文字从上伸部到下伸部的区域垂直居中。中日韩字体中的拉丁字母上方往往比下方留白更多，因此与图标或其他字体并排显示时，字母看起来会偏低。
+
+`set_y_offset_factor(family, factor)` 将指定字体族的字形向下移动字号的 `factor` 倍，负值表示向上移动。该偏移在所有使用该字体族的地方都会生效，包括用作回退字体时，且不改变行高和布局。
+
+对于 Noto Sans CJK，将偏移系数设为 `-0.07` 左右，通常能让大写拉丁字母在视觉上更居中。设为 `0.0` 即可取消偏移。
+
+仅原生平台支持从文件或系统加载字体。Web 应用请直接传入字体字节。
+
+如果应用已有自己的字体配置，可以通过 `FontManager::with_base_fonts` 或 `set_base_fonts` 将其交给字体管理器，之后由管理器统一更新 egui `Context` 的字体配置。
+
+Gallery 的[字体指南](https://march-mitsuki.github.io/egui_component/zh/docs/fonts)介绍了如何切换字体、配置缺字回退，以及在运行时加载字体数据。
 
 ### Markdown（可选）
 
-启用 `markdown` feature，可用主题和组件绘制 Markdown 文档。
+启用 `markdown` feature，即可使用你的主题和组件渲染 Markdown 文档。
 
 ```sh
 cargo run --features markdown --example md_hello_world
 ```
 
-更多例子：`md_component_mapping` 像 MDX 的 `components` 一样自己绘制指定元素（还需要 `code` feature）；`md_live_editor` 边输入边预览；`md_outline` 加上目录，并由应用处理页面之间的链接；`md_includes` 让代码块显示编译器检查过的文件；`md_ecml`（还需要 `ecml` feature）用 `Builder::load_markdown` 加载写有 ECML 的 `.md` 文件；`ecml_md_mapping`（还需要 `ecml` feature）在 ECML 模板里用 `<markdown>` 绘制 Markdown，其中的标题、引用和列表项由 `Builder::markdown_element` 映射的 ECML 组件绘制。设计说明见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
+更多示例：
+
+- `md_component_mapping` — 自定义指定 Markdown 元素的渲染方式，用法类似 MDX 的 `components` API。还需启用 `code` feature。
+- `md_live_editor` — 编辑 Markdown 时实时预览渲染效果。
+- `md_outline` — 为文档添加目录，并由应用处理页面之间的链接。
+- `md_includes` — 在代码块中展示经过编译器检查的源文件。
+- `md_ecml` — 使用 `Builder::load_markdown` 加载包含 ECML 的 `.md` 文件。还需启用 `ecml` feature。
+- `ecml_md_mapping` — 在 ECML 模板中使用 `<markdown>` 渲染 Markdown，并通过 `Builder::markdown_element` 指定用于渲染标题、引用和列表项的 ECML 组件。还需启用 `ecml` feature。
+
+设计细节见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
 
 ### ECML（可选）
 
-启用 `ecml` feature，可使用与组件模块同名的标签声明界面，并在原生 Debug 应用中热更新模板、保留 Rust 状态。
+启用 `ecml` feature 后，你可以使用与组件模块同名的标签来声明界面。原生平台的 Debug 构建还支持热更新模板，同时保留 Rust 状态。
 
 ```sh
 cargo run --features ecml --example ecml_hello_world
 ```
 
-运行后编辑 `examples/ecml_hello_world/counter.ecml`。
+示例运行后，试着编辑 `examples/ecml_hello_world/counter.ecml`。
 
-这是**实验性**原型。语法及可交互 demo 见 Gallery 的 [ECML 页面](https://march-mitsuki.github.io/egui_component/zh/ecml/introduction)，接入方式与热更新见 [ECML 示例说明](examples/ecml_hello_world/README.md)。
+ECML 目前是**实验性原型**。语法说明和交互式演示见 Gallery 的 [ECML 页面](https://march-mitsuki.github.io/egui_component/zh/ecml/introduction)。接入方式与热更新说明见 [ECML 示例指南](examples/ecml_hello_world/README.md)。
 
-## 🌍 谁在用 egui_component ?
+## 🌍 谁在使用 egui_component？
 
-- [ChiyoCast](https://chiyocast.com): 为次世代直播量身定制的云原生直播软件。
+- [ChiyoCast](https://chiyocast.com) — 为新一代主播打造的云原生直播软件。
 
-如果你也在用 egui_component, 欢迎提交 issue 添加你的项目到这里！
+你的项目也在使用 egui_component 吗？欢迎提交 Issue，让我们把它加入这份列表！
 
 ## 参与贡献
 
-欢迎参与贡献，详见[贡献指南](CONTRIBUTING.zh.md)。
+欢迎参与贡献！详见[贡献指南](CONTRIBUTING.zh.md)。
 
-## 📄 LICENSE
+## 📄 许可证
 
-本仓库及其包含的所有包均在 **MIT License** 下发布。
+本仓库及其包含的所有包均以 **MIT 许可证**发布。

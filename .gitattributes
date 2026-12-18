@@ -1,0 +1,12 @@
+# Check out text files with LF on every platform. The gallery reads demo
+# sources and page front matter by searching for "\n", and Git for Windows
+# would otherwise convert them to CRLF (core.autocrlf=true).
+* text=auto eol=lf
+
+# Binary assets: never convert or diff as text.
+*.png binary
+*.webp binary
+*.ttc binary
+*.ttf binary
+*.otf binary
+*.woff2 binary

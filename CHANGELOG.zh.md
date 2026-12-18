@@ -2,6 +2,21 @@
 
 在此记录 breaking changes 及对应的迁移方式。
 
+## 0.5.1
+
+### 修复
+
+- 在 Linux 和 FreeBSD 上，同时使用 egui_component 和 eframe 0.37 的应用可以正常编译了。eframe 会打开 fontconfig-sys 的 `dlopen` feature，导致 font-kit 直接调用的 fontconfig 函数不存在；现在 egui_component 在这些平台上也打开 font-kit 的 `source-fontconfig-dlopen`，fontconfig 改为运行时加载，编译时也不再需要它的开发包。
+
+- 对读屏器来说，`dialog` 和 `drawer` 现在只是一个对话框。egui 给 `Modal` 的区域分配了对话框角色，组件又在里面另加了一个带名字的对话框，读屏器会先进入一个没有名字的对话框，再进入真正的那个。现在 modal 状态和名字（来自标题或 `aria_label`）都设在 egui 的节点上，里面那层只是普通容器。
+- 弹出层现在只有一个节点，role 与内容相符。`date_picker` 不再出现两个没有名字的对话框，`select` 的选项是列表框（listbox）而不是菜单，`color_picker` 的编辑器是非 modal 对话框而不是菜单，色块上标有 `aria-haspopup="dialog"`。
+
+### 仓库变更
+
+- crate 现在会打包 `md_*` 示例和 `examples/shared/`，这些示例和 `ecml_md_mapping` 都会引用后者；0.5.0 的包里 `ecml_md_mapping` 无法编译。
+- 更新了 `Cargo.lock`，替换掉被撤回（yanked）的版本。应用会自己解析依赖，不受影响。
+- 新增 `.gitattributes`，在所有平台上都以 LF 检出文本文件，Windows 上检出的 Gallery 和测试因此可以正常运行。
+
 ## 0.5.0
 
 ### 不兼容变更

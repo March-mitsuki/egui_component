@@ -48,8 +48,8 @@ commit and the release tag are the same commit:
    Gallery deployment):
 
    ```sh
-   git tag v0.5.0
-   git push origin v0.5.0
+   git tag v0.5.1
+   git push origin v0.5.1
    ```
 
 Do not publish or tag from the release branch: the squash merge gives `main` a

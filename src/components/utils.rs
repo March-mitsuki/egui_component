@@ -90,3 +90,15 @@ pub(crate) fn popover_frame(theme: &Theme) -> Frame {
         .inner_margin(Margin::same(4))
         .shadow(popover_shadow())
 }
+
+/// The accessibility node of the nearest area around `ui` of one of `kinds`,
+/// such as the `Modal` of a dialog or the `Menu` of a popup, or `ui`'s own node
+/// outside one. egui already gives that node a role from its kind, so a
+/// component sets its role and name there instead of adding a second node of
+/// the same role inside it.
+pub(crate) fn area_node(ui: &Ui, kinds: &[egui::UiKind]) -> egui::Id {
+    ui.stack()
+        .iter()
+        .find(|frame| frame.kind().is_some_and(|kind| kinds.contains(&kind)))
+        .map_or_else(|| ui.unique_id(), |frame| frame.unique_id)
+}
