@@ -24,7 +24,7 @@ pub(super) struct WidgetNames {
     pub(super) slots: Vec<String>,
 }
 /// Attributes every widget tag takes, which its props cannot be named.
-pub(super) const WIDGET_ATTRS: &[&str] = &["id", "visible", "disabled", "tooltip"];
+pub(super) const WIDGET_ATTRS: &[&str] = &["id", "visible", "disabled"];
 /// The names of `widgets`, whose indices count from `offset`.
 pub(super) fn widget_names<S>(
     widgets: &[Widget<S>],
@@ -266,11 +266,14 @@ pub(super) const BUILT_INS: &[&str] = &[
     "progress",
     "segmented_control",
     "select",
+    "navigation",
+    "nav_item",
     "slider",
     "text_edit",
     "switch",
     "checkbox",
     "field",
+    "tooltip",
     "form",
     "dialog",
     "drawer",

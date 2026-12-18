@@ -22,7 +22,7 @@ pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
             text::render(ui, "Rust", text::Style::new(theme), Default::default());
             code::render(
                 ui,
-                r#"// Display a highlighted code snippet
+                &mut r#"// Display a highlighted code snippet
 fn main() {
     let message = "Hello, gallery!";
     println!("{message}");
@@ -35,7 +35,7 @@ fn main() {
             text::render(ui, "JSON", text::Style::new(theme), Default::default());
             code::render(
                 ui,
-                r#"{
+                &mut r#"{
   "component": "Code",
   "editable": false,
   "languages": ["rust", "json", "python"]

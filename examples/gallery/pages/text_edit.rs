@@ -116,12 +116,13 @@ pub fn show(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
         Default::default(),
     );
     ui.add_space(4.0);
-    text_edit::render_multiline(
+    text_edit::render(
         ui,
         &mut value,
-        3,
         text_edit::Style::new_outline_md(theme),
-        text_edit::Options::default().placeholder(locale.text("demo.textEdit:placeholder")),
+        text_edit::Options::default()
+            .placeholder(locale.text("demo.textEdit:placeholder"))
+            .multiline(3),
     );
     ui.data_mut(|data| data.insert_temp(id, value));
 }

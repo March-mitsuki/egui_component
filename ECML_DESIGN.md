@@ -979,7 +979,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     text_edit `width`; separator `ratio`; progress `value`, `width`, `height`;
     icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider
     `min`, `max`, `step`, `width`;
-  - the text attributes `placeholder`, `aria_label`, `tooltip`,
+  - the text attributes `placeholder`, `aria_label`, tooltip's `text`,
     `password_toggle_aria_label`, field's `label`, avatar's `name` and `url`, link's `href`,
     and text's `font_family`
     (also `label_style.font_family`);
@@ -1142,10 +1142,10 @@ Rust code would:
 <text_edit e-model="log" multiline :max_rows="none" read_only />
 ```
 
-- `multiline` makes a text_edit draw with `text_edit::render_multiline` instead of
-  `render`. It is a separate attribute rather than a separate tag because Rust
-  keeps both in one module with one `Style` and `Options`, as egui does with
-  `TextEdit::multiline`. It takes only a constant (the shorthand or `"true"`),
+- `multiline` sets `text_edit::Options::multiline` to the `rows` below, so
+  `text_edit::render` draws a multiline input. It is an attribute rather than a
+  separate tag because Rust draws both with one `render`, one `Style` and one
+  `Options`, as egui does with `TextEdit::multiline`. It takes only a constant (the shorthand or `"true"`),
   since it decides which other attributes are valid.
 - `rows` maps to the `rows` parameter, the rows shown at least; it defaults to 4,
   egui's `desired_rows` default, and must be at least 1. `max_rows` maps to
@@ -1326,18 +1326,31 @@ View::<State>::builder()
 ## Tooltips
 
 ```html
-<icon_button :icon="trash" aria_label="Delete {{ todo.title }}" tooltip="Delete"
-             @click="todo.remove" />
+<tooltip text="Delete">
+    <icon_button :icon="trash" aria_label="Delete {{ todo.title }}" @click="todo.remove" />
+</tooltip>
+<tooltip :text="enabled ? 'Turn off' : none">
+    <switch e-model="enabled" aria_label="Enabled" />
+</tooltip>
 ```
 
-- `tooltip` on button and icon_button calls `tooltip::render` with the control's
-  response and the text, drawn with the theme's default text style and
-  `tooltip::Style::new`. It shows while the control is hovered or has keyboard
-  focus, and Escape hides it, as the Rust component does.
-- It is an attribute rather than a tag because the Rust tooltip attaches to a
-  target's response and takes no space of its own. Its content is text only,
-  with interpolation and `:tooltip`; richer content would need a slot and is
-  future work. Other elements reject it.
+- `<tooltip>` wraps exactly one element and draws it in its place. It then calls
+  `tooltip::render` with that element's response and `text`, drawn with the
+  theme's default text style and `tooltip::Style::new`. It shows while the element
+  is hovered or has keyboard focus, and Escape hides it, as the Rust component
+  does. The element keeps its id, events and accessible name.
+- It is a wrapper rather than an attribute so that any element can have a
+  tooltip (a button, a badge, a text or a Rust widget) without every tag taking
+  the attribute, and so that richer content can later come as a slot. Because the
+  Rust tooltip attaches to one response and takes no space of its own, it wraps
+  exactly one element. `template`, `slot`, `dialog` and `drawer` take no place of
+  their own and cannot be wrapped. The element takes no `e-if`, `e-else-if`,
+  `e-else` or `e-for`; they go on the `<tooltip>`.
+- `text` is required and supports interpolation. It is an optional target, so
+  `:text` may be `none` or a `None` binding, and the element then has no tooltip.
+  Content is text only for now; richer content would be a slot, future work.
+- It replaces the `tooltip` attribute that button, icon_button and Rust widgets
+  took before; the attribute is gone, not deprecated.
 
 ## Badge
 
@@ -1357,8 +1370,7 @@ View::<State>::builder()
 - A badge only shows something: `Options::sense` stays `Sense::hover()`. As on
   avatar, `@click` makes it a button: it sets `Sense::click()`, so Tab reaches it,
   screen readers read it as a button, and the handler runs when it is clicked.
-- It takes no `tooltip` yet; whether tooltips stay an attribute is open (see
-  Tooltips).
+- Wrap it in a `<tooltip>` (see Tooltips) to give it a tooltip.
 
 ## Navigation
 
@@ -1739,19 +1751,21 @@ View::<State>::builder()
 ```
 
 ```html
-<button :icon_left="loading ? none : save_icon" :tooltip="selected_name">Save</button>
+<tooltip :text="selected_name">
+    <button :icon_left="loading ? none : save_icon">Save</button>
+</tooltip>
 <button :width="compact ? 96.0 : none">Open</button>
 ```
 
 - Optionality belongs to the target, not to a new kind of value. Attributes that
-  are `Option` in Rust (such as button's `icon_left`, `icon_right`, `width` and
-  `tooltip`, the controls' `aria_label`, and text_edit's `placeholder`) and Rust
+  are `Option` in Rust (such as button's `icon_left`, `icon_right` and `width`,
+  tooltip's `text`, the controls' `aria_label`, and text_edit's `placeholder`) and Rust
   widget props declared as `Option<T>` are optional targets. The exact list is
   the schema's, and each attribute's description says so.
 - `none` is a reserved word valid only in the value position of an expression.
   It means "no value", the same as leaving the attribute out. It is valid only on
   optional targets; on a required one it is a load error. The constant
-  `tooltip="none"` is still the text "none": only a bare `none` inside a `:`
+  `aria_label="none"` is still the text "none": only a bare `none` inside a `:`
   expression is reserved.
 - `.bind()` and the row `.bind()` may return `Option<T>`, where `T` is one of the
   existing value types. `BindingValue` is implemented for `Option<T>`, and
@@ -1815,8 +1829,10 @@ View::<State>::builder()
 ```
 
 ```html
-<x-chart id="chart" :max="limit" title="Sales" tooltip="Click to expand"
-         @click="open_detail" @secondary_click="open_menu" />
+<tooltip text="Click to expand">
+    <x-chart id="chart" :max="limit" title="Sales"
+             @click="open_detail" @secondary_click="open_menu" />
+</tooltip>
 
 <x-panel :disabled="busy">
     <template #header><text>Settings</text></template>
@@ -1909,8 +1925,8 @@ View::<State>::builder()
   `e-for` directives.
 - `disabled`/`:disabled` wraps the whole widget in `ui.add_enabled_ui`, so slot
   content is disabled with it.
-- `tooltip`/`:tooltip` calls `tooltip::render` with the returned Response, with
-  the same rules as on button.
+- A wrapping `<tooltip>` calls `tooltip::render` with the returned Response (see
+  Tooltips).
 - Events: `@click`, `@double_click` and `@secondary_click` map to the returned
   Response's `clicked()`, `double_clicked()` and `secondary_clicked()`, named
   after egui. Handlers take no arguments, may be root or row handlers, and run
@@ -2095,7 +2111,7 @@ scenarios and are named `ecml_*`.
 Current adapters are layout, frame, template, slot, card, scroll_area,
 virtual_list, separator, text, button, badge, icon_button, icon, avatar, link, progress,
 segmented_control, select, navigation, slider, text_edit (single-line and multiline),
-switch, checkbox, field, form, dialog and drawer,
+switch, checkbox, field, tooltip, form, dialog and drawer,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported
 components and Rust widgets as `x-` tags. Events are `@click`, the text_edit
 events, the text click events, and `@click`, `@double_click` and

@@ -276,7 +276,6 @@ pub(in crate::ecml) enum Kind {
         loading: BoolExpr,
         spinner_side: Expr<crate::components::Side>,
         aria_label: Option<OptText>,
-        tooltip: Option<OptText>,
         click: Option<Ref>,
     },
     /// A badge, like the Rust `badge` component: a small rounded label.
@@ -299,7 +298,6 @@ pub(in crate::ecml) enum Kind {
         variant: Expr<ButtonVariant>,
         color: Option<Expr<ThemeScale>>,
         aria_label: TextExpr,
-        tooltip: Option<OptText>,
         click: Option<Ref>,
     },
     /// A themed image, like the Rust `icon` component: decorative unless `aria_label` names it.
@@ -422,7 +420,7 @@ pub(in crate::ecml) enum Kind {
         input_type: Expr<InputType>,
         password_toggle_aria_label: Option<OptText>,
         aria_label: Option<OptText>,
-        /// `Some` draws `render_multiline` with these rows. Boxed: most inputs are
+        /// `Some` draws a multiline input with these rows. Boxed: most inputs are
         /// single-line, and it would make this the largest `Kind` by far.
         multiline: Option<Box<Multiline>>,
         autofocus: bool,
@@ -444,6 +442,12 @@ pub(in crate::ecml) enum Kind {
     /// A label and one control, like the Rust `field` component: the label names the
     /// control for screen readers, and clicking it focuses or toggles the control.
     /// Inside a form, `validate` names its validator.
+    /// `<tooltip>`: shows `text` while the one element it wraps is hovered or
+    /// keyboard-focused, and draws that element in its place.
+    Tooltip {
+        text: OptText,
+        child: Box<Node>,
+    },
     Field {
         validate: Option<Ref>,
         label: OptText,
@@ -476,7 +480,7 @@ pub(in crate::ecml) enum Kind {
         aria_label: Option<OptText>,
     },
     /// A Rust widget (`<x-name>`, or `<x-alias.name>` for a row widget): the application's
-    /// egui code, given its props and slots and wrapped in `disabled` and `tooltip`.
+    /// egui code, given its props and slots and wrapped in `disabled`.
     Widget {
         widget: Ref,
         /// The tag as written, for panic messages from `Cx`.
@@ -486,7 +490,6 @@ pub(in crate::ecml) enum Kind {
         /// Filled slots and their content, compiled in the caller's frame.
         slots: Vec<(String, Vec<Node>)>,
         disabled: BoolExpr,
-        tooltip: Option<OptText>,
         click: Option<Ref>,
         double_click: Option<Ref>,
         secondary_click: Option<Ref>,

@@ -578,7 +578,7 @@ impl<'a> Renderer<'a> {
                             };
                             crate::components::code::render(
                                 ui,
-                                code,
+                                &mut &*code,
                                 lang.unwrap_or(""),
                                 code_style,
                                 crate::components::code::Options::default()

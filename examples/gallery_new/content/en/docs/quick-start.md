@@ -52,7 +52,7 @@ impl eframe::App for App {
                 text_edit::Style::new_outline_md(theme),
                 text_edit::Options::default().placeholder("Your name"),
             );
-            checkbox::render_with_label(ui, &mut self.agreed, "I agree", checkbox::Style::new(theme), Default::default());
+            checkbox::render(ui, &mut self.agreed, checkbox::Style::new(theme), checkbox::Options::default().label("I agree"));
             if button::render(ui, "Continue", button::Style::new_solid_md(theme), Default::default()).clicked() {
                 println!("Hello, {}", self.name);
             }

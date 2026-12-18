@@ -12,11 +12,12 @@
         <icon_button size="md" variant="outline" :icon="settings" aria_label="Settings, md" />
         <icon_button size="lg" variant="outline" :icon="settings" aria_label="Settings, lg" />
     </layout>
-    <!-- tooltip shows while the pointer is over it or it has keyboard focus. -->
+    <!-- A <tooltip> shows while the pointer is over it or it has keyboard focus. -->
     <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
-        <icon_button variant="outline" :icon="enabled ? sun : moon"
-                     :aria_label="enabled ? 'Turn off' : 'Turn on'"
-                     :tooltip="enabled ? 'Turn off' : 'Turn on'" @click="toggle_enabled" />
+        <tooltip :text="enabled ? 'Turn off' : 'Turn on'">
+            <icon_button variant="outline" :icon="enabled ? sun : moon"
+                         :aria_label="enabled ? 'Turn off' : 'Turn on'" @click="toggle_enabled" />
+        </tooltip>
         <text>enabled = {{ enabled }}</text>
     </layout>
 </layout>

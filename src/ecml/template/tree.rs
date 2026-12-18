@@ -290,9 +290,9 @@ impl<'r> Compiler<'r> {
             "virtual_list" => &["overscan", ":overscan", "estimated_height", ":estimated_height", "anchor", ":anchor"],
             "separator" => &["ratio", ":ratio"],
             "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "font_family", ":font_family", "selectable", ":selectable", "@click", "@double_click"],
-            "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "spinner_side", ":spinner_side", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
+            "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "spinner_side", ":spinner_side", "aria_label", ":aria_label", "@click"],
             "badge" => &["variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "loading", ":loading", "spinner_side", ":spinner_side", "aria_label", ":aria_label", "@click"],
-            "icon_button" => &["icon", ":icon", "size", ":size", "variant", ":variant", "color", ":color", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
+            "icon_button" => &["icon", ":icon", "size", ":size", "variant", ":variant", "color", ":color", "aria_label", ":aria_label", "@click"],
             "icon" => &["icon", ":icon", "box_size", ":box_size", "icon_size", ":icon_size", "color", ":color", "aria_label", ":aria_label"],
             "link" => &["href", ":href", "open", ":open", "variant", ":variant", "size", ":size", "color", ":color", "icon_right", ":icon_right", "aria_label", ":aria_label", "@click"],
             "avatar" => &["name", ":name", "url", ":url", "size", ":size", "@click"],
@@ -332,6 +332,7 @@ impl<'r> Compiler<'r> {
                 "label_style.strikethrough", ":label_style.strikethrough", "label_style.truncate", ":label_style.truncate",
                 "label_style.font_family", ":label_style.font_family",
             ],
+            "tooltip" => &["text", ":text"],
             #[cfg(feature = "markdown")]
             "markdown" => &[],
             #[cfg(not(feature = "markdown"))]
@@ -349,7 +350,7 @@ impl<'r> Compiler<'r> {
                 "backdrop_color", ":backdrop_color", "side", ":side", "width", ":width",
                 "animation_duration", ":animation_duration",
             ],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, virtual_list, separator, text, button, badge, icon_button, link, icon, avatar, progress, segmented_control, select, navigation, slider, text_edit, switch, checkbox, field, form, dialog, drawer, markdown (no aliases), and the names this file imports", e.tag))),
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, virtual_list, separator, text, button, badge, icon_button, link, icon, avatar, progress, segmented_control, select, navigation, slider, text_edit, switch, checkbox, field, tooltip, form, dialog, drawer, markdown (no aliases), and the names this file imports", e.tag))),
         };
         if matches!(e.tag.as_str(), "dialog" | "drawer")
             && let Some(attr) = ["visible", ":visible"]
@@ -422,6 +423,7 @@ impl<'r> Compiler<'r> {
                     | "select"
                     | "navigation"
                     | "field"
+                    | "tooltip"
                     | "form"
                     | "dialog"
                     | "drawer"
@@ -431,7 +433,7 @@ impl<'r> Compiler<'r> {
             return Err(self.error(
                 &e,
                 "",
-                "only layout, frame, template, slot, card, scroll_area, virtual_list, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, navigation accepts nav_item, and field accepts one control",
+                "only layout, frame, template, slot, card, scroll_area, virtual_list, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, navigation accepts nav_item, field accepts one control, and tooltip wraps one element",
             ));
         }
         if !TEXT_TAGS.contains(&e.tag.as_str()) && !e.text.trim().is_empty() {

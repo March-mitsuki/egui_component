@@ -1407,7 +1407,7 @@ fn code_block(
                 |ui| {
                     code::render(
                         ui,
-                        source,
+                        &mut &*source,
                         language,
                         code::Style::new(theme).size(13.0),
                         Default::default(),

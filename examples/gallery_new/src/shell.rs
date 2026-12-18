@@ -411,7 +411,7 @@ pub fn code_body(ui: &mut egui::Ui, theme: &Theme, lang: &str, source: &str, id:
                 |ui| {
                     code::render(
                         ui,
-                        source.trim_end(),
+                        &mut source.trim_end(),
                         lang,
                         code::Style::new(theme).size(13.5),
                         Default::default(),
@@ -448,6 +448,8 @@ pub fn code_card(
                 })
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
+                        // As tall as the Copy button, so the language centers on it.
+                        ui.set_min_height(theme.button.sm.size);
                         text::render(
                             ui,
                             lang.unwrap_or("text"),

@@ -63,6 +63,7 @@ templates!(
     "text_events",
     "todo_item",
     "todos",
+    "tooltip",
     "virtual_list",
     "widgets",
 );
@@ -192,6 +193,8 @@ fn editor(
                 })
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
+                        // As tall as the buttons, so the name centers on them.
+                        ui.set_min_height(theme.button.sm.size);
                         ui.spacing_mut().item_spacing.x = 6.0;
                         text::render(
                             ui,
@@ -249,12 +252,12 @@ fn editor(
                         id.with("code"),
                         scroll_area::ScrollAxes::Horizontal,
                         |ui| {
-                            changed = code::render_editable(
+                            changed = code::render(
                                 ui,
                                 &mut playground.text,
                                 "html",
                                 code::Style::new(theme).size(13.5),
-                                code::EditOptions::default()
+                                code::Options::default()
                                     .aria_label(locale.text("ecml:editorLabel")),
                             )
                             .changed();

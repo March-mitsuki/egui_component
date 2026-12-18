@@ -72,7 +72,7 @@ pub enum ScrollAxes {
     Both,
 }
 
-/// Behavior of [`render`] and [`render_global`], separate from visual styling.
+/// Behavior of [`render`], separate from visual styling.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {
     /// Apply an explicit offset for this frame, e.g. when switching pages.
@@ -85,6 +85,11 @@ pub struct Options {
     /// bottom a frame later. While following, a `virtual_list` inside keeps the bottom in view instead of
     /// the rows near the top.
     pub stick_to_bottom: bool,
+    /// Keep the scrollbar style of the surrounding `Ui`, which usually comes from the
+    /// global style, instead of applying this crate's. Use it to style scrollbars
+    /// yourself (for example with `ctx.global_style_mut`) while keeping this component's
+    /// sizing and frames; [`mutate_style`] makes this crate's style global instead.
+    pub global_style: bool,
 }
 impl Options {
     pub fn scroll_offset(mut self, offset: egui::Vec2) -> Self {
@@ -94,6 +99,11 @@ impl Options {
 
     pub fn stick_to_bottom(mut self, stick: bool) -> Self {
         self.stick_to_bottom = stick;
+        self
+    }
+
+    pub fn global_style(mut self, global_style: bool) -> Self {
+        self.global_style = global_style;
         self
     }
 }
@@ -113,29 +123,13 @@ pub fn scroll_to_bottom(ctx: &Context, id: Id) {
     request::send(ctx, id, ScrollToBottom(0));
 }
 
-/// Render a scroll area that keeps the scrollbar style of the surrounding `Ui`, which
-/// usually comes from the global style.
-///
-/// Use it to style scrollbars yourself (for example with `ctx.global_style_mut`) while
-/// keeping this component's sizing and frames. [`render`] applies this crate's scrollbar
-/// style instead; [`mutate_style`] makes that style global.
-pub fn render_global(
-    ui: &mut Ui,
-    id_salt: impl egui::AsIdSalt,
-    scroll_axes: ScrollAxes,
-    renderer: impl FnOnce(&mut Ui),
-    style: Style,
-    options: Options,
-) -> Response {
-    show(ui, id_salt, scroll_axes, renderer, style, options, false)
-}
-
-/// Render a scroll area with this crate's scrollbar style.
+/// Render a scroll area with this crate's scrollbar style, or the surrounding one with
+/// [`Options::global_style`].
 ///
 /// Returns the response of the whole area, frame included. Its id is the same every
 /// frame, so it can be sent requests such as [`scroll_to_bottom`].
 ///
-/// The scrollbar style is applied to the `Ui` that hosts the content, so any
+/// This crate's scrollbar style is applied to the `Ui` that hosts the content, so any
 /// native `egui::ScrollArea` nested inside `renderer` inherits it as well
 /// (a 6pt bar floating over the content, shown while the pointer is over the
 /// area). Wrap the nested area in `ui.scope(|ui| { ui.spacing_mut().scroll = ...; ... })`
@@ -148,23 +142,11 @@ pub fn render(
     style: Style,
     options: Options,
 ) -> Response {
-    show(ui, id_salt, scroll_axes, renderer, style, options, true)
-}
-
-fn show(
-    ui: &mut Ui,
-    id_salt: impl egui::AsIdSalt,
-    scroll_axes: ScrollAxes,
-    renderer: impl FnOnce(&mut Ui),
-    style: Style,
-    options: Options,
-    own_style: bool,
-) -> Response {
     // The id of the returned response, the same every frame: requests are sent to it,
     // and it keys what one pass leaves for the next.
     let id = ui.make_persistent_id(("egui_component_scroll_area", &id_salt));
     let frame = style.outer_frame.show(ui, |ui| {
-        if own_style {
+        if !options.global_style {
             // `Frame::show` gives us a child `Ui`, so this style change stays
             // inside the frame and never leaks to the caller's `ui`.
             set_style(ui.style_mut());

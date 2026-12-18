@@ -3435,9 +3435,10 @@ fn tooltips_show_their_text_while_the_target_has_keyboard_focus() {
     let ctx = egui::Context::default();
     let mut v = board_view(
         r#"<layout main_dir="left_to_right">
-            <icon_button id="remove" :icon="on" aria_label="Delete a" tooltip="Delete {{ total }}"
-                         @click="remove" />
-            <button id="save" tooltip="Save it">Save</button>
+            <tooltip text="Delete {{ total }}">
+                <icon_button id="remove" :icon="on" aria_label="Delete a" @click="remove" />
+            </tooltip>
+            <tooltip text="Save it"><button id="save">Save</button></tooltip>
         </layout>"#,
     )
     .unwrap();
@@ -3698,7 +3699,31 @@ fn new_component_errors_have_source_locations() {
         ("<icon :icon=\"on\" color=\"red\" />", "is not a color"),
         ("<progress value=\"1.5\" />", "must be from 0.0 to 1.0"),
         ("<progress :value=\"total\" />", "takes f32"),
-        ("<text tooltip=\"x\" />", "unknown attribute"),
+        ("<button tooltip=\"x\">B</button>", "unknown attribute"),
+        (
+            "<tooltip><button>B</button></tooltip>",
+            "<tooltip> needs text",
+        ),
+        (
+            "<tooltip text=\"x\">B</tooltip>",
+            "text content is only allowed",
+        ),
+        (
+            "<tooltip text=\"x\"></tooltip>",
+            "wraps exactly one element, such as <button>, but has 0",
+        ),
+        (
+            "<tooltip text=\"x\"><button>A</button><button>B</button></tooltip>",
+            "but has 2",
+        ),
+        (
+            "<tooltip text=\"x\"><template><button>B</button></template></tooltip>",
+            "cannot wrap <template>",
+        ),
+        (
+            "<tooltip text=\"x\"><button e-if=\"busy\">B</button></tooltip>",
+            "takes no e-if; put it on the <tooltip>",
+        ),
         (
             "<segmented_control e-model=\"dark\"><choice value=\"a\">A</choice></segmented_control>",
             "takes String",
@@ -4422,8 +4447,10 @@ fn rust_widgets_read_props_and_fire_events_from_their_response() {
     let ctx = egui::Context::default();
     let mut v = gadget_view(
         r#"<layout>
-            <x-meter id="a" :max="limit" title="Sales" tooltip="Meter"
-                     @click="clicked" @double_click="double_clicked" @secondary_click="menu" />
+            <tooltip text="Meter">
+                <x-meter id="a" :max="limit" title="Sales"
+                         @click="clicked" @double_click="double_clicked" @secondary_click="menu" />
+            </tooltip>
             <x-meter id="b" max="2.5" :title="busy ? none : title" :disabled="busy" />
         </layout>"#,
     )
@@ -6357,7 +6384,7 @@ fn option_props_are_none_when_left_out_and_some_when_passed() {
 }
 <layout>
     <x-probe :label="label" />
-    <button id="button" :width="width" :tooltip="label" @click="on_click">B</button>
+    <tooltip :text="label"><button id="button" :width="width" @click="on_click">B</button></tooltip>
     <field label="Name" validate="rule"><text_edit e-model="name" /></field>
 </layout>"#,
             ),

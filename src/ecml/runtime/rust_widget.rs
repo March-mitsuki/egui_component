@@ -1,7 +1,6 @@
 //! `<x-name>` tags: the application's egui code, reached through `Cx`.
 use super::Value;
 use super::builder::list_at;
-use super::controls::show_tooltip;
 use super::eval::{Access, Event, Runtime};
 use super::render::render as render_node;
 use crate::ecml::template::{Kind, Node, Ref, WidgetProp};
@@ -22,7 +21,6 @@ pub(super) fn render<S: 'static>(
         props,
         slots,
         disabled,
-        tooltip,
         click,
         double_click,
         secondary_click,
@@ -69,7 +67,6 @@ pub(super) fn render<S: 'static>(
             )
         })
         .inner;
-    show_tooltip(&response, tooltip.as_ref(), theme, rt, access);
     if rt.first {
         for (happened, handler) in [
             (response.clicked(), click),

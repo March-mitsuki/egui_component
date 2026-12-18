@@ -5,7 +5,9 @@
         <button :icon_left="enabled ? heart : none" :width="enabled ? none : 200.0">Like</button>
     </layout>
     <!-- next_todo is an Option<String>: without an open todo, the button has no tooltip. -->
-    <button variant="outline" :tooltip="next_todo">Hover for the next open todo</button>
+    <tooltip :text="next_todo">
+        <button variant="outline">Hover for the next open todo</button>
+    </tooltip>
     <!-- A progress without a value is indeterminate. -->
     <progress :value="enabled ? done_ratio : none" aria_label="Done" />
 </layout>

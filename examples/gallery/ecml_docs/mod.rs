@@ -456,14 +456,13 @@ impl EcmlDocs {
                     let wide = ui.available_width() >= 720.0;
                     let editor = |ui: &mut egui::Ui, playground: &mut Playground| {
                         let rows = playground.text.lines().count().clamp(4, 18);
-                        let response = text_edit::render_multiline(
+                        let response = text_edit::render(
                             ui,
                             &mut playground.text,
-                            rows,
                             text_edit::Style::new_outline_sm(theme)
                                 .text_size(13.0)
                                 .max_rows(Some(18)),
-                            Default::default(),
+                            text_edit::Options::default().multiline(rows),
                         );
                         if response.changed() {
                             playground.view.replace(playground.text.clone());

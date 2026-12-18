@@ -11,7 +11,7 @@ Rust 控件是由模板以标签形式绘制的 egui 代码，用来补上 ECML 
 
 注册在列表行上的行控件在循环里写成 `<x-todo.badge>`，绘制函数可以用 `cx.row()` 和 `cx.key()` 拿到这一行。
 
-绘制函数在标签所在位置的 `Ui` 里绘制并返回 `Response`，`@click`、`@double_click`、`@secondary_click`、`tooltip` 和 `View::response` 都使用它；`disabled` 会禁用整个控件。
+绘制函数在标签所在位置的 `Ui` 里绘制并返回 `Response`，`@click`、`@double_click`、`@secondary_click`、包裹它的 [tooltip](tooltip.md) 和 `View::response` 都使用它；`disabled` 会禁用整个控件。
 
 `cx.state()` 只能读取状态，修改要用 `cx.update(|s| ...)` 排队，它和 handler 一起在遍历结束后执行，每帧一次。
 

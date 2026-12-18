@@ -16,9 +16,11 @@ import EmptyState from "./empty_state.ecml"
             <!-- right_to_left pushes its children to the end of the row. The button flips a
                  bool; the Rust host picks the theme from it. -->
             <layout main_dir="right_to_left">
-                <icon_button id="theme" variant="outline" :icon="dark ? sun : moon"
-                             :aria_label="dark ? 'Switch to light mode' : 'Switch to dark mode'"
-                             :tooltip="dark ? 'Light mode' : 'Dark mode'" @click="toggle_dark" />
+                <tooltip :text="dark ? 'Light mode' : 'Dark mode'">
+                    <icon_button id="theme" variant="outline" :icon="dark ? sun : moon"
+                                 :aria_label="dark ? 'Switch to light mode' : 'Switch to dark mode'"
+                                 @click="toggle_dark" />
+                </tooltip>
             </layout>
         </layout>
         <!-- Rust computes the ratio; the bar fills the row. -->

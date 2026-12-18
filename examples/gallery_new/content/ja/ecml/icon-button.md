@@ -11,7 +11,7 @@ description: アイコンだけの正方形のボタン。スクリーンリー�
 
 ボタンに見えるテキストがないため `aria_label` も必須で、補間も使えます。`size`（`xs`、`sm`、`md`、`lg`）、`variant`（`solid`、`surface`、`outline`、`ghost`）、`color`（`$theme.colors.red` のようなカラースケール。
 
-既定は `primary`）、`tooltip`、`@click` を受け付け、いずれもコロンを付けても使えます。`tooltip` はポインタが乗っているときやキーボードフォーカスがあるときにテキストを表示し、Escape で隠れます。`button` も `tooltip` を受け付けます。
+既定は `primary`）、`@click` を受け付け、いずれもコロンを付けても使えます。ポインタが乗ったときやキーボードフォーカスがあるときに名前を表示するには、[tooltip](tooltip.md) で包みます。
 
 ## スタイルフィールド
 

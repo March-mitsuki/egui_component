@@ -46,7 +46,7 @@ the state and every registration:
   keyboard. While a todo is edited, only its field is shown.
 - Each row's root is a `<frame id="todo">` whose fill follows the pointer. Ids
   are per instance, so every row has its own `todo`: `:fill="$contains_pointer.todo && !todo.editing ? $theme.colors.bg.accent : $theme.colors.bg.subtle"`.
-- The row's Edit and Delete are `icon_button`s with a `tooltip`. They show only
+- The row's Edit and Delete are `icon_button`s, each wrapped in a `<tooltip>`. They show only
   while the pointer is over the row, or while keyboard focus is in it:
   `:visible="$contains_pointer.todo || $contains_focus.todo"` on their layout.
   Tabbing onto a row's checkbox shows them, so the next Tab reaches them.

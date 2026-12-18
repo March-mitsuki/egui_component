@@ -11,7 +11,7 @@ Rust ウィジェットは、テンプレートがタグとして描画する eg
 
 リストの行に登録した行ウィジェットはループ内で `<x-todo.badge>` と書き、描画関数は `cx.row()` と `cx.key()` でその行を受け取ります。
 
-描画関数はタグの位置の `Ui` に描画して `Response` を返し、`@click`、`@double_click`、`@secondary_click`、`tooltip`、`View::response` はこれを使います。`disabled` はウィジェット全体を無効にします。
+描画関数はタグの位置の `Ui` に描画して `Response` を返し、`@click`、`@double_click`、`@secondary_click`、包んだ [tooltip](tooltip.md)、`View::response` はこれを使います。`disabled` はウィジェット全体を無効にします。
 
 `cx.state()` は状態の読み取り専用です。変更は `cx.update(|s| ...)` でキューに入れ、走査の後にハンドラと一緒にフレームごとに 1 回実行されます。`prop` は `.prop::<f32>("max")` で宣言し、`cx.prop::<f32>("max")` で読みます。
 

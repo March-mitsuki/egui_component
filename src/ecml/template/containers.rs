@@ -242,6 +242,53 @@ impl<'r> Compiler<'r> {
             control: Box::new(control),
         })
     }
+    /// `<tooltip text>` around exactly one element, which it draws in its place.
+    pub(super) fn tooltip(&mut self, mut e: Element, path: &str) -> Result<Kind, Error> {
+        let Some(text) = self.text_attr(&e, "text", true)? else {
+            return Err(self.error(
+                &e,
+                "",
+                "<tooltip> needs text, shown while the element it wraps is hovered or focused",
+            ));
+        };
+        if e.children.len() != 1 {
+            return Err(self.error(
+                &e,
+                "",
+                format!(
+                    "<tooltip> wraps exactly one element, such as <button>, but has {}",
+                    e.children.len()
+                ),
+            ));
+        }
+        let child = e.children.pop().expect("one child");
+        const WRAPPERS: &[&str] = &["template", "slot", "dialog", "drawer"];
+        if WRAPPERS.contains(&child.tag.as_str()) {
+            return Err(self.error(
+                &child,
+                "",
+                format!(
+                    "<tooltip> attaches to the element it wraps, so it cannot wrap <{}>, which takes no place of its own",
+                    child.tag
+                ),
+            ));
+        }
+        if let Some(attr) = ["e-if", "e-else-if", "e-else", "e-for"]
+            .into_iter()
+            .find(|a| child.attrs.contains_key(*a))
+        {
+            return Err(self.error(
+                &child,
+                attr,
+                format!("a tooltip's element is always drawn, so it takes no {attr}; put it on the <tooltip>"),
+            ));
+        }
+        let child = self.node(child, format!("{path}/0"), false)?;
+        Ok(Kind::Tooltip {
+            text,
+            child: Box::new(child),
+        })
+    }
     /// The choices of a segmented_control or select, or the items of a navigation:
     /// `<choice>` (or `<nav_item>`) elements, possibly repeated or conditional, and
     /// `<template>` elements grouping them.

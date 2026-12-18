@@ -7,9 +7,9 @@ description: None を返すバインディングは、省略可能な属性を�
 
 ## 使い方
 
-Rust 側でも省略可能な属性があります。`button` の `icon_left`、`icon_right`、`width`、`tooltip`、各コントロールの `aria_label`、`text_edit` の `placeholder` と `width`、`progress` の `value` です。
+Rust 側でも省略可能な属性があります。`button` の `icon_left`、`icon_right`、`width`、`tooltip` の `text`、各コントロールの `aria_label`、`text_edit` の `placeholder` と `width`、`progress` の `value` です。
 
-これらを : 付きの式で書くときは `none` も使えます。`none` は予約語で、属性を書かなかったのと同じく未設定にします。例：`:icon_left="loading ? none : save_icon"`。定数の `tooltip="none"` は文字列 "`none`" のままです。
+これらを : 付きの式で書くときは `none` も使えます。`none` は予約語で、属性を書かなかったのと同じく未設定にします。例：`:icon_left="loading ? none : save_icon"`。定数の `aria_label="none"` は文字列 "`none`" のままです。
 
 `.bind` の getter は任意の値型の `Option` を返せ、`None` も属性を未設定にします。省略可能な属性は `Option` バインディングを受け付け、通常の値は `Some` として扱われます。
 

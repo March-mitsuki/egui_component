@@ -631,12 +631,11 @@ impl Generator {
                     locale.text("generator:pasteACompleteUithemeJsonToImport"),
                     shell.colors.fg.subtle,
                 );
-                text_edit::render_multiline(
+                text_edit::render(
                     ui,
                     &mut self.json,
-                    5,
                     text_edit::Style::new_outline_sm(shell),
-                    Default::default(),
+                    text_edit::Options::default().multiline(5),
                 );
                 let mut import = false;
                 ui.horizontal_wrapped(|ui| {

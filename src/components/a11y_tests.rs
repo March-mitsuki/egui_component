@@ -709,8 +709,8 @@ fn aria_label_replaces_the_visible_name() {
             checkbox::Style::new(&theme),
             named("Buy milk"),
         );
-        let all = named("Mark all as complete");
-        checkbox::render_with_label(ui, &mut done, "All", checkbox::Style::new(&theme), all);
+        let all = named("Mark all as complete").label("All");
+        checkbox::render(ui, &mut done, checkbox::Style::new(&theme), all);
         let dark = switch::Options::default().aria_label("Dark mode");
         switch::render(ui, &mut on, switch::Style::new(&theme), dark);
     });
@@ -767,11 +767,12 @@ fn aria_label_names_inputs_without_a_visible_label() {
             text_edit::Style::new_outline_md(&theme),
             search,
         );
-        let notes = text_edit::Options::default().aria_label("Notes");
-        text_edit::render_multiline(
+        let notes = text_edit::Options::default()
+            .aria_label("Notes")
+            .multiline(3);
+        text_edit::render(
             ui,
             &mut note,
-            3,
             text_edit::Style::new_outline_md(&theme),
             notes,
         );
@@ -813,7 +814,7 @@ fn is_invalid_marks_inputs_invalid() {
         let invalid = text_edit::Options::default().is_invalid(true);
         let style = text_edit::Style::new_outline_md(&theme);
         text_edit::render(ui, &mut single, style.clone(), invalid);
-        text_edit::render_multiline(ui, &mut multi, 3, style, invalid);
+        text_edit::render(ui, &mut multi, style, invalid.multiline(3));
         select::render(
             ui,
             egui::Id::unique("project"),

@@ -71,7 +71,6 @@ pub(super) fn button<S: 'static>(
         loading,
         spinner_side,
         aria_label,
-        tooltip,
         click,
     } = &node.kind
     else {
@@ -109,7 +108,6 @@ pub(super) fn button<S: 'static>(
         aria_label: aria_label.as_deref(),
     };
     let response = button::render(ui, &rt.text(access, text), style, options);
-    show_tooltip(&response, tooltip.as_ref(), theme, rt, access);
     if rt.first
         && response.clicked()
         && let Some(click) = click
@@ -188,7 +186,6 @@ pub(super) fn icon_button<S: 'static>(
         variant,
         color,
         aria_label,
-        tooltip,
         click,
     } = &node.kind
     else {
@@ -204,7 +201,6 @@ pub(super) fn icon_button<S: 'static>(
     let source = rt.icon(access, icon);
     let aria_label = rt.text_expr(access, aria_label);
     let response = icon_button::render(ui, source, &aria_label, style);
-    show_tooltip(&response, tooltip.as_ref(), theme, rt, access);
     if rt.first
         && response.clicked()
         && let Some(click) = click
@@ -633,17 +629,17 @@ pub(super) fn text_edit<S: 'static>(
         options = options.password_toggle_aria_label(label);
     }
     options.aria_label = aria_label.as_deref();
-    let response = match multiline {
+    let style = match multiline {
         Some(lines) => {
-            let rows = rt.number(access, &lines.rows);
-            let style = match &lines.max_rows {
+            options = options.multiline(usize::from(rt.number(access, &lines.rows)));
+            match &lines.max_rows {
                 Some(max) => style.max_rows(rt.optional_number(access, max).map(usize::from)),
                 None => style,
-            };
-            text_edit::render_multiline(ui, &mut value, usize::from(rows), style, options)
+            }
         }
-        None => text_edit::render(ui, &mut value, style, options),
+        None => style,
     };
+    let response = text_edit::render(ui, &mut value, style, options);
     if response.changed() {
         rt.write(access, *model, Value::String(value));
     }
@@ -833,17 +829,14 @@ pub(super) fn checkbox<S: 'static>(
     style.label_style = rt.text_style(access, theme, base, label_style);
     let style = rt.style(access, theme, style, &style::CHECKBOX, &node.style);
     let aria_label = rt.optional_text(access, aria_label.as_ref());
+    let label = rt.text(access, label);
     let options = checkbox::Options {
         disabled: rt.boolean(access, disabled),
         indeterminate: rt.boolean(access, indeterminate),
+        label: Some(label.as_str()).filter(|label| !label.is_empty()),
         aria_label: aria_label.as_deref(),
     };
-    let label = rt.text(access, label);
-    let response = if label.is_empty() {
-        checkbox::render(ui, &mut value, style, options)
-    } else {
-        checkbox::render_with_label(ui, &mut value, &label, style, options)
-    };
+    let response = checkbox::render(ui, &mut value, style, options);
     if response.changed() {
         rt.write(access, *model, Value::Bool(value));
     }
@@ -894,7 +887,7 @@ pub(super) fn field<S: 'static>(
     }
     Some(draw(ui, rt, access).response)
 }
-/// Shows a `tooltip` attribute's text while `target` is hovered or keyboard-focused.
+/// Shows a `<tooltip>`'s text while `target` is hovered or keyboard-focused.
 pub(super) fn show_tooltip<S: 'static>(
     target: &egui::Response,
     tooltip: Option<&OptText>,

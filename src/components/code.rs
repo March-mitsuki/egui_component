@@ -1,6 +1,6 @@
-//! Syntax-highlighted code, read-only with [`render`] or editable with
-//! [`render_editable`]. Language names and extensions (e.g. `Rust` or `rs`) are
-//! supported; unknown languages are displayed as plain text.
+//! Syntax-highlighted code, read-only or editable with [`render`]. Language names and
+//! extensions (e.g. `Rust` or `rs`) are supported; unknown languages are displayed as
+//! plain text.
 
 use egui::{Label, Response, TextBuffer, Ui};
 use egui_extras::syntax_highlighting::{self, CodeTheme};
@@ -33,52 +33,33 @@ impl Style {
     }
 }
 
-/// Render code without wrapping. Place inside a horizontal scroll area when
-/// long lines should scroll. Highlighting results are cached by `egui_extras`.
 /// Behavior of [`render`], separate from visual styling.
 #[derive(Clone, Copy, Debug)]
-pub struct Options {
-    /// Whether the code can be selected and copied. Defaults to `true`.
+pub struct Options<'a> {
+    /// Whether read-only code can be selected and copied. Defaults to `true`.
+    /// Editable code is always selectable.
     pub selectable: bool,
-}
-impl Default for Options {
-    fn default() -> Self {
-        Self { selectable: true }
-    }
-}
-impl Options {
-    pub fn selectable(mut self, selectable: bool) -> Self {
-        self.selectable = selectable;
-        self
-    }
-}
-
-pub fn render(ui: &mut Ui, code: &str, language: &str, style: Style, options: Options) -> Response {
-    let syntax_theme = style
-        .syntax_theme
-        .unwrap_or_else(|| CodeTheme::from_style(ui.style()))
-        .with_font_size(style.size);
-    let job = syntax_highlighting::highlight(ui.ctx(), ui.style(), &syntax_theme, code, language);
-    ui.add(Label::new(job).selectable(options.selectable).extend())
-}
-
-/// Behavior of [`render_editable`], separate from visual styling.
-#[derive(Clone, Copy, Debug)]
-pub struct EditOptions<'a> {
-    /// Rows shown while the code has fewer lines. Defaults to 1.
+    /// Editable code only: rows shown while the code has fewer lines. Defaults to 1.
     pub rows: usize,
-    /// The name screen readers announce for the editor, when no visible label names it.
+    /// Editable code only: the name screen readers announce for the editor, when no
+    /// visible label names it.
     pub aria_label: Option<&'a str>,
 }
-impl Default for EditOptions<'_> {
+impl Default for Options<'_> {
     fn default() -> Self {
         Self {
+            selectable: true,
             rows: 1,
             aria_label: None,
         }
     }
 }
-impl<'a> EditOptions<'a> {
+impl<'a> Options<'a> {
+    pub fn selectable(mut self, selectable: bool) -> Self {
+        self.selectable = selectable;
+        self
+    }
+
     pub fn rows(mut self, rows: usize) -> Self {
         self.rows = rows;
         self
@@ -90,22 +71,36 @@ impl<'a> EditOptions<'a> {
     }
 }
 
-/// Edit `code` in place, highlighted as [`render`] draws it and highlighted again as
-/// it changes. It has no frame or background, so it takes the look of what holds it,
-/// and its lines do not wrap: place it inside a horizontal scroll area when long
-/// lines should scroll. Tab inserts a tab instead of moving focus. It is a text field,
-/// not an editor: there are no line numbers, completion or indentation rules.
-pub fn render_editable(
+/// Render highlighted code, without wrapping: place it inside a horizontal scroll area
+/// when long lines should scroll. Highlighting results are cached by `egui_extras`.
+///
+/// Like egui's `TextEdit`, the buffer decides whether the code can be edited. Pass a
+/// `&mut &str` (such as `&mut code.as_str()` for a `String`) to draw it read-only, and a
+/// `&mut String` to edit it in place, highlighted again as it changes. The editor has no frame or
+/// background, so it takes the look of what holds it, and Tab inserts a tab instead
+/// of moving focus. It is a text field, not an editor: there are no line numbers,
+/// completion or indentation rules.
+pub fn render(
     ui: &mut Ui,
-    code: &mut String,
+    code: &mut dyn TextBuffer,
     language: &str,
     style: Style,
-    options: EditOptions<'_>,
+    options: Options<'_>,
 ) -> Response {
     let syntax_theme = style
         .syntax_theme
         .unwrap_or_else(|| CodeTheme::from_style(ui.style()))
         .with_font_size(style.size);
+    if !code.is_mutable() {
+        let job = syntax_highlighting::highlight(
+            ui.ctx(),
+            ui.style(),
+            &syntax_theme,
+            code.as_str(),
+            language,
+        );
+        return ui.add(Label::new(job).selectable(options.selectable).extend());
+    }
     let mut layouter = |ui: &Ui, text: &dyn TextBuffer, _wrap_width: f32| {
         let mut job = syntax_highlighting::highlight(
             ui.ctx(),
@@ -174,12 +169,12 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let response = render_editable(
+                    let response = render(
                         ui,
                         &mut code,
                         "rs",
                         Style::new(&theme.light),
-                        EditOptions::default().aria_label("Code"),
+                        Options::default().aria_label("Code"),
                     );
                     response.request_focus();
                     width = response.rect.width();
@@ -194,6 +189,28 @@ mod tests {
             "a long line does not wrap into the text"
         );
         assert!(width > 200.0, "the line stays whole: {width}");
+    }
+    #[test]
+    fn a_str_buffer_draws_read_only_code_that_is_not_focusable() {
+        let theme =
+            crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+                .unwrap();
+        let ctx = egui::Context::default();
+        let code = String::from("fn main() {}");
+        let mut focusable = true;
+        ctx.run_ui(Default::default(), |ui| {
+            let response = render(
+                ui,
+                &mut code.as_str(),
+                "rs",
+                Style::new(&theme.light),
+                Options::default(),
+            );
+            focusable = response.sense.is_focusable();
+        })
+        .textures_delta
+        .clear();
+        assert!(!focusable, "read-only code is a label, not an editor");
     }
     #[test]
     fn a_click_in_a_sideways_scroll_area_focuses_the_editor() {
@@ -233,12 +250,12 @@ mod tests {
                         "code",
                         crate::components::scroll_area::ScrollAxes::Horizontal,
                         |ui| {
-                            let response = render_editable(
+                            let response = render(
                                 ui,
                                 &mut code,
                                 "rs",
                                 Style::new(&theme.light),
-                                EditOptions::default(),
+                                Options::default(),
                             );
                             focused = response.has_focus();
                         },

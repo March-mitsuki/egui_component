@@ -779,12 +779,12 @@ impl Player {
                     ("player-code", tab as u8),
                     scroll_area::ScrollAxes::Horizontal,
                     |ui| {
-                        changed = code::render_editable(
+                        changed = code::render(
                             ui,
                             source,
                             language,
                             code::Style::new(theme).size(13.0),
-                            code::EditOptions::default().aria_label(label),
+                            code::Options::default().aria_label(label),
                         )
                         .changed();
                     },

@@ -322,7 +322,6 @@ impl<'r> Compiler<'r> {
                         &words("spinner_side", SPINNER_SIDES),
                     )?,
                     aria_label,
-                    tooltip: self.text_attr(&e, "tooltip", true)?,
                 }
             }
             "badge" => {
@@ -388,7 +387,6 @@ impl<'r> Compiler<'r> {
                     )?,
                     color: self.optional(&e, "color", &|l| self.scale(l))?,
                     aria_label,
-                    tooltip: self.text_attr(&e, "tooltip", true)?,
                     click: self.event(&e, "@click")?,
                 }
             }
@@ -732,6 +730,7 @@ impl<'r> Compiler<'r> {
                 aria_label: self.text_attr(&e, "aria_label", true)?,
             },
             "field" => self.field(e, &path)?,
+            "tooltip" => self.tooltip(e, &path)?,
             "form" => self.form(e, &path, key)?,
             "dialog" | "drawer" => self.modal(e, &path)?,
             _ => unreachable!(),

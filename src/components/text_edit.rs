@@ -307,7 +307,7 @@ impl Style {
     }
 }
 
-/// Behavior and content of [`render`] and [`render_multiline`], separate from visual
+/// Behavior and content of [`render`], separate from visual
 /// styling.
 #[derive(Clone, Copy, Debug)]
 pub struct Options<'a> {
@@ -329,6 +329,10 @@ pub struct Options<'a> {
     /// leaves the name to a [`field`](super::field) label, if any. The placeholder is
     /// not a name: it disappears once there is text.
     pub aria_label: Option<&'a str>,
+    /// `Some(rows)` makes a multiline input, like a textarea: it shows at least `rows`
+    /// rows and grows with its text up to [`Style::max_rows`], then scrolls inside its
+    /// frame. `None` (default) is a single-line input.
+    pub multiline: Option<usize>,
 }
 impl Default for Options<'_> {
     fn default() -> Self {
@@ -340,6 +344,7 @@ impl Default for Options<'_> {
             is_invalid: false,
             password_toggle_aria_label: "Show password",
             aria_label: None,
+            multiline: None,
         }
     }
 }
@@ -381,6 +386,12 @@ impl<'a> Options<'a> {
         self.aria_label = Some(label);
         self
     }
+
+    /// Make a multiline input showing at least `rows` rows.
+    pub fn multiline(mut self, rows: usize) -> Self {
+        self.multiline = Some(rows);
+        self
+    }
 }
 
 /// Gives the editor `options.aria_label` as its accessible name, and marks it
@@ -401,12 +412,18 @@ fn set_accessibility(ui: &Ui, response: &egui::Response, options: &Options<'_>) 
     });
 }
 
+/// A text input, single-line by default or multiline with [`Options::multiline`].
+/// Styles stay local to this editor. Uses egui's text editing engine for selection,
+/// clipboard, undo, and IME.
 pub fn render(
     ui: &mut Ui,
     text: &mut String,
     style: Style,
     options: Options<'_>,
 ) -> egui::Response {
+    if let Some(rows) = options.multiline {
+        return render_multiline(ui, text, rows, style, options);
+    }
     ui.add_enabled_ui(!options.disabled, |ui| {
         render_singleline(ui, text, style, options)
     })
@@ -661,13 +678,10 @@ pub fn match_text_edit_palette(
     }
 }
 
-/// A multiline version of the standard input. Styles stay local to this editor.
-/// Uses egui's text editing engine for selection, clipboard, undo, and IME.
-///
-/// Shows at least `rows` rows and grows with its text up to
-/// [`Style::max_rows`], then scrolls inside its frame, which keeps the border
-/// and focus ring in place.
-pub fn render_multiline(
+/// The multiline input: shows at least `rows` rows and grows with its text up to
+/// [`Style::max_rows`], then scrolls inside its frame, which keeps the border and focus
+/// ring in place.
+fn render_multiline(
     ui: &mut Ui,
     text: &mut String,
     rows: usize,

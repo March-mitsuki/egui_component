@@ -161,12 +161,13 @@ fn select_all(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
     let all = items.iter().all(|&item| item);
     let any = items.iter().any(|&item| item);
     let mut checked = all;
-    if checkbox::render_with_label(
+    if checkbox::render(
         ui,
         &mut checked,
-        locale.text("demo.checkbox:selectAll"),
         checkbox::Style::new(theme),
-        checkbox::Options::default().indeterminate(any && !all),
+        checkbox::Options::default()
+            .label(locale.text("demo.checkbox:selectAll"))
+            .indeterminate(any && !all),
     )
     .changed()
     {
@@ -178,12 +179,11 @@ fn select_all(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
             "demo.checkbox:itemB",
             "demo.checkbox:itemC",
         ]) {
-            checkbox::render_with_label(
+            checkbox::render(
                 ui,
                 item,
-                locale.text(key),
                 checkbox::Style::new(theme),
-                Default::default(),
+                checkbox::Options::default().label(locale.text(key)),
             );
         }
     });
@@ -213,7 +213,7 @@ fn labeled(
 ) {
     let id = ui.make_persistent_id(id);
     let mut checked = ui.data(|d| d.get_temp::<bool>(id).unwrap_or(false));
-    if checkbox::render_with_label(ui, &mut checked, label, style, options).changed() {
+    if checkbox::render(ui, &mut checked, style, options.label(label)).changed() {
         ui.data_mut(|d| d.insert_temp(id, checked));
     }
 }

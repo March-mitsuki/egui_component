@@ -98,7 +98,7 @@ pub fn show_lucide(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
         // ui.code(crate::versions::VERSIONS.lucide_installation.as_str());
         code::render(
             ui,
-            crate::versions::VERSIONS.lucide_installation.as_str(),
+            &mut crate::versions::VERSIONS.lucide_installation.as_str(),
             "toml",
             code::Style::new(theme),
             Default::default(),
@@ -106,7 +106,7 @@ pub fn show_lucide(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
         // ui.code("egui_component::icon::lucide::HEART");
         code::render(
             ui,
-            "egui_component::icon::lucide::HEART",
+            &mut "egui_component::icon::lucide::HEART",
             "rust",
             code::Style::new(theme),
             Default::default(),
@@ -114,7 +114,7 @@ pub fn show_lucide(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
         // ui.code("egui_component::icon::lucide::get(\"heart\")");
         code::render(
             ui,
-            "egui_component::icon::lucide::get(\"heart\")",
+            &mut "egui_component::icon::lucide::get(\"heart\")",
             "toml",
             code::Style::new(theme),
             Default::default(),

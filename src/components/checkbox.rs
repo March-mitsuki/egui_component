@@ -98,7 +98,7 @@ impl Style {
     }
 }
 
-/// Behavior of [`render`] and [`render_with_label`], separate from visual styling.
+/// Behavior of [`render`], separate from visual styling.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options<'a> {
     pub disabled: bool,
@@ -106,6 +106,9 @@ pub struct Options<'a> {
     /// "select all". Like HTML, it does not change the value; clicking still sets
     /// `checked` to `true`.
     pub indeterminate: bool,
+    /// Text drawn after the box. Box and label are one control: clicking either
+    /// toggles it, and it is a single Tab stop. `None` (default) draws only the box.
+    pub label: Option<&'a str>,
     /// Screen-reader name, like `aria-label`; never drawn. `None` (default) uses the label.
     pub aria_label: Option<&'a str>,
 }
@@ -120,6 +123,11 @@ impl<'a> Options<'a> {
         self
     }
 
+    pub fn label(mut self, label: &'a str) -> Self {
+        self.label = Some(label);
+        self
+    }
+
     /// Name the checkbox for screen readers when it has no label, or the label alone is
     /// unclear, e.g. "Buy milk" for the done box of a todo. Like `aria-label`, it replaces
     /// the label.
@@ -129,31 +137,10 @@ impl<'a> Options<'a> {
     }
 }
 
-/// Render only the box. Inside [`field`](super::field), clicking the field
-/// label toggles it.
+/// Render the box, followed by [`Options::label`] when it is set. Inside
+/// [`field`](super::field), clicking the field label toggles it.
 pub fn render(ui: &mut Ui, checked: &mut bool, style: Style, options: Options<'_>) -> Response {
-    show(ui, checked, None, style, options)
-}
-
-/// Render the box followed by `label`. Box and label are one control: clicking
-/// either toggles it, and it is a single Tab stop.
-pub fn render_with_label(
-    ui: &mut Ui,
-    checked: &mut bool,
-    label: &str,
-    style: Style,
-    options: Options<'_>,
-) -> Response {
-    show(ui, checked, Some(label), style, options)
-}
-
-fn show(
-    ui: &mut Ui,
-    checked: &mut bool,
-    label: Option<&str>,
-    style: Style,
-    options: Options<'_>,
-) -> Response {
+    let label = options.label;
     // A disabled parent Ui also disables (and dims) the checkbox.
     let disabled = options.disabled || !ui.is_enabled();
     let galley = label.map(|label| {
@@ -333,12 +320,11 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                out = Some(render_with_label(
+                out = Some(render(
                     ui,
                     checked,
-                    "Accept",
                     style.0.clone(),
-                    style.1,
+                    style.1.label("Accept"),
                 ))
             },
         )

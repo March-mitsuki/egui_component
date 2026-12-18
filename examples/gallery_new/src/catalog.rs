@@ -70,5 +70,6 @@ pub const ECML: &[Entry] = &[
     entry("template", "group:tags"),
     entry("text", "group:tags"),
     entry("text-edit", "group:tags"),
+    entry("tooltip", "group:tags"),
     entry("virtual-list", "group:tags"),
 ];

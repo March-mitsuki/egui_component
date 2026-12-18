@@ -106,6 +106,13 @@ pub(super) fn render<S: 'static>(
                 Kind::Switch { .. } => controls::switch(node, ui, theme, rt, access),
                 Kind::Checkbox { .. } => controls::checkbox(node, ui, theme, rt, access),
                 Kind::Field { .. } => controls::field(node, ui, theme, rt, access),
+                Kind::Tooltip { text, child } => {
+                    let response = render(child, ui, theme, rt, access);
+                    if let Some(response) = &response {
+                        controls::show_tooltip(response, Some(text), theme, rt, access);
+                    }
+                    response
+                }
                 Kind::Form { .. } => form::render_form(node, ui, theme, rt, access),
                 Kind::Widget { .. } => rust_widget::render(node, ui, theme, rt, access),
                 #[cfg(feature = "markdown")]

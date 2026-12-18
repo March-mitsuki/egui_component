@@ -498,7 +498,7 @@ define Props { ..BadgeProps, count: u64 }
   - link 的 `open`（`same_tab`、`new_tab`、`none`，默认 `same_tab`）、`variant`（`text`、`subtle`，或按钮的 `solid`、`surface`、`outline`、`ghost`，默认 `text`）、色阶 `color`，以及按钮外观时的 `size`；
   - layout 的 `main_wrap`、`main_justify`、`cross_justify`、`take_available_width`、`take_available_height` 和 `disabled`；
   - 数值属性：layout 的尺寸、`item_spacing.x`、`item_spacing.y` 和 `opacity`；frame 的边距、`corner_radius` 和 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size`；select 的 `width`、`popup_max_height`；slider 的 `min`、`max`、`step`、`width`；field 的 `label_width`；
-  - 文字属性 `placeholder`、`aria_label`、`tooltip`、`password_toggle_aria_label`、field 的 `label`、avatar 的 `name` 和 `url`、link 的 `href`，以及 text 的 `font_family`（也可写 `label_style.font_family`）；
+  - 文字属性 `placeholder`、`aria_label`、tooltip 的 `text`、`password_toggle_aria_label`、field 的 `label`、avatar 的 `name` 和 `url`、link 的 `href`，以及 text 的 `font_family`（也可写 `label_style.font_family`）；
   - 所有 `Style` 字段属性（见“Style 字段”）。
 
   button、badge、icon_button、text_edit、switch 和 checkbox 的 `color` 是色阶，传给组件的 `_color` 构造函数。`label_style.size` 为 `heading` 时与 text 一样，取 heading 预设的字号和字重。text 的线宽为 1 点，颜色取文字颜色，对应 `text::Style::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。`font_family` 是在 `FontManager` 中注册的字体族名；与 Rust 一样，未注册的字体族用默认字体绘制，因为字体可能在模板加载之后才注册。
@@ -567,7 +567,7 @@ define Props { ..BadgeProps, count: u64 }
 <text_edit e-model="log" multiline :max_rows="none" read_only />
 ```
 
-- `multiline` 让 text_edit 改用 `text_edit::render_multiline` 绘制，而不是 `render`。它是一个属性而不是单独的标签，因为 Rust 侧两者在同一个模块里，共用同一套 `Style` 和 `Options`，egui 也是 `TextEdit::multiline`。它只接受常量（简写或 `"true"`），因为它决定了其他哪些属性合法。
+- `multiline` 把 `text_edit::Options::multiline` 设为下面的 `rows`，让 `text_edit::render` 绘制多行输入框。它是一个属性而不是单独的标签，因为 Rust 侧两者用同一个 `render`、同一套 `Style` 和 `Options` 绘制，egui 也是 `TextEdit::multiline`。它只接受常量（简写或 `"true"`），因为它决定了其他哪些属性合法。
 - `rows` 对应 `rows` 参数，即至少显示的行数；默认 4，与 egui 的 `desired_rows` 默认值一致，必须至少为 1。`max_rows` 对应 `Style::max_rows`：不写时保留 Style 的默认值（5），写 `none` 时跟随内容一直变高，没有上限。超过上限后在框内滚动。两者都是 `u8`，因为 ECML 没有 `usize`；两者都是常量且 `max_rows` 小于 `rows` 时在加载时报错（Rust 侧会静默取较大值）。
 - 多行 text_edit 不接受 `input_type`、`password_toggle_aria_label` 和 `@submit`（Rust 的密码模式只支持单行；Enter 用于换行），单行 text_edit 不接受 `rows` 和 `max_rows`。其他属性，包括 `autofocus` 和其余事件，两种模式都可以用。
 
@@ -652,12 +652,18 @@ View::<State>::builder()
 ## Tooltip
 
 ```html
-<icon_button :icon="trash" aria_label="Delete {{ todo.title }}" tooltip="Delete"
-             @click="todo.remove" />
+<tooltip text="Delete">
+    <icon_button :icon="trash" aria_label="Delete {{ todo.title }}" @click="todo.remove" />
+</tooltip>
+<tooltip :text="enabled ? 'Turn off' : none">
+    <switch e-model="enabled" aria_label="Enabled" />
+</tooltip>
 ```
 
-- button 和 icon_button 上的 `tooltip` 用控件的 response 和这段文字调用 `tooltip::render`，文字使用主题的默认文字样式，外观使用 `tooltip::Style::new`。与 Rust 组件相同，控件被悬停或获得键盘焦点时显示，按 Esc 隐藏。
-- 它是属性而不是 tag，因为 Rust 的 tooltip 附着在目标的 response 上，自身不占位置。内容只能是文字，支持插值和 `:tooltip`；更丰富的内容需要插槽，留作未来工作。其他元素不接受它。
+- `<tooltip>` 正好包裹一个元素，并在原位置绘制它，然后用这个元素的 response 和 `text` 调用 `tooltip::render`，文字使用主题的默认文字样式，外观使用 `tooltip::Style::new`。与 Rust 组件相同，元素被悬停或获得键盘焦点时显示，按 Esc 隐藏。被包裹的元素保留自己的 id、事件和读屏名称。
+- 它是包裹式标签而不是属性，这样任何元素（按钮、徽章、文字、Rust 控件）都能加提示，不必每个标签都接受这个属性，以后更丰富的内容也能用插槽加进来。因为 Rust 的 tooltip 附着在一个 response 上、自身不占位置，所以它正好包一个元素。`template`、`slot`、`dialog` 和 `drawer` 自身不占位置，不能被包裹。被包裹的元素不接受 `e-if`、`e-else-if`、`e-else` 和 `e-for`，这些写在 `<tooltip>` 上。
+- `text` 必填，支持插值。它是可选目标，所以 `:text` 可以是 `none` 或值为 `None` 的 binding，这时元素没有提示。内容暂时只能是文字；更丰富的内容会是插槽，留作未来工作。
+- 它取代了 button、icon_button 和 Rust 控件以前接受的 `tooltip` 属性；旧属性已删除，没有弃用过渡期。
 
 ## Badge
 
@@ -670,7 +676,7 @@ View::<State>::builder()
 - `<badge>` 对应 `badge::render`。元素内的文字（支持插值）是徽章文字；`variant`（`solid`，默认，`surface` 或 `outline`）和 `color`（色阶）与 button 一样，用来构造 `badge::Style::new`。`:icon_left` 和 `:icon_right` 的写法与 button 相同，只有图标的徽章必须写 `aria_label`。
 - `loading` 和 `spinner_side`（`start`，默认，或 `end`）映射到 `badge::Options`。徽章只有一种尺寸，所以没有 `size`；高度、内边距和文字用 Style 字段修改（见“Style 字段”）。
 - 徽章只用来显示：`Options::sense` 保持 `Sense::hover()`。与 avatar 一样，写了 `@click` 就变成按钮：设置 `Sense::click()`，Tab 能到达，读屏器读作按钮，点击时执行处理函数。
-- 暂不接受 `tooltip`；tooltip 是否继续作为属性还在讨论（见“Tooltip”）。
+- 要给它加提示，把它包在 `<tooltip>` 里（见“Tooltip”）。
 
 ## Navigation
 
@@ -861,12 +867,14 @@ View::<State>::builder()
 ```
 
 ```html
-<button :icon_left="loading ? none : save_icon" :tooltip="selected_name">Save</button>
+<tooltip :text="selected_name">
+    <button :icon_left="loading ? none : save_icon">Save</button>
+</tooltip>
 <button :width="compact ? 96.0 : none">Open</button>
 ```
 
-- 可选是目标的性质，不是一种新的值：Rust 里为 `Option` 的属性（如 button 的 `icon_left`、`icon_right`、`width`、`tooltip`，各控件的 `aria_label`，text_edit 的 `placeholder`）和 Rust 控件中声明为 `Option<T>` 的 prop 是可选目标。准确的列表以 schema 为准，在每个属性的说明中标出。
-- `none` 是保留字，只能出现在表达式的值位置，表示"没有值"，等同于不写这个属性。它只能用于可选目标；写在必填目标上会在加载时报错。静态写法 `tooltip="none"` 仍然是文字 "none"，只有 `:` 表达式里的裸 `none` 是保留字。
+- 可选是目标的性质，不是一种新的值：Rust 里为 `Option` 的属性（如 button 的 `icon_left`、`icon_right`、`width`，tooltip 的 `text`，各控件的 `aria_label`，text_edit 的 `placeholder`）和 Rust 控件中声明为 `Option<T>` 的 prop 是可选目标。准确的列表以 schema 为准，在每个属性的说明中标出。
+- `none` 是保留字，只能出现在表达式的值位置，表示"没有值"，等同于不写这个属性。它只能用于可选目标；写在必填目标上会在加载时报错。静态写法 `aria_label="none"` 仍然是文字 "none"，只有 `:` 表达式里的裸 `none` 是保留字。
 - `.bind()` 和行的 `.bind()` 可以返回 `Option<T>`，`T` 是现有的值类型之一。`BindingValue` 为 `Option<T>` 实现，`ValueKind` 带上是否可选的信息。
 - 类型规则保持严格，放宽只有一个方向：
   - `T` 的 binding 或字面量可以用在可选目标上，自动包成 `Some`，就像可写路径可以传给 `T` prop。
@@ -916,8 +924,10 @@ View::<State>::builder()
 ```
 
 ```html
-<x-chart id="chart" :max="limit" title="Sales" tooltip="Click to expand"
-         @click="open_detail" @secondary_click="open_menu" />
+<tooltip text="Click to expand">
+    <x-chart id="chart" :max="limit" title="Sales"
+             @click="open_detail" @secondary_click="open_menu" />
+</tooltip>
 
 <x-panel :disabled="busy">
     <template #header><text>Settings</text></template>
@@ -964,7 +974,7 @@ View::<State>::builder()
 
 - 通用：`id`、`visible`/`:visible`，指令 `e-if`、`e-else-if`、`e-else`、`e-for`。
 - `disabled`/`:disabled`：用 `ui.add_enabled_ui` 包住整个控件，slot 内容也随之禁用。
-- `tooltip`/`:tooltip`：对返回的 Response 调用 `tooltip::render`，规则与 button 相同。
+- 包裹它的 `<tooltip>` 对返回的 Response 调用 `tooltip::render`（见“Tooltip”）。
 - 事件：`@click`、`@double_click`、`@secondary_click`，分别对应返回的 Response 的 `clicked()`、`double_clicked()`、`secondary_clicked()`，名字跟随 egui。handler 无参数，可以是根或行 handler，与其他事件一样在遍历结束后按树顺序、只在每帧第一个 pass 执行。
 - props：`name="..."` 是常量，`:name="..."` 是表达式，语法与类型检查同"动态样式"，可选 prop 可以写 `none`。必填 prop 未写、写了未声明的 prop，都在加载时报错。String prop 的常量支持 `{{ }}` 插值。model 和 handler prop 和 ECML 组件一样，总是写成 `:name="..."` 并传一个名字：可写的 binding、行 binding 或 `&mut` prop，或者 handler、行 handler 或 `fn()` prop。
 - slot：规则与 ECML 组件相同。直接写的子元素填充 `default`，`<template #x>` 填充 `x`；只能填充声明过的 slot。没有声明 slot 的控件不能有子元素。
@@ -1047,7 +1057,7 @@ View::<State>::builder()
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。组件的 `Style` 字段加到 `src/ecml/style.rs` 中该组件的 schema 里，编译器、运行时和 `style_attributes` 共用这份 schema。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、frame、template、slot、card、scroll_area、virtual_list、separator、text、button、badge、icon_button、icon、avatar、link、progress、segmented_control、select、navigation、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、template、slot、card、scroll_area、virtual_list、separator、text、button、badge、icon_button、icon、avatar、link、progress、segmented_control、select、navigation、slider、text_edit（单行和多行）、switch、checkbox、field、tooltip、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 
