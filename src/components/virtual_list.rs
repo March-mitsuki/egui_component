@@ -13,7 +13,7 @@
 //! does not move. This is CSS's scroll anchoring. It needs this crate's `scroll_area` (or
 //! ECML's `<scroll_area>`), which can be moved within a frame; in other scroll areas the
 //! list does not anchor. While that scroll area follows the bottom
-//! (`Options::stick_to_bottom`), the list keeps the bottom in view instead.
+//! (`ScrollArea::stick_to_bottom`), the list keeps the bottom in view instead.
 //!
 //! The row holding keyboard focus is drawn even out of view, so it keeps its focus.
 //!
@@ -22,15 +22,11 @@
 use egui::{Id, Rangef, Ui, UiBuilder};
 use std::collections::HashMap;
 
-/// Behavior of [`render`].
+/// How a list draws its rows.
 #[derive(Clone, Copy, Debug)]
-pub struct Options {
-    /// How far past each edge of the view rows are still drawn, in points.
+pub(crate) struct Options {
     pub overscan: f32,
-    /// The height of a row before any row is measured.
     pub estimated_height: f32,
-    /// Keep what is in view still when rows above it change height. Only in this crate's
-    /// `scroll_area`; elsewhere it has no effect.
     pub anchor: bool,
 }
 impl Default for Options {
@@ -42,61 +38,76 @@ impl Default for Options {
         }
     }
 }
-impl Options {
-    pub fn overscan(mut self, overscan: f32) -> Self {
-        self.overscan = overscan.max(0.0);
-        self
-    }
 
-    pub fn estimated_height(mut self, height: f32) -> Self {
-        self.estimated_height = height.max(0.0);
-        self
-    }
-
-    pub fn anchor(mut self, anchor: bool) -> Self {
-        self.anchor = anchor;
-        self
-    }
-}
-
-/// Draws `rows`, calling `row` only for those near the view.
-///
-/// `key` names each row; keys must be unique within the list. A row's widgets are under
-/// an id made from its key, so their state stays with the row as rows come and go.
+/// A list that draws only the rows near the view; see the [module](self) docs.
 ///
 /// ```ignore
-/// scroll_area::ScrollArea::vertical().id_salt("messages").show(ui, |ui| {
-///     virtual_list::render(
-///         ui,
-///         "messages",
-///         virtual_list::Options::default(),
-///         &messages,
-///         |m| m.id,
-///         |ui, m| { ui.label(&m.text); },
-///     );
+/// ScrollArea::vertical().id_salt("messages").show(ui, |ui| {
+///     VirtualList::new("messages").show(ui, &messages, |m| m.id, |ui, m| {
+///         ui.label(&m.text);
+///     });
 /// });
 /// ```
-pub fn render<T, K: egui::AsIdSalt>(
-    ui: &mut Ui,
-    id_salt: impl egui::AsIdSalt,
+#[must_use = "show it with `.show(ui, rows, key, row)`"]
+pub struct VirtualList {
+    id_salt: egui::IdSalt,
     options: Options,
-    rows: impl IntoIterator<Item = T>,
-    key: impl Fn(&T) -> K,
-    mut row: impl FnMut(&mut Ui, T),
-) -> egui::Response {
-    ui.scope_builder(UiBuilder::new().id_salt(id_salt), |ui| {
-        let mut window = Window::begin(ui, options);
-        for item in rows {
-            let id = window.id.with(key(&item));
-            if window.skip(ui, id) {
-                continue;
-            }
-            ui.push_id(id, |ui| row(ui, item));
-            window.drawn(ui, id);
+}
+impl VirtualList {
+    /// `id_salt` keeps the measured row heights with the list.
+    pub fn new(id_salt: impl egui::AsIdSalt) -> Self {
+        Self {
+            id_salt: egui::IdSalt::new(id_salt),
+            options: Options::default(),
         }
-        window.end(ui);
-    })
-    .response
+    }
+
+    /// How far past each edge of the view rows are still drawn, in points. Defaults
+    /// to 120.
+    pub fn overscan(mut self, overscan: f32) -> Self {
+        self.options.overscan = overscan.max(0.0);
+        self
+    }
+
+    /// The height of a row before any row is measured. Defaults to 24.
+    pub fn estimated_height(mut self, height: f32) -> Self {
+        self.options.estimated_height = height.max(0.0);
+        self
+    }
+
+    /// Keep what is in view still when rows above it change height. Only in this crate's
+    /// `ScrollArea`; elsewhere it has no effect. Defaults to `true`.
+    pub fn anchor(mut self, anchor: bool) -> Self {
+        self.options.anchor = anchor;
+        self
+    }
+
+    /// Draws `rows`, calling `row` only for those near the view.
+    ///
+    /// `key` names each row; keys must be unique within the list. A row's widgets are
+    /// under an id made from its key, so their state stays with the row as rows come and
+    /// go.
+    pub fn show<T, K: egui::AsIdSalt>(
+        self,
+        ui: &mut Ui,
+        rows: impl IntoIterator<Item = T>,
+        key: impl Fn(&T) -> K,
+        mut row: impl FnMut(&mut Ui, T),
+    ) -> egui::Response {
+        ui.scope_builder(UiBuilder::new().id_salt(self.id_salt), |ui| {
+            let mut window = Window::begin(ui, self.options);
+            for item in rows {
+                let id = window.id.with(key(&item));
+                if window.skip(ui, id) {
+                    continue;
+                }
+                ui.push_id(id, |ui| row(ui, item));
+                window.drawn(ui, id);
+            }
+            window.end(ui);
+        })
+        .response
+    }
 }
 
 /// What a list keeps between passes, in egui memory under the list's id.
@@ -404,10 +415,8 @@ mod tests {
                         let draw = |ui: &mut Ui| {
                             // The content Ui starts at the view's top minus the offset.
                             *self.offset.borrow_mut() = ui.clip_rect().top() - ui.max_rect().top();
-                            let list = render(
+                            let list = VirtualList::new("list").show(
                                 ui,
-                                "list",
-                                Options::default(),
                                 rows,
                                 |(key, _)| *key,
                                 |ui, &(key, height)| {
@@ -620,10 +629,8 @@ mod tests {
                         area = area.vertical_scroll_offset(offset);
                     }
                     area.show(ui, |ui| {
-                        render(
+                        VirtualList::new("list").show(
                             ui,
-                            "list",
-                            Options::default(),
                             0..200u32,
                             |k| *k,
                             |ui, k| {

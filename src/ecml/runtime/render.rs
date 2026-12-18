@@ -559,15 +559,18 @@ pub(super) fn virtual_list<S: 'static>(
     else {
         unreachable!()
     };
-    let mut options = virtual_list::Options::default().anchor(rt.boolean(access, anchor));
+    let mut options = virtual_list::Options {
+        anchor: rt.boolean(access, anchor),
+        ..Default::default()
+    };
     if let Some(overscan) = overscan.as_ref().and_then(|v| rt.optional_float(access, v)) {
-        options = options.overscan(overscan);
+        options.overscan = overscan.max(0.0);
     }
     if let Some(height) = estimated_height
         .as_ref()
         .and_then(|v| rt.optional_float(access, v))
     {
-        options = options.estimated_height(height);
+        options.estimated_height = height.max(0.0);
     }
     rt.windows.push(virtual_list::Window::begin(ui, options));
     rt.window_open = true;
