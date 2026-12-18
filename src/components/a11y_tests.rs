@@ -71,12 +71,16 @@ fn navigation_items_are_links_marked_current() {
     ctx.enable_accesskit();
     let theme = theme();
     let nodes = nodes(&ctx, |ui| {
-        navigation::group(ui, "Sections", |ui| {
-            let style = navigation::Style::new(&theme);
-            let options =
-                navigation::Options::default().current_kind(navigation::Current::Location);
-            navigation::render(ui, "Intro", true, style.clone(), options);
-            navigation::render(ui, "Usage", false, style, options);
+        navigation::Navigation::new("Sections").show(ui, |ui| {
+            let style = navigation::NavigationItemStyle::of(&theme);
+            for (label, current) in [("Intro", true), ("Usage", false)] {
+                ui.add(
+                    navigation::NavigationItem::new(label)
+                        .current(current)
+                        .current_kind(navigation::Current::Location)
+                        .style(style.clone()),
+                );
+            }
         });
     });
     let link = |label: &str| {

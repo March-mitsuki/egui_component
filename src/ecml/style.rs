@@ -367,18 +367,17 @@ pub(super) static AVATAR: LazyLock<Schema<avatar::AvatarStyle>> = LazyLock::new(
         .color("fill", |s| &mut s.fill)
         .color("text_color", |s| &mut s.text_color)
 });
-pub(super) static NAVIGATION: LazyLock<Schema<navigation::Style>> = LazyLock::new(|| {
-    Schema::<navigation::Style>::new()
-        .length("height", |s| &mut s.height)
-        .length("padding", |s| &mut s.padding)
-        .u8("radius", |s| &mut s.radius)
-        .color("selected_background", |s| &mut s.selected_background)
-        .color("hover_background", |s| &mut s.hover_background)
-        .color("selected_hover_background", |s| {
-            &mut s.selected_hover_background
-        })
-        .color("selected_color", |s| &mut s.selected_color)
-});
+pub(super) static NAVIGATION: LazyLock<Schema<navigation::NavigationItemStyle>> =
+    LazyLock::new(|| {
+        Schema::<navigation::NavigationItemStyle>::new()
+            .length("height", |s| &mut s.height)
+            .length("padding_x", |s| &mut s.padding_x)
+            .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
+            .color("selected_fill", |s| &mut s.selected_fill)
+            .color("hover_fill", |s| &mut s.hover_fill)
+            .color("selected_hover_fill", |s| &mut s.selected_hover_fill)
+            .color("selected_text_color", |s| &mut s.selected_text_color)
+    });
 pub(super) static PROGRESS: LazyLock<Schema<progress::ProgressStyle>> = LazyLock::new(|| {
     Schema::<progress::ProgressStyle>::new()
         .color("track_fill", |s| &mut s.track_fill)

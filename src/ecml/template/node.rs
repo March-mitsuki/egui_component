@@ -364,8 +364,8 @@ pub(in crate::ecml) enum Kind {
     },
     /// A dropdown, like the Rust `select` component, writing the chosen choice's value to
     /// a String or `Option<String>` model.
-    /// Navigation items, like the Rust `navigation` component: `navigation::group`
-    /// named by `aria_label`, holding one `navigation::render` per `<nav_item>`, the
+    /// Navigation items, like the Rust `navigation` component: a `Navigation` named by
+    /// `aria_label`, holding one `NavigationItem` per `<nav_item>`, the
     /// current one being the item whose value is the model's.
     Navigation {
         model: Ref,

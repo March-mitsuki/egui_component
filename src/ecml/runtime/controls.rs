@@ -547,29 +547,34 @@ pub(super) fn navigation<S: 'static>(
         Value::String(value) => Some(value),
         _ => None,
     };
-    let mut style = navigation::Style::new(theme);
+    let mut style = navigation::NavigationItemStyle::of(theme);
     let base = std::mem::replace(
         &mut style.text,
         text::TextStyle::of(theme, text::TextVariant::Body),
     );
     style.text = rt.text_style(access, theme, base, text_style);
     let style = rt.style(access, theme, style, &style::NAVIGATION, &node.style);
-    let options = navigation::Options::default().current_kind(rt.value(access, current_kind));
+    let current_kind = rt.value(access, current_kind);
     let label = rt.text_expr(access, aria_label);
     let mut chosen = None;
     // Items are full-width rows, stacked whatever the parent's direction.
-    let response = navigation::group(ui, &label, |ui| {
-        ui.vertical(|ui| {
-            for (i, item) in items.iter().enumerate() {
-                let is_current = current.as_ref() == Some(&item.value);
-                if navigation::render(ui, &item.label, is_current, style.clone(), options).clicked()
-                {
-                    chosen = Some(i);
+    let response = navigation::Navigation::new(label)
+        .show(ui, |ui| {
+            ui.vertical(|ui| {
+                for (i, item) in items.iter().enumerate() {
+                    let is_current = current.as_ref() == Some(&item.value);
+                    let item = navigation::NavigationItem::new(item.label.as_str())
+                        .current(is_current)
+                        .current_kind(current_kind)
+                        .style(style.clone());
+                    if ui.add(item).clicked() {
+                        chosen = Some(i);
+                    }
                 }
-            }
+            })
+            .response
         })
-        .response
-    });
+        .inner;
     if let Some(i) = chosen
         && current.as_ref() != Some(&items[i].value)
     {
