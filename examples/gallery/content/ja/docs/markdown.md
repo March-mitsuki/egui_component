@@ -22,42 +22,35 @@ use egui_component::markdown;
 
 let doc = markdown::Doc::parse(include_str!("page.md"), Default::default())?;
 
-// 毎フレーム。ふつうはスクロールエリアの中で：
-markdown::render(
-    ui,
-    "page",
-    &doc,
-    markdown::Style::new(theme),
-    markdown::Options::default(),
-    |_, _, _| false, // すべての要素を既定の方法で描く
-);
+// Each frame, usually inside a scroll area:
+markdown::Markdown::new("page", &doc).show(ui);
 ```
 
 ## 要素を自分の方法で描く
 
-最後の引数は、各ブロックを描く前に呼ばれます。要素を描いて `true` を返すか、`false` を返して既定の方法で描かせます。`children.show(ui)` は要素の中身を描きます：
+`map` に渡した関数は、各ブロックを描く前に呼ばれます。要素を描いて `true` を返すか、`false` を返して既定の方法で描かせます。`children.show(ui)` は要素の中身を描きます：
 
 ```rust
-markdown::render(ui, "page", &doc, markdown::Style::new(theme), markdown::Options::default(), |ui, element, children| {
-    match element {
+markdown::Markdown::new("page", &doc)
+    .map(|ui, element, children| match element {
         markdown::Element::CodeBlock { lang, code } => {
-            my_code_card(ui, theme, *lang, code);
+            my_code_card(ui, *lang, code);
             true
         }
         markdown::Element::BlockQuote { kind: Some(markdown::Alert::Warning) } => {
-            my_warning(ui, theme, |ui| children.show(ui));
+            my_warning(ui, |ui| children.show(ui));
             true
         }
         _ => false,
-    }
-});
+    })
+    .show(ui);
 ```
 
 ブロックの中のブロックでも呼ばれるので、割り当ては `Fn` です。変更する状態は `Cell` や `RefCell` に入れてください。
 
 ## 見出しとリンク
 
-見出しにはそれぞれスラッグが付き、`doc.headings()` で一覧できます。このページの横にあるような目次が作れます。`#slug` のリンクをクリックするとその見出しまでスクロールします。ほかのリンクはブラウザで開きますが、`Options::default().open_urls(None)` で止めて、戻り値の `clicked_link` から自分でルーティングすることもできます。
+見出しにはそれぞれスラッグが付き、`doc.headings()` で一覧できます。このページの横にあるような目次が作れます。`#slug` のリンクをクリックするとその見出しまでスクロールします。ほかのリンクはブラウザで開きますが、`.options(markdown::Options { open_urls: None, ..Default::default() })` で止めて、戻り値の `clicked_link` から自分でルーティングすることもできます。
 
 ## ECML と組み合わせる
 

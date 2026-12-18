@@ -1,47 +1,47 @@
 ---
 title: Color mode
-description: Pick the light or dark theme each frame, follow the system's mode, and keep egui's own widgets in step.
+description: Switch between the light and dark theme with egui's own color mode, follow the system's, and give egui's panels the theme's background.
 ---
 
-## Pick a mode each frame
+## egui's mode is the theme's mode
 
-A theme file holds both modes. Keep a flag in your state and pass the matching `Theme` to components:
+A theme file holds both modes, and components draw the one egui's visuals are in. Switch it as you would for egui's own widgets:
 
 ```rust
-let theme = if self.dark { &self.ui_theme.dark } else { &self.ui_theme.light };
-button::render(ui, "Save", button::Style::new_solid_md(theme), Default::default());
+ui.ctx().set_theme(egui::Theme::Dark);
 ```
 
-Nothing else changes: the next frame draws every component in the other mode.
+Nothing else changes: the next frame draws every component in the other mode. Inside a component, `ui.visuals().dark_mode` says which one it draws.
 
 ## Follow the system
 
-egui knows the system's mode, and in a browser it reads `prefers-color-scheme`. Read it once when the app starts, and let a button switch it after that:
+egui follows the system's mode by default, and in a browser it reads `prefers-color-scheme`. Go back to it after a switch with:
 
 ```rust
-if !self.mode_picked {
-    self.mode_picked = true;
-    self.dark = ui.ctx().system_theme() == Some(egui::Theme::Dark);
-}
+ui.ctx().set_theme(egui::ThemePreference::System);
 ```
 
-## Keep egui's widgets in step
+## Give panels the theme's background
 
-egui_component never changes egui's `Visuals`, so egui's own widgets and panels keep theirs. Set egui's mode yourself, and give panels the theme's background:
+egui_component never changes egui's `Visuals`, so egui's own widgets and panels keep theirs. To give panels the theme's background, set egui's visuals of each mode once, when the app starts:
 
 ```rust
-let mut visuals = if self.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
-visuals.panel_fill = theme.colors.bg.base;
-ui.ctx().set_visuals(visuals);
+for (mode, theme) in [(egui::Theme::Light, &ui_theme.light), (egui::Theme::Dark, &ui_theme.dark)] {
+    let mut visuals = mode.default_visuals();
+    visuals.panel_fill = theme.colors.bg.base;
+    cc.egui_ctx.set_visuals_of(mode, visuals);
+}
 ```
 
 ## A switch in the header
 
-The sun and moon button at the top of this site is an `icon_button`:
+The sun and moon button at the top of this site is an `IconButton`:
 
 ```rust
-let icon = if self.dark { lucide::SUN } else { lucide::MOON };
-if icon_button::render(ui, icon, "Toggle dark mode", icon_button::Style::new_ghost_md(theme)).clicked() {
-    self.dark = !self.dark;
+let dark = ui.visuals().dark_mode;
+let icon = if dark { lucide::SUN } else { lucide::MOON };
+let ghost = IconButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Md);
+if ui.add(IconButton::new(icon, "Toggle dark mode").style(ghost)).clicked() {
+    ui.ctx().set_theme(if dark { egui::Theme::Light } else { egui::Theme::Dark });
 }
 ```

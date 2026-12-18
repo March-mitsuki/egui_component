@@ -1,47 +1,56 @@
 ---
 title: Styling components
-description: Start from a preset, then change any field of a component's style, from its height to its palette.
+description: Start from the theme's style for a component, then change any field, from its height to its palette.
 ---
 
-## Presets
+## From the theme
 
-Every component has a `Style` with presets built from the theme. Buttons have one per variant and size, such as `new_solid_md` or `new_ghost_sm`, and one more per variant and size that takes a color scale, such as `new_solid_md_color(theme, theme.colors.red)`.
+Every component has a style struct, such as `ButtonStyle`, made from the theme with `from_theme`. Without one, a component uses its default: a solid, medium button, for example. `from_theme` takes what picks the look, such as a variant, a size and an optional color scale, and reads the theme and the color mode from `ui`:
+
+```rust
+use egui_component::components::button::{Button, ButtonStyle};
+use egui_component::theme::{ButtonSize, ButtonVariant};
+
+let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+ui.add(Button::new("Cancel").style(ghost));
+```
 
 <x-demo of="Component::Button" example="sizes" />
 
 ## Change one field
 
-A style is a plain struct with builder methods. Start from the preset closest to what you want, then change the fields that differ:
+A style is plain data with public fields. Start from the style closest to what you want, then change the fields that differ:
 
 <x-demo of="Component::Button" example="custom" />
 
-The fields are also public, so you can set them directly:
+A button's colors are in `palette` and its sizes in `metrics`, so you can also replace either whole:
 
 ```rust
-let mut style = button::Style::new_outline_md(theme);
-style.height = 40.0;
+let mut style = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+style.metrics.height = 40.0;
 style.font_weight = FontWeight::SemiBold;
 ```
 
-## Make it your own preset
+## Make it your own
 
 If a style comes up in many places, give it a name in your app. It is an ordinary function:
 
 ```rust
-fn toolbar_button(theme: &Theme) -> button::Style {
-    button::Style::new_ghost_sm(theme)
-        .font_weight(FontWeight::Regular)
-        .content_align(egui::Align::Min)
+fn toolbar_button(ui: &egui::Ui) -> ButtonStyle {
+    ButtonStyle {
+        font_weight: FontWeight::Regular,
+        ..ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm)
+    }
 }
 ```
 
-## Style and options
+## Style and behavior
 
-A component's look is in its `Style`, and its behavior is in its `Options`: whether it is disabled or loading, its name for screen readers, where a link opens. Options have defaults, so most calls pass `Default::default()`.
+A style is only the look. What a component does is set on the builder: its text and icons, whether it is loading, its name for screen readers. A disabled component is added with egui's `ui.add_enabled`, so one style serves every state:
 
 ```rust
-let options = button::Options::default().state(button::ButtonState::Loading);
-button::render(ui, "Saving", button::Style::new_solid_md(theme), options);
+ui.add_enabled(false, Button::new("Save").style(style));
+ui.add(Button::new("Saving").style(style).loading(true));
 ```
 
 > [!TIP]

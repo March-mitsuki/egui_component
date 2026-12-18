@@ -7,7 +7,7 @@ description: Choose a single option from a compact group.
 
 ## Colors
 
-`Style::new_color` takes any color scale from the theme.
+`SegmentedControlStyle::from_theme(ui, Some(colors.green))` takes any color scale from the theme. Its `selected` and `unselected` fields are whole `ButtonStyle`s, the look of a choice in either state.
 
 <x-demo of="Component::SegmentedControl" example="colors" />
 

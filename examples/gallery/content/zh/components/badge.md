@@ -19,12 +19,12 @@ description: 小巧的圆角标签，用来显示状态、数量或版本。三�
 
 ## 颜色
 
-带 `_color` 的预设（比如 `new_surface_color(theme, theme.colors.blue)`）可以使用主题中的色阶。
+`BadgeStyle::from_theme(ui, BadgeVariant::Surface, Some(colors.blue))` 可以使用主题中的色阶。
 
 <x-demo of="Component::Badge" example="colors" />
 
 > [!TIP]
-> Badge 只有一个尺寸。需要别的尺寸时改字段即可，比如
-> `badge::Style::new_outline(theme).height(24.0).text_size(14.0)`。
+> Badge 只有一个尺寸。需要别的尺寸时改 `BadgeStyle` 的字段即可，比如 `height` 和
+> `text_size`。
 
 <x-api of="badge" />

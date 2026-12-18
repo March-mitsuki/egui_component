@@ -15,10 +15,10 @@ let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json"))?;
 // ネイティブなら実行時にディスクから読むこともできます。
 let ui_theme = UiTheme::from_json("assets/theme.json")?;
 
-let theme = &ui_theme.light;
+egui_component::set_theme(&cc.egui_ctx, ui_theme);
 ```
 
-一度だけ読み込み、アプリの状態に保持します。コンポーネントは `&Theme` を受け取るので、フレームごとに描画中のモードを渡します。
+アプリの起動時に一度だけ設定します。コンポーネントは egui のコンテキストからテーマを読み、egui の visuals が今いるモードで描画するので、ライトとダークの切り替えに他の作業はいりません。自分で描くときは、`egui_component::theme::current(ui)` が `ui` の描画に使う `Theme` を返します。
 
 ## テーマの中身
 
@@ -34,11 +34,12 @@ let theme = &ui_theme.light;
 | `button` | ボタンの各サイズ（`xs` から `lg`）の高さ、余白、文字とアイコンのサイズ |
 | `avatar` | アバターの各サイズの大きさ |
 
-カラースケールは `l0`（ライトモードで最も淡い色）から `l9` までの 10 段階と、`l5` から `l7` の塗りの上に描く文字用の `foreground` を持ちます。プリセットはどのスケールでも同じ段階を使うので、`red` のコンポーネントは `primary` の同じコンポーネントと同じ見た目になります：
+カラースケールは `l0`（ライトモードで最も淡い色）から `l9` までの 10 段階と、`l5` から `l7` の塗りの上に描く文字用の `foreground` を持ちます。スタイルはどのスケールでも同じ段階を使うので、`red` のコンポーネントは `primary` の同じコンポーネントと同じ見た目になります：
 
 ```rust
-let save = button::Style::new_solid_md(theme);
-let delete = button::Style::new_solid_md_color(theme, theme.colors.red);
+let red = theme::current(ui).colors.red;
+let save = ButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md);
+let delete = ButtonStyle::from_theme(ui, ButtonVariant::Solid, Some(red), ButtonSize::Md);
 ```
 
 ## 自分のテーマを作る
@@ -72,10 +73,11 @@ for issue in theme_gen::audit(&ui_theme.dark) {
 
 ## 実行時に変える
 
-テーマはただのデータです。複製してどのフィールドでも変え、新しいものを渡せば、次のフレームから反映されます。このサイトのホームはこの方法でプライマリカラーを切り替えています。
+テーマはただのデータです。複製してどのフィールドでも変え、新しいものを設定すれば、それ以降のコンポーネントに反映されます。このサイトのホームはこの方法でプライマリカラーを切り替えています。
 
 ```rust
-let mut theme = ui_theme.light.clone();
-theme.corner_radius.md = 12.0;
-theme.colors.primary = ui_theme.light.colors.blue;
+let mut changed = ui_theme.clone();
+changed.light.corner_radius.md = 12.0;
+changed.light.colors.primary = ui_theme.light.colors.blue;
+egui_component::set_theme(ui.ctx(), changed);
 ```

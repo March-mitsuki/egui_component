@@ -51,7 +51,11 @@ CJK コレクションの各フェイスは同じ文字を収録しています�
 テキストのスタイルはファミリーを指定します。変えなければ既定のファミリーです：
 
 ```rust
-let style = text::Style::new(theme).font_family("cjk".into());
+let style = TextStyle {
+    font_family: "cjk".into(),
+    ..TextStyle::from_theme(ui, TextVariant::Body)
+};
+ui.add(Text::new("你好").style(style));
 ```
 
 egui で直接描くときは、UI パスの中でファミリーを取得します：

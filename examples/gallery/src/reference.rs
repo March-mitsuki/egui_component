@@ -23,6 +23,8 @@ pub struct Module {
 }
 pub struct Struct {
     pub name: &'static str,
+    /// The first line of its `impl` block, such as `impl<'a> Button<'a>`.
+    pub header: &'static str,
     /// Name and type of each public field.
     pub fields: &'static [(&'static str, &'static str)],
     /// Name and signature of each public function of its `impl` blocks.
@@ -227,7 +229,7 @@ fn kind(s: &Struct) -> Option<Kind> {
 
 /// The signatures of `s`'s methods as an `impl` block.
 fn impl_block(s: &Struct) -> String {
-    let mut out = format!("impl {} {{\n", s.name);
+    let mut out = format!("{} {{\n", s.header);
     for (_, signature) in s.methods {
         out.push_str(&format!("    {}\n", type_name(signature)));
     }

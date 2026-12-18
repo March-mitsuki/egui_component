@@ -42,7 +42,17 @@ fn main() {
         let module_items = parse(source, &macros);
         write!(out, "    Module {{ name: {module:?}, structs: &[").unwrap();
         for s in &module_items.structs {
-            write!(out, "Struct {{ name: {:?}, fields: &[", s.name).unwrap();
+            let header = module_items
+                .impl_headers
+                .iter()
+                .find(|(of, _)| *of == s.name)
+                .map_or_else(|| format!("impl {}", s.name), |(_, h)| h.clone());
+            write!(
+                out,
+                "Struct {{ name: {:?}, header: {header:?}, fields: &[",
+                s.name
+            )
+            .unwrap();
             for (name, ty) in &s.fields {
                 write!(out, "({name:?}, {ty:?}), ").unwrap();
             }
@@ -73,6 +83,8 @@ struct Items {
     /// Each `impl` block: the type it is for, and the name and signature of each of its
     /// public functions.
     impls: Vec<(String, Vec<(String, String)>)>,
+    /// The first line of each `impl` block, such as `impl<'a> Button<'a>`, by type.
+    impl_headers: Vec<(String, String)>,
     /// Public functions outside any block: name and signature.
     functions: Vec<(String, String)>,
 }
@@ -160,6 +172,7 @@ fn parse(source: &str, macros: &HashMap<String, Vec<(String, String)>>) -> Items
     let mut items = Items {
         structs: vec![],
         impls: vec![],
+        impl_headers: vec![],
         functions: vec![],
     };
     let lines: Vec<&str> = source.lines().collect();
@@ -203,6 +216,8 @@ fn parse(source: &str, macros: &HashMap<String, Vec<(String, String)>>) -> Items
                     .chars()
                     .take_while(|c| c.is_alphanumeric() || *c == '_')
                     .collect();
+                let header = trimmed.trim_end_matches('{').trim().to_string();
+                items.impl_headers.push((name.clone(), header));
                 current_impl = Some((name, vec![]));
             } else if let Some(after) = trimmed.strip_prefix("pub fn ") {
                 items

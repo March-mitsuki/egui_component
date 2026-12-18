@@ -1,6 +1,6 @@
 ---
 title: Button
-description: 操作を実行するボタン。4 つのバリアントと 3 つのサイズがあり、無効状態と読み込み中の状態、左右どちらかのアイコンに対応します。
+description: 操作を実行するボタン。4 つのバリアントと 4 つのサイズがあり、無効状態と読み込み中の状態、左右どちらかのアイコンに対応します。
 ---
 
 <x-demo of="Component::Button" />
@@ -19,21 +19,22 @@ description: 操作を実行するボタン。4 つのバリアントと 3 つ�
 
 ## 状態
 
-無効と読み込み中は `Options` で指定するので、一つの `Style` をどの状態でも使えます。
+無効なボタンは `ui.add_enabled(false, ..)` で追加し、`.loading(true)` でスピナーを出します。どちらもスタイルの一部ではないので、1 つの `ButtonStyle` をどの状態でも使えます。
 
 <x-demo of="Component::Button" example="states" />
 
 ## バリアント
 
-どのバリアントにも `xs`、`sm`、`md`、`lg` のプリセットがあります。既定はニュートラルなグレーで、`new_solid_md_color(theme, theme.colors.primary)` のような `_color` 付きのプリセットはテーマのカラースケールを使います。
+`ButtonStyle::from_theme` はバリアント、サイズ、省略できるカラースケールを取ります。既定はニュートラルなグレーで、`colors.red` のようなテーマのスケールを渡すとその色になります：
 
 ```rust
-let solid = button::Style::new_solid_md(theme);
-let outline = button::Style::new_outline_md(theme);
-let quiet = button::Style::new_ghost_sm(theme);
+let solid = ButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md);
+let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+let red = theme::current(ui).colors.red;
+let danger = ButtonStyle::from_theme(ui, ButtonVariant::Solid, Some(red), ButtonSize::Md);
 ```
 
 > [!TIP]
-> `Style` が決めるのは見た目だけです。状態とスクリーンリーダーが読み上げる名前は `Options` に入れるので、読み込み中・無効・通常のどれでも同じ `Style` を使えます。
+> `ButtonStyle` が決めるのは見た目だけです。`palette` が色、`metrics` がサイズです。文字、アイコン、読み込み中の状態、スクリーンリーダーが読み上げる名前は `Button` で設定します。
 
 <x-api of="button" />

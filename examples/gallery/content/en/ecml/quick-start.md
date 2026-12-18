@@ -54,7 +54,7 @@ let view = ecml::View::<State>::builder()
 
 ## Show it
 
-Keep the `View` and the state in your application instead of rebuilding them each frame, and call `show` once per pass with a `Ui` and a `Theme`. Run the app with `cargo run`, then edit `ui/counter.ecml` and save: the window updates without a restart, and the typed name and the count stay. Changes to Rust code or registrations still need a rebuild.
+Keep the `View` and the state in your application instead of rebuilding them each frame, and call `show` once per pass with a `Ui` and the state. Set the theme once, as for any component, with `egui_component::set_theme`. Run the app with `cargo run`, then edit `ui/counter.ecml` and save: the window updates without a restart, and the typed name and the count stay. Changes to Rust code or registrations still need a rebuild.
 
 ```rust
 use egui_component::{ecml, theme::UiTheme};
@@ -62,13 +62,12 @@ use egui_component::{ecml, theme::UiTheme};
 struct App {
     state: State,
     view: ecml::View<State>,
-    theme: UiTheme,
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show(ui, |ui| {
-            self.view.show(ui, &self.theme.light, &mut self.state);
+            self.view.show(ui, &mut self.state);
         });
     }
 }
@@ -77,9 +76,16 @@ fn main() -> eframe::Result {
     let app = App {
         state: State::default(),
         view, // built as above
-        theme: UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap(),
     };
-    eframe::run_native("My app", Default::default(), Box::new(|_| Ok(Box::new(app))))
+    let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
+    eframe::run_native(
+        "My app",
+        Default::default(),
+        Box::new(|cc| {
+            egui_component::set_theme(&cc.egui_ctx, ui_theme);
+            Ok(Box::new(app))
+        }),
+    )
 }
 ```
 

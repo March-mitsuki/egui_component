@@ -7,7 +7,7 @@ description: コンパクトなグループから一つの項目を選択しま�
 
 ## カラー
 
-`Style::new_color` はテーマの任意のカラースケールを使えます。
+`SegmentedControlStyle::from_theme(ui, Some(colors.green))` はテーマの任意のカラースケールを使えます。その `selected` と `unselected` フィールドはまるごとの `ButtonStyle` で、選択肢のそれぞれの状態での見た目です。
 
 <x-demo of="Component::SegmentedControl" example="colors" />
 

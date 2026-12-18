@@ -1,48 +1,57 @@
 ---
 title: 组件样式
-description: 从预设开始，再改组件样式里的任何字段，从高度到配色。
+description: 从主题生成组件的样式，再改其中任何字段，从高度到配色。
 ---
 
-## 预设
+## 来自主题
 
-每个组件都有一个 `Style`，以及从主题生成的预设。按钮每种变体和尺寸各有一个，比如 `new_solid_md` 或 `new_ghost_sm`，另外每种变体和尺寸还有一个接收色阶的版本，比如 `new_solid_md_color(theme, theme.colors.red)`。
+每个组件都有一个样式结构体，比如 `ButtonStyle`，用 `from_theme` 从主题生成。不设置样式时组件用默认的外观，比如按钮是实色、中号。`from_theme` 接收决定外观的参数，比如变体、尺寸和可选的色阶，并从 `ui` 读取主题和颜色模式：
+
+```rust
+use egui_component::components::button::{Button, ButtonStyle};
+use egui_component::theme::{ButtonSize, ButtonVariant};
+
+let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+ui.add(Button::new("Cancel").style(ghost));
+```
 
 <x-demo of="Component::Button" example="sizes" />
 
 ## 只改一个字段
 
-样式是带构建方法的普通结构体。从最接近的预设开始，再改不一样的字段：
+样式是带公开字段的普通数据。从最接近的样式开始，再改不同的字段：
 
 <x-demo of="Component::Button" example="custom" />
 
-字段也是公开的，可以直接赋值：
+按钮的颜色在 `palette` 里，尺寸在 `metrics` 里，所以也可以整个替换其中一个：
 
 ```rust
-let mut style = button::Style::new_outline_md(theme);
-style.height = 40.0;
+let mut style = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+style.metrics.height = 40.0;
 style.font_weight = FontWeight::SemiBold;
 ```
 
-## 做成自己的预设
+## 做成自己的样式
 
-如果一个样式在很多地方用到，就在应用里给它起个名字。它就是一个普通函数：
+如果一种样式在很多地方用到，就在应用里给它起个名字。它就是一个普通函数：
 
 ```rust
-fn toolbar_button(theme: &Theme) -> button::Style {
-    button::Style::new_ghost_sm(theme)
-        .font_weight(FontWeight::Regular)
-        .content_align(egui::Align::Min)
+fn toolbar_button(ui: &egui::Ui) -> ButtonStyle {
+    ButtonStyle {
+        font_weight: FontWeight::Regular,
+        ..ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm)
+    }
 }
 ```
 
-## 样式和选项
+## 样式和行为
 
-组件的外观在 `Style` 里，行为在 `Options` 里：是否禁用或加载中、读屏软件读出的名字、链接在哪里打开。选项都有默认值，所以大多数调用传 `Default::default()`。
+样式只管外观。组件做什么在 builder 上设置：文字和图标、是否加载中、读屏软件读出的名字。禁用的组件用 egui 的 `ui.add_enabled` 添加，所以同一个样式适用于所有状态：
 
 ```rust
-let options = button::Options::default().state(button::ButtonState::Loading);
-button::render(ui, "Saving", button::Style::new_solid_md(theme), options);
+ui.add_enabled(false, Button::new("Save").style(style));
+ui.add(Button::new("Saving").style(style).loading(true));
 ```
 
 > [!TIP]
-> 想改变所有组件的外观，请改[主题](theming.md)。样式是给一个组件，或应用里某一类组件用的。
+> 想改所有组件的外观，就改[主题](theming.md)。样式是给某一个组件，或应用里某一类组件用的。

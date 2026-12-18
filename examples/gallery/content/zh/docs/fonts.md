@@ -51,7 +51,11 @@ CJK 字体集合里的各个字体覆盖相同的字符，但按各地区的写�
 文字样式会指定字体族，不修改就是默认字体族：
 
 ```rust
-let style = text::Style::new(theme).font_family("cjk".into());
+let style = TextStyle {
+    font_family: "cjk".into(),
+    ..TextStyle::from_theme(ui, TextVariant::Body)
+};
+ui.add(Text::new("你好").style(style));
 ```
 
 直接用 egui 绘制时，在 UI 过程中取得字体族：

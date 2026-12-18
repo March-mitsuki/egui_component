@@ -19,12 +19,12 @@ A loading badge shows a spinner in place of the icon on its side, at the start b
 
 ## Colors
 
-The `_color` presets, such as `new_surface_color(theme, theme.colors.blue)`, take a color scale from the theme.
+`BadgeStyle::from_theme(ui, BadgeVariant::Surface, Some(colors.blue))` takes a color scale from the theme.
 
 <x-demo of="Component::Badge" example="colors" />
 
 > [!TIP]
-> Badges come in one size. For another, change the fields, as in
-> `badge::Style::new_outline(theme).height(24.0).text_size(14.0)`.
+> Badges come in one size. For another, change the fields of its `BadgeStyle`, such as
+> `height` and `text_size`.
 
 <x-api of="badge" />

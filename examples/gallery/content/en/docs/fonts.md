@@ -51,7 +51,11 @@ The faces of a CJK collection cover the same characters but draw them the way ea
 Text styles name their family, the default one unless you change it:
 
 ```rust
-let style = text::Style::new(theme).font_family("cjk".into());
+let style = TextStyle {
+    font_family: "cjk".into(),
+    ..TextStyle::from_theme(ui, TextVariant::Body)
+};
+ui.add(Text::new("你好").style(style));
 ```
 
 To draw with egui directly, ask for the family during the UI pass:

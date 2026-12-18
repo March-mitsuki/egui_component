@@ -30,9 +30,9 @@ let arrow = lucide::get("arrow-down").unwrap();
 图标是一个 `egui::ImageSource`，可以传给任何接收图片的组件，也可以传给 egui 的 `Image`：
 
 ```rust
-icon::render(ui, lucide::INBOX, icon::Style::new(theme), Default::default());
-button::render(ui, "Next", button::Style::new_solid_md(theme).icon_right(ButtonIcon::Some(lucide::ARROW_RIGHT)), Default::default());
-icon_button::render(ui, lucide::SETTINGS, "Settings", icon_button::Style::new_ghost_md(theme));
+ui.add(Icon::new(lucide::INBOX));
+ui.add(Button::new("Next").icon_right(lucide::ARROW_RIGHT));
+ui.add(IconButton::new(lucide::SETTINGS, "Settings"));
 ```
 
 ## 自己的 SVG

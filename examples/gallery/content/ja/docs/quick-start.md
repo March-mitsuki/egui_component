@@ -7,53 +7,51 @@ description: テーマといくつかのコンポーネントを使った最初�
 
 コンポーネントの色とサイズは `Theme` から取られます。テーマはライトとダークの両方を持つ `theme.json` ファイルに入っています。[テーマジェネレーター](../theme-generator)で作るか、リポジトリの `examples` フォルダーにある `theme.json` から始めて、`main.rs` の隣に置きます。
 
-## 2. 一度だけ読み込む
+## 2. 一度だけ設定する
 
-アプリの起動時にファイルを読み、結果をアプリの状態に保持します：
+アプリの起動時にファイルを読み、egui のコンテキストに渡します。どのコンポーネントもそこからテーマを読み、egui の visuals が今いるライトかダークのモードで描画されます：
 
 ```rust
 use egui_component::theme::UiTheme;
 
+#[derive(Default)]
 struct App {
-    theme: UiTheme,
     name: String,
     agreed: bool,
 }
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        // アイコンは SVG 画像です。
+        // Icons are SVG images.
         egui_extras::install_image_loaders(&cc.egui_ctx);
-        Self {
-            theme: UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap(),
-            name: String::new(),
-            agreed: false,
-        }
+        let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
+        egui_component::set_theme(&cc.egui_ctx, ui_theme);
+        Self::default()
     }
 }
 ```
 
 ## 3. コンポーネントを描く
 
-カラーモードを選び、UI コードでコンポーネントを呼び出します。`render` はどれも egui の `Response` を返すので、クリックや変更はいつも通り読み取れます。
+egui のウィジェットと同じように、UI コードにコンポーネントを追加します。`ui.add` はそれぞれ egui の `Response` を返すので、クリックや変更はいつも通り読めます。
 
 ```rust
-use egui_component::components::{button, checkbox, text, text_edit};
+use egui_component::components::{
+    button::Button,
+    checkbox::Checkbox,
+    text::{Text, TextStyle, TextVariant},
+    text_edit::TextEdit,
+};
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let theme = &self.theme.light;
         egui::CentralPanel::default().show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 12.0;
-            text::render(ui, "Create an account", text::Style::new_heading(theme), Default::default());
-            text_edit::render(
-                ui,
-                &mut self.name,
-                text_edit::Style::new_outline_md(theme),
-                text_edit::Options::default().placeholder("Your name"),
-            );
-            checkbox::render(ui, &mut self.agreed, checkbox::Style::new(theme), checkbox::Options::default().label("I agree"));
-            if button::render(ui, "Continue", button::Style::new_solid_md(theme), Default::default()).clicked() {
+            let heading = TextStyle::from_theme(ui, TextVariant::Heading);
+            ui.add(Text::new("Create an account").style(heading));
+            ui.add(TextEdit::singleline(&mut self.name).placeholder("Your name"));
+            ui.add(Checkbox::new(&mut self.agreed, "I agree"));
+            if ui.add(Button::new("Continue")).clicked() {
                 println!("Hello, {}", self.name);
             }
         });
