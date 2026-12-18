@@ -1,17 +1,16 @@
-//! Date-only calendar. Applications own selection, navigation and localized labels.
-//! Range endpoints are inclusive. No system clock or locale is consulted.
+//! Date-only calendar. Applications own the selection, the visible month and
+//! localized labels. Range endpoints are inclusive. No system clock or locale is
+//! consulted.
 //!
 //! ```
-//! use egui_component::components::calendar::{self, Date, Month, Selection, State, YearMonth};
-//! # fn show(ui: &mut egui::Ui, theme: &egui_component::theme::Theme) {
+//! use egui_component::components::calendar::{Calendar, Date, Month, Selection, YearMonth};
+//! # fn show(ui: &mut egui::Ui) {
 //! let initial = Date::from_calendar_date(2026, Month::November, 17).unwrap();
 //! // Keep these values in application state across frames.
 //! let mut selection = Selection::Single(Some(initial));
-//! let mut state = State::new(YearMonth::from_date(initial));
-//! let result = calendar::render(ui, ui.make_persistent_id("calendar"),
-//!     &mut selection, &mut state, calendar::Style::new(theme), Default::default());
-//! if result.selection_finished {
-//!     // A containing date picker may close its popup here.
+//! let mut month = YearMonth::from_date(initial);
+//! if ui.add(Calendar::new(&mut selection, &mut month)).changed() {
+//!     // The selection changed.
 //! }
 //! # }
 //! ```
@@ -19,13 +18,15 @@
 //! Arrow keys move by day/week, Home/End move to week edges, Page Up/Down
 //! change month (clamping the day), and Enter/Space select. Disabled dates are
 //! skipped. `Response::changed` only reports selection changes; navigation is
-//! reported separately. External changes to selection never reset the month.
+//! reported through the bound month. External changes to selection never reset the month.
 //! Hover previews do not mutate selection. A range cannot cross a disabled day;
 //! an invalid endpoint leaves the start pending. Clicking a completed range
 //! starts a new selection. Calendar does not clear selection automatically.
 use super::{icon_button, select, text};
-use crate::theme::{ButtonSize, ButtonVariant, Theme};
-use egui::{Align2, Color32, FontId, Id, Key, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2};
+use crate::theme::{ButtonSize, ButtonVariant, FocusRing, SelectSize, Theme};
+use egui::{
+    Align2, Color32, FontId, Id, Key, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, Widget,
+};
 pub use time::{Date, Month, Weekday};
 
 /// A validated Gregorian year and month.
@@ -79,17 +80,16 @@ pub enum RangeSelection {
         end: Date,
     },
 }
+/// One frame's navigation state of [`render`].
 #[derive(Clone, Debug)]
-pub struct State {
+pub(crate) struct State {
     pub visible_month: YearMonth,
-    focused: Option<Date>,
-    pub(crate) caption_popup_open: bool,
+    pub caption_popup_open: bool,
 }
 impl State {
-    pub fn new(visible_month: YearMonth) -> Self {
+    pub(crate) fn new(visible_month: YearMonth) -> Self {
         Self {
             visible_month,
-            focused: None,
             caption_popup_open: false,
         }
     }
@@ -136,25 +136,24 @@ pub fn default_label(label: Label) -> String {
         Label::ChooseYear => "Choose year".into(),
     }
 }
-pub struct Options<'a> {
+/// What a [`Calendar`] shows and allows; set through the builders of [`Calendar`]
+/// and [`DatePicker`](super::date_picker::DatePicker).
+#[derive(Clone)]
+pub(crate) struct Config<'a> {
     pub first_weekday: Weekday,
-    /// Clamped to 1..=12; months beyond Date::MAX are omitted.
     pub number_of_months: usize,
     pub fixed_weeks: bool,
     pub show_outside_days: bool,
     pub caption_layout: CaptionLayout,
     pub caption_order: CaptionOrder,
-    /// Inclusive dropdown year range. None uses visible year +/- 100.
     pub year_range: Option<std::ops::RangeInclusive<i32>>,
     pub min_date: Option<Date>,
     pub max_date: Option<Date>,
     pub is_date_disabled: Option<&'a dyn Fn(Date) -> bool>,
     pub today: Option<Date>,
     pub labels: Option<&'a dyn Fn(Label) -> String>,
-    /// Ignore pointer and keyboard input and draw dimmed.
-    pub disabled: bool,
 }
-impl Default for Options<'_> {
+impl Default for Config<'_> {
     fn default() -> Self {
         Self {
             first_weekday: Weekday::Sunday,
@@ -169,79 +168,104 @@ impl Default for Options<'_> {
             is_date_disabled: None,
             today: None,
             labels: None,
-            disabled: false,
         }
     }
 }
-impl<'a> Options<'a> {
-    pub fn first_weekday(mut self, first_weekday: Weekday) -> Self {
-        self.first_weekday = first_weekday;
-        self
-    }
 
-    pub fn number_of_months(mut self, number_of_months: usize) -> Self {
-        self.number_of_months = number_of_months;
-        self
-    }
+/// The calendar builders shared by [`Calendar`] and
+/// [`DatePicker`](super::date_picker::DatePicker), on a `config: Config<$lt>` field.
+macro_rules! config_methods {
+    ($lt:lifetime) => {
+        /// The first column's weekday. Defaults to Sunday.
+        pub fn first_weekday(mut self, first_weekday: $crate::components::calendar::Weekday) -> Self {
+            self.config.first_weekday = first_weekday;
+            self
+        }
 
-    pub fn fixed_weeks(mut self, fixed_weeks: bool) -> Self {
-        self.fixed_weeks = fixed_weeks;
-        self
-    }
+        /// Months shown side by side, clamped to 1..=12; months past `Date::MAX` are
+        /// left out. Defaults to 1.
+        pub fn number_of_months(mut self, number_of_months: usize) -> Self {
+            self.config.number_of_months = number_of_months;
+            self
+        }
 
-    pub fn show_outside_days(mut self, show_outside_days: bool) -> Self {
-        self.show_outside_days = show_outside_days;
-        self
-    }
+        /// Always show six weeks, so the height never changes. Defaults to `false`.
+        pub fn fixed_weeks(mut self, fixed_weeks: bool) -> Self {
+            self.config.fixed_weeks = fixed_weeks;
+            self
+        }
 
-    pub fn caption_layout(mut self, caption_layout: CaptionLayout) -> Self {
-        self.caption_layout = caption_layout;
-        self
-    }
+        /// Fill the first and last weeks with the neighboring months' days. Defaults to
+        /// `true`.
+        pub fn show_outside_days(mut self, show_outside_days: bool) -> Self {
+            self.config.show_outside_days = show_outside_days;
+            self
+        }
 
-    pub fn caption_order(mut self, caption_order: CaptionOrder) -> Self {
-        self.caption_order = caption_order;
-        self
-    }
+        /// A month title or month and year dropdowns. Defaults to the title.
+        pub fn caption_layout(
+            mut self,
+            caption_layout: $crate::components::calendar::CaptionLayout,
+        ) -> Self {
+            self.config.caption_layout = caption_layout;
+            self
+        }
 
-    pub fn year_range(mut self, year_range: std::ops::RangeInclusive<i32>) -> Self {
-        self.year_range = Some(year_range);
-        self
-    }
+        /// Which dropdown comes first. Defaults to month, then year.
+        pub fn caption_order(
+            mut self,
+            caption_order: $crate::components::calendar::CaptionOrder,
+        ) -> Self {
+            self.config.caption_order = caption_order;
+            self
+        }
 
-    pub fn min_date(mut self, min_date: Date) -> Self {
-        self.min_date = Some(min_date);
-        self
-    }
+        /// Inclusive years in the year dropdown. Defaults to the visible year ± 100.
+        pub fn year_range(mut self, year_range: std::ops::RangeInclusive<i32>) -> Self {
+            self.config.year_range = Some(year_range);
+            self
+        }
 
-    pub fn max_date(mut self, max_date: Date) -> Self {
-        self.max_date = Some(max_date);
-        self
-    }
+        pub fn min_date(mut self, min_date: $crate::components::calendar::Date) -> Self {
+            self.config.min_date = Some(min_date);
+            self
+        }
 
-    pub fn is_date_disabled(mut self, is_date_disabled: &'a dyn Fn(Date) -> bool) -> Self {
-        self.is_date_disabled = Some(is_date_disabled);
-        self
-    }
+        pub fn max_date(mut self, max_date: $crate::components::calendar::Date) -> Self {
+            self.config.max_date = Some(max_date);
+            self
+        }
 
-    pub fn today(mut self, today: Date) -> Self {
-        self.today = Some(today);
-        self
-    }
+        /// Dates that cannot be chosen, besides those outside `min_date..=max_date`.
+        pub fn is_date_disabled(
+            mut self,
+            is_date_disabled: &$lt dyn Fn($crate::components::calendar::Date) -> bool,
+        ) -> Self {
+            self.config.is_date_disabled = Some(is_date_disabled);
+            self
+        }
 
-    /// Localize the calendar's text; fall back to [`default_label`] for labels you keep.
-    pub fn labels(mut self, labels: &'a dyn Fn(Label) -> String) -> Self {
-        self.labels = Some(labels);
-        self
-    }
+        /// Marks today's cell. Nothing is marked without it.
+        pub fn today(mut self, today: $crate::components::calendar::Date) -> Self {
+            self.config.today = Some(today);
+            self
+        }
 
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
+        /// Localize the calendar's text; fall back to
+        /// [`default_label`]($crate::components::calendar::default_label) for labels you
+        /// keep.
+        pub fn labels(
+            mut self,
+            labels: &$lt dyn Fn($crate::components::calendar::Label) -> String,
+        ) -> Self {
+            self.config.labels = Some(labels);
+            self
+        }
+    };
 }
+pub(crate) use config_methods;
 
-impl Options<'_> {
+impl Config<'_> {
     fn label(&self, label: Label) -> String {
         self.labels
             .map_or_else(|| default_label(label), |f| f(label))
@@ -269,12 +293,18 @@ impl Options<'_> {
         true
     }
 }
-#[derive(Clone)]
-pub struct Style {
-    pub theme: Theme,
-    /// Fixed trigger widths, independent of the selected labels.
+/// How a [`Calendar`] looks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CalendarStyle {
+    /// Fixed caption dropdown widths, independent of the selected labels.
     pub month_select_width: f32,
     pub year_select_width: f32,
+    /// The caption dropdowns; their widths come from the two above.
+    pub caption_select: select::SelectStyle,
+    /// The month title of [`CaptionLayout::Label`].
+    pub caption_text: text::TextStyle,
+    /// The previous and next month buttons.
+    pub nav_button: icon_button::IconButtonStyle,
     /// Minimum date-cell side length. Cells grow uniformly when the header needs more width.
     pub day_size: f32,
     pub row_gap: f32,
@@ -284,59 +314,126 @@ pub struct Style {
     pub padding: i8,
     pub text_size: f32,
     pub corner_radius: egui::CornerRadius,
-    pub background: Color32,
+    pub fill: Color32,
     pub text_color: Color32,
     pub muted_text_color: Color32,
     /// Dates belonging to the previous or next month.
     pub outside_text_color: Color32,
     pub disabled_text_color: Color32,
     pub hover_fill: Color32,
-    pub selected_bg: Color32,
+    pub selected_fill: Color32,
     pub selected_text_color: Color32,
-    pub range_bg: Color32,
+    pub range_fill: Color32,
     pub today_stroke: Stroke,
     pub border_stroke: Stroke,
-    pub focus_ring: crate::theme::FocusRing,
+    pub focus_ring: FocusRing,
 }
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
+impl CalendarStyle {
+    /// The theme's calendar.
+    pub fn from_theme(ui: &Ui) -> Self {
+        crate::theme::with_current(ui, Self::of)
+    }
+
+    pub(crate) fn of(theme: &Theme) -> Self {
+        let text_size = 14.0;
+        let mut nav_button =
+            icon_button::IconButtonStyle::of(theme, ButtonVariant::Ghost, None, ButtonSize::Sm);
+        nav_button.width = 24.0;
+        nav_button.height = 24.0;
         Self {
-            theme: theme.clone(),
             month_select_width: 112.0,
             year_select_width: 72.0,
+            caption_select: select::SelectStyle::of(
+                theme,
+                Some(theme.colors.primary),
+                SelectSize::Sm,
+            ),
+            caption_text: text::TextStyle {
+                size: text_size + 2.0,
+                color: theme.colors.fg.base,
+                ..text::TextStyle::of(theme, text::TextVariant::Body)
+            },
+            nav_button,
             day_size: 32.0,
             row_gap: 0.0,
             month_gap: 24.0,
             header_gap: 4.0,
             padding: 12,
-            text_size: 14.0,
+            text_size,
             corner_radius: egui::CornerRadius::same(theme.corner_radius.md as u8),
-            background: theme.colors.bg.base,
+            fill: theme.colors.bg.base,
             text_color: theme.colors.fg.base,
             muted_text_color: super::utils::muted_text(theme),
             outside_text_color: theme.colors.fg.base.gamma_multiply(0.4),
             disabled_text_color: theme.colors.fg.base.gamma_multiply(0.25),
             hover_fill: theme.colors.gray.l0,
             // Neutral like a solid button: the text color marks the selected day.
-            selected_bg: theme.colors.fg.base,
+            selected_fill: theme.colors.fg.base,
             selected_text_color: theme.colors.bg.base,
-            range_bg: theme.colors.gray.l1,
+            range_fill: theme.colors.gray.l1,
             today_stroke: Stroke::new(1.0, super::utils::control_border(theme)),
             border_stroke: Stroke::new(1.0, super::utils::surface_border(theme)),
             focus_ring: theme.focus_ring,
         }
     }
 }
-pub struct CalendarResponse {
+
+/// A calendar bound to a [`Selection`] and the first visible month, which the
+/// calendar's navigation changes. `Response::changed` reports selection changes.
+/// Disable it with `ui.add_enabled`.
+#[must_use = "add it with `ui.add(..)`"]
+pub struct Calendar<'a> {
+    selection: &'a mut Selection,
+    month: &'a mut YearMonth,
+    id_salt: egui::IdSalt,
+    style: Option<CalendarStyle>,
+    config: Config<'a>,
+}
+impl<'a> Calendar<'a> {
+    pub fn new(selection: &'a mut Selection, month: &'a mut YearMonth) -> Self {
+        Self {
+            selection,
+            month,
+            id_salt: egui::IdSalt::new("calendar"),
+            style: None,
+            config: Config::default(),
+        }
+    }
+
+    /// Tells calendars in the same `Ui` apart. Defaults to `"calendar"`.
+    pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
+        self.id_salt = egui::IdSalt::new(id_salt);
+        self
+    }
+
+    /// Defaults to [`CalendarStyle::from_theme`].
+    pub fn style(mut self, style: CalendarStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    config_methods!('a);
+}
+impl Widget for Calendar<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let style = self.style.unwrap_or_else(|| CalendarStyle::from_theme(ui));
+        let id = ui.make_persistent_id(self.id_salt);
+        let mut state = State::new(*self.month);
+        let output = render(ui, id, self.selection, &mut state, style, self.config);
+        *self.month = state.visible_month;
+        output.response
+    }
+}
+
+pub(crate) struct CalendarResponse {
     pub response: Response,
     /// A single date or both range endpoints were activated this frame, even if unchanged.
     pub selection_finished: bool,
-    pub month_changed: bool,
 }
 fn ordered(a: Date, b: Date) -> (Date, Date) {
     (a.min(b), a.max(b))
 }
-fn activate(selection: &mut Selection, d: Date, options: &Options<'_>) -> bool {
+fn activate(selection: &mut Selection, d: Date, options: &Config<'_>) -> bool {
     if !options.enabled(d) {
         return false;
     }
@@ -369,24 +466,23 @@ fn bounds(selection: Selection, preview: Option<Date>) -> Option<(Date, Date)> {
         _ => None,
     }
 }
-pub fn render(
+pub(crate) fn render(
     ui: &mut Ui,
     id: Id,
     selection: &mut Selection,
     state: &mut State,
-    style: Style,
-    options: Options<'_>,
+    style: CalendarStyle,
+    options: Config<'_>,
 ) -> CalendarResponse {
     state.caption_popup_open = false;
     let before = *selection;
-    let month_before = state.visible_month;
     let mut finished = false;
     let mut all_cells = Vec::new();
     let mut response = ui
         .push_id(id, |ui| {
-            ui.add_enabled_ui(!options.disabled, |ui| {
+            ui.scope(|ui| {
                 egui::Frame::new()
-                    .fill(style.background)
+                    .fill(style.fill)
                     .stroke(style.border_stroke)
                     .corner_radius(style.corner_radius)
                     .inner_margin(style.padding)
@@ -585,7 +681,6 @@ pub fn render(
                                             });
                                             if enabled && response.clicked() {
                                                 finished |= activate(selection, d, &options);
-                                                state.focused = Some(d);
                                                 response.request_focus();
                                                 if outside {
                                                     state.visible_month = YearMonth::from_date(d);
@@ -602,14 +697,12 @@ pub fn render(
                                                         },
                                                     )
                                                 });
-                                                state.focused = Some(d);
                                                 if let Some(target) =
                                                     keyboard_target(ui, d, options.first_weekday)
                                                         .and_then(|target| {
                                                             next_enabled(target, d, &options)
                                                         })
                                                 {
-                                                    state.focused = Some(target);
                                                     let target_month = YearMonth::from_date(target);
                                                     if target_month < first || target_month > last {
                                                         state.visible_month = target_month;
@@ -685,11 +778,11 @@ pub fn render(
                 radius.ne = style.corner_radius.ne;
                 radius.se = style.corner_radius.se;
             }
-            ui.painter().rect_filled(band, radius, style.range_bg);
+            ui.painter().rect_filled(band, radius, style.range_fill);
         }
         if endpoint {
             ui.painter()
-                .rect_filled(cell_rect, style.corner_radius, style.selected_bg);
+                .rect_filled(cell_rect, style.corner_radius, style.selected_fill);
         } else if enabled && response.hovered() {
             ui.painter()
                 .rect_filled(cell_rect, style.corner_radius, style.hover_fill);
@@ -732,20 +825,15 @@ pub fn render(
     CalendarResponse {
         response,
         selection_finished: finished,
-        month_changed: month_before != state.visible_month,
     }
 }
 fn navigation_button(
     ui: &mut Ui,
     next: bool,
     enabled: bool,
-    style: &Style,
-    options: &Options<'_>,
+    style: &CalendarStyle,
+    options: &Config<'_>,
 ) -> Response {
-    let mut button_style =
-        icon_button::IconButtonStyle::of(&style.theme, ButtonVariant::Ghost, None, ButtonSize::Sm);
-    button_style.width = 24.0;
-    button_style.height = 24.0;
     let icon = if next {
         egui::include_image!("../../assets/lucide/chevron-right.svg")
     } else {
@@ -758,7 +846,9 @@ fn navigation_button(
     });
     let response = ui
         .add_enabled_ui(enabled, |ui| {
-            ui.add(icon_button::IconButton::new(icon, label.as_str()).style(button_style))
+            ui.add(
+                icon_button::IconButton::new(icon, label.as_str()).style(style.nav_button.clone()),
+            )
         })
         .inner;
     response.on_hover_text(label)
@@ -769,17 +859,13 @@ fn caption(
     month: YearMonth,
     index: usize,
     state: &mut State,
-    style: &Style,
-    options: &Options<'_>,
+    style: &CalendarStyle,
+    options: &Config<'_>,
 ) {
     if options.caption_layout == CaptionLayout::Label {
         ui.add(
             text::Text::new(&options.label(Label::MonthTitle(month)))
-                .style(text::TextStyle {
-                    size: style.text_size + 2.0,
-                    color: style.text_color,
-                    ..text::TextStyle::of(&style.theme, text::TextVariant::Body)
-                })
+                .style(style.caption_text.clone())
                 .selectable(false),
         );
         return;
@@ -801,11 +887,7 @@ fn caption(
         };
         let select_style = select::SelectStyle {
             width: Some(width),
-            ..select::SelectStyle::of(
-                &style.theme,
-                Some(style.theme.colors.primary),
-                crate::theme::SelectSize::Sm,
-            )
+            ..style.caption_select.clone()
         };
         let label = options.label(if year_first {
             Label::Year(year)
@@ -900,7 +982,7 @@ fn keyboard_target(ui: &mut Ui, d: Date, first_weekday: Weekday) -> Option<Date>
     d.checked_add(time::Duration::days(days))
 }
 
-fn next_enabled(mut target: Date, from: Date, options: &Options<'_>) -> Option<Date> {
+fn next_enabled(mut target: Date, from: Date, options: &Config<'_>) -> Option<Date> {
     let forward = target >= from;
     // Stay within the caller's selectable bounds even with a custom predicate.
     loop {
@@ -929,7 +1011,11 @@ mod tests {
     #[test]
     fn option_builders_set_the_same_fields_as_literals() {
         let weekend = |d: Date| d == date(2026, 11, 21);
-        let options = Options::default()
+        let (mut selection, mut month) = (
+            Selection::Single(None),
+            YearMonth::from_date(date(2026, 11, 1)),
+        );
+        let calendar = Calendar::new(&mut selection, &mut month)
             .first_weekday(Weekday::Monday)
             .number_of_months(2)
             .fixed_weeks(true)
@@ -939,11 +1025,11 @@ mod tests {
             .min_date(date(2026, 1, 1))
             .max_date(date(2026, 12, 31))
             .is_date_disabled(&weekend)
-            .today(date(2026, 11, 20))
-            .disabled(true);
+            .today(date(2026, 11, 20));
+        let options = calendar.config;
         assert_eq!(options.first_weekday, Weekday::Monday);
         assert_eq!(options.number_of_months, 2);
-        assert!(options.fixed_weeks && !options.show_outside_days && options.disabled);
+        assert!(options.fixed_weeks && !options.show_outside_days);
         assert_eq!(options.caption_layout, CaptionLayout::Dropdowns);
         assert_eq!(options.year_range, Some(2020..=2030));
         assert_eq!(options.today, Some(date(2026, 11, 20)));
@@ -978,14 +1064,14 @@ mod tests {
         let mut selected = Selection::Range(RangeSelection::Empty);
         let a = date(2026, 11, 17);
         let b = date(2026, 12, 2);
-        assert!(!activate(&mut selected, b, &Options::default()));
-        assert!(activate(&mut selected, a, &Options::default()));
+        assert!(!activate(&mut selected, b, &Config::default()));
+        assert!(activate(&mut selected, a, &Config::default()));
         assert_eq!(
             selected,
             Selection::Range(RangeSelection::Complete { start: a, end: b })
         );
-        assert!(!activate(&mut selected, a, &Options::default()));
-        assert!(activate(&mut selected, a, &Options::default()));
+        assert!(!activate(&mut selected, a, &Config::default()));
+        assert!(activate(&mut selected, a, &Config::default()));
         assert_eq!(
             selected,
             Selection::Range(RangeSelection::Complete { start: a, end: a })
@@ -996,7 +1082,7 @@ mod tests {
         let a = date(2026, 11, 17);
         let b = date(2026, 11, 20);
         let disabled = |d| d == date(2026, 11, 18);
-        let options = Options {
+        let options = Config {
             is_date_disabled: Some(&disabled),
             ..Default::default()
         };
@@ -1008,7 +1094,7 @@ mod tests {
     #[test]
     fn bounds_and_repeated_single_activation() {
         let d = date(2026, 11, 17);
-        let options = Options {
+        let options = Config {
             min_date: Some(d),
             max_date: Some(d),
             ..Default::default()
@@ -1040,18 +1126,19 @@ mod tests {
             },
             |ui| {
                 egui::CentralPanel::default().show(ui, |ui| {
-                    result = Some(render(
-                        ui,
-                        Id::unique("test-calendar"),
-                        selection,
-                        state,
-                        Style::new(&theme.light),
-                        Options {
-                            number_of_months: 2,
-                            disabled,
-                            ..Default::default()
-                        },
-                    ));
+                    ui.add_enabled_ui(!disabled, |ui| {
+                        result = Some(render(
+                            ui,
+                            Id::unique("test-calendar"),
+                            selection,
+                            state,
+                            CalendarStyle::of(&theme.light),
+                            Config {
+                                number_of_months: 2,
+                                ..Default::default()
+                            },
+                        ));
+                    });
                 });
             },
         );
@@ -1250,8 +1337,8 @@ mod tests {
                         Id::unique("dropdown"),
                         &mut selection,
                         &mut state,
-                        Style::new(&theme.light),
-                        Options {
+                        CalendarStyle::of(&theme.light),
+                        Config {
                             caption_layout: CaptionLayout::Dropdowns,
                             labels: Some(&labels),
                             fixed_weeks: true,
@@ -1293,8 +1380,8 @@ mod tests {
                             Id::unique("range-jump"),
                             &mut selection,
                             &mut state,
-                            Style::new(&theme.light),
-                            Options {
+                            CalendarStyle::of(&theme.light),
+                            Config {
                                 number_of_months: months,
                                 caption_layout: CaptionLayout::Dropdowns,
                                 year_range: Some(2026..=2028),

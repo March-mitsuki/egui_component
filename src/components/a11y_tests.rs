@@ -548,16 +548,9 @@ fn popups_are_one_node_with_the_role_of_their_content() {
 
     let today = calendar::Date::from_calendar_date(2026, calendar::Month::November, 17).unwrap();
     let mut picked = calendar::Selection::Single(None);
-    let mut picker = date_picker::State::new(calendar::YearMonth::from_date(today));
+    let mut month = calendar::YearMonth::from_date(today);
     let nodes = opened(&mut |ui| {
-        date_picker::render(
-            ui,
-            egui::Id::unique("due"),
-            &mut picked,
-            &mut picker,
-            date_picker::Style::new(&theme),
-            Default::default(),
-        );
+        ui.add(date_picker::DatePicker::new(&mut picked, &mut month).id_salt("due"));
     });
     let dialog = only_dialog(&nodes);
     assert!(!dialog.is_modal());
@@ -599,9 +592,9 @@ fn disclosure_popup_and_value_states_are_exposed() {
     let theme = theme();
     let today = calendar::Date::from_calendar_date(2026, calendar::Month::November, 17).unwrap();
     let mut selection = calendar::Selection::Single(Some(today));
-    let mut state = calendar::State::new(calendar::YearMonth::from_date(today));
+    let mut month = calendar::YearMonth::from_date(today);
     let mut picked = calendar::Selection::Single(None);
-    let mut picker = date_picker::State::new(calendar::YearMonth::from_date(today));
+    let mut picker_month = calendar::YearMonth::from_date(today);
     let mut value = 3.0;
     let nodes = nodes(&ctx, |ui| {
         accordion::render(
@@ -613,24 +606,11 @@ fn disclosure_popup_and_value_states_are_exposed() {
             accordion::Style::new(&theme),
             Default::default(),
         );
-        date_picker::render(
-            ui,
-            egui::Id::unique("due"),
-            &mut picked,
-            &mut picker,
-            date_picker::Style::new(&theme),
-            Default::default(),
-        );
-        calendar::render(
-            ui,
-            egui::Id::unique("cal"),
-            &mut selection,
-            &mut state,
-            calendar::Style::new(&theme),
-            calendar::Options {
-                today: Some(today),
-                ..Default::default()
-            },
+        ui.add(date_picker::DatePicker::new(&mut picked, &mut picker_month).id_salt("due"));
+        ui.add(
+            calendar::Calendar::new(&mut selection, &mut month)
+                .id_salt("cal")
+                .today(today),
         );
         ui.add(
             slider::Slider::new(&mut value, 0.0..=10.0)

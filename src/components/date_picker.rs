@@ -1,116 +1,135 @@
-//! Select-like date picker backed by Calendar. Selection updates immediately;
-//! Escape/outside clicks close the popup without rolling back a partial range.
-//! On opening, a nonempty selection determines the initial visible month.
+//! Select-like date picker backed by a [`Calendar`](calendar::Calendar). Selection
+//! updates immediately; Escape/outside clicks close the popup without rolling back a
+//! partial range. On opening, a nonempty selection determines the visible month.
 //!
 //! ```
-//! use egui_component::components::{calendar::{Month, Selection, YearMonth}, date_picker};
-//! # fn show(ui: &mut egui::Ui, theme: &egui_component::theme::Theme) {
-//! // Store selection and state in the application between frames.
+//! use egui_component::components::{calendar::{Month, Selection, YearMonth}, date_picker::DatePicker};
+//! # fn show(ui: &mut egui::Ui) {
+//! // Store selection and month in the application between frames.
 //! let mut selection = Selection::Single(None);
-//! let mut state = date_picker::State::new(YearMonth::new(2026, Month::November).unwrap());
-//! let result = date_picker::render(ui, ui.make_persistent_id("birthday"),
-//!     &mut selection, &mut state, date_picker::Style::new(theme), Default::default());
-//! if result.response.changed() { /* consume the selected date */ }
+//! let mut month = YearMonth::new(2026, Month::November).unwrap();
+//! if ui.add(DatePicker::new(&mut selection, &mut month).id_salt("birthday")).changed() {
+//!     // Consume the selected date.
+//! }
 //! # }
 //! ```
 use super::{
-    calendar::{self, RangeSelection, Selection, YearMonth},
+    calendar::{self, Config, RangeSelection, Selection, YearMonth, config_methods},
     select,
 };
-use crate::theme::Theme;
-use egui::{Id, Response, Ui};
+use crate::theme::{SelectSize, Theme};
+use egui::{Id, Response, Ui, Widget};
 
-#[derive(Clone, Debug)]
-pub struct State {
-    pub open: bool,
-    pub calendar: calendar::State,
-    was_open: bool,
-}
-impl State {
-    pub fn new(month: YearMonth) -> Self {
-        Self {
-            open: false,
-            calendar: calendar::State::new(month),
-            was_open: false,
-        }
-    }
-}
-#[derive(Clone)]
-pub struct Style {
-    /// Trigger appearance and popup frame/alignment/gap. Menu height and close
-    /// behavior are managed by Date Picker rather than Select's item-menu options.
+/// How a [`DatePicker`] looks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DatePickerStyle {
+    /// Trigger look, and the popup's frame, alignment and gap.
     pub trigger: select::SelectStyle,
-    pub calendar: calendar::Style,
+    pub calendar: calendar::CalendarStyle,
 }
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
-        let mut calendar = calendar::Style::new(theme);
+impl DatePickerStyle {
+    /// The theme's date picker.
+    pub fn from_theme(ui: &Ui) -> Self {
+        crate::theme::with_current(ui, Self::of)
+    }
+
+    pub(crate) fn of(theme: &Theme) -> Self {
+        let mut calendar = calendar::CalendarStyle::of(theme);
         // The popup frame owns the outer border.
         calendar.border_stroke = egui::Stroke::NONE;
         Self {
             trigger: select::SelectStyle {
                 width: Some(280.0),
-                ..select::SelectStyle::of(
-                    theme,
-                    Some(theme.colors.primary),
-                    crate::theme::SelectSize::Md,
-                )
+                ..select::SelectStyle::of(theme, Some(theme.colors.primary), SelectSize::Md)
             },
             calendar,
         }
     }
 }
-pub struct Options<'a> {
-    pub calendar: calendar::Options<'a>,
-    pub placeholder: &'a str,
-    /// Called for nonempty selections, including an unfinished range.
-    pub format_selection: Option<&'a dyn Fn(&Selection) -> String>,
-    pub close_on_selection: bool,
-    /// Ignore input on the trigger and calendar, and draw them dimmed.
-    pub disabled: bool,
+
+/// A select-like trigger showing the selection, opening a [`Calendar`](calendar::Calendar)
+/// in a popup. Bound like a calendar to a [`Selection`] and its visible month;
+/// `Response::changed` reports selection changes. Disable it with `ui.add_enabled`.
+#[must_use = "add it with `ui.add(..)`"]
+pub struct DatePicker<'a> {
+    selection: &'a mut Selection,
+    month: &'a mut YearMonth,
+    id_salt: egui::IdSalt,
+    style: Option<DatePickerStyle>,
+    placeholder: String,
+    format_selection: Option<&'a dyn Fn(&Selection) -> String>,
+    close_on_selection: bool,
+    config: Config<'a>,
 }
-impl Default for Options<'_> {
-    fn default() -> Self {
+impl<'a> DatePicker<'a> {
+    pub fn new(selection: &'a mut Selection, month: &'a mut YearMonth) -> Self {
         Self {
-            calendar: Default::default(),
-            placeholder: "Select date",
+            selection,
+            month,
+            id_salt: egui::IdSalt::new("date_picker"),
+            style: None,
+            placeholder: "Select date".to_owned(),
             format_selection: None,
             close_on_selection: true,
-            disabled: false,
+            config: Config::default(),
         }
     }
-}
-impl<'a> Options<'a> {
-    pub fn calendar(mut self, calendar: calendar::Options<'a>) -> Self {
-        self.calendar = calendar;
+
+    /// Tells date pickers in the same `Ui` apart. Defaults to `"date_picker"`.
+    pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
+        self.id_salt = egui::IdSalt::new(id_salt);
         self
     }
 
-    pub fn placeholder(mut self, placeholder: &'a str) -> Self {
-        self.placeholder = placeholder;
+    /// Defaults to [`DatePickerStyle::from_theme`].
+    pub fn style(mut self, style: DatePickerStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
+    /// Shown while nothing is selected. Defaults to "Select date".
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    /// The trigger text of a nonempty selection, including an unfinished range.
+    /// Defaults to [`default_format`].
     pub fn format_selection(mut self, format_selection: &'a dyn Fn(&Selection) -> String) -> Self {
         self.format_selection = Some(format_selection);
         self
     }
 
+    /// Close once a date, or both ends of a range, are chosen. Defaults to `true`.
     pub fn close_on_selection(mut self, close_on_selection: bool) -> Self {
         self.close_on_selection = close_on_selection;
         self
     }
 
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
+    config_methods!('a);
+
+    /// Whether the date picker with `id_salt` in `ui` is open.
+    pub fn is_open(ui: &Ui, id_salt: impl egui::AsIdSalt) -> bool {
+        let id = ui.make_persistent_id(egui::IdSalt::new(id_salt));
+        ui.data(|d| d.get_temp(open_id(id))).unwrap_or(false)
+    }
+}
+impl Widget for DatePicker<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        show(self, ui).response
     }
 }
 
-pub struct DatePickerResponse {
-    pub response: Response,
-    pub selection_finished: bool,
-    pub open_changed: bool,
+fn open_id(id: Id) -> Id {
+    id.with("open")
+}
+
+struct DatePickerResponse {
+    response: Response,
+    #[cfg_attr(not(test), allow(dead_code))]
+    selection_finished: bool,
+    #[cfg_attr(not(test), allow(dead_code))]
+    open_changed: bool,
 }
 pub fn default_format(selection: &Selection) -> String {
     match selection {
@@ -130,59 +149,65 @@ fn anchor(selection: &Selection) -> Option<calendar::Date> {
         _ => None,
     }
 }
-pub fn render(
-    ui: &mut Ui,
-    id: Id,
-    selection: &mut Selection,
-    state: &mut State,
-    style: Style,
-    options: Options<'_>,
-) -> DatePickerResponse {
+fn show(picker: DatePicker<'_>, ui: &mut Ui) -> DatePickerResponse {
+    let DatePicker {
+        selection,
+        month,
+        id_salt,
+        style,
+        placeholder,
+        format_selection,
+        close_on_selection,
+        config,
+    } = picker;
+    let style = style.unwrap_or_else(|| DatePickerStyle::from_theme(ui));
+    let id = ui.make_persistent_id(id_salt);
     let before = *selection;
-    let was_open = state.was_open;
-    let enabled = ui.is_enabled() && !options.disabled;
+    let was_open = ui
+        .data(|d| d.get_temp(id.with("was_open")))
+        .unwrap_or(false);
+    let mut open = ui.data(|d| d.get_temp(open_id(id))).unwrap_or(false);
+    let enabled = ui.is_enabled();
     if !enabled {
-        state.open = false;
+        open = false;
     }
     let trigger = select::Trigger {
-        placeholder: options.placeholder,
+        placeholder: &placeholder,
         invalid: false,
         aria_label: None,
     };
     let label = if anchor(selection).is_some() {
-        options
-            .format_selection
-            .map_or_else(|| default_format(selection), |f| f(selection))
+        format_selection.map_or_else(|| default_format(selection), |f| f(selection))
     } else {
         String::new()
     };
     let mut response = ui
         .push_id(id, |ui| {
-            ui.add_enabled_ui(enabled, |ui| {
-                select::render_trigger(ui, &label, &style.trigger, &trigger, state.open)
-            })
-            .inner
+            select::render_trigger(ui, &label, &style.trigger, &trigger, open)
         })
         .inner;
     ui.ctx().accesskit_node_builder(response.id, |node| {
         node.set_has_popup(egui::accesskit::HasPopup::Dialog);
     });
     if enabled && response.clicked() {
-        state.open = !state.open;
+        open = !open;
     }
-    if state.open
+    if open
         && !was_open
         && let Some(date) = anchor(selection)
     {
-        state.calendar = calendar::State::new(YearMonth::from_date(date));
+        *month = YearMonth::from_date(date);
     }
     let mut finished = false;
     // A Calendar select opens a separate foreground popup. Its clicks are not
     // outside-clicks for the containing date picker, even when it closes this frame.
-    let child_popup_open = state.calendar.caption_popup_open;
+    let child_popup_open = ui
+        .data(|d| d.get_temp(id.with("caption_popup_open")))
+        .unwrap_or(false);
+    let mut caption_popup_open = false;
     egui::Popup::from_response(&response)
         .id(id.with("popup"))
-        .open_bool(&mut state.open)
+        .open_bool(&mut open)
         .align(style.trigger.popup_align)
         .gap(style.trigger.popup_gap)
         .frame(style.trigger.popup_frame)
@@ -199,34 +224,37 @@ pub fn render(
             ui.ctx().accesskit_node_builder(popup, |node| {
                 node.set_role(egui::Role::Dialog);
             });
+            let mut state = calendar::State::new(*month);
             let result = calendar::render(
                 ui,
                 id.with("calendar"),
                 selection,
-                &mut state.calendar,
+                &mut state,
                 style.calendar,
-                calendar::Options {
-                    disabled: options.calendar.disabled || options.disabled,
-                    ..options.calendar
-                },
+                config,
             );
+            *month = state.visible_month;
+            caption_popup_open = state.caption_popup_open;
             finished = result.selection_finished;
         });
-    if finished && options.close_on_selection {
-        state.open = false;
+    if finished && close_on_selection {
+        open = false;
     }
-    if was_open && !state.open {
+    if was_open && !open {
         response.request_focus();
     }
     if before != *selection {
         response.mark_changed();
     }
-    let open_changed = was_open != state.open;
-    state.was_open = state.open;
+    ui.data_mut(|d| {
+        d.insert_temp(open_id(id), open);
+        d.insert_temp(id.with("was_open"), open);
+        d.insert_temp(id.with("caption_popup_open"), caption_popup_open);
+    });
     DatePickerResponse {
         response,
         selection_finished: finished,
-        open_changed,
+        open_changed: was_open != open,
     }
 }
 
@@ -237,16 +265,18 @@ mod tests {
     use egui::{Event, Modifiers, PointerButton, Pos2, Rect, Vec2};
     struct Harness {
         ctx: egui::Context,
-        state: State,
+        month: YearMonth,
         selection: Selection,
         disabled: bool,
         close: bool,
+        open: bool,
+        id: Id,
     }
     impl Harness {
         fn new(range: bool) -> Self {
             Self {
                 ctx: Default::default(),
-                state: State::new(YearMonth::new(2026, Month::November).unwrap()),
+                month: YearMonth::new(2026, Month::November).unwrap(),
                 selection: if range {
                     Selection::Range(RangeSelection::Empty)
                 } else {
@@ -254,6 +284,8 @@ mod tests {
                 },
                 disabled: false,
                 close: true,
+                open: false,
+                id: Id::NULL,
             }
         }
         fn frame(&mut self, events: Vec<Event>) -> (DatePickerResponse, egui::FullOutput) {
@@ -261,30 +293,33 @@ mod tests {
                 crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
                     .unwrap();
             let mut result = None;
-            let mut output = self.ctx.run_ui(
+            let Self {
+                ctx,
+                month,
+                selection,
+                disabled,
+                close,
+                open,
+                id,
+            } = self;
+            let mut output = ctx.run_ui(
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 800.0))),
                     events,
                     ..Default::default()
                 },
                 |ui| {
-                    result = Some(render(
-                        ui,
-                        Id::unique("picker"),
-                        &mut self.selection,
-                        &mut self.state,
-                        Style::new(&theme.light),
-                        Options {
-                            disabled: self.disabled,
-                            close_on_selection: self.close,
-                            calendar: calendar::Options {
-                                caption_layout: calendar::CaptionLayout::Dropdowns,
-                                year_range: Some(2026..=2028),
-                                ..Default::default()
-                            },
-                            ..Default::default()
-                        },
-                    ));
+                    ui.add_enabled_ui(!*disabled, |ui| {
+                        let picker = DatePicker::new(selection, month)
+                            .id_salt("picker")
+                            .style(DatePickerStyle::of(&theme.light))
+                            .close_on_selection(*close)
+                            .caption_layout(calendar::CaptionLayout::Dropdowns)
+                            .year_range(2026..=2028);
+                        result = Some(show(picker, ui));
+                        *open = DatePicker::is_open(ui, "picker");
+                        *id = ui.make_persistent_id(egui::IdSalt::new("picker"));
+                    });
                 },
             );
             output.textures_delta.clear();
@@ -308,7 +343,7 @@ mod tests {
         fn open(&mut self) -> egui::FullOutput {
             let (r, _) = self.frame(vec![]);
             let (r, _) = self.click(r.response.rect.center());
-            assert!(r.open_changed && self.state.open);
+            assert!(r.open_changed && self.open);
             self.frame(vec![]).1
         }
     }
@@ -330,27 +365,24 @@ mod tests {
         let output = h.open();
         let (r, _) = h.click(position(&output, "17"));
         assert!(r.response.changed() && r.selection_finished && r.open_changed);
-        assert!(!h.state.open);
-        h.state.calendar.visible_month = YearMonth::new(2020, Month::January).unwrap();
+        assert!(!h.open);
+        h.month = YearMonth::new(2020, Month::January).unwrap();
         h.open();
-        assert_eq!(
-            h.state.calendar.visible_month,
-            YearMonth::new(2026, Month::November).unwrap()
-        );
+        assert_eq!(h.month, YearMonth::new(2026, Month::November).unwrap());
     }
     #[test]
     fn range_navigation_does_not_close_parent_and_escape_keeps_start() {
         let mut h = Harness::new(true);
         let output = h.open();
         let (r, _) = h.click(position(&output, "17"));
-        assert!(r.response.changed() && !r.selection_finished && h.state.open);
+        assert!(r.response.changed() && !r.selection_finished && h.open);
         let output = h.frame(vec![]).1;
         h.click(position(&output, "November"));
         let output = h.frame(vec![]).1;
         h.click(position(&output, "January"));
         h.frame(vec![]);
-        assert!(h.state.open, "month selection must not close the picker");
-        assert_eq!(h.state.calendar.visible_month.month(), Month::January);
+        assert!(h.open, "month selection must not close the picker");
+        assert_eq!(h.month.month(), Month::January);
         let (r, _) = h.frame(vec![Event::Key {
             key: egui::Key::Escape,
             physical_key: None,
@@ -358,7 +390,7 @@ mod tests {
             repeat: false,
             modifiers: Modifiers::NONE,
         }]);
-        assert!(r.open_changed && !h.state.open);
+        assert!(r.open_changed && !h.open);
         assert_eq!(
             h.selection,
             Selection::Range(RangeSelection::Start(
@@ -374,9 +406,9 @@ mod tests {
         h.click(position(&output, "17"));
         let output = h.frame(vec![]).1;
         let (r, _) = h.click(position(&output, "20"));
-        assert!(r.selection_finished && r.response.changed() && h.state.open);
+        assert!(r.selection_finished && r.response.changed() && h.open);
         h.click(Pos2::new(900.0, 700.0));
-        assert!(!h.state.open);
+        assert!(!h.open);
     }
     #[test]
     fn disabled_trigger_cannot_open() {
@@ -384,20 +416,21 @@ mod tests {
         h.disabled = true;
         let (r, _) = h.frame(vec![]);
         h.click(r.response.rect.center());
-        assert!(!h.state.open);
-        h.state.open = true;
+        assert!(!h.open);
+        let id = h.id;
+        h.ctx.data_mut(|d| d.insert_temp(open_id(id), true));
         h.frame(vec![]);
-        assert!(!h.state.open);
+        assert!(!h.open);
     }
     #[test]
     fn range_default_closes_only_on_completion() {
         let mut h = Harness::new(true);
         let output = h.open();
         h.click(position(&output, "17"));
-        assert!(h.state.open);
+        assert!(h.open);
         let output = h.frame(vec![]).1;
         let (r, _) = h.click(position(&output, "20"));
-        assert!(r.selection_finished && r.open_changed && !h.state.open);
+        assert!(r.selection_finished && r.open_changed && !h.open);
     }
     #[test]
     fn keyboard_opens_and_escape_closes_without_changing_value() {
@@ -413,8 +446,8 @@ mod tests {
             modifiers: Modifiers::NONE,
         };
         let (r, _) = h.frame(vec![event(egui::Key::Enter)]);
-        assert!(h.state.open && r.open_changed && !r.response.changed());
+        assert!(h.open && r.open_changed && !r.response.changed());
         let (r, _) = h.frame(vec![event(egui::Key::Escape)]);
-        assert!(!h.state.open && r.open_changed && !r.response.changed());
+        assert!(!h.open && r.open_changed && !r.response.changed());
     }
 }
