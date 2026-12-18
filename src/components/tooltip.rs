@@ -1,17 +1,23 @@
-use egui::{Response, Tooltip, Ui};
-use egui_component_style_macros::FrameModifier;
+//! A themed tooltip that also shows on keyboard focus.
+use egui::{InnerResponse, Response, Ui};
 
 use crate::theme::Theme;
 
-#[derive(FrameModifier, Clone)]
-pub struct Style {
-    align: egui::RectAlign,
-    gap: f32,
-    frame: egui::Frame,
+/// How a [`Tooltip`] looks and where it sits. Start from [`TooltipStyle::from_theme`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TooltipStyle {
+    pub align: egui::RectAlign,
+    pub gap: f32,
+    pub frame: egui::Frame,
 }
 
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
+impl TooltipStyle {
+    /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
+    pub fn from_theme(ui: &Ui) -> Self {
+        crate::theme::with_current(ui, Self::of)
+    }
+
+    pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             align: egui::RectAlign::BOTTOM,
             gap: 6.0,
@@ -22,44 +28,62 @@ impl Style {
                 .corner_radius(egui::CornerRadius::same(theme.corner_radius.md as u8)),
         }
     }
-
-    pub fn align(mut self, align: egui::RectAlign) -> Self {
-        self.align = align;
-        self
-    }
-
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
-        self
-    }
 }
 
-/// Behavior of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug)]
-pub struct Options {
-    /// When the tooltip closes. Defaults to `CloseOnClick`.
-    pub close_behavior: egui::PopupCloseBehavior,
+/// Shows content while a widget is hovered or has keyboard focus (WCAG 1.4.13),
+/// like [`Response::on_hover_ui`]. Escape dismisses it until the pointer leaves
+/// and focus moves away.
+///
+/// ```ignore
+/// let response = ui.add(Button::new("Save"));
+/// Tooltip::new(&response).show(|ui| ui.label("Saves the draft"));
+/// ```
+#[must_use = "call .show(|ui| ..) to draw the tooltip"]
+pub struct Tooltip<'a> {
+    target: &'a Response,
+    style: Option<TooltipStyle>,
+    close_behavior: egui::PopupCloseBehavior,
 }
-impl Default for Options {
-    fn default() -> Self {
+
+impl<'a> Tooltip<'a> {
+    pub fn new(target: &'a Response) -> Self {
         Self {
+            target,
+            style: None,
             close_behavior: egui::PopupCloseBehavior::CloseOnClick,
         }
     }
-}
-impl Options {
+
+    pub fn style(mut self, style: TooltipStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    /// When the tooltip closes. Defaults to `CloseOnClick`.
     pub fn close_behavior(mut self, close_behavior: egui::PopupCloseBehavior) -> Self {
         self.close_behavior = close_behavior;
         self
     }
+
+    /// Returns `None` while the tooltip is hidden.
+    pub fn show<R>(self, content: impl FnOnce(&mut Ui) -> R) -> Option<InnerResponse<R>> {
+        let target = self.target;
+        let style = self
+            .style
+            .unwrap_or_else(|| crate::theme::with_ctx(&target.ctx, TooltipStyle::of));
+        render(target, content, &style, self.close_behavior)
+    }
 }
 
-/// Show `content` while `target` is hovered or has keyboard focus (WCAG 1.4.13).
-/// Escape dismisses it until the pointer leaves and focus moves away.
-pub fn render(target: &Response, content: impl FnOnce(&mut Ui), style: &Style, options: Options) {
+fn render<R>(
+    target: &Response,
+    content: impl FnOnce(&mut Ui) -> R,
+    style: &TooltipStyle,
+    close_behavior: egui::PopupCloseBehavior,
+) -> Option<InnerResponse<R>> {
     let ctx = &target.ctx;
     let dismissed_id = target.id.with("egui_component_tooltip_dismissed");
-    let hovered = target.enabled() && Tooltip::should_show_tooltip(target, true);
+    let hovered = target.enabled() && egui::Tooltip::should_show_tooltip(target, true);
     let focused = super::focus::keyboard_focus(target);
     let mut dismissed = ctx.data(|d| d.get_temp::<bool>(dismissed_id).unwrap_or(false));
     if !target.hovered() && !target.has_focus() {
@@ -73,13 +97,13 @@ pub fn render(target: &Response, content: impl FnOnce(&mut Ui), style: &Style, o
     }
     ctx.data_mut(|d| d.insert_temp(dismissed_id, dismissed));
 
-    let mut tooltip = Tooltip::for_widget(target);
+    let mut tooltip = egui::Tooltip::for_widget(target);
     tooltip.popup = tooltip
         .popup
         .open(open)
         .frame(style.frame)
         .align(style.align)
-        .close_behavior(options.close_behavior)
+        .close_behavior(close_behavior)
         .gap(style.gap);
     let target_id = target.id;
     tooltip.show(|ui| {
@@ -89,8 +113,8 @@ pub fn render(target: &Response, content: impl FnOnce(&mut Ui), style: &Style, o
         ui.ctx().accesskit_node_builder(target_id, |node| {
             node.push_described_by(tooltip_id.accesskit_id());
         });
-        content(ui);
-    });
+        content(ui)
+    })
 }
 
 #[cfg(test)]
@@ -121,12 +145,9 @@ mod tests {
                 },
                 |ui| {
                     let r = ui.add(button::Button::new("Save"));
-                    render(
-                        &r,
-                        |_| shown = true,
-                        &Style::new(&theme),
-                        Default::default(),
-                    );
+                    Tooltip::new(&r)
+                        .style(TooltipStyle::of(&theme))
+                        .show(|_| shown = true);
                 },
             )
             .textures_delta

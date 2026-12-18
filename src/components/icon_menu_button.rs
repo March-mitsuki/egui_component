@@ -161,17 +161,14 @@ pub fn render<'a>(
             .tint(style.button.palette.text_color)
             .paint_at(ui, icon_rect);
 
-        tooltip::render(
-            &response,
-            |ui| {
+        tooltip::Tooltip::new(&response)
+            .style(tooltip::TooltipStyle::of(theme))
+            .show(|ui| {
                 ui.add(
                     text::Text::new(&icon_with_tooltip.tooltip)
                         .style(text::TextStyle::of(theme, text::TextVariant::Body)),
                 );
-            },
-            &tooltip::Style::new(theme),
-            Default::default(),
-        );
+            });
     }
 
     // 8. Draw menu handle icon (arrow_down) with positional offset on hover
@@ -233,17 +230,14 @@ pub fn render<'a>(
                         )
                         .style(style.button),
                     );
-                    tooltip::render(
-                        &btn_resp,
-                        |ui| {
+                    tooltip::Tooltip::new(&btn_resp)
+                        .style(tooltip::TooltipStyle::of(theme))
+                        .show(|ui| {
                             ui.add(
                                 text::Text::new(&icon_with_tooltip.tooltip)
                                     .style(text::TextStyle::of(theme, text::TextVariant::Body)),
                             );
-                        },
-                        &tooltip::Style::new(theme),
-                        Default::default(),
-                    );
+                        });
                     if btn_resp.clicked() {
                         on_click(index + 1);
                     }

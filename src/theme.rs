@@ -464,11 +464,20 @@ pub(crate) fn current(ui: &Ui) -> Theme {
 }
 
 pub(crate) fn with_current<R>(ui: &Ui, f: impl FnOnce(&Theme) -> R) -> R {
-    let ui_theme = ui
-        .ctx()
+    with_mode(ui.ctx(), ui.visuals().dark_mode, f)
+}
+
+/// [`with_current`] for code with only a context, such as a tooltip on a response:
+/// dark when the context's global style is.
+pub(crate) fn with_ctx<R>(ctx: &egui::Context, f: impl FnOnce(&Theme) -> R) -> R {
+    with_mode(ctx, ctx.global_style().visuals.dark_mode, f)
+}
+
+fn with_mode<R>(ctx: &egui::Context, dark: bool, f: impl FnOnce(&Theme) -> R) -> R {
+    let ui_theme = ctx
         .data(|data| data.get_temp::<Arc<UiTheme>>(theme_id()))
         .unwrap_or_else(|| DEFAULT_THEME.clone());
-    if ui.visuals().dark_mode {
+    if dark {
         f(&ui_theme.dark)
     } else {
         f(&ui_theme.light)

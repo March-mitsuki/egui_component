@@ -918,15 +918,12 @@ pub(super) fn show_tooltip<S: 'static>(
     let Some(content) = rt.optional_text(access, tooltip) else {
         return;
     };
-    tooltip::render(
-        target,
-        |ui| {
+    tooltip::Tooltip::new(target)
+        .style(tooltip::TooltipStyle::of(theme))
+        .show(|ui| {
             ui.add(
                 text::Text::new(&content)
                     .style(text::TextStyle::of(theme, text::TextVariant::Body)),
             );
-        },
-        &tooltip::Style::new(theme),
-        Default::default(),
-    );
+        });
 }

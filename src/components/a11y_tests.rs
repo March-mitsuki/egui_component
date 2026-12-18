@@ -556,14 +556,11 @@ fn tooltip_describes_its_target() {
     let theme = theme();
     let mut run = |ui: &mut egui::Ui| {
         let target = ui.add(button::Button::new("Save"));
-        super::tooltip::render(
-            &target,
-            |ui| {
+        super::tooltip::Tooltip::new(&target)
+            .style(super::tooltip::TooltipStyle::of(&theme))
+            .show(|ui| {
                 ui.label("Saves the draft");
-            },
-            &super::tooltip::Style::new(&theme),
-            Default::default(),
-        );
+            });
     };
     tree(&ctx, vec![], &mut run);
     tree(&ctx, vec![key(Key::Tab)], &mut run);
