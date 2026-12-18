@@ -6,10 +6,10 @@ the bottom, the layout of a message, a bubble, and a composer.
 
 | Part | Rust | ECML |
 |---|---|---|
-| Header, message list and footer, filling the space given | `message_scroll::render` | `<MessageScroll>` |
-| One message: avatar, content, aside and footer, mirrored for your own | `message::render` | `<Message>` |
-| A framed message body with reactions on its edge | `bubble::render` | `<Bubble>` |
-| A text field that sends on Enter, with room for your actions | `composer::render` | `<MessageComposer>` |
+| Header, message list and footer, filling the space given | `message_scroll::MessageScroll` | `<MessageScroll>` |
+| One message: avatar, content, aside and footer, mirrored for your own | `message::Message` | `<Message>` |
+| A framed message body with reactions on its edge | `bubble::Bubble` | `<Bubble>` |
+| A text field that sends on Enter, with room for your actions | `composer::Composer` | `<MessageComposer>` |
 
 Each part works without the others. A `MessageScroll` takes any rows and a `Message`
 any content, so you can keep the list and the message layout and draw the bubble
@@ -39,54 +39,58 @@ parts as they come: a list of bubbles and a composer.
 cargo run -p egcpkg_message_scroll --example hello_world --no-default-features
 ```
 
-The parts follow `egui_component`'s convention: `render(ui, id_salt, style, options,
-draw)`, where `Style::new(theme)` builds the appearance. A part with several places to
-draw into calls `draw(ui, part)` once for each, so a single closure can borrow your
-state for all of them.
+The parts follow `egui_component`'s convention: a builder, `X::new(id_salt)`, with
+settings as methods and `.show(ui, ..)` last. Each one's look is a plain-data
+`XStyle`, built from the theme set with `egui_component::set_theme` by
+`XStyle::from_theme(ui)` and passed whole with `.style(..)`; without it, the theme's
+look is used. A part with several places to draw into calls `draw(ui, part)` once for
+each, so a single closure can borrow your state for all of them.
 
 ```rust,ignore
-use egcpkg_message_scroll::{bubble, composer, message, message_scroll};
+use egcpkg_message_scroll::{
+    bubble::{self, Bubble}, composer::Composer, message::{self, Message},
+    message_scroll::{self, MessageScroll},
+};
+use egui_component::components::virtual_list::VirtualList;
 
-let r = message_scroll::render(ui, "chat", message_scroll::Style::new(theme),
-    message_scroll::Options::default(), |ui, part| match part {
-        message_scroll::Part::Header => { ui.label("New Chat"); }
-        message_scroll::Part::Body => {
-            virtual_list::render(ui, "messages", Default::default(), state.messages.iter(),
-                |m| m.id, |ui, m| {
-                    let options = message::Options::default().mine(m.mine).continued(m.continued);
-                    message::render(ui, m.id, message::Style::new(theme), options, |ui, part| {
-                        if part == message::Part::Content {
-                            bubble::render(ui, m.id, bubble::Style::new(theme),
-                                bubble::Options::default().mine(m.mine),
-                                |ui, part| if part == bubble::Part::Content { ui.label(&m.text); });
-                        }
+let r = MessageScroll::new("chat").show(ui, |ui, part| match part {
+    message_scroll::Part::Header => { ui.label("New Chat"); }
+    message_scroll::Part::Body => {
+        VirtualList::new("messages").show(ui, state.messages.iter(), |m| m.id, |ui, m| {
+            Message::new(m.id).mine(m.mine).continued(m.continued).show(ui, |ui, part| {
+                if part == message::Part::Content {
+                    Bubble::new(m.id).mine(m.mine).show(ui, |ui, part| {
+                        if part == bubble::Part::Content { ui.label(&m.text); }
                     });
-                });
-        }
-        message_scroll::Part::Footer => {
-            let r = composer::render(ui, "composer", &mut state.draft,
-                composer::Style::new(theme), composer::Options::default().placeholder("Message"),
-                |ui| { /* your actions, left of the send button */ });
-            if r.sent { send = true; }
-        }
-        message_scroll::Part::Jump(_) => {}
-    });
+                }
+            });
+        });
+    }
+    message_scroll::Part::Footer => {
+        let r = Composer::new("composer", &mut state.draft)
+            .placeholder("Message")
+            .show(ui, |ui| { /* your actions, left of the send button */ });
+        if r.sent { send = true; }
+    }
+    message_scroll::Part::Jump(_) => {}
+});
 if r.reached_top { state.load_older(); }
 ```
 
-- `message_scroll::render` returns the list's `response`, whose id is the same every
-  frame, `at_bottom`, and `reached_top`. `scroll_to_bottom(ctx, id)` and
-  `at_bottom(ctx, id)` take that id, so any code can use them.
-- `Options::jump_button(false)` hands the place of the built-in button to you, as
+- `MessageScroll::show` returns the list's `response`, whose id is the same every
+  frame, `at_bottom`, and `reached_top`. `message_scroll::scroll_to_bottom(ctx, id)`
+  and `message_scroll::at_bottom(ctx, id)` take that id, so any code can use them.
+- `.jump_button(false)` hands the place of the built-in button to you, as
   `Part::Jump(id)`: drawn over the list's bottom edge, centered, and only while the
   list is not at the bottom. Draw any button there, and call `scroll_to_bottom` when
   it is clicked.
-- `message::Options::avatar(true)` keeps a column for the avatar, `Part::Avatar`:
-  draw `egui_component`'s `avatar::render` there, or anything else. A `continued`
-  message, one of several from the same sender, leaves it empty so its content lines
-  up. Parts that draw nothing take no room.
-- `bubble::Options::mine` only picks the colors and the side reactions hang on: the
-  message places the bubble. Pass the message's own `mine`.
+- `Message::avatar(true)` keeps a column for the avatar, `Part::Avatar`: add
+  `egui_component`'s `Avatar` there, or anything else. A `continued` message, one of
+  several from the same sender, leaves it empty so its content lines up. Parts that
+  draw nothing take no room.
+- `Bubble::mine` only picks the colors and the side reactions hang on: the message
+  places the bubble. Pass the message's own `mine`.
+- To disable the composer, put it in `ui.add_enabled_ui(false, ..)`.
 
 [examples/rust_chat.rs](examples/rust_chat.rs) uses its own bubble, in the primary
 color, and its own "Latest" button in place of the built-in one. It runs without the

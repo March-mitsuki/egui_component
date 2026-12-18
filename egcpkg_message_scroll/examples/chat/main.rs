@@ -39,33 +39,24 @@ fn theme() -> UiTheme {
     UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap()
 }
 
-/// The theme matching egui's light or dark mode; the panel takes its background.
-fn pick<'t>(ui_theme: &'t UiTheme, ctx: &egui::Context) -> &'t egui_component::theme::Theme {
-    let theme = if ctx.global_style().visuals.dark_mode {
-        &ui_theme.dark
-    } else {
-        &ui_theme.light
-    };
-    ctx.global_style_mut(|style| style.visuals.panel_fill = theme.colors.bg.subtle);
-    theme
-}
-
 struct App {
     state: State,
     view: ecml::View<State>,
-    ui_theme: UiTheme,
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         cjk_font::apply(ui.ctx());
-        let theme = pick(&self.ui_theme, ui.ctx());
+        // The panel takes the theme's subtle background.
+        let subtle = egui_component::theme::current(ui).colors.bg.subtle;
+        ui.ctx()
+            .global_style_mut(|style| style.visuals.panel_fill = subtle);
         if self.state.tick(ui.input(|i| i.time)) {
             ui.ctx().request_repaint();
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::central_panel(ui.style()).inner_margin(16))
             .show(ui, |ui| {
-                self.view.show(ui, theme, &mut self.state);
+                self.view.show(ui, &mut self.state);
             });
     }
 }
@@ -77,7 +68,6 @@ fn main() -> eframe::Result {
     let app = App {
         state: State::default(),
         view,
-        ui_theme: theme(),
     };
     eframe::run_native(
         "egcpkg_message_scroll chat — edit examples/chat/chat.ecml or ecml/*.ecml",
@@ -87,6 +77,7 @@ fn main() -> eframe::Result {
         },
         Box::new(move |cc| {
             egui_extras::install_image_loaders(&cc.egui_ctx);
+            egui_component::set_theme(&cc.egui_ctx, theme());
             Ok(Box::new(app))
         }),
     )
@@ -103,7 +94,7 @@ mod tests {
         state: &mut State,
         events: Vec<Event>,
     ) {
-        let theme = theme();
+        egui_component::set_theme(ctx, theme());
         let time = ctx.input(|i| i.time) + 1.0 / 60.0;
         state.tick(time);
         cjk_font::apply(ctx);
@@ -117,7 +108,7 @@ mod tests {
                 )),
                 ..Default::default()
             },
-            |ui| view.show(ui, &theme.light, state),
+            |ui| view.show(ui, state),
         )
         .drop_without_applying_deltas();
     }

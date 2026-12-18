@@ -5,16 +5,22 @@
 //! - Enter sends, and Shift+Enter starts a new line.
 //! - Enter that ends an input method's composition, such as picking a word in a
 //!   Chinese or Japanese IME, only ends the composition.
-//! - Nothing is sent while the text is blank or the composer is disabled.
+//! - Nothing is sent while the text is blank or the composer is disabled, as with
+//!   `ui.add_enabled_ui(false, ..)`.
 //!
 //! Sending leaves the text as it is: read it, then clear it.
 use egui::{
     Color32, CornerRadius, Event, Frame, Key, KeyboardShortcut, Margin, Modifiers, Stroke, Ui,
 };
-use egui_component::{components::icon_button, consts::FONT_MANAGER, theme::Theme};
+use egui_component::{
+    components::icon_button::{IconButton, IconButtonStyle},
+    consts::FONT_MANAGER,
+    theme::{ButtonSize, ButtonVariant},
+};
 
-#[derive(Clone)]
-pub struct Style {
+/// How a [`Composer`] looks.
+#[derive(Clone, Debug)]
+pub struct ComposerStyle {
     pub fill: Color32,
     pub stroke: Stroke,
     /// The stroke while the text field has focus.
@@ -28,12 +34,14 @@ pub struct Style {
     pub max_rows: usize,
     /// Between the text and the row of actions.
     pub gap: f32,
-    pub send: icon_button::Style,
+    pub send: IconButtonStyle,
     pub send_icon: egui::ImageSource<'static>,
 }
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
-        let mut send = icon_button::Style::new_solid_md(theme);
+impl ComposerStyle {
+    /// From the theme `ui` draws with: a round solid send button.
+    pub fn from_theme(ui: &Ui) -> Self {
+        let theme = egui_component::theme::current(ui);
+        let mut send = IconButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md);
         send.corner_radius = CornerRadius::same(u8::MAX);
         send.icon_size = 16.0;
         Self {
@@ -51,176 +59,164 @@ impl Style {
             send_icon: egui::include_image!("../assets/arrow_up.svg"),
         }
     }
-    pub fn fill(mut self, fill: Color32, stroke: Stroke) -> Self {
-        self.fill = fill;
-        self.stroke = stroke;
-        self
-    }
-    pub fn corner_radius(mut self, corner_radius: CornerRadius) -> Self {
-        self.corner_radius = corner_radius;
-        self
-    }
-    pub fn padding(mut self, padding: Margin) -> Self {
-        self.padding = padding;
-        self
-    }
-    pub fn max_rows(mut self, rows: usize) -> Self {
-        self.max_rows = rows;
-        self
-    }
-    pub fn send(mut self, send: icon_button::Style) -> Self {
-        self.send = send;
-        self
-    }
-    pub fn send_icon(mut self, icon: egui::ImageSource<'static>) -> Self {
-        self.send_icon = icon;
-        self
-    }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct Options<'a> {
-    pub placeholder: &'a str,
-    pub disabled: bool,
-    /// The send button's accessible name.
-    pub send_label: &'a str,
-}
-impl Default for Options<'_> {
-    fn default() -> Self {
-        Self {
-            placeholder: "",
-            disabled: false,
-            send_label: "Send",
-        }
-    }
-}
-impl<'a> Options<'a> {
-    pub fn placeholder(mut self, placeholder: &'a str) -> Self {
-        self.placeholder = placeholder;
-        self
-    }
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-    pub fn send_label(mut self, label: &'a str) -> Self {
-        self.send_label = label;
-        self
-    }
-}
-
-pub struct Response {
+/// What a [`Composer`] did this frame.
+pub struct ComposerResponse {
     /// The text field's.
     pub response: egui::Response,
     /// Enter or the send button sent the text this frame.
     pub sent: bool,
 }
 
-/// Draws the composer across the width of `ui`, editing `text`. `actions` draws on the
-/// left of the row below the text, such as a button to attach a file.
-pub fn render(
-    ui: &mut Ui,
-    id_salt: impl egui::AsIdSalt,
-    text: &mut String,
-    style: Style,
-    options: Options<'_>,
-    actions: impl FnOnce(&mut Ui),
-) -> Response {
-    let id = ui.make_persistent_id(("egcpkg_composer", &id_salt));
-    let editor_id = id.with("editor");
-    let enabled = ui.is_enabled() && !options.disabled;
-    let enter = enter_pressed(ui, id) && ui.memory(|m| m.has_focus(editor_id));
-    let font = egui::FontId::new(
-        style.text_size,
-        FONT_MANAGER.default_egui_font_family(ui.ctx()),
-    );
-    let row_height = ui.fonts_mut(|f| f.row_height(&font));
-    let focused = ui.memory(|m| m.has_focus(editor_id));
-    let mut send_clicked = false;
-    // Clicks on the frame around the text focus it, as on a textarea. Registered before
-    // what is drawn in the frame, so that stays on top. Not focusable itself: Tab goes
-    // straight to the editor.
-    let last_rect = ui.data(|d| d.get_temp::<egui::Rect>(id.with("rect")));
-    let background = ui.interact(
-        last_rect.unwrap_or(egui::Rect::NOTHING),
-        id.with("background"),
-        egui::Sense::CLICK,
-    );
-    let framed = Frame::new()
-        .fill(style.fill)
-        .stroke(if focused {
-            style.focus_stroke
-        } else {
-            style.stroke
-        })
-        .corner_radius(style.corner_radius)
-        .inner_margin(style.padding)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = style.gap;
-            let editor = ui
-                .add_enabled_ui(enabled, |ui| {
-                    let visuals = ui.visuals_mut();
-                    visuals.text_cursor.stroke = Stroke::new(2.0, style.text_color);
-                    visuals.weak_text_color = Some(style.placeholder_color);
-                    egui::ScrollArea::vertical()
-                        .id_salt(id.with("scroll"))
-                        .max_height(row_height * style.max_rows.max(1) as f32)
-                        .auto_shrink([false, true])
-                        .show(ui, |ui| {
+/// A text field for writing messages, editing `text`, across the width of `ui`.
+///
+/// ```ignore
+/// let r = Composer::new("composer", &mut draft)
+///     .placeholder("Message")
+///     .show(ui, |ui| { ui.add(IconButton::new(attach_icon, "Attach")); });
+/// if r.sent {
+///     send(std::mem::take(&mut draft));
+/// }
+/// ```
+pub struct Composer<'a> {
+    id_salt: egui::IdSalt,
+    text: &'a mut String,
+    style: Option<ComposerStyle>,
+    placeholder: String,
+    send_label: String,
+}
+impl<'a> Composer<'a> {
+    pub fn new(id_salt: impl egui::AsIdSalt, text: &'a mut String) -> Self {
+        Self {
+            id_salt: egui::IdSalt::new(("egcpkg_composer", id_salt)),
+            text,
+            style: None,
+            placeholder: String::new(),
+            send_label: "Send".to_owned(),
+        }
+    }
+    /// The look; from the theme when not set.
+    pub fn style(mut self, style: ComposerStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+    /// Shown while the text is empty.
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+    /// The send button's accessible name; `Send` by default.
+    pub fn send_label(mut self, label: impl Into<String>) -> Self {
+        self.send_label = label.into();
+        self
+    }
+
+    /// Draws the composer. `actions` draws on the left of the row below the text, such
+    /// as a button to attach a file.
+    pub fn show(self, ui: &mut Ui, actions: impl FnOnce(&mut Ui)) -> ComposerResponse {
+        let Self {
+            id_salt,
+            text,
+            style,
+            placeholder,
+            send_label,
+        } = self;
+        let style = style.unwrap_or_else(|| ComposerStyle::from_theme(ui));
+        let id = ui.make_persistent_id(id_salt);
+        let editor_id = id.with("editor");
+        let enabled = ui.is_enabled();
+        let enter = enter_pressed(ui, id) && ui.memory(|m| m.has_focus(editor_id));
+        let font = egui::FontId::new(
+            style.text_size,
+            FONT_MANAGER.default_egui_font_family(ui.ctx()),
+        );
+        let row_height = ui.fonts_mut(|f| f.row_height(&font));
+        let focused = ui.memory(|m| m.has_focus(editor_id));
+        let mut send_clicked = false;
+        // Clicks on the frame around the text focus it, as on a textarea. Registered before
+        // what is drawn in the frame, so that stays on top. Not focusable itself: Tab goes
+        // straight to the editor.
+        let last_rect = ui.data(|d| d.get_temp::<egui::Rect>(id.with("rect")));
+        let background = ui.interact(
+            last_rect.unwrap_or(egui::Rect::NOTHING),
+            id.with("background"),
+            egui::Sense::CLICK,
+        );
+        let framed = Frame::new()
+            .fill(style.fill)
+            .stroke(if focused {
+                style.focus_stroke
+            } else {
+                style.stroke
+            })
+            .corner_radius(style.corner_radius)
+            .inner_margin(style.padding)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = style.gap;
+                let editor = ui
+                    .add_enabled_ui(enabled, |ui| {
+                        let visuals = ui.visuals_mut();
+                        visuals.text_cursor.stroke = Stroke::new(2.0, style.text_color);
+                        visuals.weak_text_color = Some(style.placeholder_color);
+                        egui::ScrollArea::vertical()
+                            .id_salt(id.with("scroll"))
+                            .max_height(row_height * style.max_rows.max(1) as f32)
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| {
+                                ui.add(
+                                    egui::TextEdit::multiline(text)
+                                        .id(editor_id)
+                                        .frame(Frame::NONE)
+                                        .font(font.clone())
+                                        .text_color(style.text_color)
+                                        .hint_text(
+                                            egui::RichText::new(placeholder)
+                                                .font(font.clone())
+                                                .color(style.placeholder_color),
+                                        )
+                                        .desired_rows(1)
+                                        .desired_width(ui.available_width())
+                                        // Enter sends; Shift+Enter is the new line.
+                                        .return_key(KeyboardShortcut::new(
+                                            Modifiers::SHIFT,
+                                            Key::Enter,
+                                        )),
+                                )
+                            })
+                            .inner
+                    })
+                    .inner;
+                ui.horizontal(|ui| {
+                    actions(ui);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let can_send = enabled && !text.trim().is_empty();
+                        let send = ui.add_enabled_ui(can_send, |ui| {
                             ui.add(
-                                egui::TextEdit::multiline(text)
-                                    .id(editor_id)
-                                    .frame(Frame::NONE)
-                                    .font(font.clone())
-                                    .text_color(style.text_color)
-                                    .hint_text(
-                                        egui::RichText::new(options.placeholder)
-                                            .font(font.clone())
-                                            .color(style.placeholder_color),
-                                    )
-                                    .desired_rows(1)
-                                    .desired_width(ui.available_width())
-                                    // Enter sends; Shift+Enter is the new line.
-                                    .return_key(KeyboardShortcut::new(
-                                        Modifiers::SHIFT,
-                                        Key::Enter,
-                                    )),
+                                IconButton::new(style.send_icon.clone(), send_label)
+                                    .style(style.send),
                             )
-                        })
-                        .inner
-                })
-                .inner;
-            ui.horizontal(|ui| {
-                actions(ui);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let can_send = enabled && !text.trim().is_empty();
-                    let send = ui.add_enabled_ui(can_send, |ui| {
-                        icon_button::render(
-                            ui,
-                            style.send_icon.clone(),
-                            options.send_label,
-                            style.send.clone(),
-                        )
-                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        });
+                        send_clicked = send.inner.clicked();
                     });
-                    send_clicked = send.inner.clicked();
                 });
+                editor
             });
-            editor
-        });
-    let editor = framed.inner;
-    ui.data_mut(|d| d.insert_temp(id.with("rect"), framed.response.rect));
-    if enabled && background.clicked() {
-        editor.request_focus();
-    }
-    let sent = enabled && !text.trim().is_empty() && (enter || send_clicked);
-    if sent {
-        editor.request_focus();
-    }
-    Response {
-        response: editor,
-        sent,
+        let editor = framed.inner;
+        ui.data_mut(|d| d.insert_temp(id.with("rect"), framed.response.rect));
+        if enabled && background.clicked() {
+            editor.request_focus();
+        }
+        let sent = enabled && !text.trim().is_empty() && (enter || send_clicked);
+        if sent {
+            editor.request_focus();
+        }
+        ComposerResponse {
+            response: editor,
+            sent,
+        }
     }
 }
 

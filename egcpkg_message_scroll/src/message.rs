@@ -1,5 +1,5 @@
 //! The layout of one message: an avatar, the content, an aside beside it and a footer
-//! below it. The user's own messages ([`Options::mine`]) are mirrored, on the right.
+//! below it. The user's own messages ([`Message::mine`]) are mirrored, on the right.
 //!
 //! ```text
 //!  others                         mine
@@ -9,16 +9,15 @@
 //!
 //! What the content is, a [`bubble`](crate::bubble) or anything else, is the caller's.
 //! Parts that draw nothing take no room, except the avatar's column: a
-//! [`continued`](Options::continued) message, one of several from the same sender, keeps
+//! [`continued`](Message::continued) message, one of several from the same sender, keeps
 //! it empty so its content lines up with the first one's.
 use egui::{Align, Id, Layout, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
-use egui_component::theme::Theme;
 
-/// The parts [`render`] asks its drawing function for, in this order.
+/// The parts [`Message::show`] asks its drawing function for, in this order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
-    /// At the top of the avatar's column, [`Style::avatar_width`] wide. Not asked for
-    /// without [`Options::avatar`] or with [`Options::continued`].
+    /// At the top of the avatar's column, [`MessageStyle::avatar_width`] wide. Not asked for
+    /// without [`Message::avatar`] or with [`Message::continued`].
     Avatar,
     /// The message itself, as wide as it needs up to the room left.
     Content,
@@ -29,8 +28,9 @@ pub enum Part {
     Footer,
 }
 
-#[derive(Clone, Debug)]
-pub struct Style {
+/// How a [`Message`] is laid out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MessageStyle {
     pub avatar_width: f32,
     /// Between the avatar, the content and the aside.
     pub gap: f32,
@@ -38,168 +38,172 @@ pub struct Style {
     pub footer_gap: f32,
     /// Above a message.
     pub space: f32,
-    /// Above a [`continued`](Options::continued) message.
+    /// Above a [`continued`](Message::continued) message.
     pub continued_space: f32,
 }
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
+impl MessageStyle {
+    /// From the theme `ui` draws with: the avatar column is a medium avatar wide.
+    pub fn from_theme(ui: &Ui) -> Self {
         Self {
-            avatar_width: theme.avatar.md.size,
+            avatar_width: egui_component::theme::current(ui).avatar.md.size,
             gap: 8.0,
             footer_gap: 4.0,
             space: 16.0,
             continued_space: 4.0,
         }
     }
-    pub fn avatar_width(mut self, width: f32) -> Self {
-        self.avatar_width = width;
-        self
-    }
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
-        self
-    }
-    pub fn footer_gap(mut self, gap: f32) -> Self {
-        self.footer_gap = gap;
-        self
-    }
-    pub fn space(mut self, space: f32, continued: f32) -> Self {
-        self.space = space;
-        self.continued_space = continued;
-        self
-    }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Options {
-    /// The user's own message: mirrored, on the right.
-    pub mine: bool,
-    /// Follows a message from the same sender: closer to it, with no avatar.
-    pub continued: bool,
-    /// Keep a column for the avatar.
-    pub avatar: bool,
+/// One message: avatar, content, aside and footer.
+///
+/// ```ignore
+/// Message::new(id).mine(true).avatar(true).show(ui, |ui, part| match part {
+///     Part::Avatar => { ui.add(Avatar::new("AB")); }
+///     Part::Content => { Bubble::new(id).mine(true).show(ui, |ui, _| { ui.label(text); }); }
+///     Part::Aside | Part::Footer => {}
+/// });
+/// ```
+pub struct Message {
+    id_salt: egui::IdSalt,
+    mine: bool,
+    continued: bool,
+    avatar: bool,
+    style: Option<MessageStyle>,
 }
-impl Options {
+impl Message {
+    pub fn new(id_salt: impl egui::AsIdSalt) -> Self {
+        Self {
+            id_salt: egui::IdSalt::new(("egcpkg_message", id_salt)),
+            mine: false,
+            continued: false,
+            avatar: false,
+            style: None,
+        }
+    }
+    /// The user's own message: mirrored, on the right.
     pub fn mine(mut self, mine: bool) -> Self {
         self.mine = mine;
         self
     }
+    /// Follows a message from the same sender: closer to it, with no avatar.
     pub fn continued(mut self, continued: bool) -> Self {
         self.continued = continued;
         self
     }
+    /// Keep a column for the avatar.
     pub fn avatar(mut self, avatar: bool) -> Self {
         self.avatar = avatar;
         self
     }
-}
+    /// The layout; from the theme when not set.
+    pub fn style(mut self, style: MessageStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
 
-/// Draws one message across the width of `ui`; `draw` is called for each [`Part`].
-pub fn render(
-    ui: &mut Ui,
-    id_salt: impl egui::AsIdSalt,
-    style: Style,
-    options: Options,
-    mut draw: impl FnMut(&mut Ui, Part),
-) -> egui::Response {
-    let id = ui.make_persistent_id(("egcpkg_message", &id_salt));
-    ui.add_space(if options.continued {
-        style.continued_space
-    } else {
-        style.space
-    });
-    let area = ui.available_rect_before_wrap();
-    let top = area.top();
-    let mine = options.mine;
-    let mut bottom = top;
-
-    let column = if options.avatar {
-        style.avatar_width + style.gap
-    } else {
-        0.0
-    };
-    if options.avatar && !options.continued {
-        let x = if mine {
-            area.right() - style.avatar_width
+    /// Draws one message across the width of `ui`; `draw` is called for each [`Part`].
+    pub fn show(self, ui: &mut Ui, mut draw: impl FnMut(&mut Ui, Part)) -> egui::Response {
+        let id = ui.make_persistent_id(self.id_salt);
+        let style = self.style.unwrap_or_else(|| MessageStyle::from_theme(ui));
+        let options = &self;
+        ui.add_space(if options.continued {
+            style.continued_space
         } else {
-            area.left()
-        };
-        let rect = Rect::from_min_size(pos2(x, top), vec2(style.avatar_width, f32::INFINITY));
-        let drawn = fixed(ui, id.with("avatar"), rect, Align::Center, |ui| {
-            draw(ui, Part::Avatar)
+            style.space
         });
-        bottom = bottom.max(drawn.bottom());
-    }
-    let (left, right) = if mine {
-        (area.left(), area.right() - column)
-    } else {
-        (area.left() + column, area.right())
-    };
+        let area = ui.available_rect_before_wrap();
+        let top = area.top();
+        let mine = options.mine;
+        let mut bottom = top;
 
-    // The aside's width, as last drawn, is kept free beside the content.
-    let aside_id = id.with("aside");
-    let aside_last = ui
-        .data(|d| d.get_temp::<Vec2>(aside_id))
-        .unwrap_or(Vec2::ZERO);
-    let aside_room = if aside_last.x > 0.0 {
-        aside_last.x + style.gap
-    } else {
-        0.0
-    };
-    let content_max = vec2((right - left - aside_room).max(0.0), f32::INFINITY);
-    let content = side(
-        ui,
-        id.with("content"),
-        mine,
-        content_max,
-        top,
-        left,
-        right,
-        |ui| draw(ui, Part::Content),
-    );
-    bottom = bottom.max(content.bottom());
-
-    let (aside, ()) = crate::placed(
-        ui,
-        aside_id,
-        vec2((right - left).max(0.0), f32::INFINITY),
-        |size| {
+        let column = if options.avatar {
+            style.avatar_width + style.gap
+        } else {
+            0.0
+        };
+        if options.avatar && !options.continued {
             let x = if mine {
-                content.left() - style.gap - size.x
+                area.right() - style.avatar_width
             } else {
-                content.right() + style.gap
+                area.left()
             };
-            pos2(x, (content.bottom() - size.y).max(top))
-        },
-        |ui| draw(ui, Part::Aside),
-    );
-    if aside.is_positive() {
-        bottom = bottom.max(aside.bottom());
-    }
+            let rect = Rect::from_min_size(pos2(x, top), vec2(style.avatar_width, f32::INFINITY));
+            let drawn = fixed(ui, id.with("avatar"), rect, Align::Center, |ui| {
+                draw(ui, Part::Avatar)
+            });
+            bottom = bottom.max(drawn.bottom());
+        }
+        let (left, right) = if mine {
+            (area.left(), area.right() - column)
+        } else {
+            (area.left() + column, area.right())
+        };
 
-    let below = content.bottom().max(aside.bottom()) + style.footer_gap;
-    let (footer_left, footer_right) = if mine {
-        (left, content.right())
-    } else {
-        (content.left(), right)
-    };
-    let footer = side(
-        ui,
-        id.with("footer"),
-        mine,
-        vec2((footer_right - footer_left).max(0.0), f32::INFINITY),
-        below,
-        footer_left,
-        footer_right,
-        |ui| draw(ui, Part::Footer),
-    );
-    if footer.is_positive() {
-        bottom = bottom.max(footer.bottom());
-    }
+        // The aside's width, as last drawn, is kept free beside the content.
+        let aside_id = id.with("aside");
+        let aside_last = ui
+            .data(|d| d.get_temp::<Vec2>(aside_id))
+            .unwrap_or(Vec2::ZERO);
+        let aside_room = if aside_last.x > 0.0 {
+            aside_last.x + style.gap
+        } else {
+            0.0
+        };
+        let content_max = vec2((right - left - aside_room).max(0.0), f32::INFINITY);
+        let content = side(
+            ui,
+            id.with("content"),
+            mine,
+            content_max,
+            top,
+            left,
+            right,
+            |ui| draw(ui, Part::Content),
+        );
+        bottom = bottom.max(content.bottom());
 
-    let rect = Rect::from_min_max(area.min, pos2(area.right(), bottom));
-    ui.advance_cursor_after_rect(rect);
-    ui.interact(rect, id, Sense::hover())
+        let (aside, ()) = crate::placed(
+            ui,
+            aside_id,
+            vec2((right - left).max(0.0), f32::INFINITY),
+            |size| {
+                let x = if mine {
+                    content.left() - style.gap - size.x
+                } else {
+                    content.right() + style.gap
+                };
+                pos2(x, (content.bottom() - size.y).max(top))
+            },
+            |ui| draw(ui, Part::Aside),
+        );
+        if aside.is_positive() {
+            bottom = bottom.max(aside.bottom());
+        }
+
+        let below = content.bottom().max(aside.bottom()) + style.footer_gap;
+        let (footer_left, footer_right) = if mine {
+            (left, content.right())
+        } else {
+            (content.left(), right)
+        };
+        let footer = side(
+            ui,
+            id.with("footer"),
+            mine,
+            vec2((footer_right - footer_left).max(0.0), f32::INFINITY),
+            below,
+            footer_left,
+            footer_right,
+            |ui| draw(ui, Part::Footer),
+        );
+        if footer.is_positive() {
+            bottom = bottom.max(footer.bottom());
+        }
+
+        let rect = Rect::from_min_max(area.min, pos2(area.right(), bottom));
+        ui.advance_cursor_after_rect(rect);
+        ui.interact(rect, id, Sense::hover())
+    }
 }
 
 /// Draws `add` on the left at `left`, or on the right ending at `right` for `mine`, at

@@ -457,12 +457,14 @@ pub(crate) fn store(ctx: &egui::Context, theme: UiTheme) {
     ctx.data_mut(|data| data.insert_temp(theme_id(), Arc::new(theme)));
 }
 
-/// Calls `f` with the theme in `ui`'s context, dark when `ui`'s visuals are.
-/// The theme `ui` draws with, owned, for drawing that also needs `&mut Ui`.
-pub(crate) fn current(ui: &Ui) -> Theme {
+/// The theme `ui` draws with: the one set with [`set_theme`](crate::set_theme), dark when
+/// `ui`'s visuals are. For a style of your own built from the theme, as this crate's
+/// `XStyle::from_theme` are.
+pub fn current(ui: &Ui) -> Theme {
     with_current(ui, Theme::clone)
 }
 
+/// Calls `f` with the theme in `ui`'s context, dark when `ui`'s visuals are.
 pub(crate) fn with_current<R>(ui: &Ui, f: impl FnOnce(&Theme) -> R) -> R {
     with_mode(ui.ctx(), ui.visuals().dark_mode, f)
 }
