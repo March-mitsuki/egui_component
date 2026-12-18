@@ -267,15 +267,7 @@ impl Generator {
                         .as_object()
                         .is_some_and(|object| object.values().any(Value::is_object));
                     let mut edit = |ui: &mut egui::Ui| {
-                        edit_value(
-                            ui,
-                            value,
-                            generated,
-                            &path,
-                            &mut self.overrides,
-                            locale,
-                            shell,
-                        );
+                        edit_value(ui, value, generated, &path, &mut self.overrides, locale);
                     };
                     if nested {
                         edit(ui);
@@ -988,7 +980,7 @@ fn audit_report(ui: &mut egui::Ui, t: &Theme, issues: &[theme_gen::ContrastCheck
             let style = IconStyle {
                 box_size: 16.0,
                 icon_size: 14.0,
-                color: color,
+                color,
                 ..IconStyle::from_theme(ui)
             };
             ui.add(Icon::new(icon_source).style(style));
@@ -1070,7 +1062,7 @@ fn contrast_row(ui: &mut egui::Ui, t: &Theme, label: &str, value: f32, min: f32)
         let style = IconStyle {
             box_size: 16.0,
             icon_size: 14.0,
-            color: color,
+            color,
             ..IconStyle::from_theme(ui)
         };
         ui.add(Icon::new(icon).style(style));
@@ -1307,7 +1299,6 @@ fn edit_value(
     path: &str,
     overrides: &mut BTreeMap<String, Value>,
     locale: Locale,
-    shell: &Theme,
 ) {
     match value {
         Value::Object(object) => {
@@ -1360,7 +1351,6 @@ fn edit_value(
                                 &format!("{path}/{key}"),
                                 overrides,
                                 locale,
-                                shell,
                             )
                         });
                         // Groups are set apart by space, with only the line on the left.
@@ -1377,7 +1367,6 @@ fn edit_value(
                                 &format!("{path}/{key}"),
                                 overrides,
                                 locale,
-                                shell,
                             );
                         });
                     }
@@ -1445,7 +1434,7 @@ fn focus_ring_contrast(ui: &mut egui::Ui, t: &Theme, shell: &Theme, locale: Loca
             let style = IconStyle {
                 box_size: 14.0,
                 icon_size: 12.0,
-                color: color,
+                color,
                 ..IconStyle::from_theme(ui)
             };
             ui.add(Icon::new(icon_source).style(style));

@@ -17,7 +17,7 @@ pub fn preview(ui: &mut egui::Ui) {
         ui.add(Avatar::new("Ada Lovelace").style(sm));
         ui.add(Avatar::new("Grace Hopper"));
         let lg = AvatarStyle::from_theme(ui, AvatarSize::Lg);
-        ui.add(Avatar::new("Katherine Johnson").style(lg.clone()));
+        ui.add(Avatar::new("Katherine Johnson").style(lg));
         let primary = egui_component::theme::current(ui).colors.primary;
         let style = AvatarStyle {
             fill: primary.l1,

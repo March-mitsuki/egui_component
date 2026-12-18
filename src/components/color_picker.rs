@@ -552,7 +552,7 @@ fn picker_ui(ui: &mut Ui, state: &mut Editor, theme: &Theme, options: &Config<'_
             if let (Some(error), Some(message)) =
                 (state.errors.iter().flatten().next(), options.error_message)
             {
-                ui.add(text::Text::new(&message(error)).style(text::TextStyle {
+                ui.add(text::Text::new(message(error)).style(text::TextStyle {
                     color: theme.colors.red.normal(),
                     size: 11.0,
                     ..text::TextStyle::of(theme, text::TextVariant::Body)

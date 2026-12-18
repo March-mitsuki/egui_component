@@ -537,14 +537,14 @@ mod tests {
                 |ui| {
                     rect.set(
                         ui.add(
-                            SegmentedControl::new(value, choices.clone())
+                            SegmentedControl::new(value, choices)
                                 .style(SegmentedControlStyle::of(&theme, None)),
                         )
                         .rect,
                     );
                     ui.add_enabled(
                         false,
-                        SegmentedControl::new(&mut value.clone(), choices.clone())
+                        SegmentedControl::new(&mut value.clone(), choices)
                             .style(SegmentedControlStyle::of(&theme, None)),
                     );
                 },
@@ -596,7 +596,7 @@ mod tests {
                     let choices = [(0, "A"), (1, "B"), (2, "C")];
                     group = ui
                         .add(
-                            SegmentedControl::new(&mut value, choices.clone())
+                            SegmentedControl::new(&mut value, choices)
                                 .style(SegmentedControlStyle::of(&theme, None)),
                         )
                         .rect;
@@ -646,7 +646,7 @@ mod tests {
                         let choices = [(0, "A"), (1, "B"), (2, "C")];
                         group = ui
                             .add(
-                                SegmentedControl::new(&mut value, choices.clone())
+                                SegmentedControl::new(&mut value, choices)
                                     .style(SegmentedControlStyle::of(&theme, None)),
                             )
                             .rect;
@@ -676,7 +676,7 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                ui.add(SegmentedControl::new(&mut { value }, choices.clone()).style(*style));
+                ui.add(SegmentedControl::new(&mut { value }, choices).style(*style));
             },
         );
         output.textures_delta.clear();
@@ -769,7 +769,7 @@ mod tests {
             },
             |ui| {
                 place(ui, &mut |ui| {
-                    ui.add(SegmentedControl::new(&mut 2, choices.clone()).style(*style));
+                    ui.add(SegmentedControl::new(&mut 2, choices).style(*style));
                 })
             },
         );

@@ -138,7 +138,6 @@ pub(super) fn render_modal<S: 'static>(
         }
     }
     .map(|r| r.response);
-    drop(cell);
     let should_close = open && !still_open;
     let requested = std::mem::replace(&mut rt.close_requested, outer_close);
     if open && (should_close || requested) {

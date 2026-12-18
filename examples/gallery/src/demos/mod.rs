@@ -343,7 +343,7 @@ mod tests {
                 let mut output = ctx.run_ui(Default::default(), |ui| {
                     for &component in Component::ALL {
                         for (name, draw) in examples(component).0 {
-                            ui.push_id((component.slug(), *name), |ui| draw(ui));
+                            ui.push_id((component.slug(), *name), draw);
                         }
                     }
                 });

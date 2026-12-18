@@ -846,9 +846,7 @@ fn navigation_button(
     });
     let response = ui
         .add_enabled_ui(enabled, |ui| {
-            ui.add(
-                icon_button::IconButton::new(icon, label.as_str()).style(style.nav_button.clone()),
-            )
+            ui.add(icon_button::IconButton::new(icon, label.as_str()).style(style.nav_button))
         })
         .inner;
     response.on_hover_text(label)
@@ -864,7 +862,7 @@ fn caption(
 ) {
     if options.caption_layout == CaptionLayout::Label {
         ui.add(
-            text::Text::new(&options.label(Label::MonthTitle(month)))
+            text::Text::new(options.label(Label::MonthTitle(month)))
                 .style(style.caption_text.clone())
                 .selectable(false),
         );
