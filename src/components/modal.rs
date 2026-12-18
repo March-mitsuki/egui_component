@@ -1,87 +1,189 @@
 //! Items shared by the modal surfaces, [`dialog`](super::dialog) and
-//! [`drawer`](super::drawer): their sections, the standard header and why a
+//! [`drawer`](super::drawer): the standard header's look, what they return and why a
 //! close was requested.
 use crate::theme::Theme;
 use egui::{Context, Ui};
 
-/// Why a modal asked to close. Close requests never change the caller's `open`
-/// state; the caller accepts or vetoes them.
+/// Why a modal asked to close.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloseReason {
     Escape,
     Backdrop,
-    /// The close button of [`render_header`].
+    /// The close button of the standard header (`.title(..)`).
     CloseButton,
     /// Content called `ui.close()`, for example a Cancel button.
     Content,
 }
 
-type Slot<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
-/// The sections of a dialog or drawer, all optional and rendered in a fixed
-/// layout regardless of registration order: the header on top, the footer at
-/// the bottom, and the body between them, which scrolls when the modal is full.
-/// Each slot may be registered once; registering again replaces it.
-#[derive(Default)]
-pub struct Slots<'a> {
-    pub(super) header: Option<Slot<'a>>,
-    pub(super) body: Option<Slot<'a>>,
-    pub(super) footer: Option<Slot<'a>>,
-}
-impl<'a> Slots<'a> {
-    /// Usually [`render_header`].
-    pub fn header(&mut self, render: impl FnOnce(&mut Ui) + 'a) {
-        self.header = Some(Box::new(render));
-    }
-    pub fn body(&mut self, render: impl FnOnce(&mut Ui) + 'a) {
-        self.body = Some(Box::new(render));
-    }
-    /// Laid out top-down; use a right-to-left layout inside for an action row.
-    pub fn footer(&mut self, render: impl FnOnce(&mut Ui) + 'a) {
-        self.footer = Some(Box::new(render));
-    }
+pub(super) type Slot<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
+
+/// How the standard header of a [`Dialog`](super::dialog::Dialog) or
+/// [`Drawer`](super::drawer::Drawer) looks: its title and close button.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModalHeaderStyle {
+    pub title: super::text::TextStyle,
+    pub close_button: super::icon_button::IconButtonStyle,
+    /// Space between the header and the body.
+    pub gap: f32,
 }
 
-/// Options for [`render_header`].
-#[derive(Clone, Copy, Debug)]
-pub struct HeaderOptions<'a> {
-    /// Screen-reader name of the close button, like `aria-label`. Defaults to "Close".
-    pub close_aria_label: &'a str,
-}
-impl Default for HeaderOptions<'_> {
-    fn default() -> Self {
+impl ModalHeaderStyle {
+    /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
+    pub fn from_theme(ui: &Ui) -> Self {
+        crate::theme::with_current(ui, Self::of)
+    }
+
+    pub(crate) fn of(theme: &Theme) -> Self {
         Self {
-            close_aria_label: "Close",
-        }
-    }
-}
-
-/// Standard title and close button for a dialog or drawer. Returns whether the
-/// close button was clicked, which the modal also reports as
-/// [`CloseReason::CloseButton`]. The title also names the modal for screen readers.
-pub fn render_header(ui: &mut Ui, theme: &Theme, title: &str, options: HeaderOptions<'_>) -> bool {
-    let mut clicked = false;
-    ui.horizontal(|ui| {
-        let title = ui.add(
-            super::text::Text::new(title).style(super::text::TextStyle::of(
-                theme,
-                super::text::TextVariant::Heading,
-            )),
-        );
-        super::modal_focus::label_dialog(ui.ctx(), title.id);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let style = super::icon_button::IconButtonStyle::of(
+            title: super::text::TextStyle::of(theme, super::text::TextVariant::Heading),
+            close_button: super::icon_button::IconButtonStyle::of(
                 theme,
                 crate::theme::ButtonVariant::Ghost,
                 None,
                 crate::theme::ButtonSize::Sm,
-            );
+            ),
+            gap: 8.0,
+        }
+    }
+}
+
+/// What a shown [`Dialog`](super::dialog::Dialog) or [`Drawer`](super::drawer::Drawer)
+/// returns.
+pub struct ModalResponse<R> {
+    /// What the body returned.
+    pub inner: R,
+    pub response: egui::Response,
+    /// Why it asked to close this frame, if it did. With `.open(&mut open)` set,
+    /// `open` is already false; set it back to true to keep it open.
+    pub close_reason: Option<CloseReason>,
+}
+
+/// The settings that dialogs and drawers share.
+pub(super) struct Parts<'a> {
+    pub(super) open: Option<&'a mut bool>,
+    pub(super) title: Option<String>,
+    pub(super) close_aria_label: String,
+    pub(super) aria_label: Option<String>,
+    pub(super) header: Option<Slot<'a>>,
+    pub(super) footer: Option<Slot<'a>>,
+    pub(super) close_on_escape: bool,
+    pub(super) close_on_backdrop: bool,
+}
+
+impl Default for Parts<'_> {
+    fn default() -> Self {
+        Self {
+            open: None,
+            title: None,
+            close_aria_label: "Close".to_owned(),
+            aria_label: None,
+            header: None,
+            footer: None,
+            close_on_escape: true,
+            close_on_backdrop: true,
+        }
+    }
+}
+
+impl<'a> Parts<'a> {
+    /// The header to draw: the standard one for a title, or the caller's own.
+    pub(super) fn take_header(&mut self, style: ModalHeaderStyle) -> Option<Slot<'a>> {
+        match self.title.take() {
+            Some(title) => {
+                let label = std::mem::take(&mut self.close_aria_label);
+                Some(Box::new(move |ui: &mut Ui| {
+                    header(ui, &style, &title, &label);
+                }))
+            }
+            None => self.header.take(),
+        }
+    }
+
+    /// Applies a close request to `open`.
+    pub(super) fn close(&mut self, reason: Option<CloseReason>) {
+        if reason.is_some()
+            && let Some(open) = self.open.as_deref_mut()
+        {
+            *open = false;
+        }
+    }
+}
+
+/// The builder methods that [`Dialog`](super::dialog::Dialog) and
+/// [`Drawer`](super::drawer::Drawer) share; they keep them in `self.parts`.
+macro_rules! modal_methods {
+    ($lt:lifetime) => {
+        /// Shows it while `open` is true, and sets `open` to false on a close request:
+        /// Escape, a backdrop click, the header's close button or `ui.close()` in the
+        /// content. Without it, it is always shown and only reports close requests.
+        pub fn open(mut self, open: &$lt mut bool) -> Self {
+            self.parts.open = Some(open);
+            self
+        }
+
+        /// Draws the standard header: this title and a close button. The title also
+        /// names it for screen readers (like `aria-labelledby`). Replaces
+        /// [`Self::header`].
+        pub fn title(mut self, title: impl Into<String>) -> Self {
+            self.parts.title = Some(title.into());
+            self
+        }
+
+        /// Screen-reader name of the header's close button. Defaults to "Close".
+        pub fn close_aria_label(mut self, label: impl Into<String>) -> Self {
+            self.parts.close_aria_label = label.into();
+            self
+        }
+
+        /// Screen-reader name, like `aria-label`. Needed without [`Self::title`].
+        pub fn aria_label(mut self, label: impl Into<String>) -> Self {
+            self.parts.aria_label = Some(label.into());
+            self
+        }
+
+        /// Your own header, drawn above the body, for when [`Self::title`] is not enough.
+        pub fn header(mut self, header: impl FnOnce(&mut egui::Ui) + $lt) -> Self {
+            self.parts.header = Some(Box::new(header));
+            self
+        }
+
+        /// Drawn below the body, which scrolls between header and footer. Laid out
+        /// top-down; use a right-to-left layout inside for an action row.
+        pub fn footer(mut self, footer: impl FnOnce(&mut egui::Ui) + $lt) -> Self {
+            self.parts.footer = Some(Box::new(footer));
+            self
+        }
+
+        /// Whether Escape asks to close it. Defaults to `true`.
+        pub fn close_on_escape(mut self, close_on_escape: bool) -> Self {
+            self.parts.close_on_escape = close_on_escape;
+            self
+        }
+
+        /// Whether a click on the backdrop asks to close it. Defaults to `true`.
+        pub fn close_on_backdrop(mut self, close_on_backdrop: bool) -> Self {
+            self.parts.close_on_backdrop = close_on_backdrop;
+            self
+        }
+    };
+}
+pub(super) use modal_methods;
+
+/// The standard title and close button. A click on the close button is reported as
+/// [`CloseReason::CloseButton`].
+fn header(ui: &mut Ui, style: &ModalHeaderStyle, title: &str, close_aria_label: &str) {
+    let mut clicked = false;
+    ui.horizontal(|ui| {
+        let title = ui.add(super::text::Text::new(title).style(style.title.clone()));
+        super::modal_focus::label_dialog(ui.ctx(), title.id);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             clicked = ui
                 .add(
                     super::icon_button::IconButton::new(
                         crate::icon::ICONS.close.clone(),
-                        options.close_aria_label,
+                        close_aria_label,
                     )
-                    .style(style),
+                    .style(style.close_button),
                 )
                 .clicked();
         });
@@ -89,8 +191,7 @@ pub fn render_header(ui: &mut Ui, theme: &Theme, title: &str, options: HeaderOpt
     if clicked {
         super::modal_focus::mark_close_button(ui.ctx());
     }
-    ui.add_space(8.0);
-    clicked
+    ui.add_space(style.gap);
 }
 
 /// The close request of a shown modal, in priority order.

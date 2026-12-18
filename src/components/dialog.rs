@@ -1,163 +1,154 @@
+//! A centered modal dialog that blocks interaction with the background.
 use egui::{Context, Ui};
-use egui_component_style_macros::FrameModifier;
 
-use super::modal::{CloseReason, Slots};
+use super::modal::{ModalHeaderStyle, ModalResponse, Parts, Slot, modal_methods};
 use crate::theme::Theme;
 
-#[derive(FrameModifier, Clone)]
-pub struct Style {
+/// How a [`Dialog`] looks. Start from [`DialogStyle::from_theme`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct DialogStyle {
     pub frame: egui::Frame,
-    pub size: (f32, f32),
     pub backdrop_color: egui::Color32,
+    /// The header drawn for [`Dialog::title`].
+    pub header: ModalHeaderStyle,
 }
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
+
+impl DialogStyle {
+    /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
+    pub fn from_theme(ui: &Ui) -> Self {
+        crate::theme::with_current(ui, Self::of)
+    }
+
+    pub(crate) fn of(theme: &Theme) -> Self {
         // A card with a soft shadow over a light scrim, like shadcn/ui's dialog.
         let card_frame = super::utils::card_frame(theme, crate::theme::CardSize::Md);
         Self {
-            size: (400.0, 0.0),
             frame: card_frame.shadow(super::utils::dialog_shadow()),
             backdrop_color: egui::Color32::from_black_alpha(48),
-        }
-    }
-
-    pub fn size(mut self, size: (f32, f32)) -> Self {
-        self.size = size;
-        self
-    }
-
-    pub fn backdrop_color(mut self, color: egui::Color32) -> Self {
-        self.backdrop_color = color;
-        self
-    }
-}
-
-/// Behavior of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug)]
-pub struct Options<'a> {
-    /// Screen-reader name of the dialog, like `aria-label`. Needed when the header is
-    /// not [`render_header`](super::modal::render_header), whose title already
-    /// names it (like `aria-labelledby`, which screen readers prefer).
-    pub aria_label: Option<&'a str>,
-    /// Request closing on Escape. Defaults to `true`.
-    pub close_on_escape: bool,
-    /// Request closing on a backdrop click. Defaults to `true`.
-    pub close_on_backdrop: bool,
-}
-impl Default for Options<'_> {
-    fn default() -> Self {
-        Self {
-            aria_label: None,
-            close_on_escape: true,
-            close_on_backdrop: true,
+            header: ModalHeaderStyle::of(theme),
         }
     }
 }
-impl<'a> Options<'a> {
-    pub fn aria_label(mut self, label: &'a str) -> Self {
-        self.aria_label = Some(label);
-        self
-    }
 
-    pub fn close_on_escape(mut self, value: bool) -> Self {
-        self.close_on_escape = value;
-        self
-    }
-
-    pub fn close_on_backdrop(mut self, value: bool) -> Self {
-        self.close_on_backdrop = value;
-        self
-    }
-}
-
-pub struct DialogResponse<R> {
-    /// Absent while closed. The builder closure is only called while shown.
-    pub inner: Option<R>,
-    pub response: Option<egui::Response>,
-    close_reason: Option<CloseReason>,
-}
-impl<R> DialogResponse<R> {
-    pub fn should_close(&self) -> bool {
-        self.close_reason.is_some()
-    }
-    pub fn close_reason(&self) -> Option<CloseReason> {
-        self.close_reason
-    }
-}
-
-/// Shows a centered modal that blocks interaction with the background.
+/// A centered modal, like [`egui::Modal`] with a header, a scrolling body and a footer.
 ///
-/// `id` must be stable and unique. Call it every frame with the caller-owned
-/// `open` state, as for [`drawer::render`](super::drawer::render); nothing is
-/// drawn while `open` is false. Close requests never change `open`: read
-/// [`DialogResponse::close_reason`] to accept or veto them. The title and
-/// close button come from [`render_header`](super::modal::render_header).
+/// ```ignore
+/// Dialog::new(egui::Id::unique("delete"))
+///     .open(&mut open)
+///     .title("Delete file?")
+///     .footer(|ui| { ui.add(Button::new("Delete")); })
+///     .show(ctx, |ui| ui.label("This can't be undone."));
+/// ```
 ///
 /// Focus moves to the first control when the dialog opens, Tab and Shift+Tab
 /// wrap inside it, and focus returns to the opener once it is no longer shown.
-pub fn render<'a, R>(
-    ctx: &Context,
-    id: impl std::hash::Hash + std::fmt::Debug,
-    open: bool,
-    renderer: impl FnOnce(&mut Slots<'a>) -> R,
-    style: Style,
-    options: Options<'_>,
-) -> DialogResponse<R> {
-    if !open {
-        return DialogResponse {
-            inner: None,
-            response: None,
-            close_reason: None,
-        };
+#[must_use = "call .show(ctx, |ui| ..) to draw the dialog"]
+pub struct Dialog<'a> {
+    id: egui::Id,
+    style: Option<DialogStyle>,
+    width: f32,
+    height: f32,
+    parts: Parts<'a>,
+}
+
+impl<'a> Dialog<'a> {
+    /// `id` must be unique and stable, as for [`egui::Modal::new`].
+    pub fn new(id: egui::Id) -> Self {
+        Self {
+            id,
+            style: None,
+            width: 400.0,
+            height: 0.0,
+            parts: Parts::default(),
+        }
     }
-    let id = egui::Id::unique(id);
-    let mut slots = Slots::default();
-    let inner = renderer(&mut slots);
-    // Without a fixed height the dialog grows with its content up to the screen,
-    // keeping this gap above and below.
-    const SCREEN_GAP: f32 = 24.0;
-    let fixed_height = style.size.1 > 0.0;
-    let max_height = if fixed_height {
-        style.size.1
-    } else {
-        ctx.content_rect().height() - style.frame.total_margin().sum().y - 2.0 * SCREEN_GAP
+
+    pub fn style(mut self, style: DialogStyle) -> Self {
+        self.style = Some(style);
+        self
     }
-    .max(0.0);
-    super::modal_focus::begin(ctx, id);
-    let modal = egui::Modal::new(id)
-        .frame(style.frame)
-        .backdrop_color(style.backdrop_color)
-        .show(ctx, |ui| {
-            if style.size.0 > 0.0 {
-                ui.set_width(style.size.0);
-            }
-            if fixed_height {
-                ui.set_height(style.size.1);
-            }
-            super::modal_focus::dialog_scope(ui, options.aria_label, |ui| {
-                ui.vertical(|ui| {
-                    render_slots(
-                        ui,
-                        id,
-                        slots,
-                        max_height,
-                        (style.size.0 > 0.0, fixed_height),
-                    )
-                });
-            })
-        });
-    super::modal_focus::end(ctx, id);
-    let close_reason = super::modal::close_reason(
-        ctx,
-        &modal,
-        modal.inner.1,
-        options.close_on_escape,
-        options.close_on_backdrop,
-    );
-    DialogResponse {
-        inner: Some(inner),
-        response: Some(modal.response),
-        close_reason,
+
+    /// Width of the content. Defaults to 400; zero fits the content.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// Height of the content. Defaults to zero, which fits the content up to the screen.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = height;
+        self
+    }
+
+    modal_methods!('a);
+
+    /// Draws the dialog with `body` between header and footer. Returns `None` while closed.
+    pub fn show<R>(
+        mut self,
+        ctx: &Context,
+        body: impl FnOnce(&mut Ui) -> R,
+    ) -> Option<ModalResponse<R>> {
+        if self.parts.open.as_deref() == Some(&false) {
+            return None;
+        }
+        let style = self
+            .style
+            .take()
+            .unwrap_or_else(|| crate::theme::with_ctx(ctx, DialogStyle::of));
+        let id = self.id;
+        let header = self.parts.take_header(style.header.clone());
+        let footer = self.parts.footer.take();
+        // Without a fixed height the dialog grows with its content up to the screen,
+        // keeping this gap above and below.
+        const SCREEN_GAP: f32 = 24.0;
+        let fixed_height = self.height > 0.0;
+        let max_height = if fixed_height {
+            self.height
+        } else {
+            ctx.content_rect().height() - style.frame.total_margin().sum().y - 2.0 * SCREEN_GAP
+        }
+        .max(0.0);
+        let (width, height) = (self.width, self.height);
+        let aria_label = self.parts.aria_label.as_deref();
+        super::modal_focus::begin(ctx, id);
+        let modal = egui::Modal::new(id)
+            .frame(style.frame)
+            .backdrop_color(style.backdrop_color)
+            .show(ctx, |ui| {
+                if width > 0.0 {
+                    ui.set_width(width);
+                }
+                if fixed_height {
+                    ui.set_height(height);
+                }
+                super::modal_focus::dialog_scope(ui, aria_label, |ui| {
+                    ui.vertical(|ui| {
+                        render_sections(
+                            ui,
+                            id,
+                            [header, footer],
+                            body,
+                            max_height,
+                            (width > 0.0, fixed_height),
+                        )
+                    })
+                    .inner
+                })
+            });
+        super::modal_focus::end(ctx, id);
+        let close_reason = super::modal::close_reason(
+            ctx,
+            &modal,
+            modal.inner.1,
+            self.parts.close_on_escape,
+            self.parts.close_on_backdrop,
+        );
+        self.parts.close(close_reason);
+        Some(ModalResponse {
+            inner: modal.inner.0,
+            response: modal.response,
+            close_reason,
+        })
     }
 }
 
@@ -166,34 +157,40 @@ pub fn render<'a, R>(
 /// only it scrolls; with a fixed height it fills that space, keeping the footer
 /// at the bottom.
 /// `fixed` says whether the width and height are fixed.
-fn render_slots(ui: &mut Ui, id: egui::Id, slots: Slots<'_>, max_height: f32, fixed: (bool, bool)) {
+fn render_sections<R>(
+    ui: &mut Ui,
+    id: egui::Id,
+    [header, footer]: [Option<Slot<'_>>; 2],
+    body: impl FnOnce(&mut Ui) -> R,
+    max_height: f32,
+    fixed: (bool, bool),
+) -> R {
     let (fixed_width, fixed_height) = fixed;
     let top = ui.min_rect().top();
-    if let Some(header) = slots.header {
+    if let Some(header) = header {
         ui.scope_builder(egui::UiBuilder::new().id_salt("header"), header);
     }
     let footer_height_id = id.with("footer-height");
     let footer_height = ui
         .data(|data| data.get_temp::<f32>(footer_height_id))
         .unwrap_or(0.0);
-    if let Some(body) = slots.body {
-        let spacing = ui.spacing().item_spacing.y;
-        let used = ui.cursor().top() - top;
-        let footer = if slots.footer.is_some() {
-            FOOTER_GAP + footer_height + spacing
-        } else {
-            0.0
-        };
-        let height = (max_height - used - footer).max(0.0);
-        // This crate's scroll area, so the scrollbar matches the other components.
-        super::scroll_area::ScrollArea::vertical()
-            .id_salt("body")
-            .max_height(height)
-            .min_height(if fixed_height { height } else { 0.0 })
-            .auto_shrink([!fixed_width, !fixed_height])
-            .show(ui, body);
-    }
-    if let Some(footer) = slots.footer {
+    let spacing = ui.spacing().item_spacing.y;
+    let used = ui.cursor().top() - top;
+    let footer_space = if footer.is_some() {
+        FOOTER_GAP + footer_height + spacing
+    } else {
+        0.0
+    };
+    let height = (max_height - used - footer_space).max(0.0);
+    // This crate's scroll area, so the scrollbar matches the other components.
+    let inner = super::scroll_area::ScrollArea::vertical()
+        .id_salt("body")
+        .max_height(height)
+        .min_height(if fixed_height { height } else { 0.0 })
+        .auto_shrink([!fixed_width, !fixed_height])
+        .show(ui, body)
+        .inner;
+    if let Some(footer) = footer {
         ui.add_space(FOOTER_GAP);
         let measured = ui
             .scope_builder(egui::UiBuilder::new().id_salt("footer"), footer)
@@ -205,6 +202,7 @@ fn render_slots(ui: &mut Ui, id: egui::Id, slots: Slots<'_>, max_height: f32, fi
             ui.ctx().request_discard("dialog footer height changed");
         }
     }
+    inner
 }
 
 /// Extra room between the body and the footer's actions, as under the header.
@@ -213,7 +211,7 @@ const FOOTER_GAP: f32 = 8.0;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::components::button;
+    use crate::components::{button, modal::CloseReason};
     use egui::{Event, Key, Modifiers, RawInput};
 
     #[test]
@@ -252,23 +250,14 @@ mod tests {
                     names.insert(opener.id, "opener");
                     let behind = ui.add(button::Button::new("Behind"));
                     names.insert(behind.id, "behind");
-                    {
-                        let r = render(
-                            ui.ctx(),
-                            "focus",
-                            *open,
-                            |slots| {
-                                slots.body(|ui| {
-                                    for name in ["first", "last"] {
-                                        names.insert(ui.add(button::Button::new(name)).id, name);
-                                    }
-                                })
-                            },
-                            Style::new(&theme),
-                            Default::default(),
-                        );
-                        *open &= !r.should_close();
-                    }
+                    Dialog::new(egui::Id::unique("focus"))
+                        .open(open)
+                        .style(DialogStyle::of(&theme))
+                        .show(ui.ctx(), |ui| {
+                            for name in ["first", "last"] {
+                                names.insert(ui.add(button::Button::new(name)).id, name);
+                            }
+                        });
                 },
             )
             .textures_delta
@@ -325,10 +314,10 @@ mod tests {
             ]
         };
         // Runs passes with these events and returns the last close reason and
-        // the close button's rect.
-        let run = |ctx: &egui::Context, open: bool, events: Vec<Event>, options: Options| {
+        // the dialog's rect.
+        let run = |ctx: &egui::Context, open: bool, events: Vec<Event>, enabled: bool| {
             let mut reason = None;
-            let mut close = egui::Rect::NOTHING;
+            let mut rect = egui::Rect::NOTHING;
             ctx.run_ui(
                 RawInput {
                     events,
@@ -336,56 +325,50 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let r = render(
-                        ui.ctx(),
-                        "close",
-                        open,
-                        |slots| {
-                            slots.header(|ui| {
-                                crate::components::modal::render_header(
-                                    ui,
-                                    &theme,
-                                    "Title",
-                                    Default::default(),
-                                );
-                                close = ui.min_rect();
-                            });
-                            slots.body(|ui| {
-                                if ui.button("Cancel").clicked() {
-                                    ui.close();
-                                }
-                            });
-                        },
-                        Style::new(&theme),
-                        options,
-                    );
-                    reason = r.close_reason();
-                    if !open {
-                        assert!(r.inner.is_none() && r.response.is_none());
+                    let mut still_open = open;
+                    let r = Dialog::new(egui::Id::unique("close"))
+                        .open(&mut still_open)
+                        .style(DialogStyle::of(&theme))
+                        .title("Title")
+                        .close_on_escape(enabled)
+                        .close_on_backdrop(enabled)
+                        .show(ui.ctx(), |ui| {
+                            if ui.button("Cancel").clicked() {
+                                ui.close();
+                            }
+                        });
+                    match r {
+                        Some(r) => {
+                            reason = r.close_reason;
+                            rect = r.response.rect;
+                            assert_eq!(still_open, reason.is_none());
+                        }
+                        None => assert!(!open),
                     }
                 },
             )
             .textures_delta
             .clear();
-            (reason, close)
+            (reason, rect)
         };
         let ctx = egui::Context::default();
-        assert_eq!(run(&ctx, false, vec![], Default::default()).0, None);
-        run(&ctx, true, vec![], Default::default());
-        let (_, header) = run(&ctx, true, vec![], Default::default());
+        assert_eq!(run(&ctx, false, vec![], true).0, None);
+        run(&ctx, true, vec![], true);
+        let (_, dialog) = run(&ctx, true, vec![], true);
         // The close button sits at the right end of the header row.
-        let button = egui::pos2(header.right() - 8.0, header.top() + 12.0);
-        run(&ctx, true, click(button, true), Default::default());
-        let (reason, _) = run(&ctx, true, click(button, false), Default::default());
+        let margin = DialogStyle::of(&theme).frame.inner_margin;
+        let button = egui::pos2(
+            dialog.right() - f32::from(margin.right) - 8.0,
+            dialog.top() + f32::from(margin.top) + 12.0,
+        );
+        run(&ctx, true, click(button, true), true);
+        let (reason, _) = run(&ctx, true, click(button, false), true);
         assert_eq!(reason, Some(CloseReason::CloseButton));
 
         for enabled in [false, true] {
             let ctx = egui::Context::default();
-            let options = Options::default()
-                .close_on_escape(enabled)
-                .close_on_backdrop(enabled);
-            run(&ctx, true, vec![], options);
-            run(&ctx, true, vec![], options);
+            run(&ctx, true, vec![], enabled);
+            run(&ctx, true, vec![], enabled);
             let escape = Event::Key {
                 key: Key::Escape,
                 physical_key: None,
@@ -393,11 +376,11 @@ mod tests {
                 repeat: false,
                 modifiers: Modifiers::NONE,
             };
-            let (reason, _) = run(&ctx, true, vec![escape], options);
+            let (reason, _) = run(&ctx, true, vec![escape], enabled);
             assert_eq!(reason, enabled.then_some(CloseReason::Escape));
             let corner = egui::pos2(10.0, 10.0);
-            run(&ctx, true, click(corner, true), options);
-            let (reason, _) = run(&ctx, true, click(corner, false), options);
+            run(&ctx, true, click(corner, true), enabled);
+            let (reason, _) = run(&ctx, true, click(corner, false), enabled);
             assert_eq!(reason, enabled.then_some(CloseReason::Backdrop));
         }
     }
@@ -410,7 +393,7 @@ mod tests {
                 .light;
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
         // Returns the header, body clip and footer rects after a few passes.
-        let layout = |style: Style, rows: usize| {
+        let layout = |height: f32, rows: usize| {
             let ctx = egui::Context::default();
             let rects = std::cell::Cell::new([egui::Rect::NOTHING; 3]);
             for _ in 0..3 {
@@ -420,33 +403,27 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        render(
-                            ui.ctx(),
-                            "layout",
-                            true,
-                            |slots| {
-                                slots.header(|ui| {
-                                    let mut r = rects.get();
-                                    r[0] = ui.label("Title").rect;
-                                    rects.set(r);
-                                });
-                                slots.body(|ui| {
-                                    let mut r = rects.get();
-                                    r[1] = ui.clip_rect();
-                                    rects.set(r);
-                                    for _ in 0..rows {
-                                        ui.label("Row");
-                                    }
-                                });
-                                slots.footer(|ui| {
-                                    let mut r = rects.get();
-                                    r[2] = ui.button("Save").rect;
-                                    rects.set(r);
-                                });
-                            },
-                            style.clone(),
-                            Default::default(),
-                        );
+                        Dialog::new(egui::Id::unique("layout"))
+                            .style(DialogStyle::of(&theme))
+                            .height(height)
+                            .header(|ui| {
+                                let mut r = rects.get();
+                                r[0] = ui.label("Title").rect;
+                                rects.set(r);
+                            })
+                            .footer(|ui| {
+                                let mut r = rects.get();
+                                r[2] = ui.button("Save").rect;
+                                rects.set(r);
+                            })
+                            .show(ui.ctx(), |ui| {
+                                let mut r = rects.get();
+                                r[1] = ui.clip_rect();
+                                rects.set(r);
+                                for _ in 0..rows {
+                                    ui.label("Row");
+                                }
+                            });
                     },
                 )
                 .textures_delta
@@ -454,7 +431,7 @@ mod tests {
             }
             rects.get()
         };
-        let [header, body, footer] = layout(Style::new(&theme), 200);
+        let [header, body, footer] = layout(0.0, 200);
         assert!(
             header.bottom() <= body.top(),
             "the header stays above the body"
@@ -468,14 +445,13 @@ mod tests {
             "the footer stays on screen"
         );
 
-        let [_, body, footer] = layout(Style::new(&theme), 2);
+        let [_, body, footer] = layout(0.0, 2);
         assert!(
             footer.top() - body.top() < 120.0,
             "a short dialog fits its content"
         );
 
-        let style = Style::new(&theme).size((400.0, 400.0));
-        let [header, _, footer] = layout(style, 2);
+        let [header, _, footer] = layout(400.0, 2);
         assert!(
             footer.bottom() - header.top() > 360.0,
             "with a fixed height the footer sits at the bottom"

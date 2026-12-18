@@ -5,7 +5,7 @@ use super::render::render;
 use crate::ecml::style;
 use crate::ecml::template::{ModalKind, ModalNode, Node};
 use crate::{
-    components::{dialog, drawer, modal},
+    components::{dialog, drawer},
     theme::Theme,
 };
 
@@ -36,45 +36,9 @@ pub(super) fn render_modal<S: 'static>(
         .backdrop_color
         .as_ref()
         .map(|c| rt.value(access, c).get(theme));
-    enum Style {
-        Dialog(dialog::Style),
-        Drawer(drawer::Style),
-    }
-    let style = match &modal.kind {
-        ModalKind::Dialog { width, height } => {
-            let mut style = dialog::Style::new(theme);
-            if let Some(width) = width {
-                style.size.0 = rt.optional_float(access, width).unwrap_or(0.0);
-            }
-            if let Some(height) = height {
-                style.size.1 = rt.optional_float(access, height).unwrap_or(0.0);
-            }
-            if let Some(color) = backdrop {
-                style.backdrop_color = color;
-            }
-            Style::Dialog(rt.style(access, theme, style, &style::DIALOG, &node.style))
-        }
-        ModalKind::Drawer {
-            side,
-            width,
-            animation_duration,
-        } => {
-            let mut style = drawer::Style::new(theme).side(rt.value(access, side));
-            if let Some(width) = width {
-                style.width = rt.float(access, width);
-            }
-            if let Some(duration) = animation_duration {
-                style.animation_duration = rt.float(access, duration);
-            }
-            if let Some(color) = backdrop {
-                style.backdrop_color = color;
-            }
-            Style::Drawer(rt.style(access, theme, style, &style::DRAWER, &node.style))
-        }
-    };
     let outer_close = std::mem::replace(&mut rt.close_requested, false);
     let focus_before = std::mem::take(&mut rt.focus_inside);
-    // The slots are drawn one after another, each needing the runtime.
+    // The sections are drawn one after another, each needing the runtime.
     let cell = std::cell::RefCell::new((&mut *rt, &mut *access));
     let draw = |nodes: &[Node], ui: &mut egui::Ui| {
         let mut guard = cell.borrow_mut();
@@ -83,47 +47,99 @@ pub(super) fn render_modal<S: 'static>(
             render(node, ui, theme, rt, access);
         }
     };
-    let header = title.as_deref().map(|title| {
-        let options = modal::HeaderOptions {
-            close_aria_label: close_aria_label.as_deref().unwrap_or("Close"),
-        };
-        (title, options)
-    });
-    let sections = [&modal.header[..], &modal.body[..], &modal.footer[..]];
-    let (should_close, response) = match style {
-        Style::Dialog(style) => {
-            let options = dialog::Options {
-                aria_label: aria_label.as_deref(),
-                close_on_escape,
-                close_on_backdrop,
+    let (header, body, footer) = (&modal.header[..], &modal.body[..], &modal.footer[..]);
+    let mut still_open = open;
+    let response = match &modal.kind {
+        ModalKind::Dialog { width, height } => {
+            let mut style = dialog::DialogStyle::of(theme);
+            if let Some(color) = backdrop {
+                style.backdrop_color = color;
+            }
+            let (dialog, style) = {
+                let mut guard = cell.borrow_mut();
+                let (rt, access) = &mut *guard;
+                let mut dialog = dialog::Dialog::new(id);
+                if let Some(width) = width {
+                    dialog = dialog.width(rt.optional_float(access, width).unwrap_or(0.0));
+                }
+                if let Some(height) = height {
+                    dialog = dialog.height(rt.optional_float(access, height).unwrap_or(0.0));
+                }
+                (
+                    dialog,
+                    rt.style(access, theme, style, &style::DIALOG, &node.style),
+                )
             };
-            let r = dialog::render(
-                ui.ctx(),
-                id,
-                open,
-                |slots| fill_slots(slots, theme, header, sections, &draw),
-                style,
-                options,
-            );
-            (r.should_close(), r.response)
-        }
-        Style::Drawer(style) => {
-            let options = drawer::Options {
-                aria_label: aria_label.as_deref(),
-                close_on_escape,
-                close_on_backdrop,
+            let mut dialog = dialog
+                .style(style)
+                .open(&mut still_open)
+                .close_on_escape(close_on_escape)
+                .close_on_backdrop(close_on_backdrop);
+            dialog = match &title {
+                Some(title) => dialog.title(title.as_str()),
+                None if !header.is_empty() => dialog.header(|ui| draw(header, ui)),
+                None => dialog,
             };
-            let r = drawer::render(
-                ui.ctx(),
-                id,
-                open,
-                |slots| fill_slots(slots, theme, header, sections, &draw),
-                style,
-                options,
-            );
-            (r.should_close(), r.response)
+            if let Some(label) = &close_aria_label {
+                dialog = dialog.close_aria_label(label.as_str());
+            }
+            if let Some(label) = &aria_label {
+                dialog = dialog.aria_label(label.as_str());
+            }
+            if !footer.is_empty() {
+                dialog = dialog.footer(|ui| draw(footer, ui));
+            }
+            dialog.show(ui.ctx(), |ui| draw(body, ui))
         }
-    };
+        ModalKind::Drawer {
+            side,
+            width,
+            animation_duration,
+        } => {
+            let mut style = drawer::DrawerStyle::of(theme);
+            if let Some(color) = backdrop {
+                style.backdrop_color = color;
+            }
+            let (drawer, style) = {
+                let mut guard = cell.borrow_mut();
+                let (rt, access) = &mut *guard;
+                let mut drawer = drawer::Drawer::new(id).side(rt.value(access, side));
+                if let Some(width) = width {
+                    drawer = drawer.width(rt.float(access, width));
+                }
+                if let Some(duration) = animation_duration {
+                    style.animation_duration = rt.float(access, duration);
+                }
+                (
+                    drawer,
+                    rt.style(access, theme, style, &style::DRAWER, &node.style),
+                )
+            };
+            let mut drawer = drawer
+                .style(style)
+                .open(&mut still_open)
+                .close_on_escape(close_on_escape)
+                .close_on_backdrop(close_on_backdrop);
+            drawer = match &title {
+                Some(title) => drawer.title(title.as_str()),
+                None if !header.is_empty() => drawer.header(|ui| draw(header, ui)),
+                None => drawer,
+            };
+            if let Some(label) = &close_aria_label {
+                drawer = drawer.close_aria_label(label.as_str());
+            }
+            if let Some(label) = &aria_label {
+                drawer = drawer.aria_label(label.as_str());
+            }
+            if !footer.is_empty() {
+                drawer = drawer.footer(|ui| draw(footer, ui));
+            }
+            drawer.show(ui.ctx(), |ui| draw(body, ui))
+        }
+    }
+    .map(|r| r.response);
+    drop(cell);
+    let should_close = open && !still_open;
     let requested = std::mem::replace(&mut rt.close_requested, outer_close);
     if open && (should_close || requested) {
         rt.write(access, modal.model, Value::Bool(false));
@@ -136,27 +152,4 @@ pub(super) fn render_modal<S: 'static>(
         rt.record_response(access, name, response);
     }
     rt.focus_inside |= focus_before;
-}
-/// The standard header from a title, or the `#header` slot's nodes; then the body
-/// and footer, each registered only when it has content.
-fn fill_slots<'a>(
-    slots: &mut modal::Slots<'a>,
-    theme: &'a Theme,
-    title: Option<(&'a str, modal::HeaderOptions<'a>)>,
-    [header, body, footer]: [&'a [Node]; 3],
-    draw: &'a dyn Fn(&[Node], &mut egui::Ui),
-) {
-    if let Some((title, options)) = title {
-        slots.header(move |ui| {
-            modal::render_header(ui, theme, title, options);
-        });
-    } else if !header.is_empty() {
-        slots.header(move |ui| draw(header, ui));
-    }
-    if !body.is_empty() {
-        slots.body(move |ui| draw(body, ui));
-    }
-    if !footer.is_empty() {
-        slots.footer(move |ui| draw(footer, ui));
-    }
 }

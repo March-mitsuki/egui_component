@@ -392,18 +392,10 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
     ctx.enable_accesskit();
     let theme = theme();
     let mut run = |ui: &mut egui::Ui| {
-        super::dialog::render(
-            ui.ctx(),
-            "delete",
-            true,
-            |slots| {
-                slots.header(|ui| {
-                    super::modal::render_header(ui, &theme, "Delete file", Default::default());
-                })
-            },
-            super::dialog::Style::new(&theme),
-            Default::default(),
-        );
+        super::dialog::Dialog::new(egui::Id::unique("delete"))
+            .style(super::dialog::DialogStyle::of(&theme))
+            .title("Delete file")
+            .show(ui.ctx(), |_| {});
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
@@ -418,18 +410,10 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut run = |ui: &mut egui::Ui| {
-        super::drawer::render(
-            ui.ctx(),
-            "settings",
-            true,
-            |drawer| {
-                drawer.header(|ui| {
-                    super::modal::render_header(ui, &theme, "Settings", Default::default());
-                })
-            },
-            super::drawer::Style::new(&theme),
-            Default::default(),
-        );
+        super::drawer::Drawer::new(egui::Id::unique("settings"))
+            .style(super::drawer::DrawerStyle::of(&theme))
+            .title("Settings")
+            .show(ui.ctx(), |_| {});
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
@@ -445,22 +429,17 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
 #[test]
 fn dialog_and_drawer_without_a_standard_header_are_named_by_aria_label() {
     let theme = theme();
-    let custom_header = |slots: &mut super::modal::Slots<'_>| {
-        slots.header(|ui| {
-            ui.label("Custom header");
-        })
+    let custom_header = |ui: &mut egui::Ui| {
+        ui.label("Custom header");
     };
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut run = |ui: &mut egui::Ui| {
-        super::dialog::render(
-            ui.ctx(),
-            "custom",
-            true,
-            custom_header,
-            super::dialog::Style::new(&theme),
-            super::dialog::Options::default().aria_label("Rename file"),
-        );
+        super::dialog::Dialog::new(egui::Id::unique("custom"))
+            .style(super::dialog::DialogStyle::of(&theme))
+            .header(custom_header)
+            .aria_label("Rename file")
+            .show(ui.ctx(), |_| {});
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
@@ -470,14 +449,11 @@ fn dialog_and_drawer_without_a_standard_header_are_named_by_aria_label() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut run = |ui: &mut egui::Ui| {
-        super::drawer::render(
-            ui.ctx(),
-            "custom",
-            true,
-            custom_header,
-            super::drawer::Style::new(&theme),
-            super::drawer::Options::default().aria_label("Filters"),
-        );
+        super::drawer::Drawer::new(egui::Id::unique("custom"))
+            .style(super::drawer::DrawerStyle::of(&theme))
+            .header(custom_header)
+            .aria_label("Filters")
+            .show(ui.ctx(), |_| {});
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);

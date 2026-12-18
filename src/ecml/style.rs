@@ -249,10 +249,12 @@ pub(super) static CARD: LazyLock<Schema<card::CardStyle>> =
     LazyLock::new(|| Schema::<card::CardStyle>::new().nested("frame", |s| &mut s.frame, &FRAME));
 pub(super) static FIELD: LazyLock<Schema<field::FieldStyle>> =
     LazyLock::new(|| Schema::<field::FieldStyle>::new().nested("frame", |s| &mut s.frame, &FRAME));
-pub(super) static DIALOG: LazyLock<Schema<dialog::Style>> =
-    LazyLock::new(|| Schema::<dialog::Style>::new().nested("frame", |s| &mut s.frame, &FRAME));
-pub(super) static DRAWER: LazyLock<Schema<drawer::Style>> =
-    LazyLock::new(|| Schema::<drawer::Style>::new().nested("frame", |s| &mut s.frame, &FRAME));
+pub(super) static DIALOG: LazyLock<Schema<dialog::DialogStyle>> = LazyLock::new(|| {
+    Schema::<dialog::DialogStyle>::new().nested("frame", |s| &mut s.frame, &FRAME)
+});
+pub(super) static DRAWER: LazyLock<Schema<drawer::DrawerStyle>> = LazyLock::new(|| {
+    Schema::<drawer::DrawerStyle>::new().nested("frame", |s| &mut s.frame, &FRAME)
+});
 pub(super) static SCROLL_AREA: LazyLock<Schema<scroll_area::ScrollAreaStyle>> =
     LazyLock::new(|| {
         Schema::<scroll_area::ScrollAreaStyle>::new()
