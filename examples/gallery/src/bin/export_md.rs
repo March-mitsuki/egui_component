@@ -12,7 +12,7 @@
 //! description.
 //!
 //! ```sh
-//! GALLERY_BASE_PATH=/egui_component/ cargo run -p egui-component-gallery-new --bin export-md -- dist
+//! GALLERY_BASE_PATH=/egui_component/ cargo run -p egui-component-gallery --bin export-md -- dist
 //! ```
 //!
 //! `GALLERY_BASE_PATH` is the site's base path, as for the build; it is `/` if unset.

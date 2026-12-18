@@ -128,7 +128,7 @@ that tree would still incur the per-pass scope and traversal work.
    If Gallery latency is the target, measure from `replace()` to the new view's
    first rendered pass in WASM Release.
    [Load benchmark](load.rs) ·
-   [Gallery template editor](../../examples/gallery/ecml_docs/mod.rs)
+   [Gallery template editor](../../examples/gallery/src/ecml_demos/mod.rs)
 
 Measure each change independently against the same workloads. For long lists in
 an application, use `<virtual_list>` and compare with the scroll area group

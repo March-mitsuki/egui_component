@@ -44,8 +44,8 @@ commit and the release tag are the same commit:
    git pull --ff-only
    ```
 
-4. Tag that same commit and push the tag. This also deploys the gallery (see
-   Gallery deployment):
+4. Tag that same commit and push the tag. The gallery is already deployed from
+   `main` (see Gallery deployment):
 
    ```sh
    git tag v0.4.0
@@ -81,8 +81,9 @@ Useful locations:
 - `src/`: components, styling, fonts, and library APIs.
 - `style_macros/`: styling procedural macros.
 - `router/`: routing library.
-- `examples/gallery/`: native/Web gallery, documentation, and translations,
-  including the ECML syntax reference and interactive demos.
+- `examples/gallery/`: native/Web gallery and documentation site. Pages are
+  Markdown with live demos in `content/{en,zh,ja}/`, including the ECML syntax
+  reference; interface strings are in `locales/`.
 - `examples/ecml_*/`: ECML application examples; directories and example names
   start with `ecml_`. Add one only for a complete application scenario (such as
   `ecml_hello_world` or `ecml_todo_app`); single-syntax demos belong in the gallery.
@@ -94,7 +95,7 @@ Useful locations:
 Run the native gallery from the repository root:
 
 ```sh
-cargo run --example gallery
+cargo run -p egui-component-gallery
 ```
 
 For the browser gallery:
@@ -115,7 +116,7 @@ Run checks appropriate to the change from the repository root:
 cargo fmt --all -- --check
 cargo check --workspace --all-targets --all-features
 cargo test --workspace --all-features
-cargo test --example gallery
+cargo test -p egui-component-gallery
 cargo test -p egcpkg_dnd --all-targets
 cargo test -p egcpkg_message_scroll --all-targets
 ```
@@ -137,8 +138,10 @@ Follow surrounding Rust style and existing component/styling conventions. Add
 regression tests for behavior fixes and meaningful tests for new logic. Update
 examples and documentation when public APIs or behavior change, and explain
 compatibility breaks in the PR. Keep English and Chinese documentation aligned.
-For gallery strings, update all supported locales and preserve placeholders;
-see the [translation guide](examples/gallery/locales/README.md).
+For gallery text, update all three languages: pages in
+`examples/gallery/content/{en,zh,ja}/`, interface strings in
+`examples/gallery/locales/*.json`, and reference descriptions in
+`examples/gallery/reference/*.txt`. Preserve placeholders.
 
 For changes to Python publishing tools, use Python 3.14+ and
 [uv](https://docs.astral.sh/uv/), then run:
@@ -242,7 +245,7 @@ migration requires changing them.
 | --- | --- |
 | [`Cargo.toml`](Cargo.toml) | `egui` and `egui_extras` in dependencies, plus `eframe` in both native and WASM dev-dependencies |
 | [`examples/router/Cargo.toml`](examples/router/Cargo.toml) | `eframe` in both native and WASM dependencies |
-| [`examples/gallery/web/Cargo.toml`](examples/gallery/web/Cargo.toml) | `egui_extras` in shared dependencies, plus `eframe` in both native and WASM dependencies |
+| [`examples/gallery/Cargo.toml`](examples/gallery/Cargo.toml) | `egui_extras` in shared dependencies, plus `eframe` in both native and WASM dependencies |
 
 Scan all manifests for these declarations, including any added since this list
 was written.
@@ -259,7 +262,7 @@ rg -n '^\s*(egui|egui_extras|eframe)\s*=' -g Cargo.toml
    series. Review third-party dependencies that still pull in the old series,
    especially those that exchange egui types with this library.
 3. Run the [workspace checks](#checks-and-coding-expectations), launch the native
-   gallery with `cargo run --example gallery --locked`, and build the browser
+   gallery with `cargo run -p egui-component-gallery --locked`, and build the browser
    gallery with `trunk build --release --locked`. Exercise both galleries and
    commit the updated lockfile with the manifests.
 4. Record the new supported egui series in both changelogs and note that downstream
@@ -271,23 +274,22 @@ rg -n '^\s*(egui|egui_extras|eframe)\s*=' -g Cargo.toml
 Start the gallery using the commands in [Development setup](#development-setup).
 
 Open <http://127.0.0.1:8080>. `trunk build --release` produces a static website in `dist/`.
-The Web gallery uses WebGL and starts with default fonts, then asynchronously downloads its CJK fallback from GitHub. A persistent toast shows download progress and offers retry on failure. The native gallery uses the same background download and progress toast.
-Native gallery: `cargo run --example gallery`.
+The gallery starts with egui's fonts and switches to Noto Sans CJK in the background:
+the native build reads it from this repository, and the Web build downloads it from
+GitHub. A toast shows download progress and offers retry on failure.
 
-The gallery is also the library's homepage: Home, Docs, and Components share a
-header and use `egui_component_router` on both platforms. Desktop documentation
-pages have a sidebar, scrollable content, and a page outline. Smaller windows
-collapse the sidebar into Browse pages and move the outline above the content.
-Try `/docs/getting-started`, `/components/button`, or
-`/components/button?section=usage`. Unknown paths show an application 404 page.
-For production hosting, serve assets normally and fall back to `index.html` for
-page requests; Trunk's development SPA fallback is already enabled.
+The gallery is also the library's homepage: Home, Docs, Components, ECML and the
+Theme Generator share a header and use `egui_component_router` on both platforms.
+Routes are paths with the language first, such as `/en/docs/introduction` or
+`/zh/components/button`; unknown paths show an application 404 page. For production
+hosting, serve assets normally and fall back to `index.html` for page requests;
+Trunk's development SPA fallback is already enabled.
 
-### Font interaction example
-
-Open the Gallery's **Text** page to switch fonts, toggle CJK fallback, remove the primary family, and try an invalid font at runtime.
-
-The same page accepts a direct HTTP(S) font URL and downloads it asynchronously with `ehttp`. It includes Google Fonts Black Ops One as the default URL: paste a font URL and click **Load font**. The Gallery converts WOFF2 to OpenType with `wuff` before calling `replace_family`; these dependencies are confined to the example. TTF/OTF/TTC bytes are passed directly. Failed downloads or invalid fonts preserve the current font, and selecting another font or canceling discards late results. Web downloads require the font server to allow CORS. Google Fonts URLs may contain only a character subset; missing characters still use the configured fallback chain.
+Pages are Markdown files under `examples/gallery/content/{en,zh,ja}/`, with live
+demos and ECML embedded through `<x-...>` tags. `<x-api>` and `<x-attrs>` write
+out reference tables from the code, with descriptions from
+`examples/gallery/reference/*.txt`. The `export-md` binary writes each page as plain
+Markdown, with an `llms.txt` that lists them, next to a built site.
 
 ## Lucide icon maintenance
 
@@ -299,29 +301,20 @@ in [assets/lucide/LICENSE](assets/lucide/LICENSE).
 
 ## Gallery deployment
 
+Every push to `main`, such as a merged PR, builds the gallery and deploys it to
+GitHub Pages through `.github/workflows/gallery-pages.yml`. A manual run on `main`
+deploys too; runs on other branches only build. Tags do not deploy.
+
 1. In the repository's **Settings → Pages → Build and deployment**, set **Source**
    to **GitHub Actions**.
-2. Merge `.github/workflows/gallery-pages.yml` and the gallery routing changes into
-   `main`. Create and push a tag on a commit belonging to `main` to deploy that
-   tagged version. Branch pushes and manual runs do not trigger deployment.
-   The workflow refuses tags whose commits are not contained in `main`.
+2. If the `github-pages` environment has deployment rules, allow `main` under
+   **Settings → Environments → github-pages → Deployment branches and tags**.
 3. Open the URL shown by the `github-pages` deployment. For this repository it is
    <https://march-mitsuki.github.io/egui_component/>.
 
-For example, after updating local `main`:
-
-```sh
-git switch main
-git pull --ff-only
-git tag v0.2.0
-git push origin v0.2.0
-```
-
-If `github-pages` has environment deployment rules, allow tags under **Settings →
-Environments → github-pages → Deployment branches and tags** as well.
-
 The workflow sets both Trunk's asset URL and `GALLERY_BASE_PATH` from Pages
-metadata. A `404.html` copy of the app supports opening or refreshing deep links;
+metadata, then runs `export-md` to put each page's Markdown and `llms.txt` in the
+site. A `404.html` copy of the app supports opening or refreshing deep links;
 GitHub Pages still returns HTTP 404 for these fallback requests. No crates.io
 release is needed for gallery deployments. Do not commit generated `dist/` files.
 

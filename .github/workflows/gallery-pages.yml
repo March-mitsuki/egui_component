@@ -2,7 +2,8 @@ name: Deploy gallery to GitHub Pages
 
 on:
   push:
-    tags: ["**"]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,17 +24,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Require tag commit to belong to main
-        run: |
-          if ! git merge-base --is-ancestor HEAD origin/main; then
-            echo "::error::The tag must point to a commit on main. Deployment refused."
-            exit 1
-          fi
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v6
+      - name: Install system libraries
+        # export-md is a native build, and font-kit links fontconfig.
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev
       - name: Install Rust and WASM target
         run: |
           rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
@@ -59,13 +55,18 @@ jobs:
           GALLERY_BASE_PATH="$PUBLIC_URL" trunk build --release --locked --public-url "$PUBLIC_URL"
           cp dist/index.html dist/404.html
           touch dist/.nojekyll
+      - name: Export pages as Markdown
+        # Each page as plain Markdown next to the app, plus llms.txt that lists them.
+        env:
+          PUBLIC_URL: ${{ steps.pages.outputs.base_path }}/
+        run: GALLERY_BASE_PATH="$PUBLIC_URL" cargo run --release --locked -p egui-component-gallery --bin export-md -- dist
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
   deploy:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -156,7 +156,7 @@ fn my_page(ui: &mut egui::Ui) {
 See `examples/` for more examples. Explore components in the [online gallery](https://march-mitsuki.github.io/egui_component/), or run the native gallery from the repository root:
 
 ```sh
-cargo run --example gallery
+cargo run -p egui-component-gallery
 ```
 
 For local browser setup and builds, see the [contribution guide](CONTRIBUTING.md#development-setup).
@@ -196,7 +196,7 @@ The faces of a CJK collection such as Noto Sans CJK cover the same characters bu
 
 File and system font loading are native-only; Web applications should supply font bytes. Provide existing application fonts through `FontManager::with_base_fonts` or `set_base_fonts`, then let that manager handle subsequent Context font updates.
 
-The gallery's **Text** page demonstrates font switching, fallback, and loading fonts from a URL.
+The gallery's [Fonts guide](https://march-mitsuki.github.io/egui_component/en/docs/fonts) covers font switching, fallback, and loading font bytes at runtime.
 
 ### Markdown (optional)
 
@@ -218,7 +218,7 @@ cargo run --features ecml --example ecml_hello_world
 
 Edit `examples/ecml_hello_world/counter.ecml` while the app runs. 
 
-This is **experimental**; see the gallery's [ECML page](https://march-mitsuki.github.io/egui_component/en/ecml/set-up-a-view) for the syntax with live demos, and the [ECML example guide](examples/ecml_hello_world/README.md) for integration and hot reload.
+This is **experimental**; see the gallery's [ECML page](https://march-mitsuki.github.io/egui_component/en/ecml/introduction) for the syntax with live demos, and the [ECML example guide](examples/ecml_hello_world/README.md) for integration and hot reload.
 
 ## 🌍 Who's using egui_component ?
 

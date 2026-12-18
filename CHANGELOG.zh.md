@@ -100,6 +100,11 @@
 - `<navigation>` 和 `<nav_item>` 原先是未知标签，现在是元素，对应 Rust 的 `navigation` 组件：`<navigation e-model="page" aria_label="Docs">` 是一个 `navigation::group`，名称是必填的 `aria_label`；里面每个 `<nav_item value="intro">Introduction</nav_item>` 是一行 `navigation::render`，value 等于 `String` model 的那一项是当前项，点击其他项会写入它的 value。`current_kind`（`page`、`location`、`step`）映射到 `Options::current_kind`。导航项遵循 `<choice>` 的规则（`:value`、`e-for`、`e-if`、`<template>` 分组、重复值检查），并且必须有文字。Style 字段是 `height`、`padding`、`radius`、`selected_background`、`hover_background`、`selected_hover_background` 和 `selected_color`，`text.size`、`text.font_weight`、`text.color` 和 `text.font_family` 设置导航项文字。
 - `font_weight` 成为 `<button>` 和 `<badge>` 的样式字段，因此 `<segmented_control>` 也有 `selected.font_weight` 和 `unselected.font_weight`。取值和 `<text>` 的 `font_weight` 一样，如 `medium`、`bold`，原先是未知属性。
 
+### 仓库变更
+
+- Gallery 已重写：页面是 `examples/gallery/content/{en,zh,ja}/` 下带可运行 demo 的 Markdown，原生和 Web 用同一个应用，包含 Docs、Components、ECML 和 Theme Generator。旧版 Gallery 已删除，新版接替它放在 `examples/gallery`，工作区包名为 `egui-component-gallery`。`cargo run --example gallery` 不再可用，改用 `cargo run -p egui-component-gallery`；在仓库根目录运行 `trunk serve` 不变。crate 不再打包 Gallery 源码。
+- Gallery 改为每次推送到 `main`（比如合并 PR）时部署到 GitHub Pages，不再由推送 tag 触发。站点还会附带每个页面的 Markdown 和列出它们的 `llms.txt`。如果 `github-pages` 环境只允许从 tag 部署，请在 Settings → Environments → github-pages 中允许 `main`。
+
 ## 0.4.0
 
 ### 不兼容变更

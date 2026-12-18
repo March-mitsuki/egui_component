@@ -2,8 +2,6 @@
 //! a native build reads it from this repository, and the Web build (or a native one
 //! without the file) downloads it. It becomes the default family, not a fallback, so
 //! Latin text gets its weights too: headings and strong text are Bold.
-//!
-//! Copied from the old gallery's `font_download.rs`.
 use crate::i18n::Locale;
 use eframe::egui;
 use egui_component::{

@@ -6,7 +6,7 @@ This guide defines the goals, architectural boundaries, and behavioral contracts
 for contributors to the optional `ecml` feature. Read it before changing the
 language, binding API, renderer, or reload pipeline. For application integration
 see the [ECML user guide](examples/ecml_hello_world/README.md); for supported
-syntax, see the gallery's ECML page (`examples/gallery/ecml_docs/`). General
+syntax, see the gallery's ECML pages (`examples/gallery/content/en/ecml/`). General
 repository workflow is documented in [Contributing](CONTRIBUTING.md).
 
 ## Goals and boundaries
@@ -2102,7 +2102,7 @@ renderer mapping to an existing component or native layout operation. A componen
 compiler, the runtime and `style_attributes` share. Include a
 positive test and a meaningful failure/behavior regression. Document new syntax
 on the gallery's ECML page with an editable demo (a template in
-`examples/gallery/ecml_docs/templates/` plus en/zh/ja copy), and update both
+`examples/gallery/src/ecml_demos/templates/` plus en/zh/ja copy), and update both
 language versions of this design guide when contracts change. New syntax is
 designed here first and moves to the gallery once implemented; runtime contracts
 and invariants stay here. New ECML examples are only for complete application
@@ -2140,7 +2140,7 @@ Install the WASM target if needed. For UI changes, also run the example and chec
 that controls fit its default window, not just that responses exist. Preserve
 regressions for multipass input/clicks, focus/cursor retention, isolated instances,
 spacing inheritance and scope, invalid-template recovery, and idle file wakeup.
-Also run `cargo test --example gallery`, which checks every gallery ECML demo.
+Also run `cargo test -p egui-component-gallery`, which checks every gallery ECML demo.
 Update English and Chinese design documents together; keep contracts and
 implementation details here, syntax reference and demos in the gallery, and
 application setup in the user guide.

@@ -1,5 +1,5 @@
 //! The gallery's short UI strings; pages are Markdown under `content/`. Resources are
-//! embedded for native and Web builds. Copied from the old gallery.
+//! embedded for native and Web builds.
 use serde::{
     Deserialize,
     de::{self, MapAccess, Visitor},

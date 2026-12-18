@@ -5,8 +5,8 @@ development builds, saving that file updates the running interface while keeping
 your Rust application state. ECML is experimental. This guide covers running the
 example and integrating ECML into an application. The syntax reference, with an
 editable live demo for every tag, is the **ECML** page of the gallery
-([online](https://march-mitsuki.github.io/egui_component/en/ecml/set-up-a-view), or
-`cargo run --example gallery` → ECML). To work on the feature itself, read
+([online](https://march-mitsuki.github.io/egui_component/en/ecml/introduction), or
+`cargo run -p egui-component-gallery` → ECML). To work on the feature itself, read
 the contributor design guide in [English](../../ECML_DESIGN.md) or
 [中文](../../ECML_DESIGN.zh.md).
 

@@ -151,7 +151,7 @@ fn my_page(ui: &mut egui::Ui) {
 更多示例请查看 [examples/](examples/) 目录。可以通过[在线 Gallery](https://march-mitsuki.github.io/egui_component/)体验组件，也可以在仓库根目录运行桌面版：
 
 ```sh
-cargo run --example gallery
+cargo run -p egui-component-gallery
 ```
 
 浏览器版的本地运行与构建方法见[贡献指南](CONTRIBUTING.zh.md#开发环境)。
@@ -191,7 +191,7 @@ Noto Sans CJK 这类中日韩字体合集，各个字形覆盖的字符相同，
 
 文件和系统字体加载仅支持原生平台；Web 应用请传入字体字节。应用已有的字体可通过 `FontManager::with_base_fonts` 或 `set_base_fonts` 提供，之后统一由该管理器更新 Context 字体。
 
-Gallery 的 **Text** 页面提供字体切换、缺字回退和字体 URL 加载示例。
+Gallery 的[字体指南](https://march-mitsuki.github.io/egui_component/zh/docs/fonts)介绍字体切换、缺字回退和运行时加载字体数据。
 
 ### Markdown（可选）
 
@@ -213,7 +213,7 @@ cargo run --features ecml --example ecml_hello_world
 
 运行后编辑 `examples/ecml_hello_world/counter.ecml`。
 
-这是**实验性**原型。语法及可交互 demo 见 Gallery 的 [ECML 页面](https://march-mitsuki.github.io/egui_component/zh/ecml/set-up-a-view)，接入方式与热更新见 [ECML 示例说明](examples/ecml_hello_world/README.md)。
+这是**实验性**原型。语法及可交互 demo 见 Gallery 的 [ECML 页面](https://march-mitsuki.github.io/egui_component/zh/ecml/introduction)，接入方式与热更新见 [ECML 示例说明](examples/ecml_hello_world/README.md)。
 
 ## 🌍 谁在用 egui_component ?
 

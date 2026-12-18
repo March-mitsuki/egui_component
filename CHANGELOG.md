@@ -99,6 +99,11 @@ These change only how components look by default. A `Style` field or a theme tok
 - `<navigation>` and `<nav_item>` were unknown tags and are now elements, the Rust `navigation` component: `<navigation e-model="page" aria_label="Docs">` is a `navigation::group` named by its required `aria_label`, and each `<nav_item value="intro">Introduction</nav_item>` inside it a `navigation::render` row, the current one being the item whose value equals the `String` model; clicking another writes its value. `current_kind` (`page`, `location`, `step`) maps to `Options::current_kind`. Items follow `<choice>`'s rules (`:value`, `e-for`, `e-if`, `<template>` grouping, duplicate checks) and need text. Style fields are `height`, `padding`, `radius`, `selected_background`, `hover_background`, `selected_hover_background` and `selected_color`, and `text.size`, `text.font_weight`, `text.color` and `text.font_family` style the item text.
 - `font_weight` is a style field of `<button>` and `<badge>`, and so `selected.font_weight` and `unselected.font_weight` are fields of `<segmented_control>`. It takes the names `<text>`'s `font_weight` does, such as `medium` or `bold`, and was an unknown attribute.
 
+### Repository changes
+
+- The gallery is rewritten: pages are Markdown with live demos under `examples/gallery/content/{en,zh,ja}/`, served by the same app natively and on the Web, with Docs, Components, ECML and a Theme Generator. The old gallery is removed, and the new one takes its place in `examples/gallery` as the workspace package `egui-component-gallery`. `cargo run --example gallery` no longer exists; run `cargo run -p egui-component-gallery`, and `trunk serve` from the repository root as before. The crate no longer packages the gallery's sources.
+- The gallery deploys to GitHub Pages on every push to `main`, such as a merged PR, instead of on a pushed tag. The site also carries each page as Markdown and an `llms.txt` that lists them. If the `github-pages` environment limits deployments to tags, allow `main` under Settings → Environments → github-pages.
+
 ## 0.4.0
 
 ### Breaking changes
