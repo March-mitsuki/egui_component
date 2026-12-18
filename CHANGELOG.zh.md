@@ -15,7 +15,7 @@
 
 ### 新功能
 
-- 新增 `markdown` feature（包含在 `full` 中），提供 `markdown` 模块，用主题和现有组件绘制 Markdown 文档。`Doc::parse(source, ParseOptions)` 解析 CommonMark 以及 GitHub 的表格、任务列表、删除线和提示块（`> [!NOTE]` 等），可选的 `key: value` 形式的 front matter，以及代码取自 `ParseOptions::include` 的 ```` ```rust file=PATH ```` 代码块。`Doc::headings()` 列出所有标题及 GitHub 风格的 slug。`markdown::render(ui, id_salt, &doc, Style::new(theme), Options::default(), map)` 负责绘制；每个块级元素（`Element::Heading`、`CodeBlock`、`BlockQuote` 等）先交给 `map`，它返回是否已经画了这个元素，类似 MDX 的 `components`；`Children::show` 绘制元素包含的内容。点击链接会写入 `Response::clicked_link`；`Options::open_anchors` 让 `#slug` 链接滚动到对应标题（与 `markdown::scroll_to_heading` 相同），`Options::open_urls`（`Option<link::Target>`，默认 `Some(Target::SameTab)`）打开其他链接，设为 `None` 时交给应用处理。链接的颜色和下划线来自 `Style::link`（一个 `link::Style`）；比文档宽的代码块和表格在本库的 `scroll_area` 中横向滚动，样式来自 `Style::scroll_area`。详见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
+- 新增 `markdown` feature（包含在 `full` 中），提供 `markdown` 模块，用主题和现有组件绘制 Markdown 文档。`Doc::parse(source, ParseOptions)` 解析 CommonMark 以及 GitHub 的表格、任务列表、删除线和提示块（`> [!NOTE]` 等），可选的 `key: value` 形式的 front matter，以及代码取自 `ParseOptions::include` 的 ```` ```rust file=PATH ```` 代码块。`Doc::headings()` 列出所有标题及 GitHub 风格的 slug。`markdown::render(ui, id_salt, &doc, Style::new(theme), Options::default(), map)` 负责绘制；每个块级元素（`Element::Heading`、`CodeBlock`、`BlockQuote` 等）先交给 `map`，它返回是否已经画了这个元素，类似 MDX 的 `components`；`Children::show` 绘制元素包含的内容。链接在悬停时显示手型光标（可选中的文字里也一样），点击会写入 `Response::clicked_link`；`Options::open_anchors` 让 `#slug` 链接滚动到对应标题（与 `markdown::scroll_to_heading` 相同），`Options::open_urls`（`Option<link::Target>`，默认 `Some(Target::SameTab)`）打开其他链接，设为 `None` 时交给应用处理。链接的颜色和下划线来自 `Style::link`（一个 `link::Style`）；比文档宽的代码块和表格在本库的 `scroll_area` 中横向滚动，样式来自 `Style::scroll_area`。详见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
 
 - 新增 `link` 组件：`link::render(ui, text, href, style, options)` 绘制点击后打开 `href` 的文字，屏幕阅读器将其读作链接，带手型光标和焦点环。`link::Options::open` 接受 `Some(Target::SameTab)`（默认）、`Some(Target::NewTab)`（相当于 HTML 的 `target="_blank"`），或 `None`：不打开，由应用自己处理点击；按住修饰键点击时总是在新标签页打开。两种目标只在 Web 上有区别，原生应用都在系统浏览器中打开。`link::Style::new(theme)` 是带下划线的蓝色链接，`new_subtle(theme)` 是悬停才显示下划线的弱化链接，`link::Style::button(button::Style)` 让链接使用任意按钮外观；`underline` 取 `Underline::Always`、`Hover` 或 `Never`，`icon_right` 在文字后加图标。
 - `button::Style::font_weight` 设置按钮文字的字重，对应 builder `.font_weight(...)`。
@@ -27,13 +27,14 @@
 - `components::Side`（`Start`，默认；或 `End`）表示放在按钮或 badge 的哪一端。`button::Options::spinner_side` 设为 `Side::End` 时，加载中按钮的转圈放在文字后面，构造方法为 `.spinner_side(...)`。
 - `code::render_editable(ui, &mut code, language, style, options)` 就地编辑代码，高亮与 `code::render` 一致，内容改变时重新高亮，使用同一个 `code::Style`。它没有边框和背景，外观随外层容器；代码行不自动换行；Tab 键插入制表符。`code::EditOptions` 设置 `rows`（代码行数不足时显示的行数，默认 1）和 `aria_label`。它是一个文本框，不是编辑器：没有行号、补全和缩进规则。和 `code::render` 一样需要 `code` feature。
 - `segmented_control::render_icons(ui, &mut value, &[(value, icon, label)], style, options)` 是图标版的分段控件：每个选项是只显示图标的正方形，读屏器按它的 label 朗读。选中的图标和文字一样，在指示条覆盖的地方变成选中文字颜色。
+- `theme_gen::color_scale(seed, &theme, dark)` 用一个种子色生成色阶，和 `theme_gen::generate` 用 `Options::seed` 生成 `primary` 的方式相同：每一级取种子色的色相和彩度，配上亮色或暗色模式下该级的亮度，并调整 `l5` 到 `l7` 和 `foreground`，使它们与 `theme` 的背景色达到 4.5:1 对比度。把结果赋给任意色阶（比如 `theme.colors.red`），就能在那里使用自己的颜色。
 - `egui_component_router` 会保留 URL 的片段，也就是 `#` 后面的部分。`Router::hash()` 读取它（已解码，不含 `#`）；`Router::set_hash(Some(slug), HistoryMode::Push)` 在当前路由和查询参数上设置片段，效果和点到某一节的链接一样，传 `None` 则去掉。`Router::set_location(location, mode)` 推入或替换完整的位置，`Location::with_hash` 给位置设置片段。浏览器历史会连同片段一起恢复；在 Web 上，启动时以及用户在地址栏改片段时都会读取它。`navigate` 和 `replace` 会清掉片段，和清掉查询参数一样。
 
 ### 外观变更
 
 以下变更只影响组件的默认外观，应用自己设置的 `Style` 字段或主题 token 仍然优先。整体上，亮色和暗色模式的默认样式都向 shadcn/ui 的 “nova” 风格靠拢：中性灰、细边框、圆角，只有浮层才有柔和的阴影。
 
-- `examples/theme.json` 的主题 token：`corner_radius.lg` 改为 10（原先 12），`xl` 改为 14（原先 16）。按钮 `xs` 到 `lg` 的高度为 24、28、32、36 点（原先 18、24、32、40），图标更小（10、12、14、16 点；原先 10、14、20、26），内边距也更小。自定义主题保留原值；如需一致，复制 `button` 和 `corner_radius` 两段。
+- `examples/theme.json` 的主题 token：`corner_radius.lg` 改为 10（原先 12），`xl` 改为 14（原先 16）。`theme_gen::generate` 也按同样比例缩放圆角 token：`lg` 为 `Options::radius` 的 1.25 倍（原先 1.5 倍），`xl` 为 1.75 倍（原先 2 倍），所以圆角设为 8 时生成的主题和 `examples/theme.json` 的圆角相同。按钮 `xs` 到 `lg` 的高度为 24、28、32、36 点（原先 18、24、32、40），图标更小（10、12、14、16 点；原先 10、14、20、26），内边距也更小。自定义主题保留原值；如需一致，复制 `button` 和 `corner_radius` 两段。
 - 按钮和图标按钮的圆角：`xs`、`sm` 用 `corner_radius.md`，`md`、`lg` 用 `lg`，文字改为中等字重。不带颜色时，outline 按钮为背景色填充加 `gray.l2` 边框，ghost 按钮悬停时为灰底，`Surface` 按钮为浅灰底（`gray.l0`）、无边框，悬停和按下时加深。原先不带颜色的 `Surface` 按钮是 70% 不透明度的深色底配背景色文字。
 - `progress` 高 4 点（原先 6），底槽为 `gray.l1`。`slider` 轨道保持 4 点，颜色改为 `gray.l1`，并和 `progress` 一样铺满整个宽度；圆点为背景色加 1.5 点 primary 色外圈，悬停时有柔和光晕。
 - `segmented_control` 的选项放在 `gray.l0` 底槽上，选中项是会滑动的 primary 色块；见新功能。
@@ -47,12 +48,14 @@
 - Markdown 的行内代码和正文一样在行内垂直居中，不再贴着行底；只有行内代码的一行与普通文字行等高。原先只放代码的表格单元格更矮，显得比旁边的单元格偏高。
 - 代码（包括 Markdown 行内代码和 `code` 组件）中等宽字体缺少的字符，会回退到 `FontManager` 的字体：先用应用的 `FontFamily::Monospace` 字体（顺序不变），再用默认字体族和回退链的常规字重。原先使用 egui 默认字体时，代码里的中日韩文字会显示为缺字方框。
 - `scroll_area` 的滚动条浮在内容上，不再在旁边占一列，内容可以一直排到右边缘。滚动条宽 6 点，悬停时不变宽，没有轨道，只在指针位于区域内时显示，比如用滚轮或触控板滚动时。嵌套在里面的原生 `egui::ScrollArea` 和多行 `text_edit` 也使用同样的滚动条。
+- `drawer` 的内容区改用本库的 `scroll_area` 滚动，滚动条和其他滚动区域一致；原先用的是 egui 自带的 `ScrollArea`，滚动条取应用的样式。
 - `select` 的高度、内边距、字号、间距和箭头大小改为取主题的 `button` 尺寸，和同尺寸的按钮完全对齐；`lg` 字号为 14 点（原先 15），箭头为 10 到 16 点（原先所有尺寸都是 12）。箭头按 Lucide 的 `chevron-down` 绘制：宽为图标框的一半、高为四分之一，端点圆头，线宽为框的 1/12。
 - Markdown 行内代码改为圆角背景，和 GitHub 一样两侧留出一点空隙：圆角由 `Style::code_corner_radius` 控制（默认 `corner_radius.sm`），留白由 `Style::code_padding` 控制（默认左右 4 点、上下 1 点，`x` 同时也是两侧空出的距离）。换行的代码每行各有一块背景。原先的背景是紧贴文字的直角方块。
 - 加载中按钮的转圈替换所在一侧的图标，所以那一侧有图标的按钮开始加载时宽度不变。原先转圈画在左侧图标之外，按钮会加宽一个转圈的位置。
 
 ### 修复
 
+- ECML 中 `cross_align="center"` 或 `"max"` 的横向 `<layout>` 现在会让每个子元素都以最高的那个子元素为准对齐。egui 逐个放置一行里的子元素，每个只按这一行目前的高度对齐，所以排在较高输入框前面的复选框会停在靠上的位置，而不是对齐到输入框的中线或底部。现在单行的行一开始就取上一遍里最高子元素的高度，高度变化时会在显示前重画这一帧。带 `main_wrap`、`height` 或 `max_height` 的行仍按原来的方式放置。
 - 在绘制 toast 的应用里，点击 `field` 的标签现在能让文本输入框获得焦点。`toast::renderer` 判断焦点是否在 toast 内的方式会让 egui 在同一帧交出标签刚给出的焦点；`virtual_list` 判断焦点所在行时也有同样的问题。
 - `segmented_control` 放在从右到左排列的行末（例如页头右侧）时，比旁边的按钮低 3 点；现在与它们对齐。
 - `segmented_control` 整体移动时（比如容器知道尺寸后把它居中、窗口改变大小或横向滚动），指示块会跟着一起移动，只有选中新选项时才滑动。原先它按屏幕坐标做动画，会落在后面，从控件上一帧所在的位置滑过来，途中被挤在轨道开头。
