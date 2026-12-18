@@ -1,4 +1,6 @@
-use egui::{Color32, Stroke};
+use std::sync::{Arc, LazyLock};
+
+use egui::{Color32, Stroke, Ui};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -8,27 +10,105 @@ pub enum AvatarSize {
     Lg,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonSize {
     Xs,
     Sm,
     Md,
     Lg,
 }
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonVariant {
     Solid,
     Surface,
     Outline,
     Ghost,
 }
-#[derive(Clone)]
+/// The colors of a [`Button`](crate::components::button::Button). Only the
+/// background changes with hover and press; the text and border stay the same.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ButtonPalette {
-    pub normal_bg: Color32,
-    pub hover_bg: Color32,
-    pub active_bg: Color32,
+    pub fill: Color32,
+    pub hover_fill: Color32,
+    pub active_fill: Color32,
     pub text_color: Color32,
     pub stroke: Stroke,
+}
+
+impl ButtonPalette {
+    /// The colors of a `variant` button in `color`; `None` uses the foreground color.
+    pub(crate) fn of(theme: &Theme, variant: ButtonVariant, color: Option<Color>) -> Self {
+        match color {
+            Some(color) => color.to_button_palette(variant),
+            None => match variant {
+                ButtonVariant::Solid => Self {
+                    fill: theme.colors.fg.base,
+                    hover_fill: theme.colors.fg.base.gamma_multiply(0.8),
+                    active_fill: theme.colors.fg.base.gamma_multiply(0.7),
+                    text_color: theme.colors.bg.base,
+                    stroke: Stroke::NONE,
+                },
+                // A muted gray fill with foreground text, like shadcn/ui's secondary
+                // button, in the gray of an avatar's fallback circle.
+                ButtonVariant::Surface => Self {
+                    fill: theme.colors.gray.l1,
+                    hover_fill: theme.colors.gray.l2,
+                    active_fill: theme.colors.gray.l3,
+                    text_color: theme.colors.fg.base,
+                    stroke: Stroke::NONE,
+                },
+                // The page's background inside a quiet border, muted on hover.
+                ButtonVariant::Outline => Self {
+                    fill: theme.colors.bg.base,
+                    hover_fill: theme.colors.gray.l0,
+                    active_fill: theme.colors.gray.l1,
+                    text_color: theme.colors.fg.base,
+                    stroke: Stroke::new(1.0_f32, theme.colors.gray.l2),
+                },
+                // Hovered, the same gray as a surface button.
+                ButtonVariant::Ghost => Self {
+                    fill: Color32::TRANSPARENT,
+                    hover_fill: theme.colors.gray.l1,
+                    active_fill: theme.colors.gray.l2,
+                    text_color: theme.colors.fg.base,
+                    stroke: Stroke::NONE,
+                },
+            },
+        }
+    }
+}
+
+/// The sizes of a [`Button`](crate::components::button::Button).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ButtonMetrics {
+    pub height: f32,
+    /// Space between the edge and the content, left and right.
+    pub padding_x: f32,
+    pub text_size: f32,
+    pub icon_size: f32,
+    pub corner_radius: egui::CornerRadius,
+    /// Space between an icon and the text.
+    pub gap: f32,
+}
+
+impl ButtonMetrics {
+    /// The sizes of a `size` button.
+    pub(crate) fn of(theme: &Theme, size: ButtonSize) -> Self {
+        let (style, radius) = match size {
+            ButtonSize::Xs => (theme.button.xs, theme.corner_radius.md),
+            ButtonSize::Sm => (theme.button.sm, theme.corner_radius.md),
+            ButtonSize::Md => (theme.button.md, theme.corner_radius.lg),
+            ButtonSize::Lg => (theme.button.lg, theme.corner_radius.lg),
+        };
+        Self {
+            height: style.size,
+            padding_x: style.padding,
+            text_size: style.text_size,
+            icon_size: style.icon_size,
+            corner_radius: egui::CornerRadius::same(radius as u8),
+            gap: style.gap,
+        }
+    }
 }
 
 /// How a [`badge`](crate::components::badge) is filled. Badges are not
@@ -65,9 +145,9 @@ pub enum TextEditVariant {
 /// open select popup. Disabled colors are derived by fading, as in other components.
 #[derive(Clone)]
 pub struct InputPalette {
-    pub normal_bg: Color32,
-    pub hover_bg: Color32,
-    pub focus_bg: Color32,
+    pub fill: Color32,
+    pub hover_fill: Color32,
+    pub focus_fill: Color32,
     pub text_color: Color32,
     pub placeholder_color: Color32,
     pub border_stroke: Stroke,
@@ -169,31 +249,31 @@ impl Color {
     pub fn to_button_palette(self, variant: ButtonVariant) -> ButtonPalette {
         match variant {
             ButtonVariant::Solid => ButtonPalette {
-                normal_bg: self.normal(),
+                fill: self.normal(),
                 text_color: self.foreground,
-                hover_bg: self.hover(),
-                active_bg: self.active(),
+                hover_fill: self.hover(),
+                active_fill: self.active(),
                 stroke: Stroke::NONE,
             },
             ButtonVariant::Surface => ButtonPalette {
-                normal_bg: self.l0,
+                fill: self.l0,
                 text_color: self.normal(),
-                hover_bg: self.l1,
-                active_bg: self.l2,
+                hover_fill: self.l1,
+                active_fill: self.l2,
                 stroke: Stroke::NONE,
             },
             ButtonVariant::Outline => ButtonPalette {
-                normal_bg: Color32::TRANSPARENT,
+                fill: Color32::TRANSPARENT,
                 text_color: self.normal(),
-                hover_bg: self.l0,
-                active_bg: self.l1,
+                hover_fill: self.l0,
+                active_fill: self.l1,
                 stroke: Stroke::new(1.0_f32, self.normal()),
             },
             ButtonVariant::Ghost => ButtonPalette {
-                normal_bg: Color32::TRANSPARENT,
+                fill: Color32::TRANSPARENT,
                 text_color: self.normal(),
-                hover_bg: self.l0,
-                active_bg: self.l1,
+                hover_fill: self.l0,
+                active_fill: self.l1,
                 stroke: Stroke::NONE,
             },
         }
@@ -331,6 +411,36 @@ impl UiTheme {
 
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).unwrap()
+    }
+}
+
+fn theme_id() -> egui::Id {
+    egui::Id::unique("egui_component/theme")
+}
+
+/// The theme used until [`set_theme`](crate::set_theme) is called:
+/// `examples/theme.json`.
+static DEFAULT_THEME: LazyLock<Arc<UiTheme>> = LazyLock::new(|| {
+    Arc::new(
+        UiTheme::from_json_bytes(include_bytes!("../examples/theme.json"))
+            .expect("the bundled theme.json is valid"),
+    )
+});
+
+pub(crate) fn store(ctx: &egui::Context, theme: UiTheme) {
+    ctx.data_mut(|data| data.insert_temp(theme_id(), Arc::new(theme)));
+}
+
+/// Calls `f` with the theme in `ui`'s context, dark when `ui`'s visuals are.
+pub(crate) fn with_current<R>(ui: &Ui, f: impl FnOnce(&Theme) -> R) -> R {
+    let ui_theme = ui
+        .ctx()
+        .data(|data| data.get_temp::<Arc<UiTheme>>(theme_id()))
+        .unwrap_or_else(|| DEFAULT_THEME.clone());
+    if ui.visuals().dark_mode {
+        f(&ui_theme.dark)
+    } else {
+        f(&ui_theme.light)
     }
 }
 

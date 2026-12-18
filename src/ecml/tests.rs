@@ -5845,11 +5845,11 @@ fn style_fields_apply_over_the_preset_in_schema_order() {
     let ctx = egui::Context::default();
     let mut v = view(
         r#"<layout>
-            <button id="button" height="40.0"
-                    :palette.normal_bg="enabled ? $theme.colors.red.l6 : $theme.colors.green.l6">Save</button>
+            <button id="button" metrics.height="40.0"
+                    :palette.fill="enabled ? $theme.colors.red.l6 : $theme.colors.green.l6">Save</button>
             <switch id="switch" e-model="enabled" width="60.0" height="30.0" />
             <checkbox id="checkbox" e-model="enabled" box_size="30.0" />
-            <text_edit id="edit" e-model="name" height="50.0" palette.normal_bg="$theme.colors.blue.l2" />
+            <text_edit id="edit" e-model="name" height="50.0" palette.fill="$theme.colors.blue.l2" />
             <select id="select" e-model="name" height="44.0" palette.focus_stroke.width="3.0">
                 <choice value="a">A</choice>
             </select>
@@ -5858,7 +5858,7 @@ fn style_fields_apply_over_the_preset_in_schema_order() {
             </frame>
             <card frame.fill="$theme.colors.orange.l2"><text>Card</text></card>
             <progress value="0.5" track_color="$theme.colors.gray.l1" fill_color="$theme.colors.blue.l6" />
-            <segmented_control e-model="name" selected.palette.normal_bg="$theme.colors.red.l3">
+            <segmented_control e-model="name" selected.palette.fill="$theme.colors.red.l3">
                 <choice value="">Any</choice>
                 <choice value="b">B</choice>
             </segmented_control>
@@ -5922,11 +5922,8 @@ fn style_fields_apply_over_the_preset_in_schema_order() {
 #[test]
 fn style_field_attributes_are_checked() {
     for (template, expected) in [
-        (r#"<button height="40">A</button>"#, "is an integer"),
-        (
-            r#"<button palette.normal_bg="red">A</button>"#,
-            "is not a color",
-        ),
+        (r#"<button metrics.height="40">A</button>"#, "is an integer"),
+        (r#"<button palette.fill="red">A</button>"#, "is not a color"),
         (
             r#"<button content_align="left">A</button>"#,
             "'content_align' must be one of min, center, max",
@@ -5940,8 +5937,8 @@ fn style_field_attributes_are_checked() {
             "unknown attribute 'focus_ring.width'",
         ),
         (
-            r#"<button height="1.0" :height="count">A</button>"#,
-            "cannot combine height and :height",
+            r#"<button metrics.height="1.0" :metrics.height="count">A</button>"#,
+            "cannot combine metrics.height and :metrics.height",
         ),
         (r#"<card frame.corner_radius="2.0" />"#, "is a float"),
         (
@@ -5965,9 +5962,9 @@ fn style_field_attributes_are_checked() {
 fn style_attributes_list_each_tags_fields() {
     let button = style_attributes("button");
     for name in [
-        "height",
-        "corner_radius",
-        "corner_radius.nw",
+        "metrics.height",
+        "metrics.corner_radius",
+        "metrics.corner_radius.nw",
         "palette.stroke.width",
     ] {
         assert!(button.contains(&name), "{name}");
@@ -5975,9 +5972,9 @@ fn style_attributes_list_each_tags_fields() {
     assert!(!button.iter().any(|n| n.starts_with("focus_ring")));
     // A whole value comes before its parts, which is the order they apply.
     let at = |name| button.iter().position(|n| *n == name).unwrap();
-    assert!(at("corner_radius") < at("corner_radius.nw"));
-    assert!(style_attributes("text_edit").contains(&"password_toggle_style.palette.hover_bg"));
-    assert!(style_attributes("segmented_control").contains(&"unselected.text_size"));
+    assert!(at("metrics.corner_radius") < at("metrics.corner_radius.nw"));
+    assert!(style_attributes("text_edit").contains(&"password_toggle_style.palette.hover_fill"));
+    assert!(style_attributes("segmented_control").contains(&"unselected.metrics.text_size"));
     assert!(style_attributes("frame").contains(&"inner_margin.left"));
     assert!(style_attributes("text").is_empty());
 }

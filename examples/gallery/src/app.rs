@@ -93,6 +93,8 @@ impl GalleryApp {
         crate::code_font::use_locale(locale);
         FONT_MANAGER.apply(ui.ctx());
         let ui_theme = &self.accents[self.accent];
+        // Components such as `Button` read the theme from the context.
+        egui_component::set_theme(ui.ctx(), ui_theme.clone());
         let theme = if self.dark {
             ui_theme.dark.clone()
         } else {
@@ -358,7 +360,7 @@ impl GalleryApp {
                     // The generator has many settings, so it takes the whole width.
                     column(ui, f32::INFINITY, |ui| {
                         ui.add_space(56.0);
-                        apply = generator.show(ui, theme, locale);
+                        apply = generator.show(ui, theme, base, locale);
                         ui.add_space(96.0);
                     });
                 });
@@ -394,14 +396,12 @@ impl GalleryApp {
                         Default::default(),
                     );
                     ui.add_space(24.0);
-                    home = button::render(
-                        ui,
-                        locale.text("error:backHome"),
-                        button::Style::new_solid_md(theme)
-                            .icon_left(button::ButtonIcon::Some(lucide::ARROW_LEFT)),
-                        Default::default(),
-                    )
-                    .clicked();
+                    home = ui
+                        .add(
+                            button::Button::new(locale.text("error:backHome"))
+                                .icon_left(lucide::ARROW_LEFT),
+                        )
+                        .clicked();
                 });
             });
         if home {

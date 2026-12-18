@@ -307,13 +307,7 @@ mod tests {
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
                                     footer.set(
-                                        super::super::button::render(
-                                            ui,
-                                            "Save",
-                                            super::super::button::Style::new_solid_md(&theme),
-                                            Default::default(),
-                                        )
-                                        .rect,
+                                        ui.add(super::super::button::Button::new("Save")).rect,
                                     );
                                     ui.button("Cancel").on_hover_text("Cancel");
                                 },
@@ -505,12 +499,7 @@ mod tests {
             frame(&ctx, n as f64 / 60.0, |ctx| {
                 let opener = egui::Area::new(Id::unique("drawer_test_background"))
                     .show(ctx, |ui| {
-                        let opener = button::render(
-                            ui,
-                            "Open",
-                            button::Style::new_solid_md(&theme),
-                            Default::default(),
-                        );
+                        let opener = ui.add(button::Button::new("Open"));
                         if focus_opener {
                             opener.request_focus();
                         }
@@ -524,15 +513,7 @@ mod tests {
                     open,
                     |drawer| {
                         drawer.body(|ui| {
-                            inside.set(
-                                button::render(
-                                    ui,
-                                    "Inside",
-                                    button::Style::new_solid_md(&theme),
-                                    Default::default(),
-                                )
-                                .id,
-                            );
+                            inside.set(ui.add(button::Button::new("Inside")).id);
                         });
                     },
                     Style::new(&theme).animation_duration(0.0),

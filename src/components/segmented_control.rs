@@ -1,30 +1,34 @@
 //! A compact choice group composed from themed buttons, on a track with an indicator
 //! that slides to the selected choice.
+//!
+//! ```no_run
+//! # #[derive(Clone, Copy, PartialEq)] enum View { Home, Grid, List }
+//! # fn show(ui: &mut egui::Ui, view: &mut View) {
+//! use egui_component::components::segmented_control::{Choice, SegmentedControl};
+//! use egui_component::icon::lucide;
+//!
+//! ui.add(SegmentedControl::new(view, [
+//!     Choice::new(View::Home, "Home").icon(lucide::HOUSE),
+//!     Choice::icon_only(View::Grid, lucide::LAYOUT_GRID, "Grid view"),
+//!     Choice::new(View::List, "List"),
+//! ]));
+//! # }
+//! ```
 use crate::{
     animation::Spring,
-    components::button,
-    theme::{Color, Theme},
+    components::button::{Button, ButtonStyle},
+    theme::{self, ButtonPalette, ButtonSize, ButtonVariant, Color, Theme},
 };
-use egui::{Color32, CornerRadius, Sense, Stroke, StrokeKind};
+use egui::{Color32, CornerRadius, Response, Sense, Stroke, StrokeKind, Ui, Widget};
 
-/// Behavior of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Options {
-    pub disabled: bool,
-}
-impl Options {
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-}
-
-#[derive(Clone)]
-pub struct Style {
+/// How a segmented control looks: a button look for the selected choice and one for
+/// the others, on a track.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SegmentedControlStyle {
     /// The selected choice. Its background and border are drawn as the indicator, which
     /// slides to the choice the user picks; its text color is the selected text's.
-    pub selected: button::Style,
-    pub unselected: button::Style,
+    pub selected: ButtonStyle,
+    pub unselected: ButtonStyle,
     /// The track behind the choices.
     pub track_fill: Color32,
     pub track_stroke: Stroke,
@@ -37,30 +41,33 @@ pub struct Style {
     /// the track when the spring overshoots.
     pub animation: Option<Spring>,
 }
-impl Style {
-    /// Choices on a muted track, the selected one on a sliding pill in the primary
-    /// color.
-    pub fn new(theme: &Theme) -> Self {
-        Self::new_color(theme, theme.colors.primary)
+impl SegmentedControlStyle {
+    /// Choices on a muted track, the selected one on a sliding pill in `color` (the
+    /// primary color for `None`), from the theme set with
+    /// [`set_theme`](crate::set_theme).
+    pub fn from_theme(ui: &Ui, color: Option<Color>) -> Self {
+        theme::with_current(ui, |theme| Self::of(theme, color))
     }
 
-    /// Like [`Style::new`], with the indicator in `color`.
-    pub fn new_color(theme: &Theme, color: Color) -> Self {
+    /// [`from_theme`](Self::from_theme) for an explicit `theme`.
+    pub(crate) fn of(theme: &Theme, color: Option<Color>) -> Self {
+        let color = color.unwrap_or(theme.colors.primary);
         let padding = 3.0;
         let height = (theme.button.md.size - padding * 2.0).max(theme.button.xs.size);
-        let item = |style: button::Style| {
+        let item = |variant, color| {
+            let mut style = ButtonStyle::of(theme, variant, color, ButtonSize::Sm);
+            style.metrics.height = height;
+            style.metrics.text_size = theme.button.md.text_size;
+            style.metrics.icon_size = theme.button.md.icon_size;
+            style.metrics.corner_radius = CornerRadius::same(theme.corner_radius.md as u8);
             style
-                .height(height)
-                .text_size(theme.button.md.text_size)
-                .icon_size(theme.button.md.icon_size)
-                .corner_radius(CornerRadius::same(theme.corner_radius.md as u8))
         };
-        let mut unselected = item(button::Style::new_ghost_sm(theme));
+        let mut unselected = item(ButtonVariant::Ghost, None);
         unselected.palette.text_color = theme.colors.fg.subtle;
-        unselected.palette.hover_bg = theme.colors.gray.l1;
-        unselected.palette.active_bg = theme.colors.gray.l2;
+        unselected.palette.hover_fill = theme.colors.gray.l1;
+        unselected.palette.active_fill = theme.colors.gray.l2;
         Self {
-            selected: item(button::Style::new_solid_sm_color(theme, color)),
+            selected: item(ButtonVariant::Solid, Some(color)),
             unselected,
             track_fill: theme.colors.gray.l0,
             track_stroke: Stroke::NONE,
@@ -69,36 +76,6 @@ impl Style {
             gap: 2.0,
             animation: Some(Spring::SNAPPY),
         }
-    }
-
-    pub fn track_fill(mut self, color: Color32) -> Self {
-        self.track_fill = color;
-        self
-    }
-
-    pub fn track_stroke(mut self, stroke: Stroke) -> Self {
-        self.track_stroke = stroke;
-        self
-    }
-
-    pub fn track_corner_radius(mut self, corner_radius: CornerRadius) -> Self {
-        self.track_corner_radius = corner_radius;
-        self
-    }
-
-    pub fn track_padding(mut self, padding: f32) -> Self {
-        self.track_padding = padding;
-        self
-    }
-
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
-        self
-    }
-
-    pub fn animation(mut self, animation: Option<Spring>) -> Self {
-        self.animation = animation;
-        self
     }
 }
 /// One option of a segmented control: the value choosing it writes, and what it shows.
@@ -110,83 +87,101 @@ impl Style {
 #[derive(Clone)]
 pub struct Choice<'a, T> {
     value: T,
-    label: &'a str,
-    icon: Option<egui::ImageSource<'static>>,
+    label: String,
+    icon: Option<egui::ImageSource<'a>>,
     icon_only: bool,
 }
 impl<'a, T> Choice<'a, T> {
     /// A choice that shows `label`.
-    pub fn new(value: T, label: &'a str) -> Self {
+    pub fn new(value: T, label: impl Into<String>) -> Self {
         Self {
             value,
-            label,
+            label: label.into(),
             icon: None,
             icon_only: false,
         }
     }
     /// A square choice that shows `icon` alone; screen readers announce it by `label`.
-    pub fn icon_only(value: T, icon: egui::ImageSource<'static>, label: &'a str) -> Self {
+    pub fn icon_only(
+        value: T,
+        icon: impl Into<egui::ImageSource<'a>>,
+        label: impl Into<String>,
+    ) -> Self {
         Self {
             value,
-            label,
-            icon: Some(icon),
+            label: label.into(),
+            icon: Some(icon.into()),
             icon_only: true,
         }
     }
     /// Shows `icon` before the label. On an [`Choice::icon_only`] choice it replaces
     /// the icon.
-    pub fn icon(mut self, icon: egui::ImageSource<'static>) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl Into<egui::ImageSource<'a>>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 }
-impl<'a, T> From<(T, &'a str)> for Choice<'a, T> {
-    fn from((value, label): (T, &'a str)) -> Self {
+impl<'a, T, S: Into<String>> From<(T, S)> for Choice<'a, T> {
+    fn from((value, label): (T, S)) -> Self {
         Self::new(value, label)
     }
 }
-/// A single-select group, like a WAI-ARIA radio group: the group is one Tab stop (the
-/// selected choice, or the first if none is selected), and the arrow keys move the
-/// selection, wrapping at the ends. Returns a changed response when a different choice
-/// is activated.
+/// A single-select group, like a WAI-ARIA radio group, added with
+/// `ui.add(SegmentedControl::new(&mut value, choices))`: the group is one Tab stop
+/// (the selected choice, or the first if none is selected), and the arrow keys move
+/// the selection, wrapping at the ends. The response is changed when a different
+/// choice is activated. Disable it with `ui.add_enabled(false, ..)`.
 ///
-/// `choices` are [`Choice`]s, or `(value, label)` pairs for text alone:
-///
-/// ```ignore
-/// segmented_control::render(ui, &mut view, &[
-///     Choice::new(View::Home, "Home").icon(lucide::HOUSE),
-///     Choice::icon_only(View::Grid, lucide::LAYOUT_GRID, "Grid view"),
-///     Choice::new(View::List, "List"),
-/// ], style, options);
-/// segmented_control::render(ui, &mut range, &[(Range::Day, "Day"), (Range::Week, "Week")], style, options);
-/// ```
-///
-/// Icons take the selected text color where the indicator is, as text does.
-pub fn render<'a, T: Copy + PartialEq + 'a, C: Clone + Into<Choice<'a, T>>>(
-    ui: &mut egui::Ui,
-    value: &mut T,
-    choices: &[C],
-    style: Style,
-    options: Options,
-) -> egui::Response {
-    let choices: Vec<Choice<'a, T>> = choices.iter().cloned().map(Into::into).collect();
-    group(ui, value, &choices, style, options)
+/// `choices` are [`Choice`]s, or `(value, label)` pairs for text alone. Icons take the
+/// selected text color where the indicator is, as text does.
+#[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
+pub struct SegmentedControl<'a, T> {
+    value: &'a mut T,
+    choices: Vec<Choice<'a, T>>,
+    style: Option<SegmentedControlStyle>,
+}
+impl<'a, T: Copy + PartialEq> SegmentedControl<'a, T> {
+    pub fn new<C: Into<Choice<'a, T>>>(
+        value: &'a mut T,
+        choices: impl IntoIterator<Item = C>,
+    ) -> Self {
+        Self {
+            value,
+            choices: choices.into_iter().map(Into::into).collect(),
+            style: None,
+        }
+    }
+
+    /// How it looks; [`SegmentedControlStyle::from_theme`] in the primary color by
+    /// default.
+    #[inline]
+    pub fn style(mut self, style: SegmentedControlStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+}
+impl<T: Copy + PartialEq> Widget for SegmentedControl<'_, T> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let style = self
+            .style
+            .unwrap_or_else(|| SegmentedControlStyle::from_theme(ui, None));
+        group(ui, self.value, &self.choices, &style)
+    }
 }
 
 fn group<T: Copy + PartialEq>(
-    ui: &mut egui::Ui,
+    ui: &mut Ui,
     value: &mut T,
     choices: &[Choice<'_, T>],
-    style: Style,
-    options: Options,
-) -> egui::Response {
+    style: &SegmentedControlStyle,
+) -> Response {
     let mut changed = false;
     let tab_index = choices
         .iter()
         .position(|choice| choice.value == *value)
         .unwrap_or(0);
     let group = ui
-        .add_enabled_ui(!options.disabled, |ui| {
+        .scope(|ui| {
             let body = |ui: &mut egui::Ui| {
                 ui.spacing_mut().item_spacing.x = style.gap;
                 // Painted once the selected choice's place is known, under the choices.
@@ -205,46 +200,39 @@ fn group<T: Copy + PartialEq>(
                 let layer = ui.layer_id();
                 let mut painted = Vec::with_capacity(choices.len());
                 for (index, choice) in choices.iter().enumerate() {
-                    let label = choice.label;
+                    let label = choice.label.as_str();
                     let selected = *value == choice.value;
-                    let mut button_style = if selected {
+                    let mut look = if selected {
+                        style.selected
+                    } else {
+                        style.unselected
+                    };
+                    if selected {
                         // The indicator draws the background and border, and the text
                         // takes the selected color where the indicator is, below.
-                        let mut selected = style.selected.clone();
-                        selected.palette.normal_bg = Color32::TRANSPARENT;
-                        selected.palette.hover_bg = Color32::TRANSPARENT;
-                        selected.palette.active_bg = Color32::TRANSPARENT;
-                        selected.palette.stroke = Stroke::NONE;
-                        selected.palette.text_color = style.unselected.palette.text_color;
-                        selected
-                    } else {
-                        style.unselected.clone()
-                    };
-                    let state = if ui.is_enabled() {
-                        button::ButtonState::None
-                    } else {
-                        button::ButtonState::Disable
-                    };
+                        look.palette = ButtonPalette {
+                            fill: Color32::TRANSPARENT,
+                            hover_fill: Color32::TRANSPARENT,
+                            active_fill: Color32::TRANSPARENT,
+                            stroke: Stroke::NONE,
+                            text_color: style.unselected.palette.text_color,
+                        };
+                    }
                     let start = ui
                         .ctx()
                         .graphics(|g| g.get(layer).map_or(0, |list| list.next_idx().0));
+                    let mut button = Button::new(if choice.icon_only { "" } else { label })
+                        .style(look)
+                        .aria_label(label)
+                        .tab_stop(index == tab_index);
                     if let Some(icon) = &choice.icon {
-                        button_style.icon_left = button::ButtonIcon::Some(icon.clone());
+                        button = button.icon_left(icon.clone());
                     }
                     // An icon-only choice is a square that shows the icon alone.
-                    let text = if choice.icon_only {
-                        button_style.width = Some(button_style.height);
-                        ""
-                    } else {
-                        label
-                    };
-                    let response = button::render_inner(
-                        ui,
-                        text,
-                        button_style,
-                        button::Options::default().state(state).aria_label(label),
-                        index == tab_index,
-                    );
+                    if choice.icon_only {
+                        button = button.width(look.metrics.height);
+                    }
+                    let response = ui.add(button);
                     let end = ui
                         .ctx()
                         .graphics(|g| g.get(layer).map_or(0, |list| list.next_idx().0));
@@ -390,8 +378,8 @@ fn group<T: Copy + PartialEq>(
                         indicator,
                         egui::epaint::RectShape::new(
                             rect,
-                            style.selected.corner_radius,
-                            fade(palette.normal_bg),
+                            style.selected.metrics.corner_radius,
+                            fade(palette.fill),
                             Stroke::new(palette.stroke.width, fade(palette.stroke.color)),
                             StrokeKind::Inside,
                         ),
@@ -489,29 +477,18 @@ mod tests {
                 },
                 |ui| {
                     ui.horizontal(|ui| {
-                        render(
-                            ui,
-                            value,
-                            &[(0, "A"), (1, "B"), (2, "C")],
-                            Style::new(&theme),
-                            Default::default(),
+                        ui.add(
+                            SegmentedControl::new(value, [(0, "A"), (1, "B"), (2, "C")])
+                                .style(SegmentedControlStyle::of(&theme, None)),
                         );
                     });
                     // A disabled sibling must not take the group's focus requests.
-                    render(
-                        ui,
-                        &mut value.clone(),
-                        &[(0, "A"), (1, "B"), (2, "C")],
-                        Style::new(&theme),
-                        Options::default().disabled(true),
+                    ui.add_enabled(
+                        false,
+                        SegmentedControl::new(&mut value.clone(), [(0, "A"), (1, "B"), (2, "C")])
+                            .style(SegmentedControlStyle::of(&theme, None)),
                     );
-                    after = button::render(
-                        ui,
-                        "After",
-                        button::Style::new_ghost_sm(&theme),
-                        Default::default(),
-                    )
-                    .id;
+                    after = ui.add(Button::new("After")).id;
                 },
             )
             .textures_delta
@@ -559,14 +536,16 @@ mod tests {
                 },
                 |ui| {
                     rect.set(
-                        render(ui, value, &choices, Style::new(&theme), Default::default()).rect,
+                        ui.add(
+                            SegmentedControl::new(value, choices.clone())
+                                .style(SegmentedControlStyle::of(&theme, None)),
+                        )
+                        .rect,
                     );
-                    render(
-                        ui,
-                        &mut value.clone(),
-                        &choices,
-                        Style::new(&theme),
-                        Options::default().disabled(true),
+                    ui.add_enabled(
+                        false,
+                        SegmentedControl::new(&mut value.clone(), choices.clone())
+                            .style(SegmentedControlStyle::of(&theme, None)),
                     );
                 },
             )
@@ -615,14 +594,12 @@ mod tests {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     row = ui.max_rect();
                     let choices = [(0, "A"), (1, "B"), (2, "C")];
-                    group = render(
-                        ui,
-                        &mut value,
-                        &choices,
-                        Style::new(&theme),
-                        Default::default(),
-                    )
-                    .rect;
+                    group = ui
+                        .add(
+                            SegmentedControl::new(&mut value, choices.clone())
+                                .style(SegmentedControlStyle::of(&theme, None)),
+                        )
+                        .rect;
                 });
             });
             let mut output = output;
@@ -667,14 +644,12 @@ mod tests {
                             .allocate_exact_size(egui::vec2(height, height), Sense::click())
                             .0;
                         let choices = [(0, "A"), (1, "B"), (2, "C")];
-                        group = render(
-                            ui,
-                            &mut value,
-                            &choices,
-                            Style::new(&theme),
-                            Default::default(),
-                        )
-                        .rect;
+                        group = ui
+                            .add(
+                                SegmentedControl::new(&mut value, choices.clone())
+                                    .style(SegmentedControlStyle::of(&theme, None)),
+                            )
+                            .rect;
                     });
                 });
             });
@@ -690,7 +665,7 @@ mod tests {
     /// The indicator's rect and the text shapes drawn at `time`, with `value` selected.
     fn indicator_frame(
         ctx: &egui::Context,
-        style: &Style,
+        style: &SegmentedControlStyle,
         value: i32,
         time: f64,
     ) -> (egui::Rect, Vec<egui::epaint::ClippedShape>) {
@@ -701,17 +676,11 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                render(
-                    ui,
-                    &mut { value },
-                    &choices,
-                    style.clone(),
-                    Default::default(),
-                );
+                ui.add(SegmentedControl::new(&mut { value }, choices.clone()).style(*style));
             },
         );
         output.textures_delta.clear();
-        let fill = style.selected.palette.normal_bg;
+        let fill = style.selected.palette.fill;
         let indicator = output
             .shapes
             .iter()
@@ -734,7 +703,7 @@ mod tests {
         let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
             .unwrap()
             .light;
-        let style = Style::new(&theme);
+        let style = SegmentedControlStyle::of(&theme, None);
         let selected_color = style.selected.palette.text_color;
         let (start, _) = indicator_frame(&ctx, &style, 0, 0.0);
         let (end_target, _) = indicator_frame(&egui::Context::default(), &style, 2, 0.0);
@@ -783,7 +752,7 @@ mod tests {
     /// on a `width`-wide screen, at `time`.
     fn placed_indicator(
         ctx: &egui::Context,
-        style: &Style,
+        style: &SegmentedControlStyle,
         width: f32,
         time: f64,
         place: impl Fn(&mut egui::Ui, &mut dyn FnMut(&mut egui::Ui)),
@@ -800,12 +769,12 @@ mod tests {
             },
             |ui| {
                 place(ui, &mut |ui| {
-                    render(ui, &mut 2, &choices, style.clone(), Default::default());
+                    ui.add(SegmentedControl::new(&mut 2, choices.clone()).style(*style));
                 })
             },
         );
         output.textures_delta.clear();
-        let fill = style.selected.palette.normal_bg;
+        let fill = style.selected.palette.fill;
         output
             .shapes
             .iter()
@@ -821,7 +790,7 @@ mod tests {
         let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
             .unwrap()
             .light;
-        let style = Style::new(&theme);
+        let style = SegmentedControlStyle::of(&theme, None);
         // Each case moves the whole control on the second frame, 16 ms later: the
         // indicator must sit on its choice at once, as a fresh control's does.
         type Place = Box<dyn Fn(&mut egui::Ui, &mut dyn FnMut(&mut egui::Ui), usize)>;
@@ -890,7 +859,10 @@ mod tests {
         let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
             .unwrap()
             .light;
-        let style = Style::new(&theme).animation(None);
+        let style = SegmentedControlStyle {
+            animation: None,
+            ..SegmentedControlStyle::of(&theme, None)
+        };
         indicator_frame(&ctx, &style, 0, 0.0);
         let (moved, _) = indicator_frame(&ctx, &style, 2, 0.01);
         let (target, _) = indicator_frame(&egui::Context::default(), &style, 2, 0.0);
@@ -904,29 +876,30 @@ mod tests {
         let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
             .unwrap()
             .light;
-        let style = Style::new(&theme);
+        let style = SegmentedControlStyle::of(&theme, None);
         let selected_color = style.selected.palette.text_color;
         let icon = egui::include_image!("../../assets/icons/close.svg");
         let mut rect = egui::Rect::NOTHING;
         let mut shapes = Vec::new();
         for _ in 0..3 {
             let mut output = ctx.run_ui(RawInput::default(), |ui| {
-                rect = render(
-                    ui,
-                    &mut 1,
-                    &[
-                        Choice::icon_only(0, icon.clone(), "List"),
-                        Choice::icon_only(1, icon.clone(), "Grid"),
-                    ],
-                    style.clone(),
-                    Default::default(),
-                )
-                .rect;
+                rect = ui
+                    .add(
+                        SegmentedControl::new(
+                            &mut 1,
+                            [
+                                Choice::icon_only(0, icon.clone(), "List"),
+                                Choice::icon_only(1, icon.clone(), "Grid"),
+                            ],
+                        )
+                        .style(style),
+                    )
+                    .rect;
             });
             output.textures_delta.clear();
             shapes = output.shapes;
         }
-        let side = style.selected.height;
+        let side = style.selected.metrics.height;
         let padding = style.track_padding;
         assert!(
             (rect.width() - (2.0 * side + style.gap + 2.0 * padding)).abs() < 0.5,
@@ -955,7 +928,10 @@ mod tests {
         let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
             .unwrap()
             .light;
-        let style = Style::new(&theme).animation(None);
+        let style = SegmentedControlStyle {
+            animation: None,
+            ..SegmentedControlStyle::of(&theme, None)
+        };
         let icon = egui::include_image!("../../assets/icons/close.svg");
         let choices = [
             Choice::new(0, "Home").icon(icon.clone()),
@@ -965,7 +941,7 @@ mod tests {
         let mut shapes = Vec::new();
         for _ in 0..3 {
             let mut output = ctx.run_ui(RawInput::default(), |ui| {
-                render(ui, &mut 2, &choices, style.clone(), Default::default());
+                ui.add(SegmentedControl::new(&mut 2, choices.clone()).style(style));
             });
             output.textures_delta.clear();
             shapes = output.shapes;
@@ -1004,15 +980,15 @@ mod tests {
             .light;
         let icon = egui::include_image!("../../assets/icons/close.svg");
         let mut output = ctx.run_ui(RawInput::default(), |ui| {
-            render(
-                ui,
-                &mut 0,
-                &[
-                    Choice::new(0, "Home").icon(icon.clone()),
-                    Choice::icon_only(1, icon.clone(), "Grid view"),
-                ],
-                Style::new(&theme),
-                Default::default(),
+            ui.add(
+                SegmentedControl::new(
+                    &mut 0,
+                    [
+                        Choice::new(0, "Home").icon(icon.clone()),
+                        Choice::icon_only(1, icon.clone(), "Grid view"),
+                    ],
+                )
+                .style(SegmentedControlStyle::of(&theme, None)),
             );
         });
         output.textures_delta.clear();

@@ -155,15 +155,15 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style, options: Options<'_>) ->
     // Smooth transition animations
     let animation_factor = ui.ctx().animate_bool_with_time(response.id, *on, 0.15);
 
-    let active_bg = style.on_bg;
+    let active_fill = style.on_bg;
     let inactive_bg = style.off_bg;
 
     // Background color (disabled has opacity adjustment)
     let fill_color = if options.disabled {
-        let base = if *on { active_bg } else { inactive_bg };
+        let base = if *on { active_fill } else { inactive_bg };
         base.gamma_multiply(0.4)
     } else {
-        let active_rgba = egui::Rgba::from(active_bg);
+        let active_rgba = egui::Rgba::from(active_fill);
         let inactive_rgba = egui::Rgba::from(inactive_bg);
         let mixed_rgba = inactive_rgba * (1.0 - animation_factor) + active_rgba * animation_factor;
         Color32::from(mixed_rgba)

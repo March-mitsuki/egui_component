@@ -6,6 +6,7 @@ use super::{Error, Value};
 use crate::ecml::style;
 use crate::ecml::template::{Kind, LinkOpen, LinkVariant, Node, OptIcon, OptText};
 use crate::{
+    components::button::ButtonStyle,
     components::{
         avatar, badge, button, checkbox, field, icon, icon_button, link, navigation, progress,
         segmented_control, select, slider, switch, text, text_edit, tooltip,
@@ -76,38 +77,41 @@ pub(super) fn button<S: 'static>(
     else {
         unreachable!()
     };
-    let icon = |expr: &Option<OptIcon>| match expr
-        .as_ref()
-        .and_then(|expr| rt.optional_icon(access, expr))
-    {
-        Some(source) => button::ButtonIcon::Some(source),
-        None => button::ButtonIcon::None,
+    let icon = |expr: &Option<OptIcon>| {
+        expr.as_ref()
+            .and_then(|expr| rt.optional_icon(access, expr))
     };
-    let style = button::Style::new(
-        theme,
-        color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
-        rt.value(access, size),
-        rt.value(access, variant),
-        icon(icon_left),
-        icon(icon_right),
-    );
-    let style = style.width(width.as_ref().and_then(|w| rt.optional_float(access, w)));
-    let style = rt.style(access, theme, style, &style::BUTTON, &node.style);
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let options = button::Options {
-        // Disabled wins over loading: neither can be activated, but only a
-        // loading button keeps focus.
-        state: if rt.boolean(access, disabled) {
-            button::ButtonState::Disable
-        } else if rt.boolean(access, loading) {
-            button::ButtonState::Loading
-        } else {
-            button::ButtonState::None
-        },
-        spinner_side: rt.value(access, spinner_side),
-        aria_label: aria_label.as_deref(),
+    let (icon_left, icon_right) = (icon(icon_left), icon(icon_right));
+    let base = style::ButtonLook {
+        style: ButtonStyle::of(
+            theme,
+            rt.value(access, variant),
+            color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
+            rt.value(access, size),
+        ),
+        content_align: egui::Align::Center,
     };
-    let response = button::render(ui, &rt.text(access, text), style, options);
+    let look = rt.style(access, theme, base, &style::BUTTON, &node.style);
+    let mut button = button::Button::new(rt.text(access, text))
+        .style(look.style)
+        .content_align(look.content_align)
+        .loading(rt.boolean(access, loading))
+        .spinner_side(rt.value(access, spinner_side));
+    if let Some(icon) = icon_left {
+        button = button.icon_left(icon);
+    }
+    if let Some(icon) = icon_right {
+        button = button.icon_right(icon);
+    }
+    if let Some(width) = width.as_ref().and_then(|w| rt.optional_float(access, w)) {
+        button = button.width(width);
+    }
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        button = button.aria_label(label);
+    }
+    // Disabled wins over loading: neither can be activated, but only a loading button
+    // keeps focus.
+    let response = ui.add_enabled(!rt.boolean(access, disabled), button);
     if rt.first
         && response.clicked()
         && let Some(click) = click
@@ -137,12 +141,9 @@ pub(super) fn badge<S: 'static>(
     else {
         unreachable!()
     };
-    let icon = |expr: &Option<OptIcon>| match expr
-        .as_ref()
-        .and_then(|expr| rt.optional_icon(access, expr))
-    {
-        Some(source) => button::ButtonIcon::Some(source),
-        None => button::ButtonIcon::None,
+    let icon = |expr: &Option<OptIcon>| {
+        expr.as_ref()
+            .and_then(|expr| rt.optional_icon(access, expr))
     };
     let style = badge::Style::new(
         theme,
@@ -268,45 +269,39 @@ pub(super) fn link<S: 'static>(
     let icon = icon_right
         .as_ref()
         .and_then(|expr| rt.optional_icon(access, expr));
-    let style = match rt.value(access, variant) {
+    let mut link = link::Link::new(rt.text(access, text), rt.text_expr(access, href));
+    link = match rt.value(access, variant) {
         LinkVariant::Button(variant) => {
-            let icon = match icon {
-                Some(source) => button::ButtonIcon::Some(source),
-                None => button::ButtonIcon::None,
-            };
             let size = rt.value(access, size);
-            let style =
-                button::Style::new(theme, scale, size, variant, button::ButtonIcon::None, icon);
-            link::Style::button(style)
+            link.button(ButtonStyle::of(theme, variant, scale, size))
         }
         text_variant => {
-            let mut style = if text_variant == LinkVariant::Subtle {
-                link::Style::new_subtle(theme)
+            let variant = if text_variant == LinkVariant::Subtle {
+                link::LinkVariant::Subtle
             } else {
-                link::Style::new(theme)
+                link::LinkVariant::Text
             };
+            let mut style = link::LinkStyle::of(theme, variant);
             // A theme scale colors the link as `button` colors its text.
             if let Some(scale) = scale {
-                style = style.color(scale.normal()).hover_color(scale.l7);
+                style.color = scale.normal();
+                style.hover_color = scale.l7;
             }
-            if let Some(icon) = icon {
-                style = style.icon_right(icon);
-            }
-            style
+            link.style(style)
         }
     };
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
+    if let Some(icon) = icon {
+        link = link.icon_right(icon);
+    }
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        link = link.aria_label(label);
+    }
     let open = match rt.value(access, open) {
         LinkOpen::SameTab => Some(link::Target::SameTab),
         LinkOpen::NewTab => Some(link::Target::NewTab),
         LinkOpen::None => None,
     };
-    let options = link::Options {
-        open,
-        aria_label: aria_label.as_deref(),
-    };
-    let href = rt.text_expr(access, href);
-    let response = link::render(ui, &rt.text(access, text), &href, style, options);
+    let response = ui.add(link.open(open));
     if rt.first
         && response.clicked()
         && let Some(click) = click
@@ -413,24 +408,24 @@ pub(super) fn segmented_control<S: 'static>(
         .enumerate()
         .map(|(i, c)| match &c.icon {
             Some(icon) if c.icon_only => {
-                segmented_control::Choice::icon_only(i, icon.clone(), &c.label)
+                segmented_control::Choice::icon_only(i, icon.clone(), c.label.as_str())
             }
-            Some(icon) => segmented_control::Choice::new(i, &c.label).icon(icon.clone()),
-            None => segmented_control::Choice::new(i, &c.label),
+            Some(icon) => segmented_control::Choice::new(i, c.label.as_str()).icon(icon.clone()),
+            None => segmented_control::Choice::new(i, c.label.as_str()),
         })
         .collect();
-    let options = segmented_control::Options::default().disabled(rt.boolean(access, disabled));
-    let mut base = match color {
-        Some(color) => {
-            segmented_control::Style::new_color(theme, *(rt.value(access, color).0)(theme))
-        }
-        None => segmented_control::Style::new(theme),
-    };
+    let color = color
+        .as_ref()
+        .map(|color| *(rt.value(access, color).0)(theme));
+    let mut base = segmented_control::SegmentedControlStyle::of(theme, color);
     if let Some(animation) = animation {
-        base = base.animation(rt.value(access, animation));
+        base.animation = rt.value(access, animation);
     }
     let style = rt.style(access, theme, base, &style::SEGMENTED_CONTROL, &node.style);
-    let response = segmented_control::render(ui, &mut selected, &items, style, options);
+    let response = ui.add_enabled(
+        !rt.boolean(access, disabled),
+        segmented_control::SegmentedControl::new(&mut selected, items).style(style),
+    );
     if response.changed()
         && let Some(value) = choices.get(selected).map(|c| &c.value)
     {

@@ -150,17 +150,24 @@ mod tests {
             width: 3.0,
         };
         let button_rect = std::cell::Cell::new(egui::Rect::NOTHING);
-        let run = |events, state: button::ButtonState| {
+        let run = |events, enabled: bool| {
             let mut output = ctx.run_ui(
                 RawInput {
                     events,
                     ..Default::default()
                 },
                 |ui| {
-                    let mut style = button::Style::new_outline_md(&theme);
-                    style.focus_ring = ring;
-                    let options = button::Options::default().state(state);
-                    button_rect.set(button::render(ui, "Action", style, options).rect);
+                    let style = button::ButtonStyle {
+                        focus_ring: ring,
+                        ..button::ButtonStyle::of(
+                            &theme,
+                            crate::theme::ButtonVariant::Outline,
+                            None,
+                            crate::theme::ButtonSize::Md,
+                        )
+                    };
+                    let button = button::Button::new("Action").style(style);
+                    button_rect.set(ui.add_enabled(enabled, button).rect);
                 },
             );
             output.textures_delta.clear();
@@ -191,11 +198,11 @@ mod tests {
             repeat: false,
             modifiers: Modifiers::NONE,
         };
-        assert!(!run(vec![], button::ButtonState::None));
-        assert!(run(vec![tab], button::ButtonState::None));
+        assert!(!run(vec![], true));
+        assert!(run(vec![tab], true));
         assert!(run(
             vec![Event::PointerMoved(Pos2::new(100.0, 100.0))],
-            button::ButtonState::None
+            true
         ));
         assert!(!run(
             vec![Event::PointerButton {
@@ -204,8 +211,8 @@ mod tests {
                 pressed: true,
                 modifiers: Modifiers::NONE,
             }],
-            button::ButtonState::None
+            true
         ));
-        assert!(!run(vec![], button::ButtonState::Disable));
+        assert!(!run(vec![], false));
     }
 }

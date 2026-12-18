@@ -64,9 +64,9 @@ impl Style {
 
             // Like an outline text_edit: the page's background in a quiet border.
             palette: InputPalette {
-                normal_bg: Color32::TRANSPARENT,
-                hover_bg: theme.colors.gray.l0,
-                focus_bg: Color32::TRANSPARENT,
+                fill: Color32::TRANSPARENT,
+                hover_fill: theme.colors.gray.l0,
+                focus_fill: Color32::TRANSPARENT,
                 text_color: theme.colors.fg.base,
                 placeholder_color: super::utils::muted_text(theme),
                 border_stroke: Stroke::new(1.0_f32, super::utils::control_border(theme)),
@@ -266,11 +266,11 @@ pub(crate) fn render_trigger(
 
     // 5. Draw background
     let bg_color = if is_open {
-        palette.focus_bg
+        palette.focus_fill
     } else {
         Color32::from(
-            egui::Rgba::from(palette.normal_bg) * (1.0 - hover_factor)
-                + egui::Rgba::from(palette.hover_bg) * hover_factor,
+            egui::Rgba::from(palette.fill) * (1.0 - hover_factor)
+                + egui::Rgba::from(palette.hover_fill) * hover_factor,
         )
     };
 

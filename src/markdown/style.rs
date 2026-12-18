@@ -45,7 +45,7 @@ pub struct Style {
     pub item_gap: f32,
     /// Links among the text: their colors and underline. Their size and font are the
     /// text's; `icon_right` and `button` are not used.
-    pub link: link::Style,
+    pub link: link::LinkStyle,
     /// Inline code's text color and background.
     pub code_color: Color32,
     pub code_bg: Color32,
@@ -105,7 +105,7 @@ impl Style {
             heading_color: colors.fg.base,
             block_gap: 10.0,
             item_gap: 4.0,
-            link: link::Style::new(theme),
+            link: link::LinkStyle::of(theme, link::LinkVariant::Text),
             code_color: colors.fg.base,
             code_bg: colors.bg.accent,
             code_corner_radius: CornerRadius::same(theme.corner_radius.sm as u8),

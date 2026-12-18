@@ -90,7 +90,7 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
 - Preserve egui field names and snake_case. Structured properties use dotted
   paths such as `item_spacing.x`, not `gap_x` or `item_spacing_x`.
 - A component's `Style` fields are attributes named by their Rust field path, such
-  as `palette.hover_bg` or `popup_frame.stroke.width` (see Style fields). A nested
+  as `palette.hover_fill` or `popup_frame.stroke.width` (see Style fields). A nested
   `text::Style` is the exception: `label_style.size` and `:label_style.color` on
   field and checkbox take `<text>`'s attributes, with the same values. Written
   fields apply over the style the tag's preset built; the others keep it.
@@ -1010,7 +1010,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
 ## Style fields
 
 ```html
-<button height="40.0" corner_radius="20" palette.normal_bg="$theme.colors.red.l6"
+<button height="40.0" corner_radius="20" palette.fill="$theme.colors.red.l6"
         :palette.text_color="busy ? $theme.colors.gray.l6 : $theme.colors.red.foreground">Delete</button>
 <select e-model="project" popup_frame.fill="$theme.colors.bg.accent" palette.focus_stroke.width="2.0">...</select>
 <card frame.inner_margin="24" frame.inner_margin.top="8">...</card>
@@ -1039,7 +1039,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     `frame.*`; scroll_area: `outer_frame.*` and `inner_frame.*` (the content
     margin is `inner_frame.inner_margin`);
   - button: `padding_x`, `height`, `corner_radius`, `text_size`, `icon_size`,
-    `gap`, `content_align` and `palette.*` (`normal_bg`, `hover_bg`, `active_bg`,
+    `gap`, `content_align` and `palette.*` (`fill`, `hover_fill`, `active_fill`,
     `text_color`, `stroke`); badge: `height`, `padding_x`, `text_size`,
     `icon_size`, `gap`, `corner_radius` and `palette.*` (`fill`, `text_color`,
     `stroke`); icon_button: `width`, `height`, `icon_size`,
@@ -1047,7 +1047,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     `unselected.*`, each a button's, `track_fill`, `track_stroke`,
     `track_corner_radius`, `track_padding` and `gap`;
   - text_edit: `padding_x`, `height`, `corner_radius`, `text_size`, `palette.*`
-    (`InputPalette`: `normal_bg`, `hover_bg`, `focus_bg`, `text_color`,
+    (`InputPalette`: `fill`, `hover_fill`, `focus_fill`, `text_color`,
     `placeholder_color`, `border_stroke`, `hover_stroke`, `focus_stroke`,
     `invalid_stroke`) and `password_toggle_style.*`, an icon_button's; select:
     `height`, `padding_x`, `corner_radius`, `text_size`, `icon_size`, `gap`,

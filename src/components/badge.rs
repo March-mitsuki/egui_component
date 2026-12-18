@@ -1,10 +1,9 @@
 //! A small rounded label for a status, a count or a version, like shadcn/ui's badge.
 //! Badges come in one size; change the fields for another.
 
-use super::button::ButtonIcon;
 use super::content::{Row, Side, Slot};
 use super::focus;
-use egui::{Color32, CornerRadius, Sense, Stroke, StrokeKind, Ui};
+use egui::{Color32, CornerRadius, ImageSource, Sense, Stroke, StrokeKind, Ui};
 
 use crate::{
     consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
@@ -27,8 +26,8 @@ pub struct Style {
     /// Fully rounded (255) by default.
     pub corner_radius: CornerRadius,
     pub palette: BadgePalette,
-    pub icon_left: ButtonIcon,
-    pub icon_right: ButtonIcon,
+    pub icon_left: Option<ImageSource<'static>>,
+    pub icon_right: Option<ImageSource<'static>>,
 }
 
 impl Style {
@@ -38,8 +37,8 @@ impl Style {
         theme: &Theme,
         color: Option<Color>,
         variant: BadgeVariant,
-        icon_left: ButtonIcon,
-        icon_right: ButtonIcon,
+        icon_left: Option<ImageSource<'static>>,
+        icon_right: Option<ImageSource<'static>>,
     ) -> Self {
         Self {
             focus_ring: theme.focus_ring,
@@ -57,7 +56,7 @@ impl Style {
     }
 
     fn plain(theme: &Theme, color: Option<Color>, variant: BadgeVariant) -> Self {
-        Self::new(theme, color, variant, ButtonIcon::None, ButtonIcon::None)
+        Self::new(theme, color, variant, None, None)
     }
 
     pub fn new_solid(theme: &Theme) -> Self {
@@ -124,12 +123,12 @@ impl Style {
         self
     }
 
-    pub fn icon_left(mut self, icon_left: ButtonIcon) -> Self {
+    pub fn icon_left(mut self, icon_left: Option<ImageSource<'static>>) -> Self {
         self.icon_left = icon_left;
         self
     }
 
-    pub fn icon_right(mut self, icon_right: ButtonIcon) -> Self {
+    pub fn icon_right(mut self, icon_right: Option<ImageSource<'static>>) -> Self {
         self.icon_right = icon_right;
         self
     }
@@ -219,13 +218,13 @@ pub fn render(ui: &mut Ui, text: &str, style: Style, options: Options<'_>) -> eg
             options.loading,
             options.spinner_side,
             Side::Start,
-            &style.icon_left,
+            style.icon_left.as_ref(),
         ),
         end: Slot::pick(
             options.loading,
             options.spinner_side,
             Side::End,
-            &style.icon_right,
+            style.icon_right.as_ref(),
         ),
         icon_size: style.icon_size,
         gap: style.gap,
@@ -324,33 +323,28 @@ mod tests {
         })
     }
 
-    fn icon(source: egui::ImageSource<'static>) -> ButtonIcon {
-        ButtonIcon::Some(source)
+    fn icon(source: egui::ImageSource<'static>) -> Option<ImageSource<'static>> {
+        Some(source)
     }
 
     #[test]
     fn loading_button_spinner_takes_the_icon_place_on_its_side() {
         let ctx = egui::Context::default();
-        let theme = theme();
-        let style = || {
-            button::Style::new_solid_md(&theme)
-                .icon_left(icon(ICONS.close.clone()))
-                .icon_right(icon(ICONS.close.clone()))
-        };
-        let render = |state, side| {
+        let render = |loading, side| {
             frame(&ctx, |ui| {
-                button::render(
-                    ui,
-                    "Save",
-                    style(),
-                    button::Options::default().state(state).spinner_side(side),
+                ui.add(
+                    button::Button::new("Save")
+                        .icon_left(ICONS.close.clone())
+                        .icon_right(ICONS.close.clone())
+                        .loading(loading)
+                        .spinner_side(side),
                 )
             })
         };
-        let (idle, idle_shapes) = render(button::ButtonState::None, Side::Start);
+        let (idle, idle_shapes) = render(false, Side::Start);
         assert_eq!(spinner_x(&idle_shapes), None);
         for side in [Side::Start, Side::End] {
-            let (loading, shapes) = render(button::ButtonState::Loading, side);
+            let (loading, shapes) = render(true, side);
             assert_eq!(
                 loading.rect.width(),
                 idle.rect.width(),
@@ -368,26 +362,12 @@ mod tests {
     fn loading_button_without_icons_defaults_to_a_spinner_at_the_start() {
         let ctx = egui::Context::default();
         let theme = theme();
-        let (idle, _) = frame(&ctx, |ui| {
-            button::render(
-                ui,
-                "Save",
-                button::Style::new_solid_md(&theme),
-                Default::default(),
-            )
-        });
-        let (loading, shapes) = frame(&ctx, |ui| {
-            button::render(
-                ui,
-                "Save",
-                button::Style::new_solid_md(&theme),
-                button::Options::default().state(button::ButtonState::Loading),
-            )
-        });
-        let style = button::Style::new_solid_md(&theme);
+        let (idle, _) = frame(&ctx, |ui| ui.add(button::Button::new("Save")));
+        let (loading, shapes) = frame(&ctx, |ui| ui.add(button::Button::new("Save").loading(true)));
+        let metrics = crate::theme::ButtonMetrics::of(&theme, crate::theme::ButtonSize::Md);
         assert_eq!(
             loading.rect.width(),
-            idle.rect.width() + style.icon_size + style.gap,
+            idle.rect.width() + metrics.icon_size + metrics.gap,
             "with no icon to replace, the spinner adds its own room"
         );
         assert!(spinner_x(&shapes).unwrap() < loading.rect.center().x);

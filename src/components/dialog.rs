@@ -252,14 +252,13 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let style = button::Style::new_solid_md(&theme);
-                    let opener = button::render(ui, "Open", style.clone(), Default::default());
+                    let opener = ui.add(button::Button::new("Open"));
                     if focus_opener {
                         opener.request_focus();
                     }
                     *open |= opener.clicked();
                     names.insert(opener.id, "opener");
-                    let behind = button::render(ui, "Behind", style.clone(), Default::default());
+                    let behind = ui.add(button::Button::new("Behind"));
                     names.insert(behind.id, "behind");
                     {
                         let r = render(
@@ -269,16 +268,7 @@ mod tests {
                             |slots| {
                                 slots.body(|ui| {
                                     for name in ["first", "last"] {
-                                        names.insert(
-                                            button::render(
-                                                ui,
-                                                name,
-                                                style.clone(),
-                                                Default::default(),
-                                            )
-                                            .id,
-                                            name,
-                                        );
+                                        names.insert(ui.add(button::Button::new(name)).id, name);
                                     }
                                 })
                             },

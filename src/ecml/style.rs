@@ -1,6 +1,6 @@
 //! The `Style` fields templates may set, by attribute path. A built-in tag accepts each
 //! field of its component's `Style` as an attribute named after the Rust field path, such
-//! as `palette.hover_bg` or `popup_frame.stroke.width`; written fields replace the preset's
+//! as `palette.hover_fill` or `popup_frame.stroke.width`; written fields replace the preset's
 //! and unwritten ones keep it.
 //!
 //! The lists here are explicit: a new Rust field is not exposed until it is added. Fields
@@ -12,11 +12,12 @@ use std::sync::LazyLock;
 use egui::{Align, Color32, CornerRadius, Frame, Margin, Stroke};
 
 use crate::components::{
-    avatar, badge, button, card, checkbox, dialog, drawer, field, icon_button, navigation,
-    progress, scroll_area, segmented_control, select, slider, switch, text_edit,
+    avatar, badge, card, checkbox, dialog, drawer, field, icon_button, navigation, progress,
+    scroll_area, select, slider, switch, text_edit,
 };
+use crate::components::{button::ButtonStyle, segmented_control::SegmentedControlStyle};
 use crate::font::weight::FontWeight;
-use crate::theme::{BadgePalette, ButtonPalette, InputPalette};
+use crate::theme::{BadgePalette, ButtonMetrics, ButtonPalette, InputPalette};
 
 /// The value type of a field, which decides how its attribute is written.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -225,17 +226,17 @@ pub(super) static FRAME: LazyLock<Schema<Frame>> = LazyLock::new(|| {
 
 static BUTTON_PALETTE: LazyLock<Schema<ButtonPalette>> = LazyLock::new(|| {
     Schema::<ButtonPalette>::new()
-        .color("normal_bg", |p| &mut p.normal_bg)
-        .color("hover_bg", |p| &mut p.hover_bg)
-        .color("active_bg", |p| &mut p.active_bg)
+        .color("fill", |p| &mut p.fill)
+        .color("hover_fill", |p| &mut p.hover_fill)
+        .color("active_fill", |p| &mut p.active_fill)
         .color("text_color", |p| &mut p.text_color)
         .nested("stroke", |p| &mut p.stroke, &STROKE)
 });
 static INPUT_PALETTE: LazyLock<Schema<InputPalette>> = LazyLock::new(|| {
     Schema::<InputPalette>::new()
-        .color("normal_bg", |p| &mut p.normal_bg)
-        .color("hover_bg", |p| &mut p.hover_bg)
-        .color("focus_bg", |p| &mut p.focus_bg)
+        .color("fill", |p| &mut p.fill)
+        .color("hover_fill", |p| &mut p.hover_fill)
+        .color("focus_fill", |p| &mut p.focus_fill)
         .color("text_color", |p| &mut p.text_color)
         .color("placeholder_color", |p| &mut p.placeholder_color)
         .nested("border_stroke", |p| &mut p.border_stroke, &STROKE)
@@ -257,17 +258,34 @@ pub(super) static SCROLL_AREA: LazyLock<Schema<scroll_area::Style>> = LazyLock::
         .nested("outer_frame", |s| &mut s.outer_frame, &FRAME)
         .nested("inner_frame", |s| &mut s.inner_frame, &FRAME)
 });
-pub(super) static BUTTON: LazyLock<Schema<button::Style>> = LazyLock::new(|| {
-    Schema::<button::Style>::new()
-        .length("padding_x", |s| &mut s.padding_x)
-        .length("height", |s| &mut s.height)
-        .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
-        .length("text_size", |s| &mut s.text_size)
-        .font_weight("font_weight", |s| &mut s.font_weight)
-        .length("icon_size", |s| &mut s.icon_size)
-        .length("gap", |s| &mut s.gap)
-        .align("content_align", |s| &mut s.content_align)
+static BUTTON_METRICS: LazyLock<Schema<ButtonMetrics>> = LazyLock::new(|| {
+    Schema::<ButtonMetrics>::new()
+        .length("height", |m| &mut m.height)
+        .length("padding_x", |m| &mut m.padding_x)
+        .length("text_size", |m| &mut m.text_size)
+        .length("icon_size", |m| &mut m.icon_size)
+        .nested("corner_radius", |m| &mut m.corner_radius, &CORNER_RADIUS)
+        .length("gap", |m| &mut m.gap)
+});
+static BUTTON_STYLE: LazyLock<Schema<ButtonStyle>> = LazyLock::new(|| {
+    Schema::<ButtonStyle>::new()
         .nested("palette", |s| &mut s.palette, &BUTTON_PALETTE)
+        .nested("metrics", |s| &mut s.metrics, &BUTTON_METRICS)
+        .font_weight("font_weight", |s| &mut s.font_weight)
+});
+/// A `<button>`'s style attributes: its [`ButtonStyle`], and where its content sits,
+/// which the Rust API sets with `Button::content_align`.
+#[derive(Clone)]
+pub(super) struct ButtonLook {
+    pub style: ButtonStyle,
+    pub content_align: Align,
+}
+pub(super) static BUTTON: LazyLock<Schema<ButtonLook>> = LazyLock::new(|| {
+    Schema::<ButtonLook>::new()
+        .nested("palette", |s| &mut s.style.palette, &BUTTON_PALETTE)
+        .nested("metrics", |s| &mut s.style.metrics, &BUTTON_METRICS)
+        .font_weight("font_weight", |s| &mut s.style.font_weight)
+        .align("content_align", |s| &mut s.content_align)
 });
 static BADGE_PALETTE: LazyLock<Schema<BadgePalette>> = LazyLock::new(|| {
     Schema::<BadgePalette>::new()
@@ -294,11 +312,11 @@ pub(super) static ICON_BUTTON: LazyLock<Schema<icon_button::Style>> = LazyLock::
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
         .nested("palette", |s| &mut s.palette, &BUTTON_PALETTE)
 });
-pub(super) static SEGMENTED_CONTROL: LazyLock<Schema<segmented_control::Style>> =
+pub(super) static SEGMENTED_CONTROL: LazyLock<Schema<SegmentedControlStyle>> =
     LazyLock::new(|| {
-        Schema::<segmented_control::Style>::new()
-            .nested("selected", |s| &mut s.selected, &BUTTON)
-            .nested("unselected", |s| &mut s.unselected, &BUTTON)
+        Schema::<SegmentedControlStyle>::new()
+            .nested("selected", |s| &mut s.selected, &BUTTON_STYLE)
+            .nested("unselected", |s| &mut s.unselected, &BUTTON_STYLE)
             .color("track_fill", |s| &mut s.track_fill)
             .nested("track_stroke", |s| &mut s.track_stroke, &STROKE)
             .nested(

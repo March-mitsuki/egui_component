@@ -131,10 +131,10 @@ pub fn render<'a>(
     let is_active =
         response.is_pointer_button_down_on() || menu_handle_response.is_pointer_button_down_on();
     let fill_color = if is_active {
-        style.button.palette.active_bg
+        style.button.palette.active_fill
     } else {
-        let base_rgba = Rgba::from(style.button.palette.normal_bg);
-        let hover_rgba = Rgba::from(style.button.palette.hover_bg);
+        let base_rgba = Rgba::from(style.button.palette.fill);
+        let hover_rgba = Rgba::from(style.button.palette.hover_fill);
         let mixed_rgba = base_rgba * (1.0 - bg_animation) + hover_rgba * bg_animation;
         Color32::from(mixed_rgba)
     };

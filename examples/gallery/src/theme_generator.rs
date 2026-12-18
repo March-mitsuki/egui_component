@@ -124,7 +124,16 @@ impl Generator {
     }
     /// The page below the header: its title, the settings, and the preview beside them
     /// when there is room. Returns the theme to use for the site when "Apply" is pressed.
-    pub fn show(&mut self, ui: &mut egui::Ui, shell: &Theme, locale: Locale) -> Option<UiTheme> {
+    ///
+    /// `site` is the theme the rest of the page uses, set back in the context after the
+    /// preview, which sets the theme being made.
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &Theme,
+        site: &UiTheme,
+        locale: Locale,
+    ) -> Option<UiTheme> {
         let mut apply = None;
         ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
         self.page_header(ui, shell, locale);
@@ -138,13 +147,13 @@ impl Generator {
                 ui.add_space(24.0);
                 ui.vertical(|ui| {
                     ui.set_width(ui.available_width());
-                    self.preview(ui, shell, locale);
+                    self.preview(ui, shell, site, locale);
                 });
             });
         } else {
             self.controls(ui, shell, locale, &mut apply);
             ui.add_space(24.0);
-            self.preview(ui, shell, locale);
+            self.preview(ui, shell, site, locale);
         }
         self.advanced_drawer(ui, shell, locale);
         apply
@@ -213,14 +222,14 @@ impl Generator {
                 Default::default(),
             );
             if !self.overrides.is_empty()
-                && button::render(
-                    ui,
-                    locale.text("generator:resetAllOverrides"),
-                    button::Style::new_ghost_sm(shell)
-                        .icon_left(button::ButtonIcon::Some(lucide::ROTATE_CCW)),
-                    Default::default(),
-                )
-                .clicked()
+                && ui
+                    .add(
+                        button::Button::new(locale.text("generator:resetAllOverrides"))
+                            .palette(ButtonPalette::from_theme(ui, ButtonVariant::Ghost, None))
+                            .metrics(ButtonMetrics::from_theme(ui, ButtonSize::Sm))
+                            .icon_left(lucide::ROTATE_CCW),
+                    )
+                    .clicked()
             {
                 self.overrides.clear();
             }
@@ -559,25 +568,27 @@ impl Generator {
             },
         );
         ui.horizontal_wrapped(|ui| {
-            if button::render(
-                ui,
-                locale.text("generator:applyToGallery"),
-                button::Style::new_solid_md_color(shell, shell.colors.primary)
-                    .icon_left(button::ButtonIcon::Some(lucide::CHECK)),
-                Default::default(),
-            )
-            .clicked()
+            if ui
+                .add(
+                    button::Button::new(locale.text("generator:applyToGallery"))
+                        .palette(ButtonPalette::from_theme(
+                            ui,
+                            ButtonVariant::Solid,
+                            Some(shell.colors.primary),
+                        ))
+                        .icon_left(lucide::CHECK),
+                )
+                .clicked()
             {
                 *apply = Some(self.theme());
             }
-            if button::render(
-                ui,
-                locale.text("generator:resetAll"),
-                button::Style::new_ghost_md(shell)
-                    .icon_left(button::ButtonIcon::Some(lucide::ROTATE_CCW)),
-                Default::default(),
-            )
-            .clicked()
+            if ui
+                .add(
+                    button::Button::new(locale.text("generator:resetAll"))
+                        .palette(ButtonPalette::from_theme(ui, ButtonVariant::Ghost, None))
+                        .icon_left(lucide::ROTATE_CCW),
+                )
+                .clicked()
             {
                 let base = self.base.clone();
                 *self = Self::new(base);
@@ -589,14 +600,16 @@ impl Generator {
         } else {
             format!(" ({})", self.overrides.len() + self.scale_seeds.len())
         };
-        if button::render(
-            ui,
-            &format!("{}{edited}", locale.text("generator:advancedSettings")),
-            button::Style::new_outline_md(shell)
-                .icon_left(button::ButtonIcon::Some(lucide::SLIDERS_HORIZONTAL)),
-            Default::default(),
-        )
-        .clicked()
+        if ui
+            .add(
+                button::Button::new(&format!(
+                    "{}{edited}",
+                    locale.text("generator:advancedSettings")
+                ))
+                .palette(ButtonPalette::from_theme(ui, ButtonVariant::Outline, None))
+                .icon_left(lucide::SLIDERS_HORIZONTAL),
+            )
+            .clicked()
         {
             self.advanced = true;
         }
@@ -697,7 +710,7 @@ impl Generator {
             },
         );
     }
-    fn preview(&mut self, ui: &mut egui::Ui, shell: &Theme, locale: Locale) {
+    fn preview(&mut self, ui: &mut egui::Ui, shell: &Theme, site: &UiTheme, locale: Locale) {
         ui.horizontal(|ui| {
             text::render(
                 ui,
@@ -720,6 +733,9 @@ impl Generator {
         });
         ui.add_space(4.0);
         let theme = self.theme();
+        // Components that read the theme from the context, such as `Button`, draw the
+        // preview in the theme being made; each scene picks light or dark by its visuals.
+        egui_component::set_theme(ui.ctx(), theme.clone());
         if self.mode == 2 && ui.available_width() > 650.0 {
             ui.columns(2, |cols| {
                 self.scene(&mut cols[0], &theme.light, false, locale);
@@ -741,6 +757,7 @@ impl Generator {
                 locale,
             );
         }
+        egui_component::set_theme(ui.ctx(), site.clone());
     }
     fn scene(&mut self, ui: &mut egui::Ui, t: &Theme, dark: bool, locale: Locale) {
         ui.push_id(
@@ -846,24 +863,28 @@ impl Generator {
                                     });
                                     ui.add_space(16.0);
                                     ui.horizontal_wrapped(|ui| {
-                                        if button::render(
-                                            ui,
-                                            locale.text("generator:saveChanges"),
-                                            button::Style::new_solid_md_color(t, t.colors.primary),
-                                            Default::default(),
-                                        )
-                                        .clicked()
+                                        if ui
+                                            .add(
+                                                button::Button::new(
+                                                    locale.text("generator:saveChanges"),
+                                                )
+                                                .palette(ButtonPalette::from_theme(
+                                                    ui,
+                                                    ButtonVariant::Solid,
+                                                    Some(t.colors.primary),
+                                                )),
+                                            )
+                                            .clicked()
                                         {
                                             self.saved = true;
                                         }
-                                        button::render(
-                                            ui,
-                                            locale.text("generator:cancel"),
-                                            button::Style::new_outline_md_color(
-                                                t,
-                                                t.colors.primary,
-                                            ),
-                                            Default::default(),
+                                        ui.add(
+                                            button::Button::new(locale.text("generator:cancel"))
+                                                .palette(ButtonPalette::from_theme(
+                                                    ui,
+                                                    ButtonVariant::Outline,
+                                                    Some(t.colors.primary),
+                                                )),
                                         );
                                     });
                                     if self.saved {
@@ -879,31 +900,43 @@ impl Generator {
                             );
                             ui.add_space(18.0);
                             ui.horizontal_wrapped(|ui| {
-                                button::render(
-                                    ui,
-                                    locale.text("generator:surface"),
-                                    button::Style::new_surface_sm_color(t, t.colors.primary),
-                                    Default::default(),
+                                ui.add(
+                                    button::Button::new(locale.text("generator:surface"))
+                                        .palette(ButtonPalette::from_theme(
+                                            ui,
+                                            ButtonVariant::Surface,
+                                            Some(t.colors.primary),
+                                        ))
+                                        .metrics(ButtonMetrics::from_theme(ui, ButtonSize::Sm)),
                                 );
-                                button::render(
-                                    ui,
-                                    locale.text("generator:ghost"),
-                                    button::Style::new_ghost_sm_color(t, t.colors.primary),
-                                    Default::default(),
+                                ui.add(
+                                    button::Button::new(locale.text("generator:ghost"))
+                                        .palette(ButtonPalette::from_theme(
+                                            ui,
+                                            ButtonVariant::Ghost,
+                                            Some(t.colors.primary),
+                                        ))
+                                        .metrics(ButtonMetrics::from_theme(ui, ButtonSize::Sm)),
                                 );
                                 ui.add_enabled_ui(false, |ui| {
-                                    button::render(
-                                        ui,
-                                        locale.text("generator:disabled"),
-                                        button::Style::new_solid_sm_color(t, t.colors.primary),
-                                        Default::default(),
+                                    ui.add(
+                                        button::Button::new(locale.text("generator:disabled"))
+                                            .palette(ButtonPalette::from_theme(
+                                                ui,
+                                                ButtonVariant::Solid,
+                                                Some(t.colors.primary),
+                                            ))
+                                            .metrics(ButtonMetrics::from_theme(ui, ButtonSize::Sm)),
                                     );
                                 });
-                                button::render(
-                                    ui,
-                                    locale.text("generator:deleteProject"),
-                                    button::Style::new_outline_sm_color(t, t.colors.red),
-                                    Default::default(),
+                                ui.add(
+                                    button::Button::new(locale.text("generator:deleteProject"))
+                                        .palette(ButtonPalette::from_theme(
+                                            ui,
+                                            ButtonVariant::Outline,
+                                            Some(t.colors.red),
+                                        ))
+                                        .metrics(ButtonMetrics::from_theme(ui, ButtonSize::Sm)),
                                 );
                             });
                             ui.add_space(18.0);
@@ -1285,7 +1318,7 @@ fn preset_chip(
         },
     );
     if selected {
-        style.palette.normal_bg = theme.colors.bg.subtle;
+        style.palette.fill = theme.colors.bg.subtle;
     }
     button::render(ui, label, style, Default::default())
 }
@@ -1320,11 +1353,11 @@ fn action(
     icon_source: egui::ImageSource<'static>,
     theme: &Theme,
 ) -> egui::Response {
-    button::render(
-        ui,
-        label,
-        button::Style::new_outline_sm(theme).icon_left(button::ButtonIcon::Some(icon_source)),
-        Default::default(),
+    ui.add(
+        button::Button::new(label)
+            .palette(ButtonPalette::from_theme(ui, ButtonVariant::Outline, None))
+            .metrics(ButtonMetrics::from_theme(ui, ButtonSize::Sm))
+            .icon_left(icon_source),
     )
 }
 // Page-specific parsing only: the widget is the same TextEdit used for ordinary text.
@@ -1640,7 +1673,8 @@ mod tests {
         let ctx = egui::Context::default();
         let base = UiTheme::from_json_bytes(include_bytes!("../../theme.json")).unwrap();
         let shell = base.light.clone();
-        let mut generator = Generator::new(base);
+        let mut generator = Generator::new(base.clone());
+        let site = base;
         let initial = ctx.global_style().visuals.clone();
         let mut left = None;
         for mode in [0, 1, 2, 0, 2, 1] {
@@ -1656,7 +1690,7 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        generator.show(ui, &shell, Locale::En);
+                        generator.show(ui, &shell, &site, Locale::En);
                     },
                 );
                 output.textures_delta.clear();

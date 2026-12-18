@@ -38,12 +38,7 @@ fn controls_expose_roles_names_and_states() {
     let theme = theme();
     let mut on = true;
     let nodes = nodes(&ctx, |ui| {
-        button::render(
-            ui,
-            "Save",
-            button::Style::new_solid_md(&theme),
-            Default::default(),
-        );
+        ui.add(button::Button::new("Save"));
         icon_button::render(
             ui,
             ICONS.close.clone(),
@@ -113,8 +108,8 @@ fn navigation_items_are_links_marked_current() {
 #[test]
 fn loading_button_keeps_focus_and_ignores_activation() {
     let ctx = egui::Context::default();
-    let theme = theme();
-    let run = |events: Vec<Event>, state: button::ButtonState, focus: bool| {
+    // `enabled: false` is `ui.add_enabled(false, ..)`.
+    let run = |events: Vec<Event>, loading: bool, enabled: bool, focus: bool| {
         let mut out = None;
         ctx.run_ui(
             RawInput {
@@ -122,12 +117,7 @@ fn loading_button_keeps_focus_and_ignores_activation() {
                 ..Default::default()
             },
             |ui| {
-                let r = button::render(
-                    ui,
-                    "Save",
-                    button::Style::new_solid_md(&theme),
-                    button::Options::default().state(state),
-                );
+                let r = ui.add_enabled(enabled, button::Button::new("Save").loading(loading));
                 if focus {
                     r.request_focus();
                 }
@@ -138,18 +128,15 @@ fn loading_button_keeps_focus_and_ignores_activation() {
         .clear();
         out.unwrap()
     };
-    run(vec![], button::ButtonState::None, true);
+    run(vec![], false, true, true);
+    assert_eq!(run(vec![], true, true, false), (false, true));
     assert_eq!(
-        run(vec![], button::ButtonState::Loading, false),
-        (false, true)
-    );
-    assert_eq!(
-        run(vec![key(Key::Enter)], button::ButtonState::Loading, false),
+        run(vec![key(Key::Enter)], true, true, false),
         (false, true),
         "Enter on a loading button does nothing"
     );
     assert!(
-        !run(vec![], button::ButtonState::Disable, false).1,
+        !run(vec![], false, false, false).1,
         "disabled buttons are not focusable"
     );
 }
@@ -266,12 +253,14 @@ fn menu_button_popup_is_keyboard_operable() {
                     ui,
                     popup,
                     |ui| {
-                        let r = button::render(
-                            ui,
-                            "Actions",
-                            button::Style::new_outline_md(&theme),
-                            Default::default(),
-                        );
+                        let r = ui.add(button::Button::new("Actions").style(
+                            crate::components::button::ButtonStyle::from_theme(
+                                ui,
+                                crate::theme::ButtonVariant::Outline,
+                                None,
+                                crate::theme::ButtonSize::Md,
+                            ),
+                        ));
                         if focus_trigger {
                             r.request_focus();
                         }
@@ -280,12 +269,14 @@ fn menu_button_popup_is_keyboard_operable() {
                     },
                     |ui| {
                         for item in ["New", "Archive"] {
-                            let r = button::render(
-                                ui,
-                                item,
-                                button::Style::new_ghost_sm(&theme),
-                                Default::default(),
-                            );
+                            let r = ui.add(button::Button::new(item).style(
+                                crate::components::button::ButtonStyle::from_theme(
+                                    ui,
+                                    crate::theme::ButtonVariant::Ghost,
+                                    None,
+                                    crate::theme::ButtonSize::Sm,
+                                ),
+                            ));
                             if r.clicked() {
                                 activated.push(item);
                             }
@@ -606,12 +597,7 @@ fn tooltip_describes_its_target() {
     ctx.enable_accesskit();
     let theme = theme();
     let mut run = |ui: &mut egui::Ui| {
-        let target = button::render(
-            ui,
-            "Save",
-            button::Style::new_solid_md(&theme),
-            Default::default(),
-        );
+        let target = ui.add(button::Button::new("Save"));
         super::tooltip::render(
             &target,
             |ui| {
@@ -790,10 +776,8 @@ fn aria_label_replaces_the_visible_name() {
     let theme = theme();
     let (mut done, mut on) = (false, true);
     let nodes = nodes(&ctx, |ui| {
-        let ghost = || button::Style::new_ghost_sm(&theme);
-        let delete = button::Options::default().aria_label("Delete Buy milk");
-        button::render(ui, "Delete", ghost(), delete);
-        button::render(ui, "Edit", ghost(), Default::default());
+        ui.add(button::Button::new("Delete").aria_label("Delete Buy milk"));
+        ui.add(button::Button::new("Edit"));
         let named = |label| checkbox::Options::default().aria_label(label);
         checkbox::render(
             ui,

@@ -559,12 +559,12 @@ fn render_singleline(
         .animate_bool_with_time(id.with("focus"), focus::focused(&response), 0.15);
     if style.variant != TextEditVariant::Flushed {
         let (target, amount) = if focus > 0.01 {
-            (style.palette.focus_bg, focus)
+            (style.palette.focus_fill, focus)
         } else {
-            (style.palette.hover_bg, hover)
+            (style.palette.hover_fill, hover)
         };
         let fill = Color32::from(
-            egui::Rgba::from(style.palette.normal_bg) * (1.0 - amount)
+            egui::Rgba::from(style.palette.fill) * (1.0 - amount)
                 + egui::Rgba::from(target) * amount,
         );
         ui.painter().set(
@@ -636,9 +636,9 @@ pub fn match_text_edit_palette(
         TextEditVariant::Subtle => {
             // 有底色填充，无边框，focus 时出现 focus ring
             InputPalette {
-                normal_bg: theme.colors.gray.l0,
-                hover_bg: theme.colors.gray.l1,
-                focus_bg: theme.colors.gray.l0,
+                fill: theme.colors.gray.l0,
+                hover_fill: theme.colors.gray.l1,
+                focus_fill: theme.colors.gray.l0,
                 text_color: theme.colors.fg.base,
                 placeholder_color,
                 border_stroke: Stroke::new(1.0_f32, Color32::TRANSPARENT),
@@ -650,9 +650,9 @@ pub fn match_text_edit_palette(
         TextEditVariant::Outline => {
             // 页面底色，安静的边框，focus 时边框变为 focus color
             InputPalette {
-                normal_bg: Color32::TRANSPARENT,
-                hover_bg: Color32::TRANSPARENT,
-                focus_bg: Color32::TRANSPARENT,
+                fill: Color32::TRANSPARENT,
+                hover_fill: Color32::TRANSPARENT,
+                focus_fill: Color32::TRANSPARENT,
                 text_color: theme.colors.fg.base,
                 placeholder_color,
                 border_stroke: Stroke::new(1.0_f32, border),
@@ -664,9 +664,9 @@ pub fn match_text_edit_palette(
         TextEditVariant::Flushed => {
             // 透明背景，只有底部边线，focus 时底线变为 focus color
             InputPalette {
-                normal_bg: Color32::TRANSPARENT,
-                hover_bg: Color32::TRANSPARENT,
-                focus_bg: Color32::TRANSPARENT,
+                fill: Color32::TRANSPARENT,
+                hover_fill: Color32::TRANSPARENT,
+                focus_fill: Color32::TRANSPARENT,
                 text_color: theme.colors.fg.base,
                 placeholder_color,
                 border_stroke: Stroke::new(1.0_f32, border),
@@ -704,7 +704,7 @@ fn render_multiline(
 
         let flushed = style.variant == TextEditVariant::Flushed;
         let frame = egui::Frame::new()
-            .fill(style.palette.normal_bg)
+            .fill(style.palette.fill)
             .corner_radius(style.corner_radius)
             .inner_margin(egui::Margin::symmetric(4, 2))
             // Reserves the border's width; the border itself is painted below,

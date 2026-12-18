@@ -1,7 +1,7 @@
 //! A themed swatch with an HSV color plane and HEX/RGB(A) editors.
 use crate::{
     components::{button, text, text_edit},
-    theme::Theme,
+    theme::{ButtonSize, ButtonVariant, Theme},
 };
 use egui::{
     Color32, ColorImage, CornerRadius, Id, Pos2, Rect, Response, Sense, Stroke, StrokeKind,
@@ -461,14 +461,8 @@ fn picker_ui(ui: &mut Ui, state: &mut Editor, theme: &Theme, options: &Options<'
         } else {
             "RGB"
         };
-        if button::render(
-            ui,
-            label,
-            button::Style::new_ghost_sm(theme),
-            Default::default(),
-        )
-        .clicked()
-        {
+        let style = button::ButtonStyle::of(theme, ButtonVariant::Ghost, None, ButtonSize::Sm);
+        if ui.add(button::Button::new(label).style(style)).clicked() {
             state.hex_mode = !state.hex_mode;
             state.refresh();
         }

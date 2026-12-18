@@ -290,7 +290,7 @@ pub struct Style {
     /// Dates belonging to the previous or next month.
     pub outside_text_color: Color32,
     pub disabled_text_color: Color32,
-    pub hover_bg: Color32,
+    pub hover_fill: Color32,
     pub selected_bg: Color32,
     pub selected_text_color: Color32,
     pub range_bg: Color32,
@@ -316,7 +316,7 @@ impl Style {
             muted_text_color: super::utils::muted_text(theme),
             outside_text_color: theme.colors.fg.base.gamma_multiply(0.4),
             disabled_text_color: theme.colors.fg.base.gamma_multiply(0.25),
-            hover_bg: theme.colors.gray.l0,
+            hover_fill: theme.colors.gray.l0,
             // Neutral like a solid button: the text color marks the selected day.
             selected_bg: theme.colors.fg.base,
             selected_text_color: theme.colors.bg.base,
@@ -692,7 +692,7 @@ pub fn render(
                 .rect_filled(cell_rect, style.corner_radius, style.selected_bg);
         } else if enabled && response.hovered() {
             ui.painter()
-                .rect_filled(cell_rect, style.corner_radius, style.hover_bg);
+                .rect_filled(cell_rect, style.corner_radius, style.hover_fill);
         }
         if options.today == Some(d) {
             ui.painter().rect_stroke(

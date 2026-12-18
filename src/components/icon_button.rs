@@ -2,7 +2,7 @@ use egui::{Color32, CornerRadius, Image, Rect, Rgba, Sense, StrokeKind, Ui, vec2
 
 use crate::theme::{ButtonPalette, ButtonSize, ButtonVariant, Color, Theme};
 
-use super::{button::match_button_palette, focus};
+use super::focus;
 
 #[derive(Clone)]
 pub struct Style {
@@ -43,7 +43,7 @@ impl Style {
                 CornerRadius::same(theme.corner_radius.lg as u8),
             ),
         };
-        let palette = match_button_palette(theme, color, variant);
+        let palette = ButtonPalette::of(theme, variant, color);
         Self {
             focus_ring: theme.focus_ring,
             width: size,
@@ -236,10 +236,10 @@ pub fn render(
         .animate_bool_with_time(response.id, is_hovered, 0.2);
 
     let fill_color = if response.is_pointer_button_down_on() {
-        style.palette.active_bg
+        style.palette.active_fill
     } else {
-        let base_rgba = Rgba::from(style.palette.normal_bg);
-        let hover_rgba = Rgba::from(style.palette.hover_bg);
+        let base_rgba = Rgba::from(style.palette.fill);
+        let hover_rgba = Rgba::from(style.palette.hover_fill);
         let mixed_rgba = base_rgba * (1.0 - animation_factor) + hover_rgba * animation_factor;
         Color32::from(mixed_rgba)
     };

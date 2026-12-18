@@ -120,12 +120,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let r = button::render(
-                        ui,
-                        "Save",
-                        button::Style::new_solid_md(&theme),
-                        Default::default(),
-                    );
+                    let r = ui.add(button::Button::new("Save"));
                     render(
                         &r,
                         |_| shown = true,
