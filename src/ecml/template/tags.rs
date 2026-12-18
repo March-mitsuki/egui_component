@@ -63,9 +63,35 @@ impl<'r> Compiler<'r> {
                         "<choice> needs value, the String the model takes when it is chosen",
                     ));
                 };
+                let icon = self.icon(&e, "icon", true)?;
+                // An icon-only choice must always be named, so its label cannot be none;
+                // a choice with text is named by its text.
+                let icon_only = icon.is_some() && e.text.trim().is_empty();
+                let aria_label = self.text_attr(&e, "aria_label", false)?;
+                if icon_only && aria_label.is_none() {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "a choice with only an icon needs aria_label, so screen readers can name it",
+                    ));
+                }
+                if !icon_only && aria_label.is_some() {
+                    let attr = if e.attrs.contains_key("aria_label") {
+                        "aria_label"
+                    } else {
+                        ":aria_label"
+                    };
+                    return Err(self.error(
+                        &e,
+                        attr,
+                        "aria_label names a choice that shows only an icon; a choice with text is named by its text",
+                    ));
+                }
                 Kind::Choice {
                     value,
                     label: self.text(&e, "", e.text.trim())?,
+                    icon,
+                    aria_label,
                 }
             }
             "select" => {
@@ -390,6 +416,20 @@ impl<'r> Compiler<'r> {
                 Kind::SegmentedControl {
                     model,
                     choices,
+                    color: self.optional(&e, "color", &|l| self.scale(l))?,
+                    animation: self.optional(
+                        &e,
+                        "animation",
+                        &words(
+                            "animation",
+                            &[
+                                ("smooth", Some(crate::animation::Spring::SMOOTH)),
+                                ("snappy", Some(crate::animation::Spring::SNAPPY)),
+                                ("bouncy", Some(crate::animation::Spring::BOUNCY)),
+                                ("none", None),
+                            ],
+                        ),
+                    )?,
                     disabled: self.flag(&e, "disabled")?,
                     file: self.file(),
                     line: at.line,

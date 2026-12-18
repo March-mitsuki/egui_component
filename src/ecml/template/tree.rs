@@ -218,7 +218,21 @@ impl<'r> Compiler<'r> {
                     ),
                 ));
             }
-            Some(_) => {
+            Some(owner) => {
+                if owner == "select"
+                    && e.tag == "choice"
+                    && let Some(attr) = ["icon", ":icon", "aria_label", ":aria_label"]
+                        .into_iter()
+                        .find(|a| e.attrs.contains_key(*a))
+                {
+                    return Err(self.error(
+                        &e,
+                        attr,
+                        format!(
+                            "<choice> in <select> takes no {attr}; select's choices show text only"
+                        ),
+                    ));
+                }
                 if let Some(attr) = ["id", "visible", ":visible"]
                     .into_iter()
                     .find(|a| e.attrs.contains_key(*a))
@@ -279,8 +293,8 @@ impl<'r> Compiler<'r> {
             "link" => &["href", ":href", "open", ":open", "variant", ":variant", "size", ":size", "color", ":color", "icon_right", ":icon_right", "aria_label", ":aria_label", "@click"],
             "avatar" => &["name", ":name", "url", ":url", "size", ":size", "@click"],
             "progress" => &["value", ":value", "width", ":width", "height", ":height", "aria_label", ":aria_label"],
-            "segmented_control" => &["disabled", ":disabled", "e-model"],
-            "choice" => &["value", ":value"],
+            "segmented_control" => &["color", ":color", "animation", ":animation", "disabled", ":disabled", "e-model"],
+            "choice" => &["value", ":value", "icon", ":icon", "aria_label", ":aria_label"],
             "select" => &[
                 "e-model", "size", ":size", "color", ":color", "width", ":width",
                 "popup_max_height", ":popup_max_height", "placeholder", ":placeholder",

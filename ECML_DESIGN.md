@@ -1350,6 +1350,15 @@ View::<State>::builder()
   first choice, as in Rust. The model is written only when a choice is activated.
 - Rust enums are mapped in the binding's getter and setter; ECML has no enum
   values.
+- A choice may carry `:icon`, an icon binding or `cond ? a : b`, which maps to
+  `Choice::icon`: the icon is drawn before the text. With an icon and no text
+  it maps to `Choice::icon_only`, a square, and must carry `aria_label`, its
+  name for screen readers; when the icon is `none` in a pass, the label is
+  shown as text. A choice with text is named by its text and takes no
+  `aria_label`. Icon, icon-and-text and text choices mix in one group.
+- `color` takes the indicator's color scale (`Style::new_color`; default
+  primary), and `animation` sets `Style::animation`: `smooth`, `snappy` (the
+  default), `bouncy` or `none`. Both also take a colon expression.
 
 ## Choices
 
@@ -1369,7 +1378,8 @@ segmented_control and select share these rules for their choices:
   `value` is the String written to the model when it is chosen: a constant (with
   interpolation), or with `:value` a String binding or `cond ? 'a' : 'b'`. Its
   text content, with interpolation, is the label. A `<choice>` holds only text
-  and takes no `id` or `visible`.
+  and takes no `id` or `visible`. Only a segmented_control's choices take
+  `:icon` and `aria_label`; see Segmented control.
 - A `<choice>` may carry `e-for`, `e-if`, `e-else-if` and `e-else`, as Vue's
   `<option v-for>`: `e-for` repeats the `<choice>` itself, and the alias is
   available in its attributes and text. As on any element, `e-for` and a

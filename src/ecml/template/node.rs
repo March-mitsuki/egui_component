@@ -194,6 +194,7 @@ pub(in crate::ecml) enum StyleExpr {
     I8(Expr<Num<i8>>),
     Color(Expr<ThemeColor>),
     Align(Expr<egui::Align>),
+    FontWeight(Expr<FontWeight>),
 }
 /// Written `Style` fields: the field's index in its tag's schema, in application order.
 pub(in crate::ecml) type StyleSets = Vec<(usize, StyleExpr)>;
@@ -341,6 +342,11 @@ pub(in crate::ecml) enum Kind {
         model: Ref,
         /// `Choice` nodes, possibly inside loops, conditionals and templates.
         choices: Vec<Node>,
+        /// The indicator's color scale; primary when unset.
+        color: Option<Expr<ThemeScale>>,
+        /// How the indicator slides: a spring preset, or `None` to move at once. Unset
+        /// keeps the style's default.
+        animation: Option<Expr<Option<crate::animation::Spring>>>,
         disabled: BoolExpr,
         /// Where the element is written, for duplicate values found when drawing.
         file: Rc<str>,
@@ -348,10 +354,13 @@ pub(in crate::ecml) enum Kind {
         column: usize,
     },
     /// One option of a segmented_control or select: the String the model takes, and the
-    /// label. Only drawn by its container.
+    /// label. Only drawn by its container. In a segmented_control, `icon` shows before the
+    /// label, or alone when the label is empty, and `aria_label` names an icon-only choice.
     Choice {
         value: TextExpr,
         label: Vec<TextPart>,
+        icon: Option<OptIcon>,
+        aria_label: Option<OptText>,
     },
     /// A dropdown, like the Rust `select` component, writing the chosen choice's value to
     /// a String or `Option<String>` model.

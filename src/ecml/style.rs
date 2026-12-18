@@ -15,6 +15,7 @@ use crate::components::{
     avatar, badge, button, card, checkbox, dialog, drawer, field, icon_button, progress,
     scroll_area, segmented_control, select, slider, switch, text_edit,
 };
+use crate::font::weight::FontWeight;
 use crate::theme::{BadgePalette, ButtonPalette, InputPalette};
 
 /// The value type of a field, which decides how its attribute is written.
@@ -30,6 +31,8 @@ pub(super) enum Ty {
     Color,
     /// `egui::Align`: `min`, `center` or `max`.
     Align,
+    /// A `FontWeight`, by name: `regular`, `medium`, `bold` and the others.
+    FontWeight,
 }
 
 /// A field's value this pass.
@@ -40,6 +43,7 @@ pub(super) enum Value {
     I8(i8),
     Color(Color32),
     Align(Align),
+    FontWeight(FontWeight),
 }
 impl Value {
     fn f32(self) -> f32 {
@@ -69,6 +73,12 @@ impl Value {
     fn align(self) -> Align {
         match self {
             Self::Align(v) => v,
+            _ => unreachable!("checked when loading"),
+        }
+    }
+    fn font_weight(self) -> FontWeight {
+        match self {
+            Self::FontWeight(v) => v,
             _ => unreachable!("checked when loading"),
         }
     }
@@ -154,6 +164,9 @@ impl<S: 'static> Schema<S> {
     }
     fn align(self, name: &str, get: fn(&mut S) -> &mut Align) -> Self {
         self.push(name, Ty::Align, move |s, v| *get(s) = v.align())
+    }
+    fn font_weight(self, name: &str, get: fn(&mut S) -> &mut FontWeight) -> Self {
+        self.push(name, Ty::FontWeight, move |s, v| *get(s) = v.font_weight())
     }
     /// Every field of `inner`, under `prefix`, on the value `get` reaches.
     fn nested<T: 'static>(
@@ -246,6 +259,7 @@ pub(super) static BUTTON: LazyLock<Schema<button::Style>> = LazyLock::new(|| {
         .length("height", |s| &mut s.height)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
         .length("text_size", |s| &mut s.text_size)
+        .font_weight("font_weight", |s| &mut s.font_weight)
         .length("icon_size", |s| &mut s.icon_size)
         .length("gap", |s| &mut s.gap)
         .align("content_align", |s| &mut s.content_align)
@@ -262,6 +276,7 @@ pub(super) static BADGE: LazyLock<Schema<badge::Style>> = LazyLock::new(|| {
         .length("height", |s| &mut s.height)
         .length("padding_x", |s| &mut s.padding_x)
         .length("text_size", |s| &mut s.text_size)
+        .font_weight("font_weight", |s| &mut s.font_weight)
         .length("icon_size", |s| &mut s.icon_size)
         .length("gap", |s| &mut s.gap)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)

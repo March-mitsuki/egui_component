@@ -6,13 +6,12 @@
         <choice value="completed">Completed {{ done }}</choice>
     </segmented_control>
     <text size="sm" color="$theme.colors.fg.subtle">filter = {{ filter }}</text>
-    <!-- A frame draws a track around the group. -->
-    <frame fill="$theme.colors.bg.subtle" stroke.width="1.0" stroke.color="$theme.colors.gray.l2"
-           corner_radius="8" inner_margin="3">
-        <segmented_control e-model="filter" :disabled="!enabled">
-            <choice value="all">All</choice>
-            <choice value="active">Active</choice>
-            <choice value="completed">Completed</choice>
-        </segmented_control>
-    </frame>
+    <!-- :icon shows an icon before the text. A choice with an icon and no text shows
+         the icon alone and is named by aria_label. The kinds mix in one group. -->
+    <segmented_control e-model="filter" color="$theme.colors.green" animation="bouncy"
+                       :disabled="!enabled">
+        <choice value="all" :icon="list_checks">All</choice>
+        <choice value="active" :icon="circle" aria_label="Active" />
+        <choice value="completed" :icon="circle_check" aria_label="Completed" />
+    </segmented_control>
 </layout>

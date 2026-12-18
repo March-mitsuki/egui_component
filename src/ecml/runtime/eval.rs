@@ -16,6 +16,17 @@ use std::{
     rc::Rc,
 };
 
+/// One choice of a segmented_control or select, evaluated this pass.
+pub(super) struct ChoiceItem {
+    /// The String the model takes when it is chosen.
+    pub value: String,
+    /// The text shown, or that names an icon-only choice.
+    pub label: String,
+    /// Shown before the label, or alone when `icon_only`.
+    pub icon: Option<egui::ImageSource<'static>>,
+    pub icon_only: bool,
+}
+
 pub(super) enum Event<S> {
     Root(usize),
     Row {
@@ -295,6 +306,9 @@ impl<S: 'static> Runtime<'_, S> {
                     style::Value::Color(self.value(access, color).get(theme))
                 }
                 StyleExpr::Align(align) => style::Value::Align(self.value(access, align)),
+                StyleExpr::FontWeight(weight) => {
+                    style::Value::FontWeight(self.value(access, weight))
+                }
             };
             schema.fields[*index].set(&mut base, value);
         }
@@ -498,7 +512,7 @@ impl<S: 'static> Runtime<'_, S> {
         access: &Access<'_, S>,
         nodes: &[Node],
         at: (&Rc<str>, usize, usize),
-    ) -> Vec<(String, String)> {
+    ) -> Vec<ChoiceItem> {
         let mut out = vec![];
         let mut duplicate = None;
         self.collect_choices(access, nodes, &mut out, &mut duplicate);
@@ -520,17 +534,39 @@ impl<S: 'static> Runtime<'_, S> {
         &self,
         access: &Access<'_, S>,
         nodes: &[Node],
-        out: &mut Vec<(String, String)>,
+        out: &mut Vec<ChoiceItem>,
         duplicate: &mut Option<String>,
     ) {
         for node in nodes {
             match &node.kind {
-                Kind::Choice { value, label } => {
+                Kind::Choice {
+                    value,
+                    label,
+                    icon,
+                    aria_label,
+                } => {
                     let value = self.text_expr(access, value);
-                    if out.iter().any(|(v, _)| *v == value) {
+                    if out.iter().any(|c| c.value == value) {
                         duplicate.get_or_insert(value);
                     } else {
-                        out.push((value, self.text(access, label)));
+                        let text = self.text(access, label);
+                        let icon = icon.as_ref().and_then(|i| self.optional_icon(access, i));
+                        // With no text the choice shows its icon alone, named by its
+                        // aria_label; when the icon is none this pass, it shows that
+                        // label as text instead.
+                        let icon_only = text.is_empty() && icon.is_some();
+                        let label = if text.is_empty() {
+                            self.optional_text(access, aria_label.as_ref())
+                                .unwrap_or_default()
+                        } else {
+                            text
+                        };
+                        out.push(ChoiceItem {
+                            value,
+                            label,
+                            icon,
+                            icon_only,
+                        });
                     }
                 }
                 Kind::Fragment { children } => {

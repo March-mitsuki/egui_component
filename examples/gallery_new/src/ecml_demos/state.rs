@@ -161,6 +161,10 @@ pub fn builder() -> ecml::Builder<State> {
         .bind("sun", |_| egui_component::icon::lucide::SUN)
         .bind("moon", |_| egui_component::icon::lucide::MOON)
         .bind("list_checks", |_| egui_component::icon::lucide::LIST_CHECKS)
+        .bind("circle", |_| egui_component::icon::lucide::CIRCLE)
+        .bind("circle_check", |_| {
+            egui_component::icon::lucide::CIRCLE_CHECK
+        })
         .bind("external_link", |_| {
             egui_component::icon::lucide::EXTERNAL_LINK
         })

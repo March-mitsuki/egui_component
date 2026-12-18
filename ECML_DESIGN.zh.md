@@ -669,6 +669,8 @@ View::<State>::builder()
 - `e-model` 接受 `String` model。每个选项对应 `segmented_control::render` 的 `choices` 参数中的一项；选项的写法见“选项（choice）”。绘制时按位置区分选项。
 - model 与所有 value 都不匹配时没有选项被选中；此时分组的 Tab 停靠点是第一个选项，与 Rust 相同。只有选项被激活时才会写入 model。
 - Rust 枚举在 binding 的 getter 和 setter 里转换；ECML 没有枚举值。
+- 选项可以写 `:icon`（图标 binding 或 `cond ? a : b`），对应 `Choice::icon`：图标画在文字前面。有图标而没有文字时对应 `Choice::icon_only`，是一个正方形，必须写 `aria_label` 作为读屏器读的名字；某一帧图标为 `none` 时，把这个标签当作文字显示。有文字的选项以文字为名，不接受 `aria_label`。纯图标、图标加文字和纯文字的选项可以放在同一组里。
+- `color` 设置指示块的色阶（`Style::new_color`，默认 primary），`animation` 设置 `Style::animation`：`smooth`、`snappy`（默认）、`bouncy` 或 `none`。两者都可以加冒号写表达式。
 
 ## 选项（choice）
 
@@ -684,7 +686,7 @@ View::<State>::builder()
 
 segmented_control 和 select 的选项使用同一套规则：
 
-- `<choice>` 不是组件，只能写在 segmented_control 或 select 中。`value` 是选中它时写入 model 的 String，可以是常量（支持插值），也可以用 `:value` 写 String binding 或 `cond ? 'a' : 'b'`；元素内的文字（支持插值）是标签。`<choice>` 只能包含文字，不接受 `id` 和 `visible`。
+- `<choice>` 不是组件，只能写在 segmented_control 或 select 中。`value` 是选中它时写入 model 的 String，可以是常量（支持插值），也可以用 `:value` 写 String binding 或 `cond ? 'a' : 'b'`；元素内的文字（支持插值）是标签。`<choice>` 只能包含文字，不接受 `id` 和 `visible`。只有 segmented_control 的选项接受 `:icon` 和 `aria_label`，见“Segmented control”。
 - `<choice>` 可以写 `e-for`、`e-if`、`e-else-if` 和 `e-else`，与 Vue 的 `<option v-for>` 相同：`e-for` 重复 `<choice>` 自身，别名在它的属性和文字中可用。与其他元素一样，`e-for` 和条件指令不能写在同一个元素上；需要按行筛选时，在 Rust 的列表读取函数中过滤，或用外层的 `<template e-for>` 包住带 `e-if` 的 `<choice>`。
 - 容器中只能包含 `<choice>`，以及只包含 `<choice>` 的 `<template>`（可以嵌套）。这里的 `<template>` 只用于分组和指令，不接受 `id` 和 `visible`。容器至少要写一个 `<choice>` 元素，但运行时可以没有选项（例如列表为空）。
 - 同一层中无条件的常量 value 重复会在加载时报错。其他重复（来自循环、binding 或条件分支）只能在运行时发现：只保留第一个，其余跳过，并通过错误窗口和 `last_error()` 报告，规则与列表的重复 key 相同。

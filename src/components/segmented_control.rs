@@ -101,42 +101,77 @@ impl Style {
         self
     }
 }
-/// A single-select group, like a WAI-ARIA radio group: the group is one Tab
-/// stop (the selected choice, or the first if none is selected), and the arrow
-/// keys move the selection, wrapping at the ends. Returns a changed response
-/// when a different choice is activated.
-pub fn render<T: Copy + PartialEq>(
+/// One option of a segmented control: the value choosing it writes, and what it shows.
+///
+/// Every choice has a label. A text choice shows it, a choice with [`Choice::icon`]
+/// shows an icon before it, and an [`Choice::icon_only`] choice shows the icon alone,
+/// as a square, and gives screen readers the label. The three may be mixed in one
+/// group. A `(value, label)` pair converts into a text choice.
+#[derive(Clone)]
+pub struct Choice<'a, T> {
+    value: T,
+    label: &'a str,
+    icon: Option<egui::ImageSource<'static>>,
+    icon_only: bool,
+}
+impl<'a, T> Choice<'a, T> {
+    /// A choice that shows `label`.
+    pub fn new(value: T, label: &'a str) -> Self {
+        Self {
+            value,
+            label,
+            icon: None,
+            icon_only: false,
+        }
+    }
+    /// A square choice that shows `icon` alone; screen readers announce it by `label`.
+    pub fn icon_only(value: T, icon: egui::ImageSource<'static>, label: &'a str) -> Self {
+        Self {
+            value,
+            label,
+            icon: Some(icon),
+            icon_only: true,
+        }
+    }
+    /// Shows `icon` before the label. On an [`Choice::icon_only`] choice it replaces
+    /// the icon.
+    pub fn icon(mut self, icon: egui::ImageSource<'static>) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+}
+impl<'a, T> From<(T, &'a str)> for Choice<'a, T> {
+    fn from((value, label): (T, &'a str)) -> Self {
+        Self::new(value, label)
+    }
+}
+/// A single-select group, like a WAI-ARIA radio group: the group is one Tab stop (the
+/// selected choice, or the first if none is selected), and the arrow keys move the
+/// selection, wrapping at the ends. Returns a changed response when a different choice
+/// is activated.
+///
+/// `choices` are [`Choice`]s, or `(value, label)` pairs for text alone:
+///
+/// ```ignore
+/// segmented_control::render(ui, &mut view, &[
+///     Choice::new(View::Home, "Home").icon(lucide::HOUSE),
+///     Choice::icon_only(View::Grid, lucide::LAYOUT_GRID, "Grid view"),
+///     Choice::new(View::List, "List"),
+/// ], style, options);
+/// segmented_control::render(ui, &mut range, &[(Range::Day, "Day"), (Range::Week, "Week")], style, options);
+/// ```
+///
+/// Icons take the selected text color where the indicator is, as text does.
+pub fn render<'a, T: Copy + PartialEq + 'a, C: Clone + Into<Choice<'a, T>>>(
     ui: &mut egui::Ui,
     value: &mut T,
-    choices: &[(T, &str)],
+    choices: &[C],
     style: Style,
     options: Options,
 ) -> egui::Response {
-    let choices: Vec<_> = choices
-        .iter()
-        .map(|(choice, label)| (*choice, *label, None))
-        .collect();
+    let choices: Vec<Choice<'a, T>> = choices.iter().cloned().map(Into::into).collect();
     group(ui, value, &choices, style, options)
 }
-
-/// Like [`render`], with an icon for each choice in place of its text: square choices
-/// that show `icon`, which screen readers announce by `label`. The icon takes the
-/// selected text color where the indicator is, as text does.
-pub fn render_icons<T: Copy + PartialEq>(
-    ui: &mut egui::Ui,
-    value: &mut T,
-    choices: &[(T, egui::ImageSource<'static>, &str)],
-    style: Style,
-    options: Options,
-) -> egui::Response {
-    let choices: Vec<_> = choices
-        .iter()
-        .map(|(choice, icon, label)| (*choice, *label, Some(icon.clone())))
-        .collect();
-    group(ui, value, &choices, style, options)
-}
-
-type Choice<'a, T> = (T, &'a str, Option<egui::ImageSource<'static>>);
 
 fn group<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
@@ -148,7 +183,7 @@ fn group<T: Copy + PartialEq>(
     let mut changed = false;
     let tab_index = choices
         .iter()
-        .position(|(choice, _, _)| *choice == *value)
+        .position(|choice| choice.value == *value)
         .unwrap_or(0);
     let group = ui
         .add_enabled_ui(!options.disabled, |ui| {
@@ -169,8 +204,9 @@ fn group<T: Copy + PartialEq>(
                 // indicator is.
                 let layer = ui.layer_id();
                 let mut painted = Vec::with_capacity(choices.len());
-                for (index, (choice, label, icon)) in choices.iter().enumerate() {
-                    let selected = *value == *choice;
+                for (index, choice) in choices.iter().enumerate() {
+                    let label = choice.label;
+                    let selected = *value == choice.value;
                     let mut button_style = if selected {
                         // The indicator draws the background and border, and the text
                         // takes the selected color where the indicator is, below.
@@ -192,14 +228,15 @@ fn group<T: Copy + PartialEq>(
                     let start = ui
                         .ctx()
                         .graphics(|g| g.get(layer).map_or(0, |list| list.next_idx().0));
-                    // An icon choice is a square that shows the icon alone.
-                    let text = match icon {
-                        Some(icon) => {
-                            button_style.width = Some(button_style.height);
-                            button_style.icon_left = button::ButtonIcon::Some(icon.clone());
-                            ""
-                        }
-                        None => label,
+                    if let Some(icon) = &choice.icon {
+                        button_style.icon_left = button::ButtonIcon::Some(icon.clone());
+                    }
+                    // An icon-only choice is a square that shows the icon alone.
+                    let text = if choice.icon_only {
+                        button_style.width = Some(button_style.height);
+                        ""
+                    } else {
+                        label
                     };
                     let response = button::render_inner(
                         ui,
@@ -217,7 +254,7 @@ fn group<T: Copy + PartialEq>(
                             egui::Role::RadioButton,
                             ui.is_enabled(),
                             selected,
-                            *label,
+                            label,
                         )
                     });
                     ids.push(response.id);
@@ -366,9 +403,9 @@ fn group<T: Copy + PartialEq>(
                     ui.ctx().request_repaint();
                 }
                 if let Some(index) = target
-                    && *value != choices[index].0
+                    && *value != choices[index].value
                 {
-                    *value = choices[index].0;
+                    *value = choices[index].value;
                     changed = true;
                 }
             };
@@ -874,10 +911,13 @@ mod tests {
         let mut shapes = Vec::new();
         for _ in 0..3 {
             let mut output = ctx.run_ui(RawInput::default(), |ui| {
-                rect = render_icons(
+                rect = render(
                     ui,
                     &mut 1,
-                    &[(0, icon.clone(), "List"), (1, icon.clone(), "Grid")],
+                    &[
+                        Choice::icon_only(0, icon.clone(), "List"),
+                        Choice::icon_only(1, icon.clone(), "Grid"),
+                    ],
                     style.clone(),
                     Default::default(),
                 )
@@ -906,5 +946,86 @@ mod tests {
                 .any(|(clip, fill)| *fill == selected_color && clip.left() > rect.center().x),
             "{tinted:?}"
         );
+    }
+
+    #[test]
+    fn icon_text_and_icon_only_choices_mix_in_one_group() {
+        let ctx = egui::Context::default();
+        egui_extras::install_image_loaders(&ctx);
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light;
+        let style = Style::new(&theme).animation(None);
+        let icon = egui::include_image!("../../assets/icons/close.svg");
+        let choices = [
+            Choice::new(0, "Home").icon(icon.clone()),
+            Choice::icon_only(1, icon.clone(), "Grid view"),
+            Choice::new(2, "List"),
+        ];
+        let mut shapes = Vec::new();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(RawInput::default(), |ui| {
+                render(ui, &mut 2, &choices, style.clone(), Default::default());
+            });
+            output.textures_delta.clear();
+            shapes = output.shapes;
+        }
+        let text = |label: &str| {
+            shapes.iter().find_map(|c| match &c.shape {
+                egui::Shape::Text(t) if t.galley.text() == label => Some(t.visual_bounding_rect()),
+                _ => None,
+            })
+        };
+        // Home and List show their labels; the icon-only choice shows none.
+        let home = text("Home").expect("Home shows its label");
+        let list = text("List").expect("List shows its label");
+        assert!(text("Grid view").is_none());
+        let icons: Vec<egui::Rect> = shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Rect(r) if r.brush.is_some() => Some(r.rect),
+                _ => None,
+            })
+            .collect();
+        // Home's icon sits just before its text, and the icon-only choice's between
+        // Home and List.
+        assert_eq!(icons.len(), 2, "{icons:?}");
+        assert!(icons[0].right() <= home.left() && home.left() - icons[0].right() < 12.0);
+        assert!(icons[1].left() > home.right() && icons[1].right() < list.left());
+    }
+
+    #[test]
+    fn an_icon_only_choice_is_named_by_its_label() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        egui_extras::install_image_loaders(&ctx);
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light;
+        let icon = egui::include_image!("../../assets/icons/close.svg");
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            render(
+                ui,
+                &mut 0,
+                &[
+                    Choice::new(0, "Home").icon(icon.clone()),
+                    Choice::icon_only(1, icon.clone(), "Grid view"),
+                ],
+                Style::new(&theme),
+                Default::default(),
+            );
+        });
+        output.textures_delta.clear();
+        let update = output
+            .platform_output
+            .accesskit_update
+            .expect("accesskit is on");
+        let names: Vec<String> = update
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == egui::accesskit::Role::RadioButton)
+            .filter_map(|(_, node)| node.label().map(str::to_owned))
+            .collect();
+        assert_eq!(names, ["Home", "Grid view"]);
     }
 }

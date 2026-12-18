@@ -347,12 +347,20 @@ impl Player {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let style = segmented_control::Style::new(theme);
                 if features.icons {
-                    segmented_control::render_icons(
+                    segmented_control::render(
                         ui,
                         &mut self.page,
                         &[
-                            (Page::Notes, lucide::LIBRARY, "Track notes"),
-                            (Page::Player, lucide::DISC_3, "Player"),
+                            segmented_control::Choice::icon_only(
+                                Page::Notes,
+                                lucide::LIBRARY,
+                                "Track notes",
+                            ),
+                            segmented_control::Choice::icon_only(
+                                Page::Player,
+                                lucide::DISC_3,
+                                "Player",
+                            ),
                         ],
                         style,
                         Default::default(),

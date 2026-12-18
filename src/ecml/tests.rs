@@ -3512,6 +3512,97 @@ fn segmented_control_writes_the_chosen_value_to_a_string_model() {
 }
 
 #[test]
+fn segmented_control_choices_mix_icons_and_text() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    egui_extras::install_image_loaders(&ctx);
+    let mut v = board_view(
+        r#"<segmented_control id="view" e-model="filter" color="$theme.colors.red"
+                animation="none" selected.font_weight="bold">
+            <choice value="all" :icon="on">All</choice>
+            <choice value="active" :icon="off" aria_label="Active only" />
+            <choice value="completed">Done</choice>
+        </segmented_control>"#,
+    )
+    .unwrap();
+    let mut state = Board {
+        filter: "all".into(),
+        ..Default::default()
+    };
+    let mut out = output(&ctx, &mut v, &mut state, vec![]);
+    for _ in 0..2 {
+        out = output(&ctx, &mut v, &mut state, vec![]);
+    }
+    assert!(v.last_error().is_none(), "{:?}", v.last_error());
+    let mut radios: Vec<_> = access_nodes(&out)
+        .into_iter()
+        .filter(|n| n.role() == Role::RadioButton)
+        .collect();
+    radios.sort_by(|a, b| {
+        let x = |n: &egui::accesskit::Node| n.bounds().map_or(0.0, |b| b.x0);
+        x(a).total_cmp(&x(b))
+    });
+    let names: Vec<_> = radios
+        .iter()
+        .map(|n| n.label().unwrap_or_default())
+        .collect();
+    assert_eq!(names, ["All", "Active only", "Done"]);
+    // The icon-only choice is a square; the others are as wide as what they show.
+    let size = |n: &egui::accesskit::Node| {
+        let b = n.bounds().expect("choices have bounds");
+        (b.x1 - b.x0, b.y1 - b.y0)
+    };
+    let (width, height) = size(&radios[1]);
+    assert!((width - height).abs() < 0.5, "{width} x {height}");
+    assert!(size(&radios[0]).0 > width);
+}
+
+#[test]
+fn choice_icon_and_segmented_control_attribute_errors() {
+    for (source, message) in [
+        (
+            r#"<segmented_control e-model="filter"><choice value="a" :icon="on" /></segmented_control>"#,
+            "needs aria_label",
+        ),
+        (
+            r#"<segmented_control e-model="filter"><choice value="a" aria_label="A">A</choice></segmented_control>"#,
+            "named by its text",
+        ),
+        (
+            r#"<segmented_control e-model="filter"><choice value="a" icon="on">A</choice></segmented_control>"#,
+            "is not an icon",
+        ),
+        (
+            r#"<select e-model="filter"><choice value="a" :icon="on">A</choice></select>"#,
+            "takes no :icon",
+        ),
+        (
+            r#"<segmented_control e-model="filter" animation="slow"><choice value="a">A</choice></segmented_control>"#,
+            "must be one of",
+        ),
+        (
+            r#"<button font_weight="heavy">Save</button>"#,
+            "must be one of",
+        ),
+    ] {
+        let error = board_view(source)
+            .err()
+            .unwrap_or_else(|| panic!("{source} loads"));
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 1, "{source}");
+    }
+    // The animation presets, and a font weight on buttons and badges, load.
+    for source in [
+        r#"<segmented_control e-model="filter" :animation="dark ? 'bouncy' : 'smooth'"><choice value="a">A</choice></segmented_control>"#,
+        r#"<segmented_control e-model="filter" animation="snappy" unselected.font_weight="regular"><choice value="a">A</choice></segmented_control>"#,
+        r#"<layout><button font_weight="semi_bold">Save</button><badge font_weight="bold">New</badge></layout>"#,
+    ] {
+        board_view(source).unwrap_or_else(|e| panic!("{source}: {e}"));
+    }
+}
+
+#[test]
 fn icons_take_style_fields_and_an_optional_name() {
     use egui::accesskit::Role;
     let ctx = egui::Context::default();

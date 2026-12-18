@@ -11,6 +11,7 @@
 - `ecml::Value` 新增 `U64(u64)` 和 `Enum(&'static EnumInfo, usize)`，`ecml::ValueKind` 新增 `U64` 和 `Enum(&'static EnumInfo)`，两者现在都是 `#[non_exhaustive]`，以后再加值类型就不算破坏性变更。对它们的 `match` 需要加上 `_` 分支。
 - `button::Style` 新增 `font_weight: FontWeight`（默认 `FontWeight::Medium`），`slider::Style` 新增 `thumb_stroke: egui::Stroke`，`segmented_control::Style` 新增 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding`、`gap` 和 `animation`，`navigation::Style` 新增 `selected_hover_background: Color32`（当前项在指针下时的背景）。写全字段的结构体字面量需要补上这些字段，或使用 `..Style::new(theme)`；穷尽解构模式需要列出它们或使用 `..`。
 - `button::Options` 新增 `spinner_side: Side`（默认 `Side::Start`）。写全字段的结构体字面量需要补上它，或使用 `..Default::default()`；使用 `Options::default()` 和构造方法的代码不受影响。
+- `segmented_control::render` 的选项参数从 `&[(T, &str)]` 改为 `choices: &[C]`，`C` 是任何 `Clone + Into<segmented_control::Choice>` 的类型。`(value, label)` 元组会转成纯文字的 `Choice`，所以传元组切片或数组的调用（如 `&[(Range::Day, "Day")]`）不用改；推断不出元素类型的调用（如传空的 `&[]`）需要写上类型标注。
 - `egui_component_router::Location` 新增 `hash: Option<String>`，即 URL 的片段。完整写出字段的结构体字面量需要补上它，或用 `..router.location()`；`Location::new` 不用改，创建时不带片段。
 
 ### 新功能
@@ -26,7 +27,7 @@
 - 新增 `badge` 组件：`badge::render(ui, text, style, options)` 绘制一个小巧的圆角标签，用于状态或版本号等，读屏器把它读作文字。`badge::Style::new(theme, color, BadgeVariant, icon_left, icon_right)` 接受 `BadgeVariant::Solid`、`Surface` 或 `Outline` 和可选的色阶，配色与同变体的按钮一致；`new_solid`、`new_surface`、`new_outline` 及其 `_color` 版本是预设。Badge 只有一个尺寸：高 20 点，文字 12 点、中等字重，圆角为全圆；每个 `Style` 字段（`height`、`padding_x`、`text_size`、`font_weight`、`icon_size`、`gap`、`corner_radius`、`palette`、`icon_left`、`icon_right`）都有同名构造方法可以修改。`badge::Options` 有 `loading`（显示转圈，并向读屏器标记为忙碌）、`spinner_side`、`sense`（默认 `Sense::hover()`；`Sense::click()` 让它成为按钮）和 `aria_label`。
 - `components::Side`（`Start`，默认；或 `End`）表示放在按钮或 badge 的哪一端。`button::Options::spinner_side` 设为 `Side::End` 时，加载中按钮的转圈放在文字后面，构造方法为 `.spinner_side(...)`。
 - `code::render_editable(ui, &mut code, language, style, options)` 就地编辑代码，高亮与 `code::render` 一致，内容改变时重新高亮，使用同一个 `code::Style`。它没有边框和背景，外观随外层容器；代码行不自动换行；Tab 键插入制表符。`code::EditOptions` 设置 `rows`（代码行数不足时显示的行数，默认 1）和 `aria_label`。它是一个文本框，不是编辑器：没有行号、补全和缩进规则。和 `code::render` 一样需要 `code` feature。
-- `segmented_control::render_icons(ui, &mut value, &[(value, icon, label)], style, options)` 是图标版的分段控件：每个选项是只显示图标的正方形，读屏器按它的 label 朗读。选中的图标和文字一样，在指示条覆盖的地方变成选中文字颜色。
+- `segmented_control::Choice` 描述分段控件的一个选项：`Choice::new(value, label)` 显示标签文字，`.icon(icon)` 在文字前加图标，`Choice::icon_only(value, icon, label)` 是只显示图标的正方形，读屏器按 label 朗读。三种可以放在同一组里，例如 `segmented_control::render(ui, &mut tab, &[Choice::new(Tab::Home, "Home").icon(lucide::HOUSE), Choice::icon_only(Tab::Grid, lucide::LAYOUT_GRID, "Grid view")], style, options)`。图标和文字一样，在指示条覆盖的地方变成选中文字颜色。
 - `theme_gen::color_scale(seed, &theme, dark)` 用一个种子色生成色阶，和 `theme_gen::generate` 用 `Options::seed` 生成 `primary` 的方式相同：每一级取种子色的色相和彩度，配上亮色或暗色模式下该级的亮度，并调整 `l5` 到 `l7` 和 `foreground`，使它们与 `theme` 的背景色达到 4.5:1 对比度。把结果赋给任意色阶（比如 `theme.colors.red`），就能在那里使用自己的颜色。
 - `egui_component_router` 会保留 URL 的片段，也就是 `#` 后面的部分。`Router::hash()` 读取它（已解码，不含 `#`）；`Router::set_hash(Some(slug), HistoryMode::Push)` 在当前路由和查询参数上设置片段，效果和点到某一节的链接一样，传 `None` 则去掉。`Router::set_location(location, mode)` 推入或替换完整的位置，`Location::with_hash` 给位置设置片段。浏览器历史会连同片段一起恢复；在 Web 上，启动时以及用户在地址栏改片段时都会读取它。`navigate` 和 `replace` 会清掉片段，和清掉查询参数一样。
 
@@ -86,6 +87,9 @@
 - `ecml::sources!("folder")` 相当于对文件夹中每个 `.ecml` 和 `.md` 文件调用 `ecml::source!`，适合文档站点中各语言的页面：`sources.get("en/getting-started.md")` 返回该文件的 `Source`，不存在时返回 `None`；`sources.paths()` 列出所有这些文件。native debug 构建在取用时从文件夹读取，保存后热重载；release 和 Web 构建会嵌入每个这样的文件，以及它 import 或用 `file=` 展示的文件，每个文件只嵌入一次。
 - `<badge>` 原先是未知标签，现在是元素，对应 Rust 的 `badge` 组件：文字内容是标签文字；`variant`（`solid`、`surface`、`outline`，默认 `solid`）；`color`，一个色阶；`:icon_left` 和 `:icon_right`，与 button 相同；`loading`；`spinner_side`（`start`、`end`）；`aria_label`，只有图标时必填；以及 Style 字段 `height`、`padding_x`、`text_size`、`icon_size`、`gap`、`corner_radius` 和 `palette.*`（`fill`、`text_color`、`stroke`）。
 - `<button>` 接受 `spinner_side`（`start` 或 `end`），原先是未知属性，对应 `button::Options::spinner_side`。不写时转圈仍在开头。
+- `<segmented_control>` 里的 `<choice>` 接受 `:icon`（用 `.bind` 注册的图标，或 `cond ? a : b`）和 `aria_label`，两者原先都是未知属性。图标画在文字前面。有图标但没有文字的选项只显示图标，是一个正方形，必须写 `aria_label` 供读屏器朗读；某一帧图标为 `none` 时，它把这个标签当作文字显示。有文字的选项不接受 `aria_label`，`<select>` 里的 `<choice>` 两者都不接受。
+- `<segmented_control>` 接受 `color`（指示块的色阶，如 `$theme.colors.red`，默认 primary）和 `animation`（指示块滑动的方式：`smooth`、`snappy`（默认）、`bouncy` 或 `none`）。两者原先都是未知属性，也都可以加冒号写表达式。
+- `font_weight` 成为 `<button>` 和 `<badge>` 的样式字段，因此 `<segmented_control>` 也有 `selected.font_weight` 和 `unselected.font_weight`。取值和 `<text>` 的 `font_weight` 一样，如 `medium`、`bold`，原先是未知属性。
 
 ## 0.4.0
 

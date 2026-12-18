@@ -380,6 +380,8 @@ pub(super) fn segmented_control<S: 'static>(
     let Kind::SegmentedControl {
         model,
         choices,
+        color,
+        animation,
         disabled,
         file,
         line,
@@ -395,24 +397,33 @@ pub(super) fn segmented_control<S: 'static>(
     // Choices are told apart by index; a model matching none selects none.
     let mut selected = choices
         .iter()
-        .position(|(value, _)| *value == current)
+        .position(|c| c.value == current)
         .unwrap_or(usize::MAX);
-    let items: Vec<(usize, &str)> = choices
+    let items: Vec<_> = choices
         .iter()
-        .map(|(_, label)| label.as_str())
         .enumerate()
+        .map(|(i, c)| match &c.icon {
+            Some(icon) if c.icon_only => {
+                segmented_control::Choice::icon_only(i, icon.clone(), &c.label)
+            }
+            Some(icon) => segmented_control::Choice::new(i, &c.label).icon(icon.clone()),
+            None => segmented_control::Choice::new(i, &c.label),
+        })
         .collect();
     let options = segmented_control::Options::default().disabled(rt.boolean(access, disabled));
-    let style = rt.style(
-        access,
-        theme,
-        segmented_control::Style::new(theme),
-        &style::SEGMENTED_CONTROL,
-        &node.style,
-    );
+    let mut base = match color {
+        Some(color) => {
+            segmented_control::Style::new_color(theme, *(rt.value(access, color).0)(theme))
+        }
+        None => segmented_control::Style::new(theme),
+    };
+    if let Some(animation) = animation {
+        base = base.animation(rt.value(access, animation));
+    }
+    let style = rt.style(access, theme, base, &style::SEGMENTED_CONTROL, &node.style);
     let response = segmented_control::render(ui, &mut selected, &items, style, options);
     if response.changed()
-        && let Some((value, _)) = choices.get(selected)
+        && let Some(value) = choices.get(selected).map(|c| &c.value)
     {
         rt.write(access, *model, Value::String(value.clone()));
     }
@@ -450,7 +461,7 @@ pub(super) fn select<S: 'static>(
     };
     let selected = choices
         .iter()
-        .position(|(value, _)| Some(value) == current.as_ref());
+        .position(|c| Some(&c.value) == current.as_ref());
     let mut style = select::Style::new(
         theme,
         color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
@@ -472,11 +483,11 @@ pub(super) fn select<S: 'static>(
     }
     // The popup belongs to this element, so selects never share one.
     let id = rt.instance.with(&node.key).with("ecml_select");
-    let label = selected.map_or("", |i| choices[i].1.as_str());
+    let label = selected.map_or("", |i| choices[i].label.as_str());
     let mut chosen = None;
     let item_style = style.clone();
     let response = select::render(ui, id, label, style, options, |ui| {
-        for (i, (_, label)) in choices.iter().enumerate() {
+        for (i, label) in choices.iter().map(|c| &c.label).enumerate() {
             if select::render_item(ui, label, selected == Some(i), &item_style, theme).clicked() {
                 chosen = Some(i);
                 egui::Popup::close_id(ui.ctx(), id);
@@ -486,7 +497,7 @@ pub(super) fn select<S: 'static>(
     if let Some(i) = chosen
         && selected != Some(i)
     {
-        rt.write(access, *model, Value::String(choices[i].0.clone()));
+        rt.write(access, *model, Value::String(choices[i].value.clone()));
     }
     Some(response)
 }
