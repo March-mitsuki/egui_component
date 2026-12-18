@@ -619,11 +619,15 @@ fn attrs(tag: &str, heading: Option<&str>, lookup: &mut Lookup) -> Result<String
     let style = ecml::style_fields(tag);
 
     let mut out = String::new();
+    // A second table on a page, such as `<choice>`'s, has its own heading and leaves
+    // the note on shared attributes to the first.
     match heading {
         Some(heading) => out.push_str(&format!("## {heading}\n\n")),
-        None => out.push_str(&format!("## {}\n\n", lookup.label("attributes"))),
+        None => {
+            out.push_str(&format!("## {}\n\n", lookup.label("attributes")));
+            out.push_str(&format!("{}\n\n", lookup.label("attributes_intro")));
+        }
     }
-    out.push_str(&format!("{}\n\n", lookup.label("attributes_intro")));
     if let Some(intro) = lookup.optional(&section, "intro") {
         out.push_str(&format!("{intro}\n\n"));
     }
