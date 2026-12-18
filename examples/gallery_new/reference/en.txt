@@ -5,6 +5,10 @@
 # An ECML entry is `values | default | description`; an event's is when it fires.
 
 [labels]
+accessibility = Accessibility
+a11y.role = Read as:
+a11y.keyboard = Keyboard:
+a11y.name = Name:
 api = API
 function = Function
 description = Description
@@ -84,6 +88,9 @@ body_indent = Left indent of the body when the guide is shown.
 show_body_guide = Draws a vertical line beside the open body.
 description = Second line of text under the title.
 default_open = Whether an item without `open` starts open.
+a11y.role = Each header is a disclosure button that says whether its body is open, like `aria-expanded`.
+a11y.keyboard = Tab reaches each header; Space or Enter opens or closes it.
+a11y.name = The header's title.
 
 [rust avatar]
 param.render.url = Image URI; loading it needs the matching `egui_extras` loader.
@@ -92,6 +99,9 @@ size = Diameter.
 bg_color = Background behind the letter.
 text_color = Color of the letter.
 sense = `Sense::click()` makes it a button that Tab reaches.
+a11y.role = An image, like `<img alt>`; a button when `sense` takes clicks.
+a11y.keyboard = Takes focus only when `sense` is focusable; then Space or Enter clicks it.
+a11y.name = The `name` argument, which also gives the initials.
 
 [rust badge]
 fn.render = Draws a badge.
@@ -100,6 +110,9 @@ param.render.text = The badge's text.
 loading = Shows a spinner in place of an icon.
 sense = `Sense::click()` makes it a button that Tab reaches.
 aria_label = Screen reader name in place of the text; needed when it shows only an icon.
+a11y.role = Text; a button when `sense` takes clicks. While loading it is marked busy.
+a11y.keyboard = A clickable badge is a Tab stop and Space or Enter clicks it; otherwise it takes no focus.
+a11y.name = Its text, or `aria_label` in its place.
 
 [rust button]
 fn.render = Draws a button.
@@ -109,6 +122,9 @@ width = Fixed width; `None` fits the content.
 content_align = Where the icon and text sit when the button is wider than them.
 state = `Disable` or `Loading`; `None` is clickable.
 aria_label = Screen reader name in place of the text; needed when it shows only an icon.
+a11y.role = A button.
+a11y.keyboard = A Tab stop; Space or Enter clicks it. A disabled button ignores both.
+a11y.name = Its text, or `aria_label` in its place. A button that shows only an icon needs `aria_label`.
 
 [rust calendar]
 fn.render = Draws the calendar.
@@ -148,10 +164,16 @@ selected_text_color = Text color of a picked day.
 range_bg = Background of the days inside a range.
 today_stroke = Border around today.
 border_stroke = Border around the calendar.
+a11y.role = Each day is a button, marked selected when picked and current when it is today, like `aria-selected` and `aria-current="date"`. The month arrows and the month and year pickers are buttons too.
+a11y.keyboard = Tab reaches the focused day. The arrow keys move a day or a week, Home and End go to the ends of the week, Page Up and Page Down change the month, and Space or Enter picks the day.
+a11y.name = A day is read as its full date. The arrows and pickers have English names; `labels` translates them along with the rest.
 
 [rust card]
 param.render.renderer = Draws the card's content.
 frame = The card's frame: padding, fill, border and rounding.
+a11y.role = No role of its own; its contents are read as they are.
+a11y.keyboard = Takes no focus.
+a11y.name = None; put a heading inside when it needs one.
 
 [rust checkbox]
 param.render.checked = The value, flipped when clicked.
@@ -163,6 +185,9 @@ label_style = Style of the label text.
 gap = Space between the box and the label.
 indeterminate = Shows a dash for a partly checked group; a click checks it.
 label = Text beside the box; clicking it toggles the box too.
+a11y.role = A checkbox, checked or not.
+a11y.keyboard = A Tab stop; Space toggles it. Enter does not, so it stays free for submitting a form.
+a11y.name = Its `label`, or `aria_label` in its place. Clicking the label toggles it too.
 
 [rust code]
 param.render.code = The code; a `String` is edited, a `&str` only shown.
@@ -172,6 +197,9 @@ syntax_theme = Highlighting colors; `None` follows the theme's light or dark mod
 selectable = Shown code can be selected and copied.
 rows = Rows an editor shows at least.
 aria_label = Screen reader name of the editor.
+a11y.role = A multiline text input, read-only when the code cannot be edited.
+a11y.keyboard = A Tab stop. While editing, Tab indents instead of moving on, and Escape gives up focus.
+a11y.name = `aria_label`; it has none by default.
 
 [rust color_picker]
 fn.render = Draws the swatch that opens the picker.
@@ -188,6 +216,9 @@ AriaLabels.saturation = Word before the saturation value the plane reads out.
 AriaLabels.brightness = Word before the brightness value the plane reads out.
 AriaLabels.hue = Name of the hue slider.
 AriaLabels.alpha = Name of the alpha slider.
+a11y.role = The swatch is a color well whose value is its hex color. Its popup holds a color plane and hue and alpha sliders, each a slider, and text inputs.
+a11y.keyboard = Space or Enter on the swatch opens the popup. On the plane and the sliders, the arrow keys move 1%, or 10% with Shift. A text input applies its value on Enter or when it loses focus.
+a11y.name = The swatch is read as its hex color; the sliders take their names from `aria_labels`.
 
 [rust date_picker]
 fn.render = Draws the trigger and its calendar popup.
@@ -202,6 +233,9 @@ Options.calendar = Options of the calendar in the popup.
 format_selection = Text the trigger shows for a selection.
 close_on_selection = Closes the popup once a date or a range is picked.
 open_changed = The popup opened or closed this frame.
+a11y.role = The trigger is a combo box whose value is the picked date, and it says it opens a dialog, like `aria-haspopup="dialog"`. The popup is a non-modal dialog that holds a calendar.
+a11y.keyboard = Space or Enter opens it; inside, the calendar's keys apply. Escape or a click outside closes it and keeps what was picked.
+a11y.name = Put it in a `field` so the field's label names it; the calendar inside names its days as `calendar` does.
 
 [rust dialog]
 param.render.id = Keeps its focus and size between frames.
@@ -211,11 +245,17 @@ size = Width and height; a height of `0.0` fits the content.
 close_on_escape = Escape asks it to close.
 close_on_backdrop = A click on the backdrop asks it to close.
 DialogResponse.response = The `Response` of the dialog's area, while it is drawn.
+a11y.role = A modal dialog.
+a11y.keyboard = Focus moves inside when it opens, Tab and Shift+Tab stay inside, and focus goes back to the control that opened it when it closes. Escape asks it to close unless `close_on_escape` is off.
+a11y.name = The title of `modal::render_header` when the header uses it; otherwise `aria_label`.
 
 [rust divider]
 param.render.content = Draws what sits in the middle of the line, such as a label.
 ratio = Length of the line, as a share of the width.
 content_padding = Space either side of the content.
+a11y.role = No role of its own; the content inside is read as it is.
+a11y.keyboard = Takes no focus.
+a11y.name = None.
 
 [rust drawer]
 param.render.id = Keeps its focus and animation between frames.
@@ -227,6 +267,9 @@ animation_duration = Seconds the slide takes; `0.0` turns it off.
 close_on_escape = Escape asks it to close.
 close_on_backdrop = A click on the backdrop asks it to close.
 DrawerResponse.response = The `Response` of the panel, while it is drawn.
+a11y.role = A modal dialog that slides in from a side.
+a11y.keyboard = Focus moves inside when it opens, Tab and Shift+Tab stay inside, and focus goes back to the control that opened it when it closes. Escape asks it to close unless `close_on_escape` is off.
+a11y.name = The title of `modal::render_header` when the header uses it; otherwise `aria_label`.
 
 [rust field]
 param.render.label = The label; it names the control for screen readers.
@@ -234,6 +277,9 @@ param.render.input_content = Draws the control and returns its `Response`.
 direction = Label on the left or above.
 label_width = Width of a label on the left.
 label_style = Style of the label text.
+a11y.role = No role of its own. It ties its label to the control, like `<label for>`.
+a11y.keyboard = The label is not a Tab stop. Clicking it focuses the control, or toggles a checkbox or switch.
+a11y.name = The label's text names the control inside.
 
 [rust icon]
 param.render.icon = The image, such as `lucide::HEART`.
@@ -241,11 +287,17 @@ box_size = Space it takes.
 icon_size = Size of the drawn image.
 color = Tint of the image.
 aria_label = Screen reader name; without it the icon is skipped as decoration.
+a11y.role = An image when it has `aria_label`, or a button when `sense` takes clicks. Without `aria_label` screen readers skip it.
+a11y.keyboard = Takes focus only when `sense` is focusable.
+a11y.name = `aria_label`. Debug builds warn about a clickable icon that has none.
 
 [rust icon_button]
 param.render.icon = The icon, such as `lucide::TRASH`.
 param.render.aria_label = Screen reader name; required, as the button has no text.
 icon_size = Size of the icon.
+a11y.role = A button.
+a11y.keyboard = A Tab stop; Space or Enter clicks it.
+a11y.name = The `aria_label` argument, which it needs because it shows only an icon.
 
 [rust icon_menu_button]
 param.render.icons = The main icon first, then the ones in the menu.
@@ -261,6 +313,9 @@ MenuStyle.frame = The menu's frame.
 menu_handle_aria_label = Screen reader name of the menu handle.
 icon = The icon.
 tooltip = Text shown while it is hovered, and its screen reader name.
+a11y.role = Two buttons: the main action and a menu handle that says whether its menu is open, like `aria-expanded`.
+a11y.keyboard = Each is a Tab stop. On the handle, Space, Enter or an arrow key opens the menu. Inside, the up and down arrows move and wrap, Home and End jump to the ends, Tab closes it, and focus goes back to the handle.
+a11y.name = The main button takes the first icon's tooltip; the handle takes `menu_handle_aria_label`.
 
 [rust link]
 param.render.text = The link's text.
@@ -272,11 +327,17 @@ underline = When to underline the text.
 gap = Space between the text and the icon.
 button = Draws the link as a button with this style.
 open = Where the URL opens; `None` opens nothing, for a link handled in the app.
+a11y.role = A link.
+a11y.keyboard = A Tab stop; Enter follows it.
+a11y.name = Its text, or `aria_label` in its place.
 
 [rust menu_button]
 param.render.id = Keeps whether the menu is open.
 param.render.button_render = Draws the button that opens the menu.
 param.render.menu_render = Draws the menu's content.
+a11y.role = The trigger is your own button, marked open or closed like `aria-expanded`. The menu's items are buttons.
+a11y.keyboard = On the trigger, Space, Enter or an arrow key opens the menu. Inside, the up and down arrows move and wrap, Home and End jump to the ends, Tab closes it, and focus goes back to the trigger.
+a11y.name = The trigger's own name; each item's text.
 
 [rust navigation]
 fn.render = Draws one item.
@@ -292,6 +353,9 @@ hover_background = Background of another item under the pointer.
 selected_hover_background = Background of the current item under the pointer.
 selected_color = Text color of the current item.
 current_kind = How screen readers announce the current item: page, location or step.
+a11y.role = Each item is a link, and the current one is marked like `aria-current`. `group` makes a navigation landmark, like `<nav>`.
+a11y.keyboard = Each item is a Tab stop; Space or Enter follows it.
+a11y.name = An item's text; `group` names its landmark with its `label` argument.
 
 [rust progress]
 param.render.value = From `0.0` to `1.0`; `None` animates an unknown amount.
@@ -299,6 +363,9 @@ width = Width; capped by the space available.
 height = Thickness.
 track_color = Color of the empty track.
 fill_color = Color of the filled part.
+a11y.role = A progress indicator whose value is the percent done; it has no value while indeterminate.
+a11y.keyboard = Takes no focus.
+a11y.name = `aria_label`.
 
 [rust scroll_area]
 fn.render = Draws the scrolled area.
@@ -315,6 +382,9 @@ auto_shrink = Whether each axis shrinks to fit small content.
 scroll_offset = Scrolls to this offset.
 stick_to_bottom = Stays at the bottom as content grows, until the user scrolls up.
 global_style = Leaves the scrollbar style to the context, as `mutate_style` sets it.
+a11y.role = No role of its own; its contents are read as they are.
+a11y.keyboard = Takes no focus itself; moving focus to a control inside scrolls it into view.
+a11y.name = None.
 
 [rust segmented_control]
 param.render.value = The picked value, written when the user picks.
@@ -327,6 +397,9 @@ track_corner_radius = Corner rounding of the track.
 track_padding = Space between the track's edge and the choices.
 gap = Space between two choices.
 animation = How the indicator slides to a new choice; `None` moves it at once.
+a11y.role = A radio group; each choice is a radio button, checked when selected.
+a11y.keyboard = The group is one Tab stop, on the selected choice. The arrow keys move and select, wrapping at the ends.
+a11y.name = Each choice's label, also for a choice that shows only an icon. The group has no name of its own; put it in a `field` to give it one.
 
 [rust select]
 fn.render = Draws the trigger and its popup.
@@ -343,9 +416,15 @@ popup_gap = Space between the trigger and the popup.
 popup_frame = The popup's frame.
 popup_max_height = The popup scrolls past this height.
 popup_close_behavior = When the popup closes.
+a11y.role = A combo box whose value is the selected text. It is marked open or closed, and invalid with `is_invalid`. Its options are list options, the chosen one marked selected.
+a11y.keyboard = Space, Enter or an arrow key opens it and focuses the selected option. Inside, the up and down arrows move and wrap, Home and End jump to the ends, Space or Enter picks, and Tab closes it back to the trigger.
+a11y.name = `aria_label`, or the label of a `field` around it.
 
 [rust separator]
 param.render.ratio = Length of the line, as a share of the space available.
+a11y.role = A drawn line only; screen readers skip it.
+a11y.keyboard = Takes no focus.
+a11y.name = None.
 
 [rust slider]
 param.render.value = The value, written as the user drags.
@@ -358,6 +437,9 @@ fill_color = Color of the filled part.
 thumb_color = Color of the thumb.
 thumb_stroke = Border of the thumb.
 step = Amount an arrow key moves it; dragging is not snapped.
+a11y.role = A slider with its value, its range and its step.
+a11y.keyboard = A Tab stop. The arrow keys move one step, and Home and End go to the ends.
+a11y.name = `aria_label`, or the label of a `field` around it.
 
 [rust switch]
 param.render.on = The value, flipped when clicked.
@@ -366,6 +448,9 @@ width = Width of the track.
 on_bg = Track color while on.
 off_bg = Track color while off.
 knob_color = Color of the knob.
+a11y.role = A switch, on or off.
+a11y.keyboard = A Tab stop; Space toggles it. Enter does not, so it stays free for submitting a form.
+a11y.name = `aria_label`, or the label of a `field` around it.
 
 [rust text]
 param.render.text = The text.
@@ -374,6 +459,9 @@ color = Text color.
 size = Text size.
 selectable = Can be selected and copied.
 sense = Input it reacts to; a click makes it focusable.
+a11y.role = Text, read as it is.
+a11y.keyboard = Takes no focus.
+a11y.name = Its own text.
 
 [rust text_edit]
 fn.render = Draws the field.
@@ -387,6 +475,9 @@ input_type = `Password` hides the text and adds a show button.
 read_only = Can be focused, selected and copied, not edited.
 password_toggle_aria_label = Screen reader name of the show-password button.
 multiline = Rows shown at least; `None` is a single-line field.
+a11y.role = A text input; a multiline input with `multiline`, or a password input. It is marked invalid with `is_invalid`. The password toggle is a button, pressed while the password shows.
+a11y.keyboard = A Tab stop, and the password toggle is the next one. Escape gives up focus.
+a11y.name = `aria_label`, or the label of a `field` around it. The toggle takes `password_toggle_aria_label`.
 
 [rust toast]
 fn.set_position = Where toasts show.
@@ -403,10 +494,16 @@ kind = Info, success, warning or error.
 message = The message.
 created_at = When it was shown.
 duration = How long it stays.
+a11y.role = A live region. Info and success are a status, read when the screen reader is free; warning and error are an alert, read at once.
+a11y.keyboard = Takes no focus itself; buttons inside are Tab stops. Its timer pauses while it holds focus or the pointer.
+a11y.name = Its message.
 
 [rust tooltip]
 param.render.target = The response it is shown for.
 param.render.content = Draws the tooltip's content.
+a11y.role = A popup with no role of its own; it is not tied to its target as a description.
+a11y.keyboard = It shows while its target has keyboard focus as well as on hover. Escape hides it until focus or the pointer leaves.
+a11y.name = None. Give a target that shows only an icon its own name.
 
 [rust virtual_list]
 param.render.id_salt = Keeps the measured rows between frames.
@@ -416,6 +513,9 @@ param.render.row = Draws one row.
 overscan = How far past each edge of the view rows are still drawn.
 estimated_height = Height of a row before it is measured.
 anchor = Keeps what is in view still when rows above it change height.
+a11y.role = No role of its own. Only the rows drawn near the view exist, so a screen reader reaches only those.
+a11y.keyboard = Takes no focus itself.
+a11y.name = None.
 
 [rust window]
 param.render.id = Keeps its position and size between frames.
@@ -438,6 +538,9 @@ init_pos = Where it first shows.
 collapsible = Whether it can be collapsed.
 close_aria_label = Screen reader name of the close button.
 collapse_aria_label = Screen reader name of the collapse button.
+a11y.role = Its header holds a collapse toggle, a disclosure button marked open or closed, and a close button.
+a11y.keyboard = Each header button is a Tab stop; Space or Enter presses it.
+a11y.name = The toggle takes `collapse_aria_label` and the close button `close_aria_label`; the title is content you draw.
 
 [ecml]
 aria_label = text, interpolated | none | Screen reader name; never drawn.

@@ -375,6 +375,14 @@ fn api(module: &Module, lookup: &mut Lookup) -> String {
         out.push_str(&fields_table(&section, options, Some(&defaults), lookup));
         out.push('\n');
     }
+    // What a screen reader hears, which keys it takes, and where its name comes from.
+    out.push_str(&format!("## {}\n\n", lookup.label("accessibility")));
+    for part in ["role", "keyboard", "name"] {
+        let text = lookup.find(&section, &[format!("a11y.{part}")]);
+        let lead = lookup.label(&format!("a11y.{part}"));
+        out.push_str(&format!("- **{lead}** {text}\n"));
+    }
+    out.push('\n');
     out
 }
 

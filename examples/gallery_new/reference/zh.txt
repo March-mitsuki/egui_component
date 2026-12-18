@@ -4,6 +4,10 @@
 # ECML 条目写作 `取值 | 默认值 | 说明`；事件写触发时机。
 
 [labels]
+accessibility = 无障碍
+a11y.role = 读屏器读作：
+a11y.keyboard = 键盘：
+a11y.name = 名称来源：
 api = API
 function = 函数
 description = 说明
@@ -83,6 +87,9 @@ body_indent = 显示引导线时内容的左缩进。
 show_body_guide = 在展开的内容旁画一条竖线。
 description = 标题下的第二行文字。
 default_open = 没有传 `open` 时是否默认展开。
+a11y.role = 每个标题是一个展开按钮，会告诉读屏器内容是否展开，类似 `aria-expanded`。
+a11y.keyboard = Tab 依次停在每个标题上；Space 或 Enter 展开或收起。
+a11y.name = 标题文字。
 
 [rust avatar]
 param.render.url = 图片 URI；加载需要对应的 `egui_extras` 加载器。
@@ -91,6 +98,9 @@ size = 直径。
 bg_color = 字母后面的背景。
 text_color = 字母的颜色。
 sense = `Sense::click()` 让它成为 Tab 能聚焦的按钮。
+a11y.role = 图片，类似 `<img alt>`；`sense` 接受点击时是按钮。
+a11y.keyboard = 只有 `sense` 可获得焦点时才会被 Tab 停到，此时 Space 或 Enter 点击它。
+a11y.name = 参数 `name`，缩写字母也取自它。
 
 [rust badge]
 fn.render = 绘制一个 badge。
@@ -99,6 +109,9 @@ param.render.text = badge 的文字。
 loading = 显示转圈代替图标。
 sense = `Sense::click()` 让它成为 Tab 能聚焦的按钮。
 aria_label = 代替文字给屏幕阅读器读出的名称；只显示图标时必须设置。
+a11y.role = 文字；`sense` 接受点击时是按钮。加载中会标记为忙碌。
+a11y.keyboard = 可点击的徽章是 Tab 停靠点，Space 或 Enter 点击它；否则不获得焦点。
+a11y.name = 它的文字，或用 `aria_label` 代替。
 
 [rust button]
 fn.render = 绘制一个按钮。
@@ -108,6 +121,9 @@ width = 固定宽度；`None` 按内容决定。
 content_align = 按钮比内容宽时，图标和文字的对齐位置。
 state = `Disable` 或 `Loading`；`None` 表示可点击。
 aria_label = 代替文字给屏幕阅读器读出的名称；只显示图标时必须设置。
+a11y.role = 按钮。
+a11y.keyboard = Tab 停靠点；Space 或 Enter 点击它。禁用的按钮两者都不响应。
+a11y.name = 它的文字，或用 `aria_label` 代替。只显示图标的按钮需要 `aria_label`。
 
 [rust calendar]
 fn.render = 绘制日历。
@@ -147,10 +163,16 @@ selected_text_color = 选中日期的文字颜色。
 range_bg = 区间内日期的背景。
 today_stroke = 今天的边框。
 border_stroke = 日历的边框。
+a11y.role = 每一天是一个按钮，选中时标记为已选，今天标记为当前日期，类似 `aria-selected` 和 `aria-current="date"`。切换月份的箭头和年月选择也是按钮。
+a11y.keyboard = Tab 停在当前焦点日期上。方向键移动一天或一周，Home 和 End 到本周两端，Page Up 和 Page Down 换月，Space 或 Enter 选中这一天。
+a11y.name = 每一天读作完整日期。箭头和年月选择用英文名称，`labels` 会连同其他文字一起翻译它们。
 
 [rust card]
 param.render.renderer = 绘制卡片内容。
 frame = 卡片的框：内边距、填充、边框和圆角。
+a11y.role = 没有自己的角色，里面的内容照常读出。
+a11y.keyboard = 不获得焦点。
+a11y.name = 无；需要名称时在里面放一个标题。
 
 [rust checkbox]
 param.render.checked = 值，点击时翻转。
@@ -162,6 +184,9 @@ label_style = 标签文字的样式。
 gap = 方框和标签之间的间距。
 indeterminate = 为部分选中的分组显示横线；点击后变为选中。
 label = 方框旁的文字；点击文字也会切换。
+a11y.role = 复选框，读出是否勾选。
+a11y.keyboard = Tab 停靠点；Space 切换。Enter 不切换，留给表单提交。
+a11y.name = 它的 `label`，或用 `aria_label` 代替。点击标签也会切换。
 
 [rust code]
 param.render.code = 代码；传 `String` 可编辑，传 `&str` 只显示。
@@ -171,6 +196,9 @@ syntax_theme = 高亮配色；`None` 跟随主题的亮色或暗色模式。
 selectable = 只读代码可以选中和复制。
 rows = 编辑器至少显示的行数。
 aria_label = 编辑器给屏幕阅读器读出的名称。
+a11y.role = 多行文本输入；代码不可编辑时为只读。
+a11y.keyboard = Tab 停靠点。编辑时 Tab 插入缩进而不是跳走，Escape 放开焦点。
+a11y.name = `aria_label`；默认没有名称。
 
 [rust color_picker]
 fn.render = 绘制打开取色器的色块。
@@ -187,6 +215,9 @@ AriaLabels.saturation = 平面读出饱和度数值前的词。
 AriaLabels.brightness = 平面读出亮度数值前的词。
 AriaLabels.hue = 色相滑块的名称。
 AriaLabels.alpha = 透明度滑块的名称。
+a11y.role = 色块是颜色井，值是它的十六进制颜色。弹层里有颜色平面、色相和透明度滑块（都是滑块）以及文本输入。
+a11y.keyboard = 在色块上按 Space 或 Enter 打开弹层。在平面和滑块上，方向键每次移动 1%，按住 Shift 为 10%。文本输入在按 Enter 或失去焦点时生效。
+a11y.name = 色块读作它的十六进制颜色；滑块的名称来自 `aria_labels`。
 
 [rust date_picker]
 fn.render = 绘制触发器和日历弹出层。
@@ -201,6 +232,9 @@ Options.calendar = 弹出层里日历的选项。
 format_selection = 触发器为选中值显示的文字。
 close_on_selection = 选好日期或区间后关闭弹出层。
 open_changed = 这一帧弹出层打开或关闭了。
+a11y.role = 触发器是组合框，值是已选日期，并说明会打开对话框，类似 `aria-haspopup="dialog"`。弹层是非模态对话框，里面是日历。
+a11y.keyboard = Space 或 Enter 打开；里面沿用日历的按键。Escape 或点击外面关闭，已选的保留。
+a11y.name = 放在 `field` 里，由字段标签命名；里面的日期名称与 `calendar` 相同。
 
 [rust dialog]
 param.render.id = 在帧之间保存焦点和尺寸。
@@ -210,11 +244,17 @@ size = 宽度和高度；高度为 `0.0` 时按内容决定。
 close_on_escape = 按 Escape 请求关闭。
 close_on_backdrop = 点击遮罩请求关闭。
 DialogResponse.response = 对话框区域的 `Response`，仅在绘制时有。
+a11y.role = 模态对话框。
+a11y.keyboard = 打开时焦点移进去，Tab 和 Shift+Tab 只在里面循环，关闭时焦点回到打开它的控件。Escape 请求关闭，除非关掉了 `close_on_escape`。
+a11y.name = 标题用 `modal::render_header` 时取它的标题；否则取 `aria_label`。
 
 [rust divider]
 param.render.content = 绘制线条中间的内容，例如一个标签。
 ratio = 线条长度占宽度的比例。
 content_padding = 内容两侧的留白。
+a11y.role = 没有自己的角色，里面的内容照常读出。
+a11y.keyboard = 不获得焦点。
+a11y.name = 无。
 
 [rust drawer]
 param.render.id = 在帧之间保存焦点和动画。
@@ -226,6 +266,9 @@ animation_duration = 滑动所用的秒数；`0.0` 关闭动画。
 close_on_escape = 按 Escape 请求关闭。
 close_on_backdrop = 点击遮罩请求关闭。
 DrawerResponse.response = 面板的 `Response`，仅在绘制时有。
+a11y.role = 从侧边滑出的模态对话框。
+a11y.keyboard = 打开时焦点移进去，Tab 和 Shift+Tab 只在里面循环，关闭时焦点回到打开它的控件。Escape 请求关闭，除非关掉了 `close_on_escape`。
+a11y.name = 标题用 `modal::render_header` 时取它的标题；否则取 `aria_label`。
 
 [rust field]
 param.render.label = 标签；它也是控件给屏幕阅读器读出的名称。
@@ -233,6 +276,9 @@ param.render.input_content = 绘制控件并返回它的 `Response`。
 direction = 标签在左侧还是上方。
 label_width = 左侧标签的宽度。
 label_style = 标签文字的样式。
+a11y.role = 没有自己的角色。它把标签和控件关联起来，类似 `<label for>`。
+a11y.keyboard = 标签不是 Tab 停靠点。点击标签会聚焦控件，或切换复选框和开关。
+a11y.name = 标签文字就是里面控件的名称。
 
 [rust icon]
 param.render.icon = 图像，例如 `lucide::HEART`。
@@ -240,11 +286,17 @@ box_size = 占用的空间。
 icon_size = 绘制的图像大小。
 color = 图像的着色。
 aria_label = 屏幕阅读器读出的名称；不设置时图标被当作装饰跳过。
+a11y.role = 有 `aria_label` 时是图片，`sense` 接受点击时是按钮。没有 `aria_label` 时读屏器会跳过它。
+a11y.keyboard = 只有 `sense` 可获得焦点时才获得焦点。
+a11y.name = `aria_label`。可点击的图标没有它时，调试构建会警告。
 
 [rust icon_button]
 param.render.icon = 图标，例如 `lucide::TRASH`。
 param.render.aria_label = 屏幕阅读器读出的名称；按钮没有文字，所以必填。
 icon_size = 图标大小。
+a11y.role = 按钮。
+a11y.keyboard = Tab 停靠点；Space 或 Enter 点击它。
+a11y.name = 参数 `aria_label`；只显示图标，所以必须提供。
 
 [rust icon_menu_button]
 param.render.icons = 第一个是主图标，其余在菜单里。
@@ -260,6 +312,9 @@ MenuStyle.frame = 菜单的框。
 menu_handle_aria_label = 菜单把手给屏幕阅读器读出的名称。
 icon = 图标。
 tooltip = 悬停时显示的文字，也是它给屏幕阅读器读出的名称。
+a11y.role = 两个按钮：主操作和菜单把手，把手会说明菜单是否打开，类似 `aria-expanded`。
+a11y.keyboard = 两者都是 Tab 停靠点。在把手上按 Space、Enter 或方向键打开菜单。菜单里上下方向键移动并循环，Home 和 End 跳到两端，Tab 关闭菜单，焦点回到把手。
+a11y.name = 主按钮取第一个图标的提示文字；把手取 `menu_handle_aria_label`。
 
 [rust link]
 param.render.text = 链接文字。
@@ -271,11 +326,17 @@ underline = 何时给文字加下划线。
 gap = 文字和图标之间的间距。
 button = 用这个样式把链接画成按钮。
 open = URL 在哪里打开；`None` 不打开，用于由应用自己处理的链接。
+a11y.role = 链接。
+a11y.keyboard = Tab 停靠点；Enter 打开链接。
+a11y.name = 它的文字，或用 `aria_label` 代替。
 
 [rust menu_button]
 param.render.id = 保存菜单是否打开。
 param.render.button_render = 绘制打开菜单的按钮。
 param.render.menu_render = 绘制菜单内容。
+a11y.role = 触发器是你自己的按钮，标记菜单是否打开，类似 `aria-expanded`。菜单项是按钮。
+a11y.keyboard = 在触发器上按 Space、Enter 或方向键打开菜单。菜单里上下方向键移动并循环，Home 和 End 跳到两端，Tab 关闭菜单，焦点回到触发器。
+a11y.name = 触发器自己的名称；每一项取它的文字。
 
 [rust navigation]
 fn.render = 绘制一个导航项。
@@ -291,6 +352,9 @@ hover_background = 指针悬停时其他项的背景。
 selected_hover_background = 指针悬停时当前项的背景。
 selected_color = 当前项的文字颜色。
 current_kind = 屏幕阅读器如何读出当前项：page、location 或 step。
+a11y.role = 每一项是链接，当前项像 `aria-current` 一样被标记。`group` 生成导航地标，类似 `<nav>`。
+a11y.keyboard = 每一项是 Tab 停靠点；Space 或 Enter 打开。
+a11y.name = 项的文字；`group` 用参数 `label` 给地标命名。
 
 [rust progress]
 param.render.value = `0.0` 到 `1.0`；`None` 以动画表示未知进度。
@@ -298,6 +362,9 @@ width = 宽度；不超过可用空间。
 height = 粗细。
 track_color = 空轨道的颜色。
 fill_color = 已填充部分的颜色。
+a11y.role = 进度指示器，值是完成的百分比；不确定进度时没有值。
+a11y.keyboard = 不获得焦点。
+a11y.name = `aria_label`。
 
 [rust scroll_area]
 fn.render = 绘制滚动区域。
@@ -314,6 +381,9 @@ auto_shrink = 每个方向在内容较少时是否收缩。
 scroll_offset = 滚动到这个偏移。
 stick_to_bottom = 内容增加时保持在底部，直到用户向上滚动。
 global_style = 滚动条样式交给 context，由 `mutate_style` 设置。
+a11y.role = 没有自己的角色，里面的内容照常读出。
+a11y.keyboard = 自己不获得焦点；焦点移到里面的控件时会滚动到可见处。
+a11y.name = 无。
 
 [rust segmented_control]
 param.render.value = 选中的值，用户选择时写入。
@@ -326,6 +396,9 @@ track_corner_radius = 轨道的圆角。
 track_padding = 轨道边缘和选项之间的间距。
 gap = 两个选项之间的间距。
 animation = 指示块如何滑到新选项；`None` 立即移动。
+a11y.role = 单选组；每个选项是单选按钮，选中时为已选。
+a11y.keyboard = 整组只占一个 Tab 停靠点，停在已选项上。方向键移动并选中，到两端会循环。
+a11y.name = 每个选项的标签，只显示图标的选项也一样。整组没有自己的名称，放进 `field` 来命名。
 
 [rust select]
 fn.render = 绘制触发器和弹出层。
@@ -342,9 +415,15 @@ popup_gap = 触发器和弹出层之间的间距。
 popup_frame = 弹出层的框。
 popup_max_height = 超过这个高度时弹出层滚动。
 popup_close_behavior = 弹出层何时关闭。
+a11y.role = 组合框，值是已选文字。会标记是否展开，`is_invalid` 时标记为无效。选项是列表项，已选的标记为已选。
+a11y.keyboard = Space、Enter 或方向键打开，并聚焦已选项。里面上下方向键移动并循环，Home 和 End 跳到两端，Space 或 Enter 选中，Tab 关闭并回到触发器。
+a11y.name = `aria_label`，或外层 `field` 的标签。
 
 [rust separator]
 param.render.ratio = 线条长度占可用空间的比例。
+a11y.role = 只是一条线，读屏器会跳过。
+a11y.keyboard = 不获得焦点。
+a11y.name = 无。
 
 [rust slider]
 param.render.value = 值，用户拖动时写入。
@@ -357,6 +436,9 @@ fill_color = 已填充部分的颜色。
 thumb_color = 滑块的颜色。
 thumb_stroke = 滑块的边框。
 step = 方向键每次移动的量；拖动不对齐步长。
+a11y.role = 滑块，读出当前值、范围和步长。
+a11y.keyboard = Tab 停靠点。方向键移动一步，Home 和 End 到两端。
+a11y.name = `aria_label`，或外层 `field` 的标签。
 
 [rust switch]
 param.render.on = 值，点击时翻转。
@@ -365,6 +447,9 @@ width = 轨道宽度。
 on_bg = 打开时轨道的颜色。
 off_bg = 关闭时轨道的颜色。
 knob_color = 圆钮的颜色。
+a11y.role = 开关，读出开或关。
+a11y.keyboard = Tab 停靠点；Space 切换。Enter 不切换，留给表单提交。
+a11y.name = `aria_label`，或外层 `field` 的标签。
 
 [rust text]
 param.render.text = 文字。
@@ -373,6 +458,9 @@ color = 文字颜色。
 size = 文字大小。
 selectable = 可以选中和复制。
 sense = 响应的输入；可点击时可以获得焦点。
+a11y.role = 文字，照常读出。
+a11y.keyboard = 不获得焦点。
+a11y.name = 它自己的文字。
 
 [rust text_edit]
 fn.render = 绘制输入框。
@@ -386,6 +474,9 @@ input_type = `Password` 隐藏文字并加上显示按钮。
 read_only = 可以聚焦、选中和复制，但不能编辑。
 password_toggle_aria_label = 显示密码按钮给屏幕阅读器读出的名称。
 multiline = 至少显示的行数；`None` 为单行输入框。
+a11y.role = 文本输入；`multiline` 时是多行输入，也可以是密码输入。`is_invalid` 时标记为无效。显示密码的开关是按钮，密码可见时为按下状态。
+a11y.keyboard = Tab 停靠点，显示密码的开关是下一个停靠点。Escape 放开焦点。
+a11y.name = `aria_label`，或外层 `field` 的标签。开关取 `password_toggle_aria_label`。
 
 [rust toast]
 fn.set_position = toast 显示的位置。
@@ -402,10 +493,16 @@ kind = info、success、warning 或 error。
 message = 消息。
 created_at = 显示的时间。
 duration = 持续多久。
+a11y.role = 实时区域。info 和 success 是状态消息，等读屏器空闲时读；warning 和 error 是警报，立即读出。
+a11y.keyboard = 自己不获得焦点，里面的按钮是 Tab 停靠点。获得焦点或指针悬停时计时暂停。
+a11y.name = 它的消息。
 
 [rust tooltip]
 param.render.target = 为哪个 response 显示。
 param.render.content = 绘制提示内容。
+a11y.role = 没有自己角色的弹层，不会作为描述关联到目标上。
+a11y.keyboard = 除了悬停，目标获得键盘焦点时也会显示。Escape 隐藏，直到焦点或指针离开。
+a11y.name = 无。只显示图标的目标要自己有名称。
 
 [rust virtual_list]
 param.render.id_salt = 在帧之间保存已测量的行。
@@ -415,6 +512,9 @@ param.render.row = 绘制一行。
 overscan = 视口每侧之外仍绘制多远的行。
 estimated_height = 行在测量前的高度。
 anchor = 上方的行高度变化时，保持视口内的内容不动。
+a11y.role = 没有自己的角色。只有视口附近画出来的行存在，读屏器也只能读到这些行。
+a11y.keyboard = 自己不获得焦点。
+a11y.name = 无。
 
 [rust window]
 param.render.id = 在帧之间保存位置和尺寸。
@@ -437,6 +537,9 @@ init_pos = 第一次显示的位置。
 collapsible = 能否折叠。
 close_aria_label = 关闭按钮给屏幕阅读器读出的名称。
 collapse_aria_label = 折叠按钮给屏幕阅读器读出的名称。
+a11y.role = 标题栏里有一个折叠开关（展开按钮，标记是否展开）和一个关闭按钮。
+a11y.keyboard = 标题栏的按钮都是 Tab 停靠点；Space 或 Enter 按下。
+a11y.name = 折叠开关取 `collapse_aria_label`，关闭按钮取 `close_aria_label`；标题是你自己画的内容。
 
 [ecml]
 aria_label = 文字，可插值 | 无 | 屏幕阅读器读出的名称；不会画出来。
