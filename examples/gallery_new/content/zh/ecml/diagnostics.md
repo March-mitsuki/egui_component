@@ -12,5 +12,11 @@ description: 错误会指出文件、行和列，屏幕上保留上一个有效�
 ## Rust 侧
 
 ```rust
-rs
+let view = builder
+    .error_window(false) // show errors in your own UI
+    .load(source)?;
+if let Some(error) = view.last_error() {
+    // file:line:column: reason; the last valid tree stays visible
+}
+let focused = view.response("name").is_some_and(|r| r.has_focus());
 ```

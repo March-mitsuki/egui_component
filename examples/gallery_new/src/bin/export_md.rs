@@ -212,7 +212,7 @@ fn page(
     let mut markdown = format!("# {title}\n\n{description}\n");
     let mut rest = body;
     let next = |rest: &str| {
-        ["<x-demo ", "<x-ecml "]
+        ["<x-demo ", "<x-ecml ", "<x-actions "]
             .iter()
             .filter_map(|t| rest.find(t))
             .min()
@@ -221,11 +221,13 @@ fn page(
         let end = rest[start..]
             .find("/>")
             .map(|i| start + i + 2)
-            .ok_or("an `<x-demo` or `<x-ecml` that never closes with `/>`")?;
+            .ok_or("an `<x-demo`, `<x-ecml` or `<x-actions` that never closes with `/>`")?;
         let tag = &rest[start..end];
         markdown.push_str(&rest[..start]);
         if tag.starts_with("<x-ecml") {
             markdown.push_str(&ecml_block(tag, read)?);
+        } else if tag.starts_with("<x-actions") {
+            markdown.push_str(&actions_links(tag)?);
         } else {
             markdown.push_str(&demo_block(tag, read)?);
         }
@@ -273,6 +275,20 @@ fn ecml_block(tag: &str, read: &dyn Fn(&str) -> Result<String, String>) -> Resul
     let name = attribute(tag, "of").ok_or(format!("`{tag}` has no `of`"))?;
     let template = read(&format!("ecml_demos/templates/{name}.ecml"))?;
     Ok(format!("```ecml\n{}\n```", template.trim_end()))
+}
+
+/// The two buttons of one `<x-actions ... />` tag, as links on one line.
+fn actions_links(tag: &str) -> Result<String, String> {
+    let link = |label: &str, href: &str| -> Result<String, String> {
+        let label = attribute(tag, label).ok_or(format!("`{tag}` has no `{label}`"))?;
+        let href = attribute(tag, href).ok_or(format!("`{tag}` has no `{href}`"))?;
+        Ok(format!("[{label}]({href})"))
+    };
+    Ok(format!(
+        "{} · {}",
+        link("primary", "primary_href")?,
+        link("secondary", "secondary_href")?
+    ))
 }
 
 /// `IconButton` as `icon_button`, the name of its demo module.
@@ -342,8 +358,14 @@ mod tests {
         assert!(docs.is_some() && docs < components, "{english}");
         // ECML comes last, the language before the tags.
         let ecml =
-            english.find("\n## ECML\n\n- [Quick start](/egui_component/en/ecml/quick-start.md)");
+            english.find("\n## ECML\n\n- [Introduction](/egui_component/en/ecml/introduction.md)");
         assert!(ecml.is_some() && components < ecml, "{english}");
+        // Buttons that go to other pages become links.
+        let guide = fs::read_to_string(dist.join("zh/docs/ecml.md")).unwrap();
+        assert!(
+            guide.contains("[开始使用](../ecml/quick-start.md) · [查看详情]"),
+            "{guide}"
+        );
         let styling = fs::read_to_string(dist.join("ja/docs/styling.md")).unwrap();
         assert!(styling.contains("pub fn custom("));
         assert!(!english.contains("/ja/"));

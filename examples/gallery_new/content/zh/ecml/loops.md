@@ -16,5 +16,16 @@ description: 按 Rust 注册的列表逐行重复一个元素。
 ## Rust 侧
 
 ```rust
-rs
+// Rust decides which rows to show and in what order; rows are found by key.
+.list(
+    "todos",
+    |s| Box::new(s.todos.iter().filter(move |t| !(s.hide_done && t.done))),
+    |s, id| s.todos.iter_mut().find(|t| t.id == *id),
+    |t| t.id,
+    |row| {
+        row.model("done", |t| t.done, |t, value| t.done = value)
+            .model("title", |t| t.title.clone(), |t, value| t.title = value)
+            .on("remove", |s, id| s.todos.retain(|t| t.id != *id))
+    },
+)
 ```

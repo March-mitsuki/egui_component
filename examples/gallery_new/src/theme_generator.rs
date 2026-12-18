@@ -5,7 +5,7 @@ use crate::i18n::Locale;
 use eframe::egui::{self, Color32};
 use egui_component::{
     components::{
-        accordion, button, card, color_picker, icon, scroll_area, segmented_control, select,
+        accordion, button, card, color_picker, drawer, icon, modal, segmented_control, select,
         separator, slider, switch, text, text_edit,
     },
     font::weight::FontWeight,
@@ -23,6 +23,11 @@ pub struct Generator {
     seed_hex: String,
     overrides: BTreeMap<String, Value>,
     mode: u8,
+    /// Whether the drawer with every field is open.
+    advanced: bool,
+    /// Seed colors the user picked for scales other than primary, which then follow
+    /// them in both modes, as primary follows the brand seed.
+    scale_seeds: BTreeMap<&'static str, Color32>,
     edit_dark: bool,
     json: String,
     message: String,
@@ -42,6 +47,8 @@ impl Generator {
             seed_hex: "#6B65F5".into(),
             overrides: Default::default(),
             mode: 0,
+            advanced: false,
+            scale_seeds: BTreeMap::new(),
             edit_dark: false,
             json: String::new(),
             message: String::new(),
@@ -53,6 +60,18 @@ impl Generator {
         }
     }
     fn generated(&self) -> UiTheme {
+        let mut theme = self.generated_without_seeds();
+        for (name, seed) in &self.scale_seeds {
+            for (t, dark) in [(&mut theme.light, false), (&mut theme.dark, true)] {
+                let generated = theme_gen::color_scale(*seed, t, dark);
+                if let Some(scale) = scale_mut(t, name) {
+                    *scale = generated;
+                }
+            }
+        }
+        theme
+    }
+    fn generated_without_seeds(&self) -> UiTheme {
         if self.gallery_preset {
             // The preset keeps its colors; only the focus ring follows the options.
             let mut theme = self.base.clone();
@@ -83,6 +102,8 @@ impl Generator {
     fn select_gallery_preset(&mut self) {
         self.gallery_preset = true;
         self.overrides.clear();
+        // The seed field shows the preset's own brand color.
+        self.seed_hex = self.base.light.colors.primary.l6.to_hex();
     }
     fn select_seed(&mut self, seed: Color32) {
         self.gallery_preset = false;
@@ -125,7 +146,176 @@ impl Generator {
             ui.add_space(24.0);
             self.preview(ui, shell, locale);
         }
+        self.advanced_drawer(ui, shell, locale);
         apply
+    }
+    /// Every field of the theme, in a drawer from the right: seed colors for the color
+    /// scales, then each group of one mode's fields in its own accordion.
+    fn advanced_drawer(&mut self, ui: &mut egui::Ui, shell: &Theme, locale: Locale) {
+        let title = locale.text("generator:advancedSettings");
+        let response = drawer::render(
+            ui.ctx(),
+            "generator-advanced",
+            self.advanced,
+            |slots| {
+                slots.header(move |ui| {
+                    modal::render_header(ui, shell, title, Default::default());
+                });
+                slots.body(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                    self.advanced_fields(ui, shell, locale);
+                });
+            },
+            drawer::Style::new(shell).width(480.0),
+            Default::default(),
+        );
+        if response.should_close() {
+            self.advanced = false;
+        }
+    }
+    fn advanced_fields(&mut self, ui: &mut egui::Ui, shell: &Theme, locale: Locale) {
+        hint(
+            ui,
+            locale.text("generator:editedFieldsStayFixedWhenTheSeedChanges"),
+            shell.colors.fg.subtle,
+        );
+        let generated = self.generated();
+        accordion::render(
+            ui,
+            ui.make_persistent_id("advanced-scales"),
+            locale.text("generator:colorScales"),
+            None,
+            |ui| {
+                hint(
+                    ui,
+                    locale.text("generator:colorScalesHint"),
+                    shell.colors.fg.subtle,
+                );
+                for name in SEEDED_SCALES {
+                    ui.push_id(name, |ui| {
+                        self.scale_seed_row(ui, name, &generated, shell, locale);
+                    });
+                }
+            },
+            accordion::Style::new(shell),
+            accordion::Options::default().default_open(true),
+        );
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            segmented_control::render(
+                ui,
+                &mut self.edit_dark,
+                &[
+                    (false, locale.text("common:light")),
+                    (true, locale.text("common:dark")),
+                ],
+                segmented_control::Style::new(shell),
+                Default::default(),
+            );
+            if !self.overrides.is_empty()
+                && button::render(
+                    ui,
+                    locale.text("generator:resetAllOverrides"),
+                    button::Style::new_ghost_sm(shell)
+                        .icon_left(button::ButtonIcon::Some(lucide::ROTATE_CCW)),
+                    Default::default(),
+                )
+                .clicked()
+            {
+                self.overrides.clear();
+            }
+        });
+        let generated = serde_json::to_value(&generated).unwrap();
+        let mut current = self.value();
+        let mode = if self.edit_dark { "dark" } else { "light" };
+        for (key, title) in [
+            ("colors/bg", "bg"),
+            ("colors/fg", "fg"),
+            ("focus_ring", "focus_ring"),
+            ("corner_radius", "corner_radius"),
+            ("text_size", "text_size"),
+            ("button", "button"),
+            ("avatar", "avatar"),
+        ] {
+            let path = format!("/{mode}/{key}");
+            let pointer = format!("/{key}");
+            let (Some(value), Some(generated)) = (
+                current[mode].pointer_mut(&pointer),
+                generated[mode].pointer(&pointer),
+            ) else {
+                continue;
+            };
+            let edited = self.overrides.keys().any(|p| p.starts_with(&path));
+            let title = if edited {
+                format!("{title} •")
+            } else {
+                title.to_owned()
+            };
+            accordion::render(
+                ui,
+                ui.make_persistent_id(("advanced", key)),
+                title,
+                None,
+                |ui| {
+                    edit_value(
+                        ui,
+                        value,
+                        generated,
+                        &path,
+                        &mut self.overrides,
+                        locale,
+                        shell,
+                    );
+                },
+                accordion::Style::new(shell),
+                Default::default(),
+            );
+        }
+    }
+    /// One color scale: its ten steps, and the seed color it is made from.
+    fn scale_seed_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        name: &'static str,
+        generated: &UiTheme,
+        shell: &Theme,
+        locale: Locale,
+    ) {
+        let mut light = generated.light.clone();
+        let Some(scale) = scale_mut(&mut light, name).copied() else {
+            return;
+        };
+        row(ui, |ui| {
+            let label = themed_label(ui, name, shell);
+            ui.add_space((64.0 - label.rect.width()).max(0.0));
+            let mut seed = self.scale_seeds.get(name).copied().unwrap_or(scale.l6);
+            if color_picker::render(
+                ui,
+                ui.make_persistent_id(("scale-seed", name)),
+                &mut seed,
+                color_picker::Style::new(shell),
+                Default::default(),
+            )
+            .changed()
+            {
+                let [r, g, b, _] = seed.to_srgba_unmultiplied();
+                self.scale_seeds.insert(name, Color32::from_rgb(r, g, b));
+            }
+            let steps = [
+                scale.l0, scale.l1, scale.l2, scale.l3, scale.l4, scale.l5, scale.l6, scale.l7,
+                scale.l8, scale.l9,
+            ];
+            ui.spacing_mut().item_spacing.x = 2.0;
+            for step in steps {
+                swatch(ui, step, 18.0, shell);
+            }
+            ui.spacing_mut().item_spacing.x = 8.0;
+            if self.scale_seeds.contains_key(name)
+                && action(ui, locale.text("generator:auto"), lucide::ROTATE_CCW, shell).clicked()
+            {
+                self.scale_seeds.remove(name);
+            }
+        });
     }
     fn page_header(&mut self, ui: &mut egui::Ui, shell: &Theme, locale: Locale) {
         text::render(
@@ -184,6 +374,7 @@ impl Generator {
                 });
                 ui.add_space(4.0);
                 field_label(ui, locale.text("generator:brandSeed"), shell);
+                let mut hex_typed = false;
                 ui.horizontal(|ui| {
                     if color_picker::render(
                         ui,
@@ -195,19 +386,24 @@ impl Generator {
                     .changed()
                     {
                         let [r, g, b, _] = self.options.seed.to_srgba_unmultiplied();
-                        self.options.seed = Color32::from_rgb(r, g, b);
-                        self.seed_hex = self.options.seed.to_hex();
+                        self.select_seed(Color32::from_rgb(r, g, b));
                     }
-                    text_edit::render(
+                    hex_typed = text_edit::render(
                         ui,
                         &mut self.seed_hex,
                         text_edit::Style::new_outline_md(shell).width(Some(140.0)),
                         Default::default(),
-                    );
+                    )
+                    .changed();
                 });
                 if let Ok(c) = Color32::from_hex(&self.seed_hex) {
-                    let [r, g, b, _] = c.to_srgba_unmultiplied();
-                    self.options.seed = Color32::from_rgb(r, g, b);
+                    // A seed typed while the gallery preset is selected leaves the
+                    // preset, as picking one does.
+                    if hex_typed {
+                        let [r, g, b, _] = c.to_srgba_unmultiplied();
+                        self.gallery_preset = false;
+                        self.options.seed = Color32::from_rgb(r, g, b);
+                    }
                 } else {
                     hint(
                         ui,
@@ -376,69 +572,23 @@ impl Generator {
             }
         });
         ui.add_space(8.0);
-        let id = ui.make_persistent_id("generator-advanced");
-        section_frame(shell).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            accordion::render(
-                ui,
-                id,
-                locale.text("generator:advancedSettings"),
-                None,
-                |ui| {
-                    hint(
-                        ui,
-                        locale.text("generator:editedFieldsStayFixedWhenTheSeedChanges"),
-                        shell.colors.fg.subtle,
-                    );
-                    ui.horizontal_wrapped(|ui| {
-                        segmented_control::render(
-                            ui,
-                            &mut self.edit_dark,
-                            &[(false, "Light"), (true, "Dark")],
-                            segmented_control::Style::new(shell),
-                            Default::default(),
-                        );
-                        if !self.overrides.is_empty()
-                            && button::render(
-                                ui,
-                                locale.text("generator:resetAllOverrides"),
-                                button::Style::new_ghost_sm(shell)
-                                    .icon_left(button::ButtonIcon::Some(lucide::ROTATE_CCW)),
-                                Default::default(),
-                            )
-                            .clicked()
-                        {
-                            self.overrides.clear();
-                        }
-                    });
-                    let generated = serde_json::to_value(self.generated()).unwrap();
-                    let mut current = self.value();
-                    let mode = if self.edit_dark { "dark" } else { "light" };
-                    scroll_area::render(
-                        ui,
-                        "advanced-fields",
-                        scroll_area::ScrollAxes::Vertical,
-                        |ui| {
-                            edit_value(
-                                ui,
-                                &mut current[mode],
-                                &generated[mode],
-                                &format!("/{mode}"),
-                                &mut self.overrides,
-                                locale,
-                                shell,
-                            );
-                        },
-                        scroll_area::Style::new(shell)
-                            .min_height(320.0)
-                            .max_height(460.0),
-                        Default::default(),
-                    );
-                },
-                accordion::Style::new(shell),
-                Default::default(),
-            );
-        });
+        let edited = if self.overrides.is_empty() && self.scale_seeds.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", self.overrides.len() + self.scale_seeds.len())
+        };
+        if button::render(
+            ui,
+            &format!("{}{edited}", locale.text("generator:advancedSettings")),
+            button::Style::new_outline_md(shell)
+                .icon_left(button::ButtonIcon::Some(lucide::SLIDERS_HORIZONTAL)),
+            Default::default(),
+        )
+        .clicked()
+        {
+            self.advanced = true;
+        }
+        ui.add_space(8.0);
         section(
             ui,
             shell,
@@ -752,6 +902,29 @@ impl Generator {
             },
         );
     }
+}
+/// The scales the drawer makes from a seed color; primary follows the brand seed.
+const SEEDED_SCALES: [&str; 6] = ["gray", "red", "green", "blue", "yellow", "orange"];
+fn scale_mut<'a>(theme: &'a mut Theme, name: &str) -> Option<&'a mut egui_component::theme::Color> {
+    let colors = &mut theme.colors;
+    Some(match name {
+        "primary" => &mut colors.primary,
+        "gray" => &mut colors.gray,
+        "red" => &mut colors.red,
+        "green" => &mut colors.green,
+        "blue" => &mut colors.blue,
+        "yellow" => &mut colors.yellow,
+        "orange" => &mut colors.orange,
+        _ => return None,
+    })
+}
+/// A row as tall as a color picker, its contents centered on it.
+fn row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), 32.0),
+        egui::Layout::left_to_right(egui::Align::Center),
+        add,
+    );
 }
 fn themed_label(ui: &mut egui::Ui, label: impl AsRef<str>, theme: &Theme) -> egui::Response {
     text::render(
@@ -1229,6 +1402,15 @@ fn edit_value(
                 "text_size",
                 "button",
                 "avatar",
+                "base",
+                "subtle",
+                "accent",
+                "xxs",
+                "xs",
+                "sm",
+                "md",
+                "lg",
+                "xl",
             ];
             keys.sort_by_key(|key| order.iter().position(|v| v == key).unwrap_or(order.len()));
             for key in keys {
@@ -1239,13 +1421,13 @@ fn edit_value(
                     } else {
                         key.clone()
                     };
-                    text::render(
-                        ui,
-                        &label,
-                        text::Style::new_heading(shell).size(14.0),
-                        Default::default(),
-                    );
                     if value.is_object() {
+                        text::render(
+                            ui,
+                            &label,
+                            text::Style::new_heading(shell).size(14.0),
+                            Default::default(),
+                        );
                         ui.indent(&key, |ui| {
                             edit_value(
                                 ui,
@@ -1259,15 +1441,20 @@ fn edit_value(
                         });
                         separator::render(ui, 1.0);
                     } else {
-                        edit_value(
-                            ui,
-                            value,
-                            &generated[&key],
-                            &format!("{path}/{key}"),
-                            overrides,
-                            locale,
-                            shell,
-                        );
+                        // A single value: its name and its control on one row.
+                        row(ui, |ui| {
+                            let name = themed_label(ui, &label, shell);
+                            ui.add_space((96.0 - name.rect.width()).max(0.0));
+                            edit_value(
+                                ui,
+                                value,
+                                &generated[&key],
+                                &format!("{path}/{key}"),
+                                overrides,
+                                locale,
+                                shell,
+                            );
+                        });
                     }
                 });
             }
@@ -1275,7 +1462,7 @@ fn edit_value(
         Value::Array(a) if a.len() == 4 => {
             if let Ok(mut c) = serde_json::from_value::<Color32>(Value::Array(a.clone())) {
                 let mut changed = false;
-                ui.horizontal_wrapped(|ui| {
+                row(ui, |ui| {
                     changed = color_picker::render(
                         ui,
                         ui.make_persistent_id(path),
@@ -1300,7 +1487,7 @@ fn edit_value(
                 } else {
                     0.0
                 };
-                ui.horizontal_wrapped(|ui| {
+                row(ui, |ui| {
                     if numeric_input(
                         ui,
                         ui.make_persistent_id(path),

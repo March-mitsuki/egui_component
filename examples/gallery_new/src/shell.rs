@@ -17,8 +17,6 @@ use egui_component::{
 
 /// The widest a page's text runs.
 pub const CONTENT_WIDTH: f32 = 780.0;
-/// The widest a page gets that is not text, such as the theme generator.
-pub const WIDE_WIDTH: f32 = 1200.0;
 const GITHUB: &str = "https://github.com/March-mitsuki/egui_component";
 
 /// What the header asks the app to do.
@@ -395,8 +393,13 @@ fn copy_with(
 
 /// Highlighted code that scrolls sideways when it is wide.
 pub fn code_body(ui: &mut egui::Ui, theme: &Theme, lang: &str, source: &str, id: egui::Id) {
-    // ECML is HTML-shaped, and highlights well as HTML.
-    let lang = if lang == "ecml" { "html" } else { lang };
+    let lang = match lang {
+        // ECML is HTML-shaped, and highlights well as HTML.
+        "ecml" => "html",
+        // The highlighter knows Rust by its file extension or as "Rust", not "rust".
+        "rust" => "rs",
+        lang => lang,
+    };
     egui::Frame::NONE
         .inner_margin(Margin::symmetric(20, 16))
         .show(ui, |ui| {

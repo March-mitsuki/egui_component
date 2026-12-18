@@ -313,7 +313,10 @@ impl GalleryApp {
                                     error_note(ui, theme, &error.to_string());
                                 }
                                 view.show(ui, theme, doc_state);
-                                link = view.clicked_link().map(str::to_owned);
+                                link = view
+                                    .clicked_link()
+                                    .map(str::to_owned)
+                                    .or_else(|| pages::take_action(ui.ctx()));
                             }
                             Err(error) => error_note(ui, theme, &error.to_string()),
                         }
@@ -348,7 +351,8 @@ impl GalleryApp {
             .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
             .show(ui, |ui| {
                 page_scroll(ui, theme, &mut self.to_top, &mut self.page_top, |ui| {
-                    column(ui, shell::WIDE_WIDTH, |ui| {
+                    // The generator has many settings, so it takes the whole width.
+                    column(ui, f32::INFINITY, |ui| {
                         ui.add_space(56.0);
                         apply = generator.show(ui, theme, locale);
                         ui.add_space(96.0);

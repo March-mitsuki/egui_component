@@ -12,5 +12,11 @@ description: 模板文本从哪里来，以及修改如何到达正在运行的�
 ## Rust 侧
 
 ```rust
-rs
+// Debug native: file + hot reload. Release and WASM: embedded.
+let source = ecml::source!("ui/form.ecml");
+// Explicit overrides:
+let source = ecml::Source::inline("form.ecml", text);
+let source = ecml::Source::file("ui/form.ecml"); // native only
+// Queue a replacement for the next frame:
+view.replace(new_text);
 ```

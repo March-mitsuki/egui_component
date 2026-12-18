@@ -120,5 +120,7 @@
   "nav:docs": "Docs",
   "nav:ecml": "ECML",
   "nav:home": "Home",
-  "nav:themeGenerator": "Theme Generator"
+  "nav:themeGenerator": "Theme Generator",
+  "generator:colorScales": "Color scales",
+  "generator:colorScalesHint": "Pick a seed color and its scale is made for light and dark, as the brand seed makes primary."
 }

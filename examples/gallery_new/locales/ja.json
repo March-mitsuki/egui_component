@@ -120,5 +120,7 @@
   "nav:docs": "ドキュメント",
   "nav:ecml": "ECML",
   "nav:home": "ホーム",
-  "nav:themeGenerator": "テーマ生成"
+  "nav:themeGenerator": "テーマ生成",
+  "generator:colorScales": "カラースケール",
+  "generator:colorScalesHint": "シードカラーを選ぶと、ブランドのシードから primary を作るのと同じように、ライトとダークのスケールが作られます。"
 }

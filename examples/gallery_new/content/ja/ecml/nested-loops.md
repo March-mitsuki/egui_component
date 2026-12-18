@@ -16,5 +16,17 @@ description: 行が自分のリストを登録すると、リストの中にリ�
 ## Rust 側
 
 ```rust
-rs
+// A row registers a child list: read gets the parent row, find searches it.
+.list("projects", |s| Box::new(s.projects.iter()),
+      |s, name| s.projects.iter_mut().find(|p| p.name == *name), |p| p.name.clone(),
+      |project| project
+          .bind("name", |_, p| p.name.clone())
+          .list("tasks",
+                |_, p| Box::new(p.tasks.iter()),
+                |p, id| p.tasks.iter_mut().find(|t| t.id == *id),
+                |t| t.id,
+                |task| task
+                    .model("done", |t| t.done, |t, value| t.done = value)
+                    // Handlers receive the key path (project name, task id).
+                    .on("remove", |s, (name, id)| { /* ... */ })))
 ```

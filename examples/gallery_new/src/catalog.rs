@@ -24,11 +24,13 @@ pub const DOCS: &[Entry] = &[
     entry("fonts", "group:guides"),
     entry("icons", "group:guides"),
     entry("markdown", "group:guides"),
+    entry("ecml", "group:guides"),
     entry("routing", "group:guides"),
 ];
 
 /// The ECML pages: the language first, then one page per tag.
 pub const ECML: &[Entry] = &[
+    entry("introduction", "group:basics"),
     entry("quick-start", "group:basics"),
     entry("syntax", "group:basics"),
     entry("bindings", "group:basics"),

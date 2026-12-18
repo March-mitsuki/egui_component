@@ -120,5 +120,7 @@
   "nav:docs": "文档",
   "nav:ecml": "ECML",
   "nav:home": "首页",
-  "nav:themeGenerator": "主题生成器"
+  "nav:themeGenerator": "主题生成器",
+  "generator:colorScales": "色阶",
+  "generator:colorScalesHint": "选一个种子色，就会为亮色和暗色生成整个色阶，和品牌种子色生成 primary 一样。"
 }

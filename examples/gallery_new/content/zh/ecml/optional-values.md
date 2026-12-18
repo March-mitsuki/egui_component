@@ -18,5 +18,6 @@ description: 返回 None 的绑定会让可选属性保持未设置。
 ## Rust 侧
 
 ```rust
-rs
+// An Option binding: None leaves the attribute unset, like none in a template.
+.bind("next_todo", |s| s.todos.iter().find(|t| !t.done).map(|t| t.title.clone()))
 ```

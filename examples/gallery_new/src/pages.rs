@@ -10,10 +10,11 @@
 use crate::{catalog, i18n::Locale};
 use eframe::egui::{self, vec2};
 use egui_component::{
-    components::text,
+    components::{button, text},
     consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     ecml::{self, Package, Sources, View},
     font::weight::FontWeight,
+    icon::lucide,
     markdown::{self, ElementKind},
 };
 use std::{collections::HashMap, sync::LazyLock};
@@ -380,6 +381,43 @@ fn builder() -> Result<ecml::Builder<DocState>, ecml::Error> {
                 crate::ecml_demos::show(ui, cx.theme(), locale, &of, cx.id())
             })
         })
+        // Two buttons that go to other pages, as `[label](href)` links do.
+        .widget("actions", |w| {
+            w.prop::<String>("primary")
+                .prop::<String>("primary_href")
+                .prop::<String>("secondary")
+                .prop::<String>("secondary_href")
+                .show(|ui, cx| {
+                    let theme = cx.theme();
+                    let buttons = [
+                        (
+                            cx.prop::<String>("primary"),
+                            cx.prop::<String>("primary_href"),
+                            true,
+                        ),
+                        (
+                            cx.prop::<String>("secondary"),
+                            cx.prop::<String>("secondary_href"),
+                            false,
+                        ),
+                    ];
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        for (label, href, primary) in buttons {
+                            let style = if primary {
+                                button::Style::new_solid_md(theme)
+                                    .icon_right(button::ButtonIcon::Some(lucide::ARROW_RIGHT))
+                            } else {
+                                button::Style::new_outline_md(theme)
+                            };
+                            if button::render(ui, &label, style, Default::default()).clicked() {
+                                ui.ctx().data_mut(|d| d.insert_temp(action_id(), href));
+                            }
+                        }
+                    })
+                    .response
+                })
+        })
         // Links are routed by the app; `#slug` links still scroll.
         .markdown_options(markdown::Options::default().open_urls(None))
         .markdown_element(ElementKind::Heading, element("elements/heading.ecml")?)
@@ -401,6 +439,13 @@ fn jump_id() -> egui::Id {
 /// The top of each heading drawn on the last frame, by slug.
 pub fn heading_tops(ctx: &egui::Context) -> HashMap<String, f32> {
     ctx.data(|d| d.get_temp(headings_id())).unwrap_or_default()
+}
+fn action_id() -> egui::Id {
+    egui::Id::unique("gallery-action-link")
+}
+/// The link of the `<x-actions>` button clicked since the last call.
+pub fn take_action(ctx: &egui::Context) -> Option<String> {
+    ctx.data_mut(|d| d.remove_temp(action_id()))
 }
 /// The heading whose anchor was clicked since the last call.
 pub fn take_jump(ctx: &egui::Context) -> Option<String> {

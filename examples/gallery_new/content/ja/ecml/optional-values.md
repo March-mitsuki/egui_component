@@ -20,5 +20,6 @@ Rust 側でも省略可能な属性があります。`button` の `icon_left`、
 ## Rust 側
 
 ```rust
-rs
+// An Option binding: None leaves the attribute unset, like none in a template.
+.bind("next_todo", |s| s.todos.iter().find(|t| !t.done).map(|t| t.title.clone()))
 ```

@@ -12,5 +12,11 @@ release と WASM のビルドはコンパイル時にテキストを埋め込み
 ## Rust 側
 
 ```rust
-rs
+// Debug native: file + hot reload. Release and WASM: embedded.
+let source = ecml::source!("ui/form.ecml");
+// Explicit overrides:
+let source = ecml::Source::inline("form.ecml", text);
+let source = ecml::Source::file("ui/form.ecml"); // native only
+// Queue a replacement for the next frame:
+view.replace(new_text);
 ```
