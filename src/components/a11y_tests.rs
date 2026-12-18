@@ -520,6 +520,86 @@ fn dialog_and_drawer_without_a_standard_header_are_named_by_aria_label() {
     assert_eq!(drawer.label(), Some("Filters"));
 }
 
+/// The tree after focusing the first control with Tab and pressing Enter.
+fn opened(run: &mut dyn FnMut(&mut egui::Ui)) -> Vec<(NodeId, Node)> {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    tree(&ctx, vec![], &mut *run);
+    tree(&ctx, vec![key(Key::Tab)], &mut *run);
+    tree(&ctx, vec![key(Key::Enter)], &mut *run);
+    tree(&ctx, vec![], &mut *run);
+    tree(&ctx, vec![], &mut *run)
+}
+
+fn count(tree: &[(NodeId, Node)], role: Role) -> usize {
+    tree.iter().filter(|(_, n)| n.role() == role).count()
+}
+
+#[test]
+fn popups_are_one_node_with_the_role_of_their_content() {
+    use super::{calendar, color_picker, date_picker};
+    use egui::accesskit::HasPopup;
+    let theme = theme();
+
+    let mut value = "B";
+    let nodes = opened(&mut |ui| {
+        let style = select::Style::new(&theme, None, select::SelectSize::Md);
+        select::render(
+            ui,
+            egui::Id::unique("fruit"),
+            value,
+            style.clone(),
+            Default::default(),
+            |ui| {
+                for option in ["A", "B", "C"] {
+                    let selected = option == value;
+                    if select::render_item(ui, option, selected, &style, &theme).clicked() {
+                        value = option;
+                    }
+                }
+            },
+        );
+    });
+    assert_eq!(
+        count(&nodes, Role::Menu),
+        0,
+        "a select's options are no menu"
+    );
+    assert_eq!(count(&nodes, Role::ListBox), 1);
+    assert_eq!(count(&nodes, Role::ListBoxOption), 3);
+
+    let mut color = egui::Color32::RED;
+    let nodes = opened(&mut |ui| {
+        color_picker::render(
+            ui,
+            egui::Id::unique("accent"),
+            &mut color,
+            color_picker::Style::new(&theme),
+            Default::default(),
+        );
+    });
+    assert_eq!(count(&nodes, Role::Menu), 0, "the editor is no menu");
+    only_dialog(&nodes);
+    let well = &find(&nodes, |n| n.role() == Role::ColorWell).1;
+    assert_eq!(well.has_popup(), Some(HasPopup::Dialog));
+
+    let today = calendar::Date::from_calendar_date(2026, calendar::Month::November, 17).unwrap();
+    let mut picked = calendar::Selection::Single(None);
+    let mut picker = date_picker::State::new(calendar::YearMonth::from_date(today));
+    let nodes = opened(&mut |ui| {
+        date_picker::render(
+            ui,
+            egui::Id::unique("due"),
+            &mut picked,
+            &mut picker,
+            date_picker::Style::new(&theme),
+            Default::default(),
+        );
+    });
+    let dialog = only_dialog(&nodes);
+    assert!(!dialog.is_modal());
+}
+
 #[test]
 fn tooltip_describes_its_target() {
     let ctx = egui::Context::default();

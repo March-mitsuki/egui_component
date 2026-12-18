@@ -177,6 +177,12 @@ pub fn render(
         .close_behavior(options.popup_close_behavior)
         .gap(style.popup_gap)
         .show(|ui| {
+            // The options are a listbox, as the combobox trigger says, not the
+            // menu egui makes a `Popup::menu`.
+            let popup = super::utils::area_node(ui, &[egui::UiKind::Menu]);
+            ui.ctx().accesskit_node_builder(popup, |node| {
+                node.set_role(egui::Role::ListBox);
+            });
             // Match select box width exactly (accounting for frame border/margin)
             let inner_width = (rect.width()
                 - style.popup_frame.inner_margin.sum().x

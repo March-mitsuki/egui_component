@@ -116,11 +116,7 @@ pub(super) fn dialog_scope<R>(
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> (R, bool) {
     let ctx = ui.ctx().clone();
-    let node = ui
-        .stack()
-        .iter()
-        .find(|frame| frame.kind() == Some(egui::UiKind::Modal))
-        .map_or_else(|| ui.unique_id(), |frame| frame.unique_id);
+    let node = super::utils::area_node(ui, &[egui::UiKind::Modal]);
     ctx.accesskit_node_builder(node, |builder| {
         builder.set_role(egui::accesskit::Role::Dialog);
         builder.set_modal();

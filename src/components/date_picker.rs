@@ -188,8 +188,9 @@ pub fn render(
         })
         .show(|ui| {
             // Like `aria-haspopup="dialog"` on the trigger: the calendar is a
-            // non-modal dialog.
-            ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+            // non-modal dialog. egui already gives the popup's area that role.
+            let popup = super::utils::area_node(ui, &[egui::UiKind::Popup]);
+            ui.ctx().accesskit_node_builder(popup, |node| {
                 node.set_role(egui::Role::Dialog);
             });
             let result = calendar::render(

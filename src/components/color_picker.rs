@@ -605,11 +605,20 @@ pub fn render(
             response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::ColorWell, ui.is_enabled(), color.to_hex())
             });
+            ui.ctx().accesskit_node_builder(response.id, |node| {
+                node.set_has_popup(egui::accesskit::HasPopup::Dialog);
+            });
             egui::Popup::menu(&response)
                 .id(id)
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .frame(menu_button_frame(theme))
                 .show(|ui| {
+                    // Sliders and fields, not menu items: a non-modal dialog,
+                    // as `aria-haspopup="dialog"` on the trigger says.
+                    let popup = super::utils::area_node(ui, &[egui::UiKind::Menu]);
+                    ui.ctx().accesskit_node_builder(popup, |node| {
+                        node.set_role(egui::Role::Dialog);
+                    });
                     let key = id.with("editor");
                     let mut state = ui
                         .data_mut(|data| data.get_temp::<Editor>(key))
