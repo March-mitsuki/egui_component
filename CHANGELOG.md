@@ -6,6 +6,8 @@ Breaking changes and migration instructions are recorded here.
 
 ### Fixes
 
+- On Linux and FreeBSD, an application with both egui_component and eframe 0.37 compiles. eframe turns on fontconfig-sys's `dlopen` feature, which removed the fontconfig functions font-kit called directly; egui_component now turns on font-kit's `source-fontconfig-dlopen` there too, so fontconfig is loaded at run time and its development package is no longer needed to build.
+
 - `dialog` and `drawer` are one dialog to screen readers. egui gives the area of a `Modal` the dialog role, and the component added a second, named dialog inside it, so screen readers entered an unnamed dialog before the real one. The modal state and the name, from the header title or `aria_label`, now go on egui's node, and the inner one stays a plain container.
 - Popups have the role of what they hold, on one node. `date_picker` no longer shows two unnamed dialogs, `select`'s options are a listbox instead of a menu, and `color_picker`'s editor is a non-modal dialog instead of a menu, with `aria-haspopup="dialog"` on the swatch.
 

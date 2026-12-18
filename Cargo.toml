@@ -90,6 +90,12 @@ serde_json = "1"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 font-kit = "0.14"
 
+# Where font-kit reads system fonts through fontconfig, load it with dlopen as
+# eframe does: eframe's fontique turns on yeslogic-fontconfig-sys's `dlopen`,
+# which removes the functions a non-dlopen font-kit calls directly.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+font-kit = { version = "0.14", features = ["source-fontconfig-dlopen"] }
+
 [dev-dependencies]
 egui_component = { path = ".", features = ["full"] }
 egui_extras = { version = "0.37", features = ["all_loaders"] }
