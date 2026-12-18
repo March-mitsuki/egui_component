@@ -133,31 +133,35 @@ All icons are bundled with the crate. No downloads are required at build time or
 `egui_component` follows egui's immediate mode design philosophy. If you're already familiar with egui, you'll feel right at home.
 
 ```rust
-use egui_component::components::button;
-use egui_component::theme::{UiTheme, ColorMode};
+use egui_component::components::button::{Button, ButtonStyle};
+use egui_component::theme::{ButtonSize, ButtonVariant, UiTheme};
 
-fn my_page(ui: &mut egui::Ui) {
-    // 1. Load your theme configuration.
-    // We recommend loading it once during application initialization
-    // and storing it in global or persistent application state.
-    //
-    // This example assumes you have a valid theme.json file.
-    // If you don't have one yet, you can create one using our Theme Generator:
-    // https://march-mitsuki.github.io/egui_component/theme-generator
+// 1. Set your theme once, when the app starts. Components read it from egui's
+// context, in the light or dark mode egui's visuals are in.
+//
+// This example assumes you have a valid theme.json file.
+// If you don't have one yet, you can create one using our Theme Generator:
+// https://march-mitsuki.github.io/egui_component/theme-generator
+fn setup(ctx: &egui::Context) {
     let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
+    egui_component::set_theme(ctx, ui_theme);
+}
 
-    // 2. Select the current color mode (dark mode in this example).
-    let theme = &ui_theme.dark;
-
+// 2. Add components as you would add egui's own widgets.
+fn my_page(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        // Render components and handle interactions using built-in style presets.
-        if button::render(ui, "Solid", button::Style::new_solid_md(theme), Default::default()).clicked() {
+        if ui.add(Button::new("Solid")).clicked() {
             println!("Solid button clicked!");
         }
 
-        button::render(ui, "Surface", button::Style::new_surface_md(theme), Default::default());
-        button::render(ui, "Outline", button::Style::new_outline_md(theme), Default::default());
-        button::render(ui, "Ghost", button::Style::new_ghost_md(theme), Default::default());
+        for (text, variant) in [
+            ("Surface", ButtonVariant::Surface),
+            ("Outline", ButtonVariant::Outline),
+            ("Ghost", ButtonVariant::Ghost),
+        ] {
+            let style = ButtonStyle::from_theme(ui, variant, None, ButtonSize::Md);
+            ui.add(Button::new(text).style(style));
+        }
     });
 }
 ```

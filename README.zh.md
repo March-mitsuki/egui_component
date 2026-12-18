@@ -133,30 +133,35 @@ let arrow = lucide::get("arrow-down").unwrap();
 `egui_component` 沿用 egui 的即时模式（Immediate Mode）设计。如果你已经熟悉 egui，就能很快上手。
 
 ```rust
-use egui_component::components::button;
-use egui_component::theme::UiTheme;
+use egui_component::components::button::{Button, ButtonStyle};
+use egui_component::theme::{ButtonSize, ButtonVariant, UiTheme};
 
-fn my_page(ui: &mut egui::Ui) {
-    // 1. 加载主题配置。
-    // 建议在应用初始化时加载一次，并将其保存在全局状态或持久化的应用状态中。
-    //
-    // 本示例假定你已有一个有效的 theme.json 文件。
-    // 如果还没有，可以使用官方主题生成器创建：
-    // https://march-mitsuki.github.io/egui_component/zh/theme-generator
+// 1. 在应用启动时设置一次主题。组件从 egui 的 context 读取主题，
+// 并按 egui 的 visuals 当前的亮色或暗色模式绘制。
+//
+// 本示例假定你已有一个有效的 theme.json 文件。
+// 如果还没有，可以用主题生成器创建：
+// https://march-mitsuki.github.io/egui_component/zh/theme-generator
+fn setup(ctx: &egui::Context) {
     let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
+    egui_component::set_theme(ctx, ui_theme);
+}
 
-    // 2. 选择当前的颜色模式（本例使用深色模式）。
-    let theme = &ui_theme.dark;
-
+// 2. 像添加 egui 自带控件一样添加组件。
+fn my_page(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        // 使用内置预设样式渲染组件并处理交互。
-        if button::render(ui, "Solid", button::Style::new_solid_md(theme), Default::default()).clicked() {
+        if ui.add(Button::new("Solid")).clicked() {
             println!("Solid button clicked!");
         }
 
-        button::render(ui, "Surface", button::Style::new_surface_md(theme), Default::default());
-        button::render(ui, "Outline", button::Style::new_outline_md(theme), Default::default());
-        button::render(ui, "Ghost", button::Style::new_ghost_md(theme), Default::default());
+        for (text, variant) in [
+            ("Surface", ButtonVariant::Surface),
+            ("Outline", ButtonVariant::Outline),
+            ("Ghost", ButtonVariant::Ghost),
+        ] {
+            let style = ButtonStyle::from_theme(ui, variant, None, ButtonSize::Md);
+            ui.add(Button::new(text).style(style));
+        }
     });
 }
 ```

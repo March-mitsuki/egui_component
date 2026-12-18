@@ -13,7 +13,7 @@ sizes and colors, and the crate's own components for code, checkboxes and rules.
 
 ```rust
 let doc = markdown::Doc::parse(source, Default::default())?;
-markdown::render(ui, "doc", &doc, markdown::Style::new(theme), Default::default(), |_, _, _| false);
+markdown::Markdown::new("doc", &doc).show(ui);
 ```
 
 > [!TIP]

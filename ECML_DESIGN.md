@@ -54,7 +54,7 @@ arbitrary fields or callable Rust functions through strings.
 | `src/ecml/template/registry.rs` | Names registered in Rust, and `Registry::compile`, which turns parsed files into a tree |
 | `src/ecml/template/compiler.rs` | Compiler state: frames (the root file or one component instance), loop scopes and ids |
 | `src/ecml/template/names.rs` | Resolving names: bindings, props, row values, handlers (including `$close`, `$submit`, `$reset`) and lists |
-| `src/ecml/template/attrs.rs` | Attribute values: lengths, numbers, conditions, `:` expressions, text and `Style` fields |
+| `src/ecml/template/attrs.rs` | Attribute values: lengths, numbers, conditions, `:` expressions, text and style fields |
 | `src/ecml/template/tree.rs` | Elements and directives: `e-for`, `e-if` chains, children and the checks every element shares |
 | `src/ecml/template/tags.rs` | Built-in tags, one arm each |
 | `src/ecml/template/containers.rs` | Tags with rules of their own for children: dialog, drawer, form, field and choices |
@@ -84,16 +84,17 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
   public Row/Column components solely to support markup, or accept `row`/`column`
   as aliases.
 - An adapter maps styling attributes (`size`, `variant`, `color`, ...) to the
-  component's `Style` and every other attribute (`disabled`, `placeholder`,
-  `aria_label`, events) to its `Options`, following the component API conventions
+  component's `XStyle`, built with `XStyle::from_theme`, and every other attribute
+  (`placeholder`, `aria_label`, `loading`) to its builder methods; `disabled` adds
+  it with `ui.add_enabled`. This follows the component API conventions
   in [CONTRIBUTING.md](CONTRIBUTING.md#component-api-conventions).
 - Preserve egui field names and snake_case. Structured properties use dotted
   paths such as `item_spacing.x`, not `gap_x` or `item_spacing_x`.
-- A component's `Style` fields are attributes named by their Rust field path, such
+- A component's style fields are attributes named by their Rust field path, such
   as `palette.hover_fill` or `popup_frame.stroke.width` (see Style fields). A nested
-  `text::Style` is the exception: `label_style.size` and `:label_style.color` on
+  `TextStyle` is the exception: `label_style.size` and `:label_style.color` on
   field and checkbox take `<text>`'s attributes, with the same values. Written
-  fields apply over the style the tag's preset built; the others keep it.
+  fields apply over the style `from_theme` built for the tag; the others keep it.
 - The parser retains the complete attribute name. The schema explicitly defines
   each supported path, value type, default, and mapping. Dotted UI properties do
   not imply nested application-state binding or automatic Rust reflection.
@@ -263,14 +264,15 @@ tracking or caching and must not have business side effects. Setters should only
 synchronously update state. External effects belong in explicit handlers, which
 must not block rendering with long work.
 
-The `Theme` is an argument of `View::show`, not state: the host passes it on every
-call and `$theme` paths read whichever theme they receive, so switching light and
+The theme is not state: the host sets it once with `egui_component::set_theme`,
+as for any component, and `View::show` draws with the one the `Ui` is in, light or
+dark as egui's visuals are. `$theme` paths read that theme, so switching light and
 dark needs no recompilation. A template cannot replace it. To let the interface
 switch themes, register a bool (`.model("dark", ...)` for a switch, or a handler
-that flips it for a button), and have the host pick the theme from that bool and
-update egui's own visuals to match. Both examples do this. No runtime helper is
-planned: it is a few lines of application code, and the host already owns the
-theme and the egui context.
+that flips it for a button), and have the host call `ctx.set_theme` with egui's
+`Theme::Light` or `Theme::Dark` from that bool. Both examples do this. No runtime
+helper is planned: it is one line of application code, and the host already owns
+the egui context.
 
 A View represents one mount in one Context/viewport, shown once per pass. Use
 separate Views for multiple mounts. Preserve this update contract:
@@ -938,8 +940,8 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
   `$theme.colors.<bg|fg>.<base|subtle|accent>` are colors, and
   `$theme.colors.<scale>` is a whole scale (button `color`). Scales are primary,
   gray, red, green, blue, yellow and orange. Paths are matched against a fixed
-  table when the template compiles (no reflection) and looked up in the Theme
-  passed to `View::show`, so a light/dark switch restyles without recompiling.
+  table when the template compiles (no reflection) and looked up in the theme
+  the `Ui` draws with, so a light/dark switch restyles without recompiling.
   Other `Theme` fields are not exposed yet.
 - Every value is type-checked at compile time against its attribute: words must
   be one of the attribute's choices, colors must be color paths and scales must
@@ -983,12 +985,12 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     `password_toggle_aria_label`, field's `label`, avatar's `name` and `url`, link's `href`,
     and text's `font_family`
     (also `label_style.font_family`);
-  - every `Style` field attribute (see Style fields).
+  - every style field attribute (see Style fields).
 
   `color` on button, badge, icon_button, text_edit, switch and checkbox is a color scale, passed to
-  the component's `_color` constructors. A `label_style.size` of `heading` sets the
+  the component's `XStyle::from_theme` as `Some(scale)`. A `label_style.size` of `heading` sets the
   heading preset's size and weight, as on text. Text lines are 1 point wide in the text
-  color, mapping to `text::Style::underline`/`strikethrough`. `main_dir`,
+  color, mapping to `TextStyle::underline`/`strikethrough`. `main_dir`,
   `main_align` and `cross_align` stay constant. In a text attribute a static value is text as
   written, with `{{ }}` interpolation, so it may start with `$` or a digit; in
   `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` each quoted value is such
@@ -1001,8 +1003,8 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
   the styled elements in a component and import it: props pass values, `&mut`
   props models, `fn()` props handlers and slots content, so a component covers what a
   class would, and an element's style comes only from its own attributes or the
-  component it is written in. App-wide defaults belong to the Rust `Theme` passed to
-  `View::show`, not to templates.
+  component it is written in. App-wide defaults belong to the Rust `Theme` set with
+  `egui_component::set_theme`, not to templates.
 - Expressions are evaluated each pass when the element is drawn, with the same
   read rules as `:disabled`: inside loops, buffered writes show on the next pass.
   Styling never changes identity.
@@ -1016,11 +1018,11 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
 <card frame.inner_margin="24" frame.inner_margin.top="8">...</card>
 ```
 
-- Each built-in tag whose component has a `Style` takes that `Style`'s fields as
-  attributes named by their Rust field path, joined with dots. The component's
-  preset (`size`, `variant`, `color`, `with_frame`) builds the style first, then
+- Each built-in tag whose component has a style struct takes that struct's fields
+  as attributes named by their Rust field path, joined with dots. The component's
+  `from_theme` (with `size`, `variant`, `color`, `with_frame`) builds the style first, then
   the tag's other attributes, then the written fields replace theirs; unwritten
-  fields keep the preset's. Every field also takes `:` with an expression.
+  fields keep the theme's. Every field also takes `:` with an expression.
 - egui value types expand the same way everywhere: a `Stroke` is `.width` and
   `.color`; a `CornerRadius` or `Margin` is the whole value (every corner or
   side) and `.nw`/`.ne`/`.sw`/`.se` or `.left`/`.right`/`.top`/`.bottom` for one,
@@ -1034,29 +1036,34 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
   for accessibility; select's `popup_align`; `Frame::shadow`; text's `underline`
   and `strikethrough`, which stay bools; and fields a tag already takes under the
   same name with other rules, such as button's `width`, `icon_left` or `variant`.
+  Button's `content_align` is a builder method in Rust, written here among its
+  style fields.
 - What each tag takes:
   - frame: all of `Frame`, over `Frame::new()`; card, field, dialog and drawer:
     `frame.*`; scroll_area: `outer_frame.*` and `inner_frame.*` (the content
     margin is `inner_frame.inner_margin`);
-  - button: `padding_x`, `height`, `corner_radius`, `text_size`, `icon_size`,
-    `gap`, `content_align` and `palette.*` (`fill`, `hover_fill`, `active_fill`,
-    `text_color`, `stroke`); badge: `height`, `padding_x`, `text_size`,
+  - button: `metrics.*` (`ButtonMetrics`: `height`, `padding_x`, `text_size`,
+    `icon_size`, `corner_radius`, `gap`), `palette.*` (`ButtonPalette`: `fill`,
+    `hover_fill`, `active_fill`, `text_color`, `stroke`), `font_weight` and
+    `content_align`; badge: `height`, `padding_x`, `text_size`,
     `icon_size`, `gap`, `corner_radius` and `palette.*` (`fill`, `text_color`,
     `stroke`); icon_button: `width`, `height`, `icon_size`,
     `corner_radius`, `palette.*`; segmented_control: `selected.*` and
     `unselected.*`, each a button's, `track_fill`, `track_stroke`,
-    `track_corner_radius`, `track_padding` and `gap`;
+    `track_corner_radius`, `track_padding` and `gap`, where a button's is
+    `metrics.*`, `palette.*` and `font_weight`;
   - text_edit: `padding_x`, `height`, `corner_radius`, `text_size`, `palette.*`
     (`InputPalette`: `fill`, `hover_fill`, `focus_fill`, `text_color`,
     `placeholder_color`, `border_stroke`, `hover_stroke`, `focus_stroke`,
     `invalid_stroke`) and `password_toggle_style.*`, an icon_button's; select:
     `height`, `padding_x`, `corner_radius`, `text_size`, `icon_size`, `gap`,
     `palette.*` (an `InputPalette`, where focus is the open popup),
-    `arrow_icon_size`, `arrow_icon_color`, `popup_gap` and `popup_frame.*`;
-  - avatar: `bg_color`, `text_color`; progress: `track_color`, `fill_color`; slider: `height`, `track_height`,
-    `thumb_radius`, `track_color`, `fill_color`, `thumb_color`, `thumb_stroke`; switch: `height`,
-    `width`, `on_bg`, `off_bg`, `knob_color`; checkbox: `box_size`,
-    `corner_radius`, `checked_bg`, `border_color`, `check_color`, `gap`.
+    `arrow_icon_size`, `arrow_icon_color`, `popup_gap`, `popup_frame.*`,
+    `item_hover_fill` and `item_corner_radius`;
+  - avatar: `fill`, `text_color`; progress: `track_fill`, `fill`; slider: `height`, `track_height`,
+    `thumb_radius`, `track_fill`, `fill`, `thumb_fill`, `thumb_stroke`; switch: `height`,
+    `width`, `on_fill`, `off_fill`, `knob_color`; checkbox: `box_size`,
+    `corner_radius`, `checked_fill`, `border_color`, `check_color`, `gap`.
 - Style fields are not a style sheet: they style one element. Reuse them through
   a component (see Dynamic styling), and set app-wide defaults in the `Theme`.
 
@@ -1142,14 +1149,13 @@ Rust code would:
 <text_edit e-model="log" multiline :max_rows="none" read_only />
 ```
 
-- `multiline` sets `text_edit::Options::multiline` to the `rows` below, so
-  `text_edit::render` draws a multiline input. It is an attribute rather than a
-  separate tag because Rust draws both with one `render`, one `Style` and one
-  `Options`, as egui does with `TextEdit::multiline`. It takes only a constant (the shorthand or `"true"`),
+- `multiline` builds the input with `TextEdit::multiline` instead of
+  `TextEdit::singleline`. It is an attribute rather than a separate tag because
+  Rust draws both with one `TextEdit` and one `TextEditStyle`, as egui does. It takes only a constant (the shorthand or `"true"`),
   since it decides which other attributes are valid.
-- `rows` maps to the `rows` parameter, the rows shown at least; it defaults to 4,
+- `rows` maps to `TextEdit::rows`, the rows shown at least; it defaults to 4,
   egui's `desired_rows` default, and must be at least 1. `max_rows` maps to
-  `Style::max_rows`: left out it keeps the Style's default (5), and `none` lets
+  `TextEditStyle::max_rows`: left out it keeps the style's default (5), and `none` lets
   the field grow with its text without a limit. Past the limit the text scrolls
   inside the frame. Both are `u8`, since ECML has no `usize`; when both are
   constants, `max_rows` below `rows` is a load error (Rust silently uses the
@@ -1225,7 +1231,7 @@ Rust code would:
   `double_clicked()`; the names follow egui, not HTML's `dblclick`. Handlers take
   no arguments and run like `@click` on buttons: root or row handlers, after the
   traversal, on the first pass of a frame.
-- A text with either event is drawn with `text::Options::selectable(false)` and
+- A text with either event is drawn with `Text::selectable(false)` and
   `.sense(Sense::click())`, so a double click does not also select a word. Text
   without events keeps egui's default (selectable, `Sense::hover()`), and
   `selectable="false"` turns selection off. `selectable` together with an event is
@@ -1260,12 +1266,12 @@ View::<State>::builder()
   Lucide constants, and an app's own `include_image!` SVGs all work. Templates
   name icons; they cannot construct them.
 - button's and badge's `:icon_left` and `:icon_right` take an icon binding or a `cond ? a : b`
-  expression choosing between them, mapping to `button::Style::icon_left`/
-  `icon_right` (and `badge::Style`'s). The static form (`icon_left="heart"`) is rejected, since icons come
+  expression choosing between them, mapping to `Button::icon_left`/
+  `icon_right` (and `Badge`'s). The static form (`icon_left="heart"`) is rejected, since icons come
   only from bindings, as are non-icon bindings and quoted words.
 - icon_button and icon take their image from a required `:icon`, with the same
-  rules, mapping to the `icon` parameter of `icon_button::render` and
-  `icon::render`.
+  rules, mapping to the `icon` argument of `IconButton::new` and
+  `Icon::new`.
 - Templates do not get a built-in `$icons` path like `$theme`: a table naming every
   Lucide icon would link all of them into the binary, while bindings link only the
   icons an app uses.
@@ -1285,8 +1291,8 @@ View::<State>::builder()
 ```
 
 - `aria_label` on button, badge, checkbox, switch, icon, progress, select, slider and
-  text_edit maps to the components' `Options::aria_label`, and on icon_button to the `aria_label`
-  parameter of `icon_button::render`, which is why it is required there: the name screen readers announce, replacing the visible
+  text_edit maps to the components' `aria_label` method, and on icon_button to the `aria_label`
+  argument of `IconButton::new`, which is why it is required there: the name screen readers announce, replacing the visible
   text, like HTML `aria-label`. It is never drawn. Use it when the visible text
   alone is unclear (many rows' "Delete") or missing (a checkbox without content, a
   switch, an input without a visible label). A text_edit's `placeholder` is not a
@@ -1297,7 +1303,7 @@ View::<State>::builder()
 - An icon without `aria_label` is decorative and skipped by screen readers; with
   one it is read as an image. A progress bar's name is read with its percentage.
 - An avatar names itself with its required `name`, which maps to the `name`
-  parameter of `avatar::render`: read as an image, or as a button when `@click`
+  argument of `Avatar::new`: read as an image, or as a button when `@click`
   handles it. Its first letter is drawn until the optional `url`, any image URI
   egui's loaders take, loads, or in place of an image that does not:
 
@@ -1310,8 +1316,8 @@ View::<State>::builder()
 - A navigation is a navigation landmark named by its required `aria_label`, and each
   `<nav_item>` a link named by its text (see Navigation).
 - A link is read as a link named by its text, or by `aria_label`, which is required
-  when it has none. Its required `href` maps to `link::render`'s `href`, and `open`
-  to `link::Options::open`: `none` opens nothing, for `@click` to route it. Without
+  when it has none. Its required `href` maps to `Link::new`'s `href`, and `open`
+  to `Link::open`: `none` opens nothing, for `@click` to route it. Without
   `none`, `@click` runs as well as the link opens:
 
   ```html
@@ -1335,8 +1341,8 @@ View::<State>::builder()
 ```
 
 - `<tooltip>` wraps exactly one element and draws it in its place. It then calls
-  `tooltip::render` with that element's response and `text`, drawn with the
-  theme's default text style and `tooltip::Style::new`. It shows while the element
+  `Tooltip::new` with that element's response and shows `text` in it, drawn with
+  the theme's default text style and `TooltipStyle::from_theme`. It shows while the element
   is hovered or has keyboard focus, and Escape hides it, as the Rust component
   does. The element keeps its id, events and accessible name.
 - It is a wrapper rather than an attribute so that any element can have a
@@ -1360,14 +1366,14 @@ View::<State>::builder()
 <badge variant="outline" @click="clear_filter">Status: {{ status }}</badge>
 ```
 
-- `<badge>` maps to `badge::render`. Its text content, with interpolation, is the
+- `<badge>` maps to `Badge`. Its text content, with interpolation, is the
   text; `variant` (`solid`, the default, `surface` or `outline`) and `color`, a color
-  scale, build `badge::Style::new`, as on a button. `:icon_left` and `:icon_right`
+  scale, build `BadgeStyle::from_theme`, as on a button. `:icon_left` and `:icon_right`
   take icons as on a button, and a badge with only an icon needs `aria_label`.
-- `loading` and `spinner_side` (`start`, the default, or `end`) map to
-  `badge::Options`. Badges come in one size, so there is no `size`; the Style fields
+- `loading` and `spinner_side` (`start`, the default, or `end`) map to the
+  `Badge` methods of the same names. Badges come in one size, so there is no `size`; the style fields
   (see Style fields) change height, padding and text.
-- A badge only shows something: `Options::sense` stays `Sense::hover()`. As on
+- A badge only shows something: its `sense` stays `Sense::hover()`. As on
   avatar, `@click` makes it a button: it sets `Sense::click()`, so Tab reaches it,
   screen readers read it as a button, and the handler runs when it is clicked.
 - Wrap it in a `<tooltip>` (see Tooltips) to give it a tooltip.
@@ -1382,13 +1388,13 @@ View::<State>::builder()
 </navigation>
 ```
 
-- `<navigation>` maps to `navigation::group`, named by its required `aria_label`,
-  holding one `navigation::render` per `<nav_item>`. Items stack as full-width rows
+- `<navigation>` maps to `Navigation`, named by its required `aria_label`,
+  holding one `NavigationItem` per `<nav_item>`. Items stack as full-width rows
   whatever the parent's direction.
 - `e-model` takes a `String` model, as select's does. The current item is the one
   whose `value` equals the model; clicking another writes its value. Routing
   happens in the model's Rust setter. `current_kind` (`page`, the default,
-  `location` or `step`) maps to `Options::current_kind`, read like HTML
+  `location` or `step`) maps to `NavigationItem::current_kind`, read like HTML
   `aria-current`.
 - `<nav_item>` follows the Choices rules: `value` or `:value`, text content as the
   label (required), `e-for`, `e-if` and `<template>` grouping, duplicate checks. It
@@ -1396,8 +1402,8 @@ View::<State>::builder()
   not a form option, and is valid only in a navigation.
 - Section headings are not items: write a `<text>` heading and one `<navigation>`
   per section, all on the same model.
-- Style fields are `height`, `padding`, `radius`, `selected_background`,
-  `hover_background`, `selected_hover_background` and `selected_color`; the item
+- Style fields are `height`, `padding_x`, `corner_radius`, `selected_fill`,
+  `hover_fill`, `selected_hover_fill` and `selected_text_color`; the item
   text takes `<text>`'s attributes under `text.` (`text.size`, `text.font_weight`,
   `text.color`, `text.font_family`), as `label_style.` does on field.
 
@@ -1411,7 +1417,7 @@ View::<State>::builder()
 ```
 
 - `e-model` takes a `String` model. Each choice maps to one entry of the
-  `choices` parameter of `segmented_control::render`; see Choices for how they
+  `choices` argument of `SegmentedControl::new`; see Choices for how they
   are written. Choices are told apart by position when drawing.
 - A model matching no value selects nothing; the group's Tab stop is then its
   first choice, as in Rust. The model is written only when a choice is activated.
@@ -1423,8 +1429,9 @@ View::<State>::builder()
   name for screen readers; when the icon is `none` in a pass, the label is
   shown as text. A choice with text is named by its text and takes no
   `aria_label`. Icon, icon-and-text and text choices mix in one group.
-- `color` takes the indicator's color scale (`Style::new_color`; default
-  primary), and `animation` sets `Style::animation`: `smooth`, `snappy` (the
+- `color` takes the indicator's color scale
+  (`SegmentedControlStyle::from_theme`; default primary), and `animation` sets
+  `SegmentedControlStyle::animation`: `smooth`, `snappy` (the
   default), `bouncy` or `none`. Both also take a colon expression.
 
 ## Choices
@@ -1470,25 +1477,25 @@ segmented_control and select share these rules for their choices:
 </select>
 ```
 
-- It maps to `select::render`, and draws each popup entry with
-  `select::render_item`. See Choices for how choices are written.
+- It maps to `Select`, and draws each popup entry with
+  `SelectItem`. See Choices for how choices are written.
 - `e-model` takes a `String` or `Option<String>` model. The trigger shows the
   label of the choice matching the model, or the placeholder when none matches
   (or the model is `None`). Choosing writes the choice's value (as `Some` for an
   `Option<String>`) and closes the popup. select never writes `None` itself;
   clear it from a handler or another control.
 - `size` (`xs`, `sm`, `md`, `lg`, mapping to `SelectSize`) and `color` (a color
-  scale) go to `Style::new`. `width` maps to `Style::width` and is an optional
-  attribute that takes `none`; `popup_max_height` is an f32 that maps to
-  `Style::popup_max_height`.
+  scale) go to `SelectStyle::from_theme`. `width` maps to `SelectStyle::width` and is
+  an optional attribute that takes `none`; `popup_max_height` is an f32 that maps
+  to `SelectStyle::popup_max_height`.
 - `placeholder` (text with interpolation, defaulting to Rust's "Select..."),
-  `disabled` and `is_invalid` map to the `Options` fields of the same names and
-  take `:` expressions; the bool ones take the shorthand. `popup_close_behavior`
+  `disabled` (through `ui.add_enabled`) and `is_invalid` (`Select::invalid`) take
+  `:` expressions; the bool ones take the shorthand. `popup_close_behavior`
   is not exposed yet: choosing always closes the popup.
 - The popup id derives from the element's ECML identity, so several selects,
   including ones in loops, never interfere. Keyboard navigation is the Rust
   component's.
-- `aria_label` maps to `Options::aria_label`; see Accessible names.
+- `aria_label` maps to `Select::aria_label`; see Accessible names.
 
 ## Slider
 
@@ -1497,20 +1504,21 @@ segmented_control and select share these rules for their choices:
 <slider e-model="ratio" :min="lo" :max="hi" :disabled="locked" />
 ```
 
-- It maps to `slider::render`. `e-model` takes an `f32` model only, as
-  `render` takes `&mut f32`; convert other number types in the model's getter
+- It maps to `Slider`. `e-model` takes an `f32` model only, as
+  `Slider::new` takes `&mut f32`; convert other number types in the model's getter
   and setter.
 - `min` and `max` are required f32 attributes forming the `range` parameter, like
   egui's `Slider::new`. Constants where `max` is not greater than `min` fail to
   load; bound values that are not are reported through `last_error()`, and the
   slider then does not respond, as in Rust. Drawing clamps the model into the
   range and writes it back, as Rust does.
-- `step` maps to `Options::step`, the keyboard increment: an f32 greater than 0
+- `step` maps to `Slider::step`, the keyboard increment: an f32 greater than 0
   (a bound 0 is reported and falls back to one hundredth of the range). As in
-  Rust, dragging is not snapped to it. `width` maps to `Style::width`, which is
-  not an `Option`, so it does not take `none`; left out it keeps the Style's
+  Rust, dragging is not snapped to it. `width` maps to `SliderStyle::width`, which is
+  not an `Option`, so it does not take `none`; left out it keeps the style's
   default.
-- `disabled` and `aria_label` map to the `Options` fields. The slider fires no
+- `disabled` adds it with `ui.add_enabled`, and `aria_label` maps to
+  `Slider::aria_label`. The slider fires no
   events: like switch and checkbox it only writes its model. Show the value with
   `{{ }}` text.
 
@@ -1524,7 +1532,7 @@ segmented_control and select share these rules for their choices:
 <field label="Notify {{ user }}" label_width="160.0"><switch e-model="notify" /></field>
 ```
 
-- It maps to `field::render`: a label, then one control. The label names the
+- It maps to `Field`: a label, then one control. The label names the
   control for screen readers (`labelled_by`, like `<label for>`), and clicking it
   focuses the control; a switch or checkbox also toggles, on the next frame's first
   pass, so the write lands where ECML applies interactions.
@@ -1606,8 +1614,8 @@ segmented_control and select share these rules for their choices:
 </drawer>
 ```
 
-- `<dialog>` maps to `dialog::render` and `<drawer>` to `drawer::render`; both fill
-  `modal::Slots`. The runtime calls them on every pass with the model's value, so a
+- `<dialog>` maps to `Dialog` and `<drawer>` to `Drawer`, with the body, header
+  and footer as their closures. The runtime calls them on every pass with the model's value, so a
   drawer's exit animation needs nothing from the template.
 - `e-model` is required and takes a writable bool. Every close request (Escape, a
   backdrop click, the header's close button, `$close`) writes `false` once, on the
@@ -1617,17 +1625,18 @@ segmented_control and select share these rules for their choices:
   write of `true`, usually from a handler.
 - Slots, written like a component's: loose children are the body, which scrolls;
   `<template #footer>` the footer; `<template #header>` the header. `title`
-  (interpolated, or `:title`) draws `modal::render_header` instead, which also
+  (interpolated, or `:title`) draws the modal's own header (`Dialog::title`) instead, which also
   names the modal for screen readers; `title` together with `#header` is a load
   error. Without `title` the modal needs `aria_label`, mapping to
-  `Options::aria_label`, so it is never unnamed: a modal with neither is a load
-  error. `close_aria_label` maps to `HeaderOptions` and needs `title`; a `#header`
+  `Dialog::aria_label`, so it is never unnamed: a modal with neither is a load
+  error. `close_aria_label` maps to `Dialog::close_aria_label` and needs `title`; a `#header`
   draws its own buttons. Other slot names are load errors.
-- `close_on_escape` and `close_on_backdrop` map to `Options`, default `true`, and
+- `close_on_escape` and `close_on_backdrop` map to the builder methods of the
+  same names, default `true`, and
   take the bool shorthand and `:`. `backdrop_color` is one `$theme` color.
   `frame.*` takes `<frame>`'s attributes (see Style fields): written fields apply
   over the theme's frame. A dialog's
-  `width` and `height` set `Style::size` and take `none`, which is 0.0, sized by
+  `width` and `height` set `Dialog::width` and `Dialog::height` and take `none`, which is 0.0, sized by
   its content. A drawer's `side` is `left` or `right` (default), `width` the panel's
   width and `animation_duration` its slide in seconds.
 - `$close` is a built-in handler, valid wherever a handler is (`@click` and the
@@ -1654,23 +1663,23 @@ segmented_control and select share these rules for their choices:
 <scroll_area with_frame scroll_axes="both" :max_height="compact ? 160.0 : none">...</scroll_area>
 ```
 
-- It maps to `scroll_area::render`. By default it uses `Style::new(theme)`, with
-  no frame or padding; `with_frame` uses `Style::new_with_frame(theme)`, the card
-  frame with 4 points of padding. `with_frame` takes only a constant, since it
+- It maps to `ScrollArea`. By default it uses `ScrollAreaStyle::from_theme(ui,
+  false)`, with no frame or padding; `with_frame` uses `from_theme(ui, true)`, the
+  card frame with 4 points of padding. `with_frame` takes only a constant, since it
   picks the constructor.
 - `scroll_axes` maps to `ScrollAxes`: `vertical` (default), `horizontal` or
   `both`. Like `main_dir`, it takes only a constant.
 - `max_height` and `min_height` are f32 and map to the `Option<f32>` fields of
-  the same name in `Style`, so they are optional attributes that take `none` or
+  the same name on `ScrollArea`, so they are optional attributes that take `none` or
   an `Option<f32>` binding. Without `max_height`, the area grows at most to the
   parent's remaining height.
 - `auto_shrink` sets both axes and `auto_shrink.x` and `auto_shrink.y` override
-  one, mapping to `Style::auto_shrink: [bool; 2]`, which defaults to true; all
+  one, mapping to `ScrollArea::auto_shrink([bool; 2])`, which defaults to true; all
   take `:` conditions.
 - `outer_frame.*` and `inner_frame.*` are its two frames (see Style fields): the
   outer one draws the border and background, and `inner_frame.inner_margin` is
-  the margin around the content, which `Style::padding` sets in Rust. Fields not
-  written keep the constructor's (no margin without a frame, 4 with
+  the margin around the content, as `ScrollAreaStyle::inner_frame` in Rust. Fields not
+  written keep the theme's (no margin without a frame, 4 with
   `with_frame`).
 - Children are drawn in the scrolled content, top-down as egui lays them out by
   default; write a `<layout>` inside for another direction.
@@ -1680,13 +1689,13 @@ segmented_control and select share these rules for their choices:
   template's structure changes.
 - It returns the Response of the whole area, frame included, for
   `View::response`, `$contains_pointer` and `visible`. It has no events.
-- `stick_to_bottom` maps to `Options::stick_to_bottom` and defaults to false;
+- `stick_to_bottom` maps to `ScrollArea::stick_to_bottom` and defaults to false;
   it takes `:` conditions. While the view is at the bottom it stays there as the
   content grows, in the same frame; scrolling up stops following and scrolling
   back to the bottom resumes it. While following, a `<virtual_list>` inside does
   not anchor: the bottom stays in view instead.
 - Wherever the area sets its offset itself (following, a request, a correction,
-  `Options::scroll_offset`), it stops egui's kinetic scrolling first, which would
+  `ScrollArea::scroll_offset`), it stops egui's kinetic scrolling first, which would
   otherwise carry the view away from that offset after a fling.
 - Its Response keeps one id every frame, so Rust can send it one-time requests
   through `View::response(id)`: `scroll_area::scroll_to_bottom(ctx, response.id)`
@@ -1694,7 +1703,7 @@ segmented_control and select share these rules for their choices:
   handler, and the Rust handler code sends the request; ECML has no attribute
   for it. Requests (`components::request`) are kept per id and request type, the
   last one sent wins, and one not taken by the end of the next frame is dropped.
-- Scrolling to an offset (`Options::scroll_offset`) is not an attribute: as a
+- Scrolling to an offset (`ScrollArea::scroll_offset`) is not an attribute: as a
   bound value it would force the position every frame. Like scrolling to the
   bottom, it belongs in a request when it is needed.
 
@@ -1708,7 +1717,7 @@ segmented_control and select share these rules for their choices:
 </scroll_area>
 ```
 
-- It maps to `virtual_list::render`'s `Window`: the list reads the view from the
+- It maps to `VirtualList`: the list reads the view from the
   clip rect and draws only the rows near it; the rows out of view take their
   space in one `add_space`, so the scrollbar spans them all. It is vertical only
   and stacks rows top-down.
@@ -1882,7 +1891,6 @@ View::<State>::builder()
   - `update(impl FnOnce(&mut S) + 'static)`: changes state. Changes are queued
     and run with the event handlers after the traversal, in tree order, only in
     each frame's first pass, so a multi-pass frame never repeats them.
-  - `theme() -> &Theme`: the theme passed to `View::show`.
   - `prop::<T>(name) -> T`: the value the template passed, for a value or model
     prop. `T` must match the declaration exactly (compared by `TypeId`); an
     undeclared name or a wrong type is a bug in the Rust code and panics, naming
@@ -1916,7 +1924,7 @@ View::<State>::builder()
   checker enforces.
 - A prop type `T` is one of the existing value types or its `Option` (see
   "Optional values and none"). Theme colors, scales and variants cannot be props;
-  a widget that needs them reads `cx.theme()` itself. An `Option<bool>` prop takes
+  a widget that needs them reads `egui_component::theme::current(ui)` itself. An `Option<bool>` prop takes
   a condition (`Some` of it), `none`, or an `Option<bool>` name as it is.
 
 ### Template attributes
@@ -1925,7 +1933,7 @@ View::<State>::builder()
   `e-for` directives.
 - `disabled`/`:disabled` wraps the whole widget in `ui.add_enabled_ui`, so slot
   content is disabled with it.
-- A wrapping `<tooltip>` calls `tooltip::render` with the returned Response (see
+- A wrapping `<tooltip>` gives `Tooltip::new` the returned Response (see
   Tooltips).
 - Events: `@click`, `@double_click` and `@secondary_click` map to the returned
   Response's `clicked()`, `double_clicked()` and `secondary_clicked()`, named
@@ -2040,7 +2048,7 @@ View::<State>::builder()
 - The document is one root file: its ECML elements, previews and imported
   components use the builder's names and share one id space, so two elements
   anywhere in it may not take the same `id`. The document itself is drawn by
-  `markdown`, with its `Style::new(theme)`.
+  `markdown`, with its `MarkdownStyle::from_theme(ui)`.
 - ECML elements are found by a scan before Markdown parses the file. Each is
   replaced by a comment of the same lines, so Markdown's lines and ECML's line and
   column stay those of the file; errors from either point into it.
@@ -2060,12 +2068,12 @@ View::<State>::builder()
   any Markdown the View draws (the root, mapped content and `<markdown>`), and
   `View::scroll_to_heading` sends `markdown::scroll_to_heading` to the root's id.
   `Builder::markdown_options` is passed to every Markdown draw; with
-  `open_urls(None)` the application routes links itself.
+  `open_urls: None` the application routes links itself.
 
 ### The markdown element
 
 `<markdown>` draws Markdown written in a template, with `markdown`'s
-`Style::new(theme)`:
+`MarkdownStyle::from_theme(ui)`:
 
 ```html
 <markdown>{{ m.text }}</markdown>
@@ -2098,7 +2106,7 @@ View::<State>::builder()
 
 For a new component/property, define its name, type, defaults, supported dynamic
 bindings/events, scope, and identity implications. Add schema validation and a
-renderer mapping to an existing component or native layout operation. A component's `Style` fields go in its schema in `src/ecml/style.rs`, which the
+renderer mapping to an existing component or native layout operation. A component's style fields go in its schema in `src/ecml/style.rs`, which the
 compiler, the runtime and `style_attributes` share. Include a
 positive test and a meaningful failure/behavior regression. Document new syntax
 on the gallery's ECML page with an editable demo (a template in
