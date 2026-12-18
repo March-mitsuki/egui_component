@@ -30,6 +30,8 @@ pub struct State {
     pub password_again: String,
     pub form_result: String,
     pub rename_open: bool,
+    /// The navigation demo's current page.
+    pub page: String,
     /// The virtual_list demo's rows: many more than fit in view.
     pub rows: Vec<u32>,
 }
@@ -47,6 +49,7 @@ pub fn builder() -> ecml::Builder<State> {
     ecml::View::<State>::builder()
         // Readable and writable: e-model, interpolation, :disabled.
         .model("name", |s| s.name.clone(), |s, value| s.name = value)
+        .model("page", |s| s.page.clone(), |s, value| s.page = value)
         .model("enabled", |s| s.enabled, |s, value| s.enabled = value)
         .model(
             "new_title",
@@ -310,6 +313,7 @@ pub fn builder() -> ecml::Builder<State> {
 pub fn initial() -> State {
     State {
         enabled: true,
+        page: "introduction".into(),
         todos: ["Read the ECML guide", "Try e-for", "Hide done rows"]
             .into_iter()
             .zip(1..)

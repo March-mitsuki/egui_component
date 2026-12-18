@@ -12,8 +12,8 @@ use std::sync::LazyLock;
 use egui::{Align, Color32, CornerRadius, Frame, Margin, Stroke};
 
 use crate::components::{
-    avatar, badge, button, card, checkbox, dialog, drawer, field, icon_button, progress,
-    scroll_area, segmented_control, select, slider, switch, text_edit,
+    avatar, badge, button, card, checkbox, dialog, drawer, field, icon_button, navigation,
+    progress, scroll_area, segmented_control, select, slider, switch, text_edit,
 };
 use crate::font::weight::FontWeight;
 use crate::theme::{BadgePalette, ButtonPalette, InputPalette};
@@ -337,6 +337,18 @@ pub(super) static AVATAR: LazyLock<Schema<avatar::Style>> = LazyLock::new(|| {
         .color("bg_color", |s| &mut s.bg_color)
         .color("text_color", |s| &mut s.text_color)
 });
+pub(super) static NAVIGATION: LazyLock<Schema<navigation::Style>> = LazyLock::new(|| {
+    Schema::<navigation::Style>::new()
+        .length("height", |s| &mut s.height)
+        .length("padding", |s| &mut s.padding)
+        .u8("radius", |s| &mut s.radius)
+        .color("selected_background", |s| &mut s.selected_background)
+        .color("hover_background", |s| &mut s.hover_background)
+        .color("selected_hover_background", |s| {
+            &mut s.selected_hover_background
+        })
+        .color("selected_color", |s| &mut s.selected_color)
+});
 pub(super) static PROGRESS: LazyLock<Schema<progress::Style>> = LazyLock::new(|| {
     Schema::<progress::Style>::new()
         .color("track_color", |s| &mut s.track_color)
@@ -385,6 +397,7 @@ pub(super) fn for_tag(tag: &str) -> Option<&'static dyn StyleNames> {
         "segmented_control" => &*SEGMENTED_CONTROL,
         "text_edit" => &*TEXT_EDIT,
         "select" => &*SELECT,
+        "navigation" => &*NAVIGATION,
         "avatar" => &*AVATAR,
         "progress" => &*PROGRESS,
         "slider" => &*SLIDER,

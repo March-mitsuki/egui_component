@@ -611,7 +611,7 @@ template.
   where the quotes unescape first, so `'\\{{'` is `{{`.
 - `e-pre`, like Vue's `v-pre`, keeps an element's text content as written: no
   interpolation and no escapes. It takes no value and only goes on elements with
-  text content (`text`, `button`, `badge`, `link`, `checkbox`, `choice`, `markdown`); its
+  text content (`text`, `button`, `badge`, `link`, `checkbox`, `choice`, `nav_item`, `markdown`); its
   attributes and directives still work.
 
 ## Components (import, props and slots)
@@ -1284,7 +1284,7 @@ View::<State>::builder()
 <switch e-model="dark" aria_label="Dark mode" />
 ```
 
-- `aria_label` on button, checkbox, switch, icon, progress, select, slider and
+- `aria_label` on button, badge, checkbox, switch, icon, progress, select, slider and
   text_edit maps to the components' `Options::aria_label`, and on icon_button to the `aria_label`
   parameter of `icon_button::render`, which is why it is required there: the name screen readers announce, replacing the visible
   text, like HTML `aria-label`. It is never drawn. Use it when the visible text
@@ -1304,6 +1304,11 @@ View::<State>::builder()
   ```html
   <avatar :url="m.avatar" name="{{ m.sender }}" size="sm" @click="m.open_profile" />
   ```
+- A badge is read as its text, or as `aria_label`, which is required when it shows
+  only an icon, as on a button. It is text unless `@click` handles it; then, as an
+  avatar, it is a button that Tab reaches (see Badge).
+- A navigation is a navigation landmark named by its required `aria_label`, and each
+  `<nav_item>` a link named by its text (see Navigation).
 - A link is read as a link named by its text, or by `aria_label`, which is required
   when it has none. Its required `href` maps to `link::render`'s `href`, and `open`
   to `link::Options::open`: `none` opens nothing, for `@click` to route it. Without
@@ -1333,6 +1338,56 @@ View::<State>::builder()
   target's response and takes no space of its own. Its content is text only,
   with interpolation and `:tooltip`; richer content would need a slot and is
   future work. Other elements reject it.
+
+## Badge
+
+```html
+<badge variant="surface" color="$theme.colors.green" :icon_left="check">Done</badge>
+<badge variant="outline" :loading="syncing" spinner_side="end">Syncing</badge>
+<badge variant="outline" @click="clear_filter">Status: {{ status }}</badge>
+```
+
+- `<badge>` maps to `badge::render`. Its text content, with interpolation, is the
+  text; `variant` (`solid`, the default, `surface` or `outline`) and `color`, a color
+  scale, build `badge::Style::new`, as on a button. `:icon_left` and `:icon_right`
+  take icons as on a button, and a badge with only an icon needs `aria_label`.
+- `loading` and `spinner_side` (`start`, the default, or `end`) map to
+  `badge::Options`. Badges come in one size, so there is no `size`; the Style fields
+  (see Style fields) change height, padding and text.
+- A badge only shows something: `Options::sense` stays `Sense::hover()`. As on
+  avatar, `@click` makes it a button: it sets `Sense::click()`, so Tab reaches it,
+  screen readers read it as a button, and the handler runs when it is clicked.
+- It takes no `tooltip` yet; whether tooltips stay an attribute is open (see
+  Tooltips).
+
+## Navigation
+
+```html
+<text size="xs" color="$theme.colors.fg.subtle">Getting started</text>
+<navigation e-model="page" aria_label="Getting started">
+    <nav_item value="intro">Introduction</nav_item>
+    <nav_item e-for="p in guides" :value="p.slug">{{ p.title }}</nav_item>
+</navigation>
+```
+
+- `<navigation>` maps to `navigation::group`, named by its required `aria_label`,
+  holding one `navigation::render` per `<nav_item>`. Items stack as full-width rows
+  whatever the parent's direction.
+- `e-model` takes a `String` model, as select's does. The current item is the one
+  whose `value` equals the model; clicking another writes its value. Routing
+  happens in the model's Rust setter. `current_kind` (`page`, the default,
+  `location` or `step`) maps to `Options::current_kind`, read like HTML
+  `aria-current`.
+- `<nav_item>` follows the Choices rules: `value` or `:value`, text content as the
+  label (required), `e-for`, `e-if` and `<template>` grouping, duplicate checks. It
+  is a separate tag from `<choice>` because a navigation item is read as a link,
+  not a form option, and is valid only in a navigation.
+- Section headings are not items: write a `<text>` heading and one `<navigation>`
+  per section, all on the same model.
+- Style fields are `height`, `padding`, `radius`, `selected_background`,
+  `hover_background`, `selected_hover_background` and `selected_color`; the item
+  text takes `<text>`'s attributes under `text.` (`text.size`, `text.font_weight`,
+  `text.color`, `text.font_family`), as `label_style.` does on field.
 
 ## Segmented control
 
@@ -2039,7 +2094,7 @@ scenarios and are named `ecml_*`.
 
 Current adapters are layout, frame, template, slot, card, scroll_area,
 virtual_list, separator, text, button, badge, icon_button, icon, avatar, link, progress,
-segmented_control, select, slider, text_edit (single-line and multiline),
+segmented_control, select, navigation, slider, text_edit (single-line and multiline),
 switch, checkbox, field, form, dialog and drawer,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported
 components and Rust widgets as `x-` tags. Events are `@click`, the text_edit

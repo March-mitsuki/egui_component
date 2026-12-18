@@ -208,12 +208,13 @@ impl<'r> Compiler<'r> {
             e.text = escape_interpolation(&e.text);
         }
         match self.choices {
-            Some(owner) if !matches!(e.tag.as_str(), "choice" | "template") => {
+            Some(owner) if e.tag != "template" && e.tag != super::containers::item_tag(owner) => {
+                let item = super::containers::item_tag(owner);
                 return Err(self.error(
                     &e,
                     "",
                     format!(
-                        "<{owner}> holds only <choice> and <template> elements holding choices, not <{}>",
+                        "<{owner}> holds only <{item}> and <template> elements holding them, not <{}>",
                         e.tag
                     ),
                 ));
@@ -243,6 +244,9 @@ impl<'r> Compiler<'r> {
                         format!("<{}> among choices takes no {attr}", e.tag),
                     ));
                 }
+            }
+            None if e.tag == "nav_item" => {
+                return Err(self.error(&e, "", "<nav_item> belongs in <navigation>"));
             }
             None if e.tag == "choice" => {
                 return Err(self.error(
@@ -287,7 +291,7 @@ impl<'r> Compiler<'r> {
             "separator" => &["ratio", ":ratio"],
             "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "font_family", ":font_family", "selectable", ":selectable", "@click", "@double_click"],
             "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "spinner_side", ":spinner_side", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
-            "badge" => &["variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "loading", ":loading", "spinner_side", ":spinner_side", "aria_label", ":aria_label"],
+            "badge" => &["variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "loading", ":loading", "spinner_side", ":spinner_side", "aria_label", ":aria_label", "@click"],
             "icon_button" => &["icon", ":icon", "size", ":size", "variant", ":variant", "color", ":color", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
             "icon" => &["icon", ":icon", "box_size", ":box_size", "icon_size", ":icon_size", "color", ":color", "aria_label", ":aria_label"],
             "link" => &["href", ":href", "open", ":open", "variant", ":variant", "size", ":size", "color", ":color", "icon_right", ":icon_right", "aria_label", ":aria_label", "@click"],
@@ -295,6 +299,12 @@ impl<'r> Compiler<'r> {
             "progress" => &["value", ":value", "width", ":width", "height", ":height", "aria_label", ":aria_label"],
             "segmented_control" => &["color", ":color", "animation", ":animation", "disabled", ":disabled", "e-model"],
             "choice" => &["value", ":value", "icon", ":icon", "aria_label", ":aria_label"],
+            "navigation" => &[
+                "e-model", "aria_label", ":aria_label", "current_kind", ":current_kind",
+                "text.size", ":text.size", "text.font_weight", ":text.font_weight",
+                "text.color", ":text.color", "text.font_family", ":text.font_family",
+            ],
+            "nav_item" => &["value", ":value"],
             "select" => &[
                 "e-model", "size", ":size", "color", ":color", "width", ":width",
                 "popup_max_height", ":popup_max_height", "placeholder", ":placeholder",
@@ -339,7 +349,7 @@ impl<'r> Compiler<'r> {
                 "backdrop_color", ":backdrop_color", "side", ":side", "width", ":width",
                 "animation_duration", ":animation_duration",
             ],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, virtual_list, separator, text, button, icon_button, link, icon, avatar, progress, segmented_control, select, slider, text_edit, switch, checkbox, field, form, dialog, drawer (no aliases), and the names this file imports", e.tag))),
+            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, virtual_list, separator, text, button, badge, icon_button, link, icon, avatar, progress, segmented_control, select, navigation, slider, text_edit, switch, checkbox, field, form, dialog, drawer, markdown (no aliases), and the names this file imports", e.tag))),
         };
         if matches!(e.tag.as_str(), "dialog" | "drawer")
             && let Some(attr) = ["visible", ":visible"]
@@ -410,6 +420,7 @@ impl<'r> Compiler<'r> {
                     | "virtual_list"
                     | "segmented_control"
                     | "select"
+                    | "navigation"
                     | "field"
                     | "form"
                     | "dialog"
@@ -420,7 +431,7 @@ impl<'r> Compiler<'r> {
             return Err(self.error(
                 &e,
                 "",
-                "only layout, frame, template, slot, card, scroll_area, virtual_list, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, and field accepts one control",
+                "only layout, frame, template, slot, card, scroll_area, virtual_list, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, navigation accepts nav_item, and field accepts one control",
             ));
         }
         if !TEXT_TAGS.contains(&e.tag.as_str()) && !e.text.trim().is_empty() {
@@ -453,8 +464,8 @@ impl<'r> Compiler<'r> {
 }
 
 /// The tags that take text content, with interpolation.
-const TEXT_TAGS: [&str; 7] = [
-    "text", "button", "badge", "link", "checkbox", "choice", "markdown",
+const TEXT_TAGS: [&str; 8] = [
+    "text", "button", "badge", "link", "checkbox", "choice", "nav_item", "markdown",
 ];
 
 /// `text` escaped so that interpolation reads it back unchanged: every `{{` gets one more

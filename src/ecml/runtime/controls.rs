@@ -7,7 +7,7 @@ use crate::ecml::style;
 use crate::ecml::template::{Kind, LinkOpen, LinkVariant, Node, OptIcon, OptText};
 use crate::{
     components::{
-        avatar, badge, button, checkbox, field, icon, icon_button, link, progress,
+        avatar, badge, button, checkbox, field, icon, icon_button, link, navigation, progress,
         segmented_control, select, slider, switch, text, text_edit, tooltip,
     },
     theme::Theme,
@@ -134,6 +134,7 @@ pub(super) fn badge<S: 'static>(
         loading,
         spinner_side,
         aria_label,
+        click,
     } = &node.kind
     else {
         unreachable!()
@@ -158,9 +159,21 @@ pub(super) fn badge<S: 'static>(
         loading: rt.boolean(access, loading),
         spinner_side: rt.value(access, spinner_side),
         aria_label: aria_label.as_deref(),
-        ..Default::default()
+        // An avatar's rule: @click makes the badge a button that Tab reaches.
+        sense: if click.is_some() {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        },
     };
-    Some(badge::render(ui, &rt.text(access, text), style, options))
+    let response = badge::render(ui, &rt.text(access, text), style, options);
+    if rt.first
+        && response.clicked()
+        && let Some(click) = click
+    {
+        rt.handle(access, *click);
+    }
+    Some(response)
 }
 pub(super) fn icon_button<S: 'static>(
     node: &Node,
@@ -390,7 +403,7 @@ pub(super) fn segmented_control<S: 'static>(
     else {
         unreachable!()
     };
-    let choices = rt.choices(access, choices, (file, *line, *column));
+    let choices = rt.choices(access, choices, (file, *line, *column), "choice");
     let Value::String(current) = rt.get(access, *model) else {
         unreachable!()
     };
@@ -454,7 +467,7 @@ pub(super) fn select<S: 'static>(
     else {
         unreachable!()
     };
-    let choices = rt.choices(access, choices, (file, *line, *column));
+    let choices = rt.choices(access, choices, (file, *line, *column), "choice");
     let current = match rt.get(access, *model) {
         Value::String(value) => Some(value),
         _ => None,
@@ -498,6 +511,58 @@ pub(super) fn select<S: 'static>(
         && selected != Some(i)
     {
         rt.write(access, *model, Value::String(choices[i].value.clone()));
+    }
+    Some(response)
+}
+pub(super) fn navigation<S: 'static>(
+    node: &Node,
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    rt: &mut Runtime<'_, S>,
+    access: &mut Access<'_, S>,
+) -> Option<egui::Response> {
+    let Kind::Navigation {
+        model,
+        items,
+        aria_label,
+        current_kind,
+        text_style,
+        file,
+        line,
+        column,
+    } = &node.kind
+    else {
+        unreachable!()
+    };
+    let items = rt.choices(access, items, (file, *line, *column), "nav_item");
+    let current = match rt.get(access, *model) {
+        Value::String(value) => Some(value),
+        _ => None,
+    };
+    let mut style = navigation::Style::new(theme);
+    let base = std::mem::replace(&mut style.text, text::Style::new(theme));
+    style.text = rt.text_style(access, theme, base, text_style);
+    let style = rt.style(access, theme, style, &style::NAVIGATION, &node.style);
+    let options = navigation::Options::default().current_kind(rt.value(access, current_kind));
+    let label = rt.text_expr(access, aria_label);
+    let mut chosen = None;
+    // Items are full-width rows, stacked whatever the parent's direction.
+    let response = navigation::group(ui, &label, |ui| {
+        ui.vertical(|ui| {
+            for (i, item) in items.iter().enumerate() {
+                let is_current = current.as_ref() == Some(&item.value);
+                if navigation::render(ui, &item.label, is_current, style.clone(), options).clicked()
+                {
+                    chosen = Some(i);
+                }
+            }
+        })
+        .response
+    });
+    if let Some(i) = chosen
+        && current.as_ref() != Some(&items[i].value)
+    {
+        rt.write(access, *model, Value::String(items[i].value.clone()));
     }
     Some(response)
 }

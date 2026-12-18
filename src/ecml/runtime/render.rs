@@ -91,6 +91,7 @@ pub(super) fn render<S: 'static>(
                 Kind::Text { .. } => controls::text(node, ui, theme, rt, access),
                 Kind::Button { .. } => controls::button(node, ui, theme, rt, access),
                 Kind::Badge { .. } => controls::badge(node, ui, theme, rt, access),
+                Kind::Navigation { .. } => controls::navigation(node, ui, theme, rt, access),
                 Kind::IconButton { .. } => controls::icon_button(node, ui, theme, rt, access),
                 Kind::Icon { .. } => controls::icon(node, ui, theme, rt, access),
                 Kind::Link { .. } => controls::link(node, ui, theme, rt, access),

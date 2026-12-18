@@ -44,6 +44,7 @@ templates!(
     "icon_button",
     "layout",
     "link",
+    "navigation",
     "optional",
     "panel",
     "progress",

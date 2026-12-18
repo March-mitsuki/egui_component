@@ -316,7 +316,7 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 ```
 
 - 和 Handlebars 一样，紧挨在 `{{` 前的反斜杠用来转义：每两个算一个反斜杠，剩下一个时这个 `{{` 按字面显示。所以 `\{{` 是 `{{`，`\\{{ x }}` 是一个反斜杠后接 `x`。其他位置的反斜杠都是普通文本。所有会插值的地方都是这样：文本内容、文本属性、String prop 常量、`<markdown>` 的内容，以及 `:` 属性里的 `'text'`；后者先去掉引号里的转义，所以要写 `'\\{{'` 才得到 `{{`。
-- `e-pre` 和 Vue 的 `v-pre` 一样，让元素的文本内容保持原样：不插值，也不处理转义。它不带值，只能写在有文本内容的元素上（`text`、`button`、`badge`、`link`、`checkbox`、`choice`、`markdown`）；元素的属性和指令照常生效。
+- `e-pre` 和 Vue 的 `v-pre` 一样，让元素的文本内容保持原样：不插值，也不处理转义。它不带值，只能写在有文本内容的元素上（`text`、`button`、`badge`、`link`、`checkbox`、`choice`、`nav_item`、`markdown`）；元素的属性和指令照常生效。
 
 ## 组件（import、props 与 slot）
 
@@ -632,7 +632,7 @@ View::<State>::builder()
 <switch e-model="dark" aria_label="Dark mode" />
 ```
 
-- button、checkbox、switch、icon、progress、select、slider 和 text_edit 上的 `aria_label` 映射到组件的 `Options::aria_label`，icon_button 上的映射到 `icon_button::render` 的 `aria_label` 参数，所以在 icon_button 上必填。它是读屏器读出的名称，替代可见文字，与 HTML 的 `aria-label` 相同，不会被绘制。可见文字不够明确（很多行都是“Delete”）或没有可见文字（没有内容的 checkbox、switch、没有可见标签的输入框）时使用。text_edit 的 `placeholder` 不是名称：它作为占位文字提供给读屏器，输入内容后就不再显示。select 的名称会和当前选中的文字一起读出，选中的文字仍是它的值。
+- button、badge、checkbox、switch、icon、progress、select、slider 和 text_edit 上的 `aria_label` 映射到组件的 `Options::aria_label`，icon_button 上的映射到 `icon_button::render` 的 `aria_label` 参数，所以在 icon_button 上必填。它是读屏器读出的名称，替代可见文字，与 HTML 的 `aria-label` 相同，不会被绘制。可见文字不够明确（很多行都是“Delete”）或没有可见文字（没有内容的 checkbox、switch、没有可见标签的输入框）时使用。text_edit 的 `placeholder` 不是名称：它作为占位文字提供给读屏器，输入内容后就不再显示。select 的名称会和当前选中的文字一起读出，选中的文字仍是它的值。
 - 它与 `placeholder` 一样支持插值，`:aria_label` 可以按条件在几段文字之间选择（见“动态样式”）。
 - 没有 `aria_label` 的 icon 是装饰性的，读屏器会跳过；有名称时作为图像读出。进度条的名称会和百分比一起读出。
 - avatar 用必填的 `name` 作为名称，映射到 `avatar::render` 的 `name` 参数：作为图像读出，有 `@click` 处理时作为按钮读出。可选的 `url` 可以是 egui 加载器支持的任意图片 URI；加载完成之前，或图片加载失败时，显示名字的首字母：
@@ -640,6 +640,8 @@ View::<State>::builder()
   ```html
   <avatar :url="m.avatar" name="{{ m.sender }}" size="sm" @click="m.open_profile" />
   ```
+- badge 读出它的文字，或者 `aria_label`；与 button 一样，只有图标时必须写 `aria_label`。没有 `@click` 时它是文字；有 `@click` 处理时，与 avatar 一样变成 Tab 能到达的按钮（见“Badge”）。
+- navigation 是导航地标，名称是必填的 `aria_label`；每个 `<nav_item>` 读作链接，名称是它的文字（见“Navigation”）。
 - link 读作链接，名称是它的文字；没有文字时必须写 `aria_label`。必填的 `href` 映射到 `link::render` 的 `href`，`open` 映射到 `link::Options::open`：`none` 不打开，由 `@click` 自己处理；其他情况下 `@click` 与打开链接同时执行：
 
   ```html
@@ -656,6 +658,35 @@ View::<State>::builder()
 
 - button 和 icon_button 上的 `tooltip` 用控件的 response 和这段文字调用 `tooltip::render`，文字使用主题的默认文字样式，外观使用 `tooltip::Style::new`。与 Rust 组件相同，控件被悬停或获得键盘焦点时显示，按 Esc 隐藏。
 - 它是属性而不是 tag，因为 Rust 的 tooltip 附着在目标的 response 上，自身不占位置。内容只能是文字，支持插值和 `:tooltip`；更丰富的内容需要插槽，留作未来工作。其他元素不接受它。
+
+## Badge
+
+```html
+<badge variant="surface" color="$theme.colors.green" :icon_left="check">Done</badge>
+<badge variant="outline" :loading="syncing" spinner_side="end">Syncing</badge>
+<badge variant="outline" @click="clear_filter">Status: {{ status }}</badge>
+```
+
+- `<badge>` 对应 `badge::render`。元素内的文字（支持插值）是徽章文字；`variant`（`solid`，默认，`surface` 或 `outline`）和 `color`（色阶）与 button 一样，用来构造 `badge::Style::new`。`:icon_left` 和 `:icon_right` 的写法与 button 相同，只有图标的徽章必须写 `aria_label`。
+- `loading` 和 `spinner_side`（`start`，默认，或 `end`）映射到 `badge::Options`。徽章只有一种尺寸，所以没有 `size`；高度、内边距和文字用 Style 字段修改（见“Style 字段”）。
+- 徽章只用来显示：`Options::sense` 保持 `Sense::hover()`。与 avatar 一样，写了 `@click` 就变成按钮：设置 `Sense::click()`，Tab 能到达，读屏器读作按钮，点击时执行处理函数。
+- 暂不接受 `tooltip`；tooltip 是否继续作为属性还在讨论（见“Tooltip”）。
+
+## Navigation
+
+```html
+<text size="xs" color="$theme.colors.fg.subtle">Getting started</text>
+<navigation e-model="page" aria_label="Getting started">
+    <nav_item value="intro">Introduction</nav_item>
+    <nav_item e-for="p in guides" :value="p.slug">{{ p.title }}</nav_item>
+</navigation>
+```
+
+- `<navigation>` 对应 `navigation::group`，名称是必填的 `aria_label`；每个 `<nav_item>` 调用一次 `navigation::render`。无论父元素是什么方向，导航项都按整行宽度纵向排列。
+- `e-model` 与 select 一样接受 `String` model。`value` 等于 model 的那一项是当前项；点击其他项会写入它的 value。路由在 model 的 Rust setter 里处理。`current_kind`（`page`，默认，`location` 或 `step`）映射到 `Options::current_kind`，读法与 HTML 的 `aria-current` 相同。
+- `<nav_item>` 遵循“选项（choice）”的规则：`value` 或 `:value`，元素内的文字是标签（必填），可以写 `e-for`、`e-if`、用 `<template>` 分组，也检查重复值。它和 `<choice>` 是两个标签，因为导航项读作链接而不是表单选项，并且只能写在 navigation 里。
+- 分组标题不是导航项：标题写成 `<text>`，每组写一个 `<navigation>`，几组共用同一个 model。
+- Style 字段是 `height`、`padding`、`radius`、`selected_background`、`hover_background`、`selected_hover_background` 和 `selected_color`；导航项的文字在 `text.` 下接受 `<text>` 的属性（`text.size`、`text.font_weight`、`text.color`、`text.font_family`），与 field 的 `label_style.` 相同。
 
 ## Segmented control
 
@@ -1016,7 +1047,7 @@ View::<State>::builder()
 
 新增组件或属性时，明确名称、类型、默认值、支持的动态绑定/事件、作用域和身份影响。添加 schema 校验及到现有组件或原生布局操作的渲染映射。组件的 `Style` 字段加到 `src/ecml/style.rs` 中该组件的 schema 里，编译器、运行时和 `style_attributes` 共用这份 schema。提供有效用法测试及有意义的失败/行为回归测试。新语法在 Gallery 的 ECML 页面中配可编辑 demo 说明（模板放在 `examples/gallery/ecml_docs/templates/`，并补齐 en/zh/ja 文案）；约定变化时同步更新中英文设计指南。新语法先在本文设计，实现后语法说明迁到 Gallery，运行时约定与不变量保留在本文。只为完整应用场景新增 ECML 示例，命名为 `ecml_*`。
 
-当前适配项为 layout、frame、template、slot、card、scroll_area、virtual_list、separator、text、button、badge、icon_button、icon、avatar、link、progress、segmented_control、select、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
+当前适配项为 layout、frame、template、slot、card、scroll_area、virtual_list、separator、text、button、badge、icon_button、icon、avatar、link、progress、segmented_control、select、navigation、slider、text_edit（单行和多行）、switch、checkbox、field、form、dialog、drawer，以及 `e-for`、`e-if`、`e-else-if`、`e-else` 指令、引入的组件和 `x-` 标签的 Rust 控件。事件有 `@click`、上述 text_edit 事件、text 的点击事件，以及 Rust 控件的 `@click`、`@double_click`、`@secondary_click`；内置处理函数 `$close` 关闭 dialog 或 drawer，`$submit` 和 `$reset` 提交或重置表单。可选属性接受 `none` 和只读的 `Option` binding。其他事件、由 Rust 计算的样式值、其他 `$theme` 字段、嵌套状态路径、作用域 slot、递归组件、更多事件/类型/组件、derive 辅助、延迟 model 和浏览器热更新均属未来工作，不是已接受语法。derive 必须保持可选，并生成与显式注册相同的模型。
 
 ## 提交前验证
 

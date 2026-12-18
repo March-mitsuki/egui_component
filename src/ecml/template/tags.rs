@@ -94,6 +94,62 @@ impl<'r> Compiler<'r> {
                     aria_label,
                 }
             }
+            "nav_item" => {
+                let Some(value) = self.text_attr(&e, "value", false)?.map(required) else {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "<nav_item> needs value, the String the model takes when it is chosen",
+                    ));
+                };
+                if e.text.trim().is_empty() {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "<nav_item> needs text, the label it shows and screen readers read",
+                    ));
+                }
+                Kind::Choice {
+                    value,
+                    label: self.text(&e, "", e.text.trim())?,
+                    icon: None,
+                    aria_label: None,
+                }
+            }
+            "navigation" => {
+                let at = self.error(&e, "", "");
+                let model = self.binding(
+                    &e,
+                    "e-model",
+                    self.attr(&e, "e-model", ""),
+                    Some(ValueKind::String),
+                    true,
+                    true,
+                )?;
+                let Some(aria_label) = self.text_attr(&e, "aria_label", false)?.map(required)
+                else {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "<navigation> needs aria_label, the name screen readers announce for the navigation landmark",
+                    ));
+                };
+                Kind::Navigation {
+                    model,
+                    items: self.choice_children(&e, "navigation", &path)?,
+                    aria_label,
+                    current_kind: self.value(
+                        &e,
+                        "current_kind",
+                        crate::components::navigation::Current::Page,
+                        &words("current_kind", CURRENT_KINDS),
+                    )?,
+                    text_style: self.text_style(&e, "text.")?,
+                    file: self.file(),
+                    line: at.line,
+                    column: at.column,
+                }
+            }
             "select" => {
                 let at = self.error(&e, "", "");
                 let model = self.binding(
@@ -302,6 +358,7 @@ impl<'r> Compiler<'r> {
                         &words("spinner_side", SPINNER_SIDES),
                     )?,
                     aria_label,
+                    click: self.event(&e, "@click")?,
                 }
             }
             "icon_button" => {

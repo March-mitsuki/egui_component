@@ -2324,6 +2324,39 @@ fn spinner_x(out: &egui::FullOutput) -> Option<f32> {
 }
 
 #[test]
+fn a_badge_with_at_click_is_a_button_and_runs_its_handler() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = liked_view(
+        r#"<layout>
+            <badge id="tag">Static</badge>
+            <badge id="filter" variant="outline" @click="like">Liked: {{ liked }}</badge>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Liked::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let nodes = access_nodes(&out);
+    let role = |name: &str| {
+        nodes
+            .iter()
+            .find(|n| n.label() == Some(name) || n.value() == Some(name))
+            .map(|n| n.role())
+    };
+    assert_eq!(role("Static"), Some(Role::Label), "a badge alone is text");
+    assert_eq!(
+        role("Liked: false"),
+        Some(Role::Button),
+        "@click makes it a button"
+    );
+    let pos = v.response("filter").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert!(state.liked);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
 fn badges_take_variants_colors_icons_loading_and_style_fields() {
     use egui::accesskit::Role;
     let ctx = egui::Context::default();
@@ -4934,6 +4967,88 @@ fn select_writes_the_chosen_value_and_shows_its_label() {
     click_at(&ctx, &mut v, &mut state, beta);
     assert_eq!(state.maybe.as_deref(), Some("Beta"));
     assert!(v.last_error().is_none());
+}
+
+#[test]
+fn navigation_marks_the_model_item_current_and_writes_the_clicked_one() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = picks(
+        r#"<layout main_dir="left_to_right">
+            <navigation id="nav" e-model="choice" aria_label="Pages" text.font_weight="bold" height="40.0">
+                <nav_item value="none">Home</nav_item>
+                <template e-for="item in items">
+                    <nav_item e-if="item.active" :value="item.id">{{ item.name }}</nav_item>
+                </template>
+            </navigation>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = picks_state();
+    state.choice = "none".into();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let shown = text_at(&out);
+    assert!(shown.contains_key("Home") && shown.contains_key("Gamma"));
+    assert!(!shown.contains_key("Beta"), "e-if filters items");
+    assert!(
+        shown["Gamma"].y > shown["Home"].y,
+        "items stack in a row parent"
+    );
+    let nodes = access_nodes(&out);
+    assert!(
+        nodes
+            .iter()
+            .any(|n| n.role() == Role::Navigation && n.label() == Some("Pages")),
+        "a navigation landmark named by aria_label"
+    );
+    let home = nodes
+        .iter()
+        .find(|n| n.role() == Role::Link && n.label() == Some("Home"))
+        .expect("items are links");
+    assert_eq!(
+        home.aria_current(),
+        Some(egui::accesskit::AriaCurrent::Page)
+    );
+    click_at(&ctx, &mut v, &mut state, shown["Gamma"]);
+    assert_eq!(state.choice, "3");
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn navigation_items_are_checked() {
+    let fails = |template: &str, expected: &str| {
+        let error = picks(template).err().expect(template);
+        assert!(error.message.contains(expected), "{template}: {error}");
+    };
+    fails(
+        r#"<navigation e-model="choice"><nav_item value="a">A</nav_item></navigation>"#,
+        "needs aria_label",
+    );
+    fails(
+        r#"<navigation e-model="choice" aria_label="N"><nav_item value="a">A</nav_item><choice value="b">B</choice></navigation>"#,
+        "holds only <nav_item> and <template>",
+    );
+    fails(
+        r#"<select e-model="choice"><choice value="b">B</choice><nav_item value="a">A</nav_item></select>"#,
+        "holds only <choice>",
+    );
+    fails(
+        r#"<layout><nav_item value="a">A</nav_item></layout>"#,
+        "belongs in <navigation>",
+    );
+    fails(
+        r#"<navigation e-model="choice" aria_label="N"><nav_item value="a" /></navigation>"#,
+        "needs text",
+    );
+    fails(
+        r#"<navigation e-model="choice" aria_label="N"><nav_item value="a">A</nav_item><nav_item value="a">B</nav_item></navigation>"#,
+        "duplicate nav_item value 'a'",
+    );
+    fails(
+        r#"<navigation e-model="choice" aria_label="N" current_kind="tab"><nav_item value="a">A</nav_item></navigation>"#,
+        "must be one of",
+    );
 }
 
 #[test]

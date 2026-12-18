@@ -512,6 +512,7 @@ impl<S: 'static> Runtime<'_, S> {
         access: &Access<'_, S>,
         nodes: &[Node],
         at: (&Rc<str>, usize, usize),
+        item: &str,
     ) -> Vec<ChoiceItem> {
         let mut out = vec![];
         let mut duplicate = None;
@@ -524,7 +525,7 @@ impl<S: 'static> Runtime<'_, S> {
                 line: at.1,
                 column: at.2,
                 message: format!(
-                    "duplicate choice value '{value}'; only the first choice with it is shown"
+                    "duplicate {item} value '{value}'; only the first {item} with it is shown"
                 ),
             });
         }

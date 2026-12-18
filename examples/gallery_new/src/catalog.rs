@@ -58,6 +58,7 @@ pub const ECML: &[Entry] = &[
     entry("icon-button", "group:tags"),
     entry("layout", "group:tags"),
     entry("link", "group:tags"),
+    entry("navigation", "group:tags"),
     entry("progress", "group:tags"),
     entry("scroll-area", "group:tags"),
     entry("segmented-control", "group:tags"),

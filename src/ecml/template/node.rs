@@ -289,6 +289,8 @@ pub(in crate::ecml) enum Kind {
         loading: BoolExpr,
         spinner_side: Expr<crate::components::Side>,
         aria_label: Option<OptText>,
+        /// Makes the badge a button, as on avatar.
+        click: Option<Ref>,
     },
     /// An icon-only button, like the Rust `icon_button` component; `aria_label` names it.
     IconButton {
@@ -364,6 +366,19 @@ pub(in crate::ecml) enum Kind {
     },
     /// A dropdown, like the Rust `select` component, writing the chosen choice's value to
     /// a String or `Option<String>` model.
+    /// Navigation items, like the Rust `navigation` component: `navigation::group`
+    /// named by `aria_label`, holding one `navigation::render` per `<nav_item>`, the
+    /// current one being the item whose value is the model's.
+    Navigation {
+        model: Ref,
+        items: Vec<Node>,
+        aria_label: TextExpr,
+        current_kind: Expr<crate::components::navigation::Current>,
+        text_style: TextStyle,
+        file: Rc<str>,
+        line: usize,
+        column: usize,
+    },
     Select {
         model: Ref,
         choices: Vec<Node>,
