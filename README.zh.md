@@ -1,39 +1,44 @@
 # egui_component
 
-[English](README.md) | [中文](README.zh.md)
-
-![egui_component_logo](images/logo.png)
-
 [![Crates.io](https://img.shields.io/crates/v/egui_component.svg)](https://crates.io/crates/egui_component)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[实际案例 & 开发文档](https://march-mitsuki.github.io/egui_component/)
+<br/>
+<div align="center">
+<a href="https://march-mitsuki.github.io/egui_component/"><img src="https://raw.githubusercontent.com/March-mitsuki/egui_component/refs/heads/main/images/logo.png" width="400"></a>
+
+<br/>
+
+👉 [实际案例 & 开发文档](https://march-mitsuki.github.io/egui_component/) 👈
+
+<br/>
+
+[English](README.md) | [中文](README.zh.md)
+</div>
+
+**egui_component** 是一个专为 [egui](https://github.com/emilk/egui) 打造的现代化、非侵入式组件库。
+
+egui_component 只依赖 egui 核心库。所以你可以在**任何**可以运行 egui 的框架中使用 egui_component。例如 `eframe` 或者 `bevy`。
 
 ![egui_component light screenshot](images/kv_light.png)
 
 ![egui_component dark screenshot](images/kv_dark.png)
 
-## 🚀 简介
+## 🚀 特性
 
-**egui_component** 是一个专为 [egui](https://github.com/emilk/egui) 打造的现代化、非侵入式组件库。它同时提供了一套预设的组件样式和一个功能完善的样式系统，在开箱即用的同时开发者也有完全控制组件外观的能力。
-
-并且得益于非侵入式设计，你可以无缝地在任何 `eframe` 或自定义 `egui` 框架中使用它，而无需修改现有的 UI 架构。
-
-## ✨ 特性
-
-- **🧩 非侵入式 (Non-Intrusive)**：不强制接管全局 `Visuals`，可以与原生 egui 控件完美并存。
+- **🧩 非侵入式 (Non-Intrusive)**：不接管全局 `Visuals`，可以与原生 egui 控件、其他 egui 组件库完美并存。
 - **✨ 现代样式**： 开箱即用的现代组件样式，提升应用视觉质感。
-- **🎨 灵活的样式系统**：高度解耦，每个组件的视觉属性均可完全自定义。
+- **🎨 灵活的样式系统**：高度解耦，每个组件的视觉属性均可完全自定义。并提供一个官方的[样式生成器](https://march-mitsuki.github.io/egui_component/theme-generator)供你快速构建你自己的品牌色板。
 - **🌓 颜色模式友好**：原生支持深色/浅色模式切换。
 
 ## 支持的 egui 版本
 
 | `egui_component` | 支持的 egui 版本 |
 | --- | --- |
-| 0.5.0 | 0.37 |
-| 0.4.0 | 0.37 |
-| 0.3.0 | 0.34 |
-| 0.2.0 | 0.34 |
+| 0.5.x | 0.37 |
+| 0.4.x | 0.37 |
+| 0.3.x | 0.34 |
+| 0.2.x | 0.34 |
 
 ## 📦 安装
 
@@ -127,7 +132,7 @@ use egui_component::theme::{UiTheme, ColorMode};
 fn my_page(ui: &mut egui::Ui) {
     // 1. 加载主题配置 (建议在应用初始化时加载一次并存储在全局或持久化状态中)
     // 示例代码假定你有一个合法的 theme.json
-    // 如果你还没有，那么可以去我们的官网生成一个:
+    // 如果你还没有，那么可以使用我们的样式生成器生成一个:
     // https://march-mitsuki.github.io/egui_component/zh/theme-generator
     let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
 
@@ -175,7 +180,7 @@ FONT_MANAGER.replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[
     (Arc::new(regular_bytes), 0),
     (Arc::new(bold_bytes), 0),
 ])?;
-// One collection file, read once: its faces share the bytes.
+// 同一个合集文件只读取一次，各字形共享这份字节
 let cjk = FontManager::read_file("/path/to/NotoSansCJK-VF.otf.ttc")?; // native only
 FONT_MANAGER.load_from_bytes("cjk", cjk.clone(), 2)?; // face 2: Simplified Chinese
 FONT_MANAGER.set_fallback_chain(&["cjk"]);
