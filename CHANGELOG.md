@@ -2,7 +2,7 @@
 
 Breaking changes and migration instructions are recorded here.
 
-## Unreleased
+## 0.5.0
 
 ### Breaking changes
 
