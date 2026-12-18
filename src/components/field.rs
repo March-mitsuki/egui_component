@@ -254,11 +254,11 @@ mod tests {
         assert!(!on, "a second label click toggles back exactly once");
     }
 
-    /// The toast renderer reads the focused widget's response, which egui treats as the
+    /// Drawing toasts reads the focused widget's response, which egui treats as the
     /// widget's own interaction: after the label's click it surrendered the focus the
     /// label had just given the input.
     #[test]
-    fn label_click_focus_survives_the_toast_renderer() {
+    fn label_click_focus_survives_drawing_toasts() {
         let ctx = egui::Context::default();
         let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
             .unwrap()
@@ -277,7 +277,7 @@ mod tests {
                         .style(FieldStyle::of(&theme))
                         .show(ui, |ui| ui.add(text_edit::TextEdit::singleline(&mut text)));
                     *label = r.response.rect.with_max_x(r.response.rect.left() + 20.0);
-                    crate::toast::renderer(ui, &theme);
+                    crate::toast::draw(ui.ctx());
                     *focused = r.inner.has_focus();
                 },
             )
