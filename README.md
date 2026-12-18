@@ -1,109 +1,115 @@
 # egui_component
 
-[English](README.md) | [中文](README.zh.md)
-
-![egui_component_logo](images/logo.png)
-
 [![Crates.io](https://img.shields.io/crates/v/egui_component.svg)](https://crates.io/crates/egui_component)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[Live demo & docs](https://march-mitsuki.github.io/egui_component/)
+<br/>
+<div align="center">
+<a href="https://march-mitsuki.github.io/egui_component/"><img src="https://raw.githubusercontent.com/March-mitsuki/egui_component/refs/heads/main/images/logo.png" width="400"></a>
+
+<br/>
+
+👉 [Live Demos & Documentation](https://march-mitsuki.github.io/egui_component/) 👈
+
+<br/>
+
+[English](README.md) | [中文](README.zh.md)
+</div>
+
+egui_component is a modern, non-intrusive component library built for [egui](https://github.com/emilk/egui).
+
+egui_component is framework-agnostic and works with any framework that supports egui, including `eframe` and `bevy`.
 
 ![egui_component light screenshot](images/kv_light.png)
 
 ![egui_component dark screenshot](images/kv_dark.png)
 
-## 🚀 Introduction
+## 🚀 Features
 
-**egui_component** is a modern, non-intrusive component library built specifically for [egui](https://github.com/emilk/egui). It provides a set of preset component styles and a comprehensive styling system, offering out-of-the-box utility while giving developers full control over component appearance.
+- **🧩 Non-Intrusive**: Leaves the global `Visuals` untouched, allowing seamless integration with native egui widgets and other egui component libraries.
+- **✨ Modern Design**: Beautifully designed components that give your application a polished look out of the box.
+- **🎨 Flexible Styling System**: A highly decoupled styling system gives you full control over the appearance of every component. An official [Theme Generator](https://march-mitsuki.github.io/egui_component/theme-generator) helps you quickly build a custom color palette for your brand.
+- **🌓 Light & Dark Mode**: Built-in support for switching between light and dark modes.
 
-Thanks to its non-intrusive design, you can seamlessly use it in any `eframe` or custom `egui` framework without modifying your existing UI architecture.
+## Supported egui Versions
 
-## ✨ Features
-
-- **🧩 Non-Intrusive**: Does not force a takeover of global `Visuals`; can coexist perfectly with native egui controls.
-- **✨ Modern Styling**: Out-of-the-box modern component styles to enhance your application's visual quality.
-- **🎨 Flexible Styling System**: Highly decoupled; every visual attribute of each component is fully customizable.
-- **🌓 Color Mode Friendly**: Native support for dark/light mode switching.
-
-## Supported egui versions
-
-| `egui_component` | Supported egui version |
+| `egui_component` | Supported egui Version |
 | --- | --- |
-| 0.5.0 | 0.37 |
-| 0.4.0 | 0.37 |
-| 0.3.0 | 0.34 |
-| 0.2.0 | 0.34 |
+| 0.5.x | 0.37 |
+| 0.4.x | 0.37 |
+| 0.3.x | 0.34 |
+| 0.2.x | 0.34 |
 
 ## 📦 Installation
 
-### Stable Version (via crates.io)
+### Stable Release (from crates.io)
 
-Add the following dependency to your `Cargo.toml` file:
+Add the following dependency to your `Cargo.toml`:
 
-```
+```toml
 [dependencies]
-egui_component = "0.5.0"
+egui_component = "0.5.1"
 ```
 
 ### Development Version (from the main branch)
 
-Add the following dependency to your `Cargo.toml` file:
+Add the following dependency to your `Cargo.toml`:
 
-```
-[dependencies]
+```toml
 egui_component = { git = "https://github.com/March-mitsuki/egui_component", branch = "main" }
 ```
 
-### Optional features
+### Optional Features
 
-| Feature | Provides |
+| Feature | Description |
 | --- | --- |
 | `calendar` | `calendar` and `date_picker` components (adds `time`) |
-| `code` | Syntax-highlighted `code` component (adds `syntect`) |
-| `lucide_icon` | The complete Lucide SVG icon set |
-| `ecml` | Experimental ECML markup runtime |
-| `markdown` | Markdown documents drawn with the theme, with element mapping (adds `pulldown-cmark`); see [MARKDOWN_DESIGN.md](MARKDOWN_DESIGN.md) |
+| `code` | `code` component with syntax highlighting (adds `syntect`) |
+| `lucide_icon` | Complete Lucide SVG icon set |
+| `ecml` | Experimental ECML markup language runtime |
+| `markdown` | Themed Markdown rendering with customizable element mappings (adds `pulldown-cmark`). See [MARKDOWN_DESIGN.md](MARKDOWN_DESIGN.md) |
 | `full` | All of the above |
 
 ```toml
-egui_component = { version = "0.5.0", features = ["full"] }
+egui_component = { version = "0.5.1", features = ["full"] }
 ```
 
-### Optional calendar components
+### Optional Calendar Components
 
-`calendar` and `date_picker` depend on the [`time`](https://crates.io/crates/time) date library, so they live behind the `calendar` feature:
+The `calendar` and `date_picker` components depend on the [`time`](https://crates.io/crates/time) crate and are therefore gated behind the `calendar` feature:
 
 ```toml
-egui_component = { version = "0.5.0", features = ["calendar"] }
+egui_component = { version = "0.5.1", features = ["calendar"] }
 ```
 
-Without the feature, neither the components nor the `time` dependency are compiled.
+When this feature is disabled, neither component nor the `time` dependency is compiled.
 
-### Optional code component
+### Optional Code Component
 
-The syntax-highlighted `code` component uses `egui_extras` with [`syntect`](https://crates.io/crates/syntect), which is heavy, so it lives behind the `code` feature:
+The `code` component with syntax highlighting depends on `egui_extras` with its [`syntect`](https://crates.io/crates/syntect) feature enabled. Because this adds a relatively large dependency, the component is gated behind the `code` feature:
 
 ```toml
-egui_component = { version = "0.5.0", features = ["code"] }
+egui_component = { version = "0.5.1", features = ["code"] }
 ```
 
-### Image loaders
+### Image Loaders
 
-`egui_component` only enables the SVG loader of `egui_extras`, which the built-in icons need. Call `egui_extras::install_image_loaders(ctx)` once at startup. To load other images, such as `avatar` URLs over `http(s)://` or `file://`, enable the matching loaders on your own `egui_extras` dependency:
+`egui_component` enables only the SVG loader from `egui_extras` for its built-in icons. Call `egui_extras::install_image_loaders(ctx)` once during initialization.
+
+To load other images, such as avatars from `http(s)://` or `file://` URLs using the `avatar` component, enable the corresponding loaders in **your own** `egui_extras` dependency:
 
 ```toml
 egui_extras = { version = "0.37", features = ["http", "file", "image"] }
-# or every loader:
+# Or enable all loaders:
 # egui_extras = { version = "0.37", features = ["all_loaders"] }
 ```
 
-### Optional Lucide icons
+### Optional Lucide Icons
 
-Enable `lucide_icon` for the complete vendored Lucide SVG set:
+Enable the `lucide_icon` feature to access the complete Lucide SVG icon set:
 
 ```toml
-egui_component = { version = "0.5.0", features = ["lucide_icon"] }
+egui_component = { version = "0.5.1", features = ["lucide_icon"] }
 ```
 
 ```rust
@@ -111,36 +117,40 @@ use egui_component::icon::lucide;
 
 let heart = lucide::HEART;
 let arrow = lucide::get("arrow-down").unwrap();
-// lucide::NAMES lists all available upstream names.
+// lucide::NAMES contains all upstream icon names.
 ```
 
-Pass these image sources to the icon/button components as usual. SVG strokes are
-white so egui tinting controls their color; transparent fills stay transparent.
-Without this feature, only the existing `icon::ICONS` set is compiled in.
-Call `egui_extras::install_image_loaders(ctx)` once to enable SVG rendering.
-Assets are bundled in the crate; builds and applications do not download icons.
+These image sources can be passed directly to the existing icon and button components. SVG strokes are white to support egui's tinting functionality, while transparent fills remain unchanged.
+
+When this feature is disabled, only the existing `icon::ICONS` set is compiled.
+
+Call `egui_extras::install_image_loaders(ctx)` once during initialization to enable SVG rendering.
+
+All icons are bundled with the crate. No downloads are required at build time or runtime.
 
 ## 📝 Quick Start
 
-`egui_component` follows egui's Immediate Mode design philosophy. If you are familiar with egui, getting started will feel very natural.
+`egui_component` follows egui's immediate mode design philosophy. If you're already familiar with egui, you'll feel right at home.
 
 ```rust
 use egui_component::components::button;
 use egui_component::theme::{UiTheme, ColorMode};
 
 fn my_page(ui: &mut egui::Ui) {
-    // 1. Load theme configuration (Recommended to load once during app initialization and store in global or persistent state)
-    // 
-    // Example code assumes you have a valid theme.json
-    // If you don't have one yet, you can generate it using our online tool:
-    // https://march-mitsuki.github.io/egui_component/en/theme-generator
+    // 1. Load your theme configuration.
+    // We recommend loading it once during application initialization
+    // and storing it in global or persistent application state.
+    //
+    // This example assumes you have a valid theme.json file.
+    // If you don't have one yet, you can create one using our Theme Generator:
+    // https://march-mitsuki.github.io/egui_component/theme-generator
     let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
 
-    // 2. Select the current color mode (e.g., using the dark theme)
+    // 2. Select the current color mode (dark mode in this example).
     let theme = &ui_theme.dark;
 
     ui.horizontal(|ui| {
-        // Use built-in presets for quick rendering and interaction handling
+        // Render components and handle interactions using built-in style presets.
         if button::render(ui, "Solid", button::Style::new_solid_md(theme), Default::default()).clicked() {
             println!("Solid button clicked!");
         }
@@ -154,86 +164,123 @@ fn my_page(ui: &mut egui::Ui) {
 
 ## 📖 Examples
 
-See `examples/` for more examples. Explore components in the [online gallery](https://march-mitsuki.github.io/egui_component/), or run the native gallery from the repository root:
+Explore the [examples/](examples/) directory for more examples. You can try the components in the [online Gallery](https://march-mitsuki.github.io/egui_component/) or run the desktop version from the repository root:
 
 ```sh
 cargo run -p egui-component-gallery
 ```
 
-For local browser setup and builds, see the [contribution guide](CONTRIBUTING.md#development-setup).
+For instructions on running and building the browser version locally, see the [Contributing Guide](CONTRIBUTING.md#development-environment).
 
-### Using with Bevy
+### Using egui_component with Bevy
 
 See the [examples/bevy](examples/bevy/) directory.
 
-### Dynamic fonts
+### Dynamic Fonts
 
-Use egui's default fonts, or load bundled or runtime font bytes through `FONT_MANAGER`. Call `FONT_MANAGER.apply(ctx)` during each egui UI pass before rendering components, and perform font family lookups within the UI pass.
+Applications can use egui's default fonts or load embedded fonts and dynamically acquired font bytes through `FONT_MANAGER`.
+
+Call `FONT_MANAGER.apply(ctx)` during each egui UI pass, before rendering any components. Font lookup methods should also be called within a UI pass.
 
 ```rust,ignore
 use egui_component::consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
 use egui_component::font::{manager::FontManager, weight::FontWeight};
 use std::sync::Arc;
 
-// After downloading or reading font bytes (application-owned I/O):
+// Once your application has downloaded or read the font data,
+// pass the bytes to the font manager:
 FONT_MANAGER.replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[
     (Arc::new(regular_bytes), 0),
     (Arc::new(bold_bytes), 0),
 ])?;
-// One collection file, read once: its faces share the bytes.
-let cjk = FontManager::read_file("/path/to/NotoSansCJK-VF.otf.ttc")?; // native only
-FONT_MANAGER.load_from_bytes("cjk", cjk.clone(), 2)?; // face 2: Simplified Chinese
+
+// Read the collection file only once. All faces share the same bytes.
+let cjk = FontManager::read_file("/path/to/NotoSansCJK-VF.otf.ttc")?; // Native only
+FONT_MANAGER.load_from_bytes("cjk", cjk.clone(), 2)?; // Face 2: Simplified Chinese
 FONT_MANAGER.set_fallback_chain(&["cjk"]);
-FONT_MANAGER.set_y_offset_factor("cjk", -0.07); // Draw CJK glyphs a little higher.
-ctx.request_repaint(); // Wake an idle application after asynchronous loading.
+FONT_MANAGER.set_y_offset_factor("cjk", -0.07); // Shift CJK glyphs slightly upward.
+ctx.request_repaint(); // Wake up an idle application after asynchronous loading.
 
 // During the UI pass, before rendering components:
 FONT_MANAGER.apply(ctx);
 let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Bold, false);
 ```
 
-Use `replace_family` to replace a whole family, `load_from_bytes` to add or replace a single font, and `set_fallback_chain` to configure missing-character fallback. Monospace text falls back too: after egui's monospace fonts come the default family and each family in the fallback chain, at Regular weight, so code blocks and `code` show CJK characters as well. Font bytes are shared, not copied: pass them in an `Arc`, and clone one to register several faces of a collection (`.ttc`/`.otc`) by index. A variable font with a `wght` axis draws every weight, so one file gives a family Regular through Bold. Remove fonts with `remove_face` or `remove_family`. After asynchronous loading, call `ctx.request_repaint()` to display the update.
+Use `replace_family` to replace an entire font family, `load_from_bytes` to add or replace an individual font face, and `set_fallback_chain` to configure fallback fonts for missing glyphs.
 
-The faces of a CJK collection such as Noto Sans CJK cover the same characters but draw them in different regions' shapes (Noto Sans CJK: 0 Japanese, 1 Korean, 2 Simplified Chinese, 3 Traditional Chinese, 4 Hong Kong). Register the face that matches the UI's language as the default family or first in the fallback chain, and others under their own names for text in another language, selected with the text style's `font_family`.
+Monospace text also supports font fallback. After egui's monospace fonts, the font manager falls back to the default font family, followed by the Regular weight of each family in the fallback chain. This allows code blocks and the `code` component to display Chinese, Japanese, and Korean (CJK) characters.
 
-egui centers a line's whole box, ascent to descent, so a font with much more room above its letters than below, as CJK fonts often have, draws text low next to icons and other fonts. `set_y_offset_factor(family, factor)` moves a family's glyphs down by `factor` times the font size, or up when negative, wherever they are drawn, fallbacks included, without changing line heights or layout. About `-0.07` centers Noto Sans CJK's capitals; `0.0` removes the shift.
+Font bytes are shared without copying. Wrap them in an `Arc` before passing them to the font manager. To register multiple faces from a font collection (`.ttc`/`.otc`) by index, simply clone the same `Arc`.
 
-File and system font loading are native-only; Web applications should supply font bytes. Provide existing application fonts through `FontManager::with_base_fonts` or `set_base_fonts`, then let that manager handle subsequent Context font updates.
+Variable fonts with a `wght` axis can render multiple font weights, allowing a single file to provide an entire family's weights from Regular to Bold.
 
-The gallery's [Fonts guide](https://march-mitsuki.github.io/egui_component/en/docs/fonts) covers font switching, fallback, and loading font bytes at runtime.
+Use `remove_face` or `remove_family` to remove fonts. After asynchronous loading completes, call `ctx.request_repaint()` to display the updated fonts.
 
-### Markdown (optional)
+In CJK font collections such as Noto Sans CJK, individual faces cover the same characters but render them using region-specific glyph variants. The face indices for Noto Sans CJK are:
 
-Enable the `markdown` feature to draw Markdown documents with the theme and components.
+| Index | Language / Region |
+| --- | --- |
+| 0 | Japanese |
+| 1 | Korean |
+| 2 | Simplified Chinese |
+| 3 | Traditional Chinese |
+| 4 | Hong Kong |
+
+Register the face that matches your UI language as the default font family or place it first in the fallback chain. Register faces for other languages under separate names and select them through the text style's `font_family` property when needed.
+
+egui vertically centers the entire line box, from ascender to descender. CJK fonts often have considerably more whitespace above Latin letters than below them, which can make the letters appear too low when placed alongside icons or other fonts.
+
+`set_y_offset_factor(family, factor)` shifts the glyphs of a font family downward by `factor` times the font size. Negative values shift them upward. The offset applies wherever the font family is rendered, including when it is used as a fallback, without affecting line height or layout.
+
+For Noto Sans CJK, a value of approximately `-0.07` helps visually center uppercase Latin letters. Set it to `0.0` to reset the offset.
+
+Loading fonts from files or the system is supported only on native platforms. Web applications should provide font bytes directly.
+
+If your application already has its own fonts, you can supply them through `FontManager::with_base_fonts` or `set_base_fonts` and let the font manager handle subsequent updates to the egui `Context` fonts.
+
+The Gallery's [Font Guide](https://march-mitsuki.github.io/egui_component/docs/fonts) covers font switching, missing glyph fallback, and loading font data at runtime.
+
+### Markdown (Optional)
+
+Enable the `markdown` feature to render Markdown documents using your theme and components.
 
 ```sh
 cargo run --features markdown --example md_hello_world
 ```
 
-More examples: `md_component_mapping` draws chosen elements its own way, as MDX's `components` do (also needs the `code` feature); `md_live_editor` previews a document as it is typed; `md_outline` adds an outline and routes links between pages; `md_includes` shows code blocks read from files the compiler checks; `md_ecml` (also needs the `ecml` feature) loads a `.md` file with ECML in it through `Builder::load_markdown`; `ecml_md_mapping` (also needs `ecml`) draws Markdown in an ECML template with `<markdown>`, its headings, quotes and list items drawn by ECML components mapped with `Builder::markdown_element`. See [MARKDOWN_DESIGN.md](MARKDOWN_DESIGN.md) for the design.
+Additional examples:
 
-### ECML (optional)
+- `md_component_mapping` — Customize how individual Markdown elements are rendered, similar to the `components` API in MDX. Also requires the `code` feature.
+- `md_live_editor` — Edit Markdown with a live preview.
+- `md_outline` — Add a table of contents and let your application handle links between pages.
+- `md_includes` — Display compiler-checked source files in code blocks.
+- `md_ecml` — Load `.md` files containing ECML using `Builder::load_markdown`. Also requires the `ecml` feature.
+- `ecml_md_mapping` — Render Markdown inside ECML templates using `<markdown>`, with headings, blockquotes, and list items rendered by ECML components mapped through `Builder::markdown_element`. Also requires the `ecml` feature.
 
-Enable the `ecml` feature for component-named markup and native Debug template hot reload that preserves Rust state.
+See [MARKDOWN_DESIGN.md](MARKDOWN_DESIGN.md) for design details.
+
+### ECML (Optional)
+
+Enable the `ecml` feature to declare user interfaces using tags that match the names of component modules. Native debug builds also support hot reloading templates while preserving Rust state.
 
 ```sh
 cargo run --features ecml --example ecml_hello_world
 ```
 
-Edit `examples/ecml_hello_world/counter.ecml` while the app runs. 
+Once the example is running, try editing `examples/ecml_hello_world/counter.ecml`.
 
-This is **experimental**; see the gallery's [ECML page](https://march-mitsuki.github.io/egui_component/en/ecml/introduction) for the syntax with live demos, and the [ECML example guide](examples/ecml_hello_world/README.md) for integration and hot reload.
+ECML is an **experimental** prototype. Visit the Gallery's [ECML page](https://march-mitsuki.github.io/egui_component/ecml/introduction) for syntax documentation and interactive demos. For integration and hot reloading instructions, see the [ECML example guide](examples/ecml_hello_world/README.md).
 
-## 🌍 Who's using egui_component ?
+## 🌍 Who's Using egui_component?
 
-- [ChiyoCast](https://chiyocast.com): cloud-native streaming software custom-built for next-gen creators.
+- [ChiyoCast](https://chiyocast.com): Cloud-native live streaming software built for the next generation of streamers.
 
-If you're using egui_component too, feel free to open an issue to get your project listed here!
+Using egui_component in your own project? Open an issue and we'd be happy to feature it here!
 
 ## Contributing
 
-Contributions are welcome; see [the contribution guide](CONTRIBUTING.md).
+Contributions are welcome! See the [Contributing Guide](CONTRIBUTING.md) for details.
 
-## 📄 LICENSE
+## 📄 License
 
-This repository and all its included packages are released under the **MIT License**.
+This repository and all packages it contains are released under the **MIT License**.

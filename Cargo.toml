@@ -1,6 +1,6 @@
 [package]
 name = "egui_component"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2024"
 authors = ["Zehua Yang <march772827981@gmail.com>"]
 license = "MIT"
@@ -67,7 +67,7 @@ harness = false
 required-features = ["ecml"]
 
 [dependencies]
-egui_component_style_macros = { version = "0.5.0", path = "style_macros" } # internal
+egui_component_style_macros = { version = "0.5.1", path = "style_macros" } # internal
 
 anyhow = "1"
 tracing = "0.1"
@@ -93,7 +93,7 @@ font-kit = "0.14"
 [dev-dependencies]
 egui_component = { path = ".", features = ["full"] }
 egui_extras = { version = "0.37", features = ["all_loaders"] }
-egui_component_router = { version = "0.5.0", path = "router" }
+egui_component_router = { version = "0.5.1", path = "router" }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4.72"
 console_error_panic_hook = "0.1.7"
