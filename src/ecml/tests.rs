@@ -7776,7 +7776,10 @@ mod markdown {
 
     #[test]
     fn clicked_links_are_reported_from_every_markdown_the_view_draws() {
-        let options = crate::markdown::Options::default().open_urls(None);
+        let options = crate::markdown::Options {
+            open_urls: None,
+            ..Default::default()
+        };
         // The root file.
         let view = builder()
             .markdown_options(options)

@@ -25,7 +25,7 @@ pub mod menu_button;
 pub mod modal;
 pub mod navigation;
 pub mod progress;
-pub mod request;
+pub(crate) mod request;
 pub mod scroll_area;
 pub mod segmented_control;
 pub mod select;
@@ -35,7 +35,7 @@ pub mod switch;
 pub mod text;
 pub mod text_edit;
 pub mod tooltip;
-pub mod utils;
+pub(crate) mod utils;
 pub mod virtual_list;
 pub mod window;
 

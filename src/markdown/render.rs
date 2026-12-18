@@ -10,7 +10,7 @@ use egui::{
 };
 
 use super::{
-    Alert, Doc, Element, Options, Response, Style,
+    Alert, Doc, Element, MarkdownStyle, Options, Response,
     parse::{Block, BlockKind, Inlines},
 };
 use crate::{
@@ -29,32 +29,74 @@ pub fn scroll_to_heading(ctx: &Context, id: Id, slug: &str) {
     request::send(ctx, id, ScrollToHeading(slug.to_owned()));
 }
 
-/// Draws `doc`.
+/// Draws a [`Doc`] every frame.
 ///
-/// `map` is called for every block element before it is drawn, with the element and
-/// what it contains, and returns whether it drew the element; `false` draws it the
-/// default way. Pass `|_, _, _| false` to draw everything the default way. It is a `Fn`
-/// because [`Children::show`] calls it again for the blocks inside; keep state it
-/// changes in a `Cell` or `RefCell`.
-pub fn render(
-    ui: &mut Ui,
-    id_salt: impl egui::AsIdSalt,
-    doc: &Doc,
-    style: Style,
+/// ```ignore
+/// Markdown::new("doc", &doc).show(ui);
+/// ```
+#[must_use = "call .show(ui) to draw the document"]
+pub struct Markdown<'a> {
+    id_salt: egui::IdSalt,
+    doc: &'a Doc,
+    style: Option<MarkdownStyle>,
     options: Options,
-    map: impl Fn(&mut Ui, &Element<'_>, &mut Children<'_>) -> bool,
-) -> Response {
-    let id = ui.make_persistent_id(("egui_component_markdown", &id_salt));
-    render_with_id(ui, id, doc, style, options, &map)
+    map: Option<Box<Map<'a>>>,
 }
 
-/// [`render`] with the document's id given, so content drawn apart with
+impl<'a> Markdown<'a> {
+    /// `id_salt` tells documents in the same `ui` apart, and keeps the response's id
+    /// the same every frame, for [`scroll_to_heading`].
+    pub fn new(id_salt: impl egui::AsIdSalt, doc: &'a Doc) -> Self {
+        Self {
+            id_salt: egui::IdSalt::new(("egui_component_markdown", id_salt)),
+            doc,
+            style: None,
+            options: Options::default(),
+            map: None,
+        }
+    }
+
+    pub fn style(mut self, style: MarkdownStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    pub fn options(mut self, options: Options) -> Self {
+        self.options = options;
+        self
+    }
+
+    /// Called for every block element before it is drawn, with the element and what it
+    /// contains; returns whether it drew the element, `false` drawing it the default
+    /// way. It is a `Fn` because [`Children::show`] calls it again for the blocks
+    /// inside; keep state it changes in a `Cell` or `RefCell`.
+    pub fn map(
+        mut self,
+        map: impl Fn(&mut Ui, &Element<'_>, &mut Children<'_>) -> bool + 'a,
+    ) -> Self {
+        self.map = Some(Box::new(map));
+        self
+    }
+
+    pub fn show(self, ui: &mut Ui) -> Response {
+        let id = ui.make_persistent_id(self.id_salt);
+        let style = self.style.unwrap_or_else(|| MarkdownStyle::from_theme(ui));
+        let default_map = |_: &mut Ui, _: &Element<'_>, _: &mut Children<'_>| false;
+        let map: &Map<'_> = match &self.map {
+            Some(map) => map.as_ref(),
+            None => &default_map,
+        };
+        render_with_id(ui, id, self.doc, style, self.options, map)
+    }
+}
+
+/// [`Markdown::show`] with the document's id given, so content drawn apart with
 /// [`render_content`] shares it.
 pub(crate) fn render_with_id(
     ui: &mut Ui,
     id: Id,
     doc: &Doc,
-    style: Style,
+    style: MarkdownStyle,
     options: Options,
     map: &Map<'_>,
 ) -> Response {
@@ -99,7 +141,7 @@ pub(crate) fn render_content(
     id: Id,
     doc: &Doc,
     block: usize,
-    style: Style,
+    style: MarkdownStyle,
     options: Options,
     map: &Map<'_>,
 ) -> Response {
@@ -142,7 +184,7 @@ pub(crate) fn render_content(
 }
 
 /// A block element of a [`Doc`] and the block elements inside it, for code that
-/// prepares drawings of its own before [`render`], such as ECML's mapped elements.
+/// prepares drawings of its own before [`Markdown::show`], such as ECML's mapped elements.
 #[cfg_attr(not(feature = "ecml"), allow(dead_code))]
 pub(crate) struct Outline<'a> {
     pub id: usize,
@@ -263,7 +305,7 @@ fn parts(block: &Block) -> (Element<'_>, Content<'_>) {
     }
 }
 
-/// What a block element contains, for the mapping function of [`render`] to draw
+/// What a block element contains, for the mapping function of [`Markdown::map`] to draw
 /// inside its own drawing: a heading's or a paragraph's text, a quote's or an item's
 /// blocks, a list's items, a table's rows. Empty for code blocks, images, rules and raw
 /// HTML.
@@ -397,7 +439,7 @@ pub(crate) type Map<'a> = dyn Fn(&mut Ui, &Element<'_>, &mut Children<'_>) -> bo
 
 struct Renderer<'a> {
     id: Id,
-    style: &'a Style,
+    style: &'a MarkdownStyle,
     options: Options,
     map: &'a Map<'a>,
     clicked: RefCell<Option<String>>,

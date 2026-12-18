@@ -30,9 +30,10 @@ impl AlertColors {
     }
 }
 
-/// Visual styling of [`render`](super::render), built from the theme.
-#[derive(Clone)]
-pub struct Style {
+/// How a [`Markdown`](super::Markdown) document looks. Start from
+/// [`MarkdownStyle::from_theme`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct MarkdownStyle {
     /// Body text: paragraphs, list items, table cells.
     pub text: text::TextStyle,
     /// Sizes of `h1` to `h6`.
@@ -87,8 +88,13 @@ pub struct Style {
     pub html_color: Color32,
 }
 
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
+impl MarkdownStyle {
+    /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
+    pub fn from_theme(ui: &egui::Ui) -> Self {
+        crate::theme::with_current(ui, Self::of)
+    }
+
+    pub(crate) fn of(theme: &Theme) -> Self {
         let size = theme.text_size;
         let colors = &theme.colors;
         Self {

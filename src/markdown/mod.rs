@@ -2,21 +2,20 @@
 //!
 //! [`Doc::parse`] reads a document once: CommonMark with GitHub's tables, task lists,
 //! strikethrough and alerts, an optional front matter, and code blocks that include a
-//! file. [`render`] draws it every frame, and calls a mapping function for each block
+//! file. [`Markdown`] draws it every frame, and calls a mapping function for each block
 //! element first, so an application can draw headings, code blocks, quotes and the rest
 //! its own way, as MDX's `components` do. See `MARKDOWN_DESIGN.md` in the repository.
 //!
-//! Strong text and headings use the Bold weight of [`Style::text`]'s font family.
+//! Strong text and headings use the Bold weight of [`MarkdownStyle::text`]'s font family.
 //! egui's default fonts have a single weight, so load a font with weights through
 //! [`FONT_MANAGER`](crate::consts::FONT_MANAGER) for them to stand out.
 //!
 //! ```no_run
-//! # fn show(ui: &mut egui::Ui, theme: &egui_component::theme::Theme) {
+//! # fn show(ui: &mut egui::Ui) {
 //! use egui_component::markdown;
 //!
 //! let doc = markdown::Doc::parse("# Hello\n\nSome *text*.", Default::default()).unwrap();
-//! markdown::render(ui, "doc", &doc, markdown::Style::new(theme), Default::default(),
-//!     |_, _, _| false);
+//! markdown::Markdown::new("doc", &doc).show(ui);
 //! # }
 //! ```
 mod parse;
@@ -26,12 +25,12 @@ mod style;
 mod tests;
 
 use parse::Block;
-pub use render::{Children, render, scroll_to_heading};
+pub use render::{Children, Markdown, scroll_to_heading};
 #[allow(unused_imports)]
 pub(crate) use render::{Map, Outline, render_content, render_with_id};
-pub use style::{AlertColors, Style};
+pub use style::{AlertColors, MarkdownStyle};
 
-/// A document, parsed once and drawn every frame with [`render`].
+/// A document, parsed once and drawn every frame with [`Markdown`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Doc {
     blocks: Vec<Block>,
@@ -178,7 +177,7 @@ impl Alert {
     }
 }
 
-/// A block element, as the mapping function of [`render`] receives it. Names follow
+/// A block element, as the mapping function of [`Markdown::map`] receives it. Names follow
 /// MDX's and HTML's: `Heading` is `h1`–`h6`, `CodeBlock` is `pre`, and so on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
@@ -256,7 +255,8 @@ pub enum ElementKind {
     Html,
 }
 
-/// Behavior of [`render`], separate from visual styling.
+/// How a [`Markdown`] document behaves: plain settings, passed whole with
+/// [`Markdown::options`].
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
     /// Whether text can be selected and copied. Defaults to `true`.
@@ -265,13 +265,13 @@ pub struct Options {
     /// does. Defaults to `true`. Either way the link is reported in
     /// [`Response::clicked_link`].
     pub open_anchors: bool,
-    /// Where any other clicked link opens, as [`link::Options::open`]: a new tab with a
+    /// Where any other clicked link opens, as [`Link::open`]: a new tab with a
     /// modifier key held, and on native the system browser either way. `None` opens
     /// nothing, to handle links yourself from [`Response::clicked_link`], such as
     /// relative links to other pages of an application. Defaults to
     /// `Some(Target::SameTab)`.
     ///
-    /// [`link::Options::open`]: crate::components::link::Options::open
+    /// [`Link::open`]: crate::components::link::Link::open
     pub open_urls: Option<crate::components::link::Target>,
 }
 
@@ -285,22 +285,7 @@ impl Default for Options {
     }
 }
 
-impl Options {
-    pub fn selectable(mut self, selectable: bool) -> Self {
-        self.selectable = selectable;
-        self
-    }
-    pub fn open_anchors(mut self, open_anchors: bool) -> Self {
-        self.open_anchors = open_anchors;
-        self
-    }
-    pub fn open_urls(mut self, open_urls: Option<crate::components::link::Target>) -> Self {
-        self.open_urls = open_urls;
-        self
-    }
-}
-
-/// What [`render`] returns.
+/// What [`Markdown::show`] returns.
 pub struct Response {
     /// The whole document. Its id is the same every frame: [`scroll_to_heading`] takes
     /// it.
