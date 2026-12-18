@@ -9,7 +9,7 @@
 - `scroll_area::render` 和 `render_global` 现在返回 `egui::Response`（整个滚动区域的 response，包括外框），不再返回 `()`。它的 id 每帧相同，所以可以接收一次性请求：`scroll_area::scroll_to_bottom(ctx, response.id)` 在滚动区域下一次绘制时滚到底部。写成语句的调用不需要修改；当作 `()` 表达式使用的地方（比如 match 分支）需要在末尾加 `;`。
 - `scroll_area::Options` 新增 `stick_to_bottom: bool`（默认 `false`）。完整的结构体字面量需要加上它，或写 `..Default::default()`。开启后，内容变高时滚动区域在同一帧内跟随底部，直到用户往上滚动；里面的 `virtual_list` 会保持底部在视口内，不做锚定。滚动区域自己设置的偏移（包括 `Options::scroll_offset`）现在也会停掉 egui 的惯性滚动；以前快速滑动之后，惯性会把视口从这个位置带走。
 - `ecml::Value` 新增 `U64(u64)` 和 `Enum(&'static EnumInfo, usize)`，`ecml::ValueKind` 新增 `U64` 和 `Enum(&'static EnumInfo)`，两者现在都是 `#[non_exhaustive]`，以后再加值类型就不算破坏性变更。对它们的 `match` 需要加上 `_` 分支。
-- `button::Style` 新增 `font_weight: FontWeight`（默认 `FontWeight::Medium`），`slider::Style` 新增 `thumb_stroke: egui::Stroke`，`segmented_control::Style` 新增 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding`、`gap` 和 `animation`。写全字段的结构体字面量需要补上这些字段，或使用 `..Style::new(theme)`；穷尽解构模式需要列出它们或使用 `..`。
+- `button::Style` 新增 `font_weight: FontWeight`（默认 `FontWeight::Medium`），`slider::Style` 新增 `thumb_stroke: egui::Stroke`，`segmented_control::Style` 新增 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding`、`gap` 和 `animation`，`navigation::Style` 新增 `selected_hover_background: Color32`（当前项在指针下时的背景）。写全字段的结构体字面量需要补上这些字段，或使用 `..Style::new(theme)`；穷尽解构模式需要列出它们或使用 `..`。
 - `button::Options` 新增 `spinner_side: Side`（默认 `Side::Start`）。写全字段的结构体字面量需要补上它，或使用 `..Default::default()`；使用 `Options::default()` 和构造方法的代码不受影响。
 - `egui_component_router::Location` 新增 `hash: Option<String>`，即 URL 的片段。完整写出字段的结构体字面量需要补上它，或用 `..router.location()`；`Location::new` 不用改，创建时不带片段。
 
@@ -42,7 +42,7 @@
 - `switch` 为 32 × 18 点（`md`；`sm` 24 × 14，`lg` 40 × 22），关闭时为灰色。复选框边框为 `gray.l4`。
 - `card` 为 `gray.l1` 细边框、无阴影，`sm`、`md`、`lg` 的内边距为 12、16、24 点。`dialog` 和 `drawer` 的阴影更大更柔和，内边距 16 点，遮罩更浅；`dialog` 的底部操作区上方多留 8 点，`drawer` 不再有边框。`window` 标题栏为 `gray.l0`，圆角为 `corner_radius.lg`，并带有和 `dialog` 相同的阴影。
 - `tooltip`、`menu_button`、`icon_menu_button` 和 `color_picker` 的菜单与 `select` 使用同一种浮层框。Toast 为 `corner_radius.lg`、细边框、浮层阴影和 16 点图标。
-- `accordion` 标题改为中等字重并加高，`avatar` 为 `gray.l1` 底配 `fg.subtle` 文字，`navigation` 项高 32 点、选中背景为 `gray.l1`，`field` 标签改为中等字重。
+- `accordion` 标题改为中等字重并加高，`avatar` 为 `gray.l1` 底配 `fg.subtle` 文字，`navigation` 项高 32 点，当前项背景为 `gray.l1`、指针悬停时为 `gray.l2`，其他项悬停时为 `gray.l0`（原先两者都是叠一层 5% 不透明度的前景色），分别与 surface 按钮的底色和悬停色、outline 按钮的悬停色相同，`field` 标签改为中等字重。
 - `calendar` 用前景色表示选中，用 `gray.l1` 表示区间，今天用 `gray.l2` 描边标出。
 - Markdown 表格改为圆角外框（`Style::table_corner_radius`）、灰底表头（`table_header_fill`）及其下方的分隔线，行之间用细线（`table_row_stroke`）分隔，并和 GitHub 一样给每隔一行的正文行加浅色底（`table_stripe_fill`，`bg.subtle`）。线条和底色贯穿整个表格，表格会填满给它的宽度：文字用不完的空间按各列宽度的比例分给各列；比这更宽的表格仍像原来一样横向滚动。原先表格只有文字那么宽。单元格留白由 `table_cell_padding` 控制（默认左右 12 点、上下 8 点）。`table_stroke` 改为 `gray.l2`（原先是 `gray.l3`）。
 - Markdown 的行内代码和正文一样在行内垂直居中，不再贴着行底；只有行内代码的一行与普通文字行等高。原先只放代码的表格单元格更矮，显得比旁边的单元格偏高。
