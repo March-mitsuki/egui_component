@@ -7,13 +7,13 @@
 //! would land, sliding the other items aside. It reports where an item was dropped;
 //! moving the data is the caller's.
 use egui::{Color32, CornerRadius, Id, Margin, Pos2, Rect, Stroke, Ui, Vec2, emath::easing};
-use egui_component::theme::Theme;
 use std::sync::Arc;
 
 use crate::Lifted;
 
-#[derive(Clone, Copy, Debug)]
-pub struct Style {
+/// How a [`Sortable`] looks and moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SortableStyle {
     /// Seconds a gap takes to open or close. `0.0` moves the items at once.
     pub animation_time: f32,
     pub inner_margin: Margin,
@@ -32,12 +32,14 @@ pub struct Style {
     /// `0.0` never scrolls.
     pub auto_scroll_speed: f32,
 }
-impl Style {
-    /// A framed list, outlined like a [`droppable`](crate::droppable) so the user sees
-    /// where an item can go.
-    pub fn new(theme: &Theme) -> Self {
+impl SortableStyle {
+    /// From the theme `ui` draws with. `framed`: a framed list, outlined like a
+    /// [`droppable`](crate::droppable) so the user sees where an item can go; without, a
+    /// list with no frame or outline, such as a row of columns that are framed themselves.
+    pub fn from_theme(ui: &Ui, framed: bool) -> Self {
+        let theme = egui_component::theme::current(ui);
         let accent = theme.colors.primary.normal();
-        Self {
+        let framed_style = Self {
             animation_time: 0.15,
             inner_margin: Margin::same(8),
             corner_radius: CornerRadius::same(theme.corner_radius.md as u8),
@@ -47,40 +49,31 @@ impl Style {
             hover_stroke: Stroke::new(2.0, accent),
             auto_scroll_edge: 48.0,
             auto_scroll_speed: 800.0,
-        }
-    }
-    /// A list without a frame or outline, such as a row of columns that are framed
-    /// themselves.
-    pub fn new_no_frame(theme: &Theme) -> Self {
-        Self {
-            inner_margin: Margin::ZERO,
-            corner_radius: CornerRadius::ZERO,
-            fill: Color32::TRANSPARENT,
-            stroke: Stroke::NONE,
-            active_stroke: Stroke::NONE,
-            hover_stroke: Stroke::NONE,
-            ..Self::new(theme)
+        };
+        if framed {
+            framed_style
+        } else {
+            Self {
+                inner_margin: Margin::ZERO,
+                corner_radius: CornerRadius::ZERO,
+                fill: Color32::TRANSPARENT,
+                stroke: Stroke::NONE,
+                active_stroke: Stroke::NONE,
+                hover_stroke: Stroke::NONE,
+                ..framed_style
+            }
         }
     }
 }
 
+/// What the builder passes to the drawing below.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Options<'a> {
+struct Options<'a> {
     /// Accepts payloads of this group only, and its items are the draggables of this
     /// group. Default `""`.
-    pub group: &'a str,
+    group: &'a str,
     /// Accepts nothing. Its items may still be dragged elsewhere unless they are disabled.
-    pub disabled: bool,
-}
-impl<'a> Options<'a> {
-    pub fn group(mut self, group: &'a str) -> Self {
-        self.group = group;
-        self
-    }
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
+    disabled: bool,
 }
 
 /// An item dropped on a sortable.
@@ -94,7 +87,8 @@ pub struct Move<P> {
     pub index: usize,
 }
 
-pub struct Response<P, R> {
+/// What a [`Sortable`] did this frame.
+pub struct SortableResponse<P, R> {
     pub inner: R,
     pub response: egui::Response,
     /// Something it accepts is over it.
@@ -103,25 +97,84 @@ pub struct Response<P, R> {
     pub moved: Option<Move<P>>,
 }
 
-/// Draws `add_contents`, whose draggables of `options.group` are the list's items, and
-/// accepts a `P` of that group. `id` tells nested lists apart; give each list its own.
+/// A list whose [`Draggable`](crate::draggable::Draggable)s of the same
+/// [`group`](Self::group), drawn inside it, are its items, and which accepts a `P` of that
+/// group. `id` tells nested lists apart; give each list its own.
 ///
-/// The list is framed by `style` and outlined while an item it accepts is dragged, and
+/// The list is framed by its style and outlined while an item it accepts is dragged, and
 /// more strongly while one is over it. Inside a scroll area, an item held near the edge
 /// of the view scrolls the list toward it. Running top down, it is as wide as the space
-/// available; its height is what `add_contents` makes it, so give an empty list room
-/// to drop into, such as a minimum height.
+/// available; its height is what its content makes it, so give an empty list room to
+/// drop into, such as a minimum height. In a disabled `Ui`, as with
+/// `ui.add_enabled_ui(false, ..)`, it accepts nothing, and its items cannot be dragged.
 ///
 /// The items should be drawn one after another in the list's direction, each straight
 /// in the list's `Ui` or in a `Ui` of the same direction: a gap opens in the `Ui` the
 /// item is drawn in.
-pub fn render<P, R>(
+///
+/// ```ignore
+/// let r = Sortable::new(Id::unique("todo")).group("cards").show::<u64, _>(ui, |ui| {
+///     for card in &cards {
+///         Draggable::new(Id::unique(("card", card.id)), card.id).group("cards")
+///             .show(ui, |ui| ui.label(&card.title));
+///     }
+/// });
+/// if let Some(moved) = r.moved
+///     && let Some(from) = moved.from
+/// {
+///     sortable::move_within(&mut cards, from, moved.index);
+/// }
+/// ```
+pub struct Sortable {
+    id: Id,
+    group: String,
+    style: Option<SortableStyle>,
+}
+impl Sortable {
+    pub fn new(id: Id) -> Self {
+        Self {
+            id,
+            group: String::new(),
+            style: None,
+        }
+    }
+    /// Accepts payloads of this group only, and its items are the draggables of this
+    /// group. Default `""`.
+    pub fn group(mut self, group: impl Into<String>) -> Self {
+        self.group = group.into();
+        self
+    }
+    /// The look; framed from the theme when not set.
+    pub fn style(mut self, style: SortableStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+    pub fn show<P, R>(
+        self,
+        ui: &mut Ui,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> SortableResponse<P, R>
+    where
+        P: Send + Sync + 'static,
+    {
+        let style = self
+            .style
+            .unwrap_or_else(|| SortableStyle::from_theme(ui, true));
+        let options = Options {
+            group: &self.group,
+            disabled: !ui.is_enabled(),
+        };
+        render(ui, self.id, style, options, add_contents)
+    }
+}
+
+fn render<P, R>(
     ui: &mut Ui,
     id: Id,
-    style: Style,
+    style: SortableStyle,
     options: Options<'_>,
     add_contents: impl FnOnce(&mut Ui) -> R,
-) -> Response<P, R>
+) -> SortableResponse<P, R>
 where
     P: Send + Sync + 'static,
 {
@@ -206,7 +259,7 @@ where
             from: items.iter().position(|(item, _)| *item == dragged.source),
             index,
         });
-    Response {
+    SortableResponse {
         inner,
         response,
         hovered: drop.is_some(),
@@ -216,7 +269,7 @@ where
 
 /// Scrolls the scroll area around the list while an item is held near the edge of its
 /// view, or just past it, toward the part of the list that is hidden there.
-fn auto_scroll(ui: &Ui, axis: &Axis, list: Rect, style: &Style) {
+fn auto_scroll(ui: &Ui, axis: &Axis, list: Rect, style: &SortableStyle) {
     let Some(pointer) = ui.ctx().pointer_interact_pos() else {
         return;
     };

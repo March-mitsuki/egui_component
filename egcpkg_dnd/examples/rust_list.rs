@@ -31,52 +31,43 @@ impl State {
 }
 
 /// Draws the lists and the trash, and applies a drop.
-fn show(ui: &mut Ui, theme: &Theme, state: &mut State) {
+fn show(ui: &mut Ui, state: &mut State) {
+    let theme = &egui_component::theme::current(ui);
     let group = "fruit";
     let mut moved = None;
     ui.horizontal_top(|ui| {
         for (index, list) in state.lists.iter().enumerate() {
             ui.vertical(|ui| {
                 ui.set_width(160.0);
-                let r = sortable::render::<String, _>(
-                    ui,
-                    Id::unique(("list", index)),
-                    // Framed, and outlined while an item can be dropped on it.
-                    sortable::Style::new(theme),
-                    sortable::Options::default().group(group),
-                    |ui| {
+                // Framed, and outlined while an item can be dropped on it.
+                let r = sortable::Sortable::new(Id::unique(("list", index)))
+                    .group(group)
+                    .show::<String, _>(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 6.0;
                         ui.set_min_height(120.0);
                         for name in list {
                             // The whole card starts a drag: no handle needed.
-                            draggable::render(
-                                ui,
-                                Id::unique(("item", name)),
-                                name.clone(),
-                                draggable::Style::new(theme),
-                                draggable::Options::default().group(group),
-                                |ui| {
+                            draggable::Draggable::new(Id::unique(("item", name)), name.clone())
+                                .group(group)
+                                .show(ui, |ui| {
                                     item_frame(theme).show(ui, |ui| {
                                         ui.set_width(ui.available_width());
                                         ui.label(name);
                                     })
-                                },
-                            );
+                                });
                         }
-                    },
-                );
+                    });
                 if let Some(m) = r.moved {
                     moved = Some((index, m));
                 }
             });
         }
     });
-    let trash = droppable::render::<String, _>(
-        ui,
-        droppable::Style::new(theme),
-        droppable::Options::default().group(group),
-        |ui| ui.label(format!("Trash ({})", state.trashed.len())),
-    );
+    let trash = droppable::Droppable::new()
+        .group(group)
+        .show::<String, _>(ui, |ui| {
+            ui.label(format!("Trash ({})", state.trashed.len()))
+        });
     if let Some((to, m)) = moved {
         match m.from {
             // Within one list, move_within does the remove and insert.
@@ -111,7 +102,7 @@ fn theme() -> UiTheme {
 
 fn main() -> eframe::Result {
     let mut state = State::default();
-    let ui_theme = theme();
+    let mut ui_theme = Some(theme());
     eframe::run_ui_native(
         "egcpkg_dnd from Rust",
         eframe::NativeOptions {
@@ -120,14 +111,13 @@ fn main() -> eframe::Result {
         },
         move |ui, _frame| {
             cjk_font::apply(ui.ctx());
-            let theme = if ui.visuals().dark_mode {
-                &ui_theme.dark
-            } else {
-                &ui_theme.light
-            };
+            if let Some(theme) = ui_theme.take() {
+                egui_component::set_theme(ui.ctx(), theme);
+            }
+            let theme = &egui_component::theme::current(ui);
             ui.ctx()
                 .global_style_mut(|style| style.visuals.panel_fill = theme.colors.bg.base);
-            egui::CentralPanel::default().show(ui, |ui| show(ui, theme, &mut state));
+            egui::CentralPanel::default().show(ui, |ui| show(ui, &mut state));
         },
     )
 }
@@ -142,7 +132,7 @@ mod tests {
         state: &mut State,
         events: Vec<Event>,
     ) -> Vec<(String, egui::Rect)> {
-        let theme = theme();
+        egui_component::set_theme(ctx, theme());
         cjk_font::apply(ctx);
         let output = ctx.run_ui(
             RawInput {
@@ -153,7 +143,7 @@ mod tests {
                 )),
                 ..Default::default()
             },
-            |ui| show(ui, &theme.dark, state),
+            |ui| show(ui, state),
         );
         fn collect(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
             match shape {

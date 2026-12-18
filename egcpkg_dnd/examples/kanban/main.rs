@@ -133,29 +133,19 @@ fn theme() -> UiTheme {
     UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap()
 }
 
-/// The theme matching egui's light or dark mode, which follows the system; the panel
-/// takes the theme's background so the two never disagree.
-fn pick<'t>(ui_theme: &'t UiTheme, ctx: &egui::Context) -> &'t egui_component::theme::Theme {
-    let theme = if ctx.global_style().visuals.dark_mode {
-        &ui_theme.dark
-    } else {
-        &ui_theme.light
-    };
-    ctx.global_style_mut(|style| style.visuals.panel_fill = theme.colors.bg.base);
-    theme
-}
-
 struct App {
     state: State,
     view: ecml::View<State>,
-    ui_theme: UiTheme,
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         cjk_font::apply(ui.ctx());
-        let theme = pick(&self.ui_theme, ui.ctx());
+        // The panel takes the theme's background so the two never disagree.
+        let page = egui_component::theme::current(ui).colors.bg.base;
+        ui.ctx()
+            .global_style_mut(|style| style.visuals.panel_fill = page);
         egui::CentralPanel::default().show(ui, |ui| {
-            self.view.show(ui, theme, &mut self.state);
+            self.view.show(ui, &mut self.state);
         });
     }
 }
@@ -167,7 +157,6 @@ fn main() -> eframe::Result {
     let app = App {
         state: initial_state(),
         view,
-        ui_theme: theme(),
     };
     eframe::run_native(
         "egcpkg_dnd kanban — edit examples/kanban/board.ecml or ecml/*.ecml",
@@ -177,6 +166,7 @@ fn main() -> eframe::Result {
         },
         Box::new(move |cc| {
             egui_extras::install_image_loaders(&cc.egui_ctx);
+            egui_component::set_theme(&cc.egui_ctx, theme());
             Ok(Box::new(app))
         }),
     )
@@ -194,7 +184,7 @@ mod tests {
         state: &mut State,
         events: Vec<Event>,
     ) -> Vec<(String, egui::Rect)> {
-        let theme = theme();
+        egui_component::set_theme(ctx, theme());
         cjk_font::apply(ctx);
         let output = ctx.run_ui(
             RawInput {
@@ -205,7 +195,7 @@ mod tests {
                 )),
                 ..Default::default()
             },
-            |ui| view.show(ui, &theme.dark, state),
+            |ui| view.show(ui, state),
         );
         fn collect(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
             match shape {
