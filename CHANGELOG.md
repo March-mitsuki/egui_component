@@ -54,6 +54,7 @@ These change only how components look by default. A `Style` field or a theme tok
 
 ### Fixes
 
+- A `switch` placed at half a pixel, as one centered in a taller row can be, such as in an ECML `<layout cross_align="center">`, drew its knob half a pixel above the center of its track, so the gap above the knob looked thinner than the gap below. The painter rounds the track to whole pixels but not the knob; the switch now rounds its rect first, so both share it.
 - In ECML, a horizontal `<layout>` with `cross_align="center"` or `"max"` lines every child up on its tallest child. egui places a row's children one at a time, each within the height the row has so far, so a checkbox before a taller text field sat near the top instead of on the field's center or bottom. A row of one line now starts as tall as its tallest child was in the previous pass, and a change in that height redraws the frame before it is shown. Rows with `main_wrap`, `height` or `max_height` are placed as before.
 - Clicking a `field` label now focuses a text input in an application that draws toasts. `toast::renderer` checked whether focus was inside a toast in a way that made egui surrender the focus the label had just given, in the same frame; `virtual_list` checked the focused row the same way.
 - `segmented_control` at the end of a right-to-left row, such as a header's right side, sat 3 points lower than the buttons beside it; it now lines up with them.
