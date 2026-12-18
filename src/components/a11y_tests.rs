@@ -590,15 +590,10 @@ fn disclosure_popup_and_value_states_are_exposed() {
     let mut picker_month = calendar::YearMonth::from_date(today);
     let mut value = 3.0;
     let nodes = nodes(&ctx, |ui| {
-        accordion::render(
-            ui,
-            egui::Id::unique("faq"),
-            "Shipping",
-            None,
-            |_| {},
-            accordion::Style::new(&theme),
-            Default::default(),
-        );
+        accordion::Accordion::new("Shipping")
+            .id_salt("faq")
+            .style(accordion::AccordionStyle::of(&theme))
+            .show(ui, |_| {});
         ui.add(date_picker::DatePicker::new(&mut picked, &mut picker_month).id_salt("due"));
         ui.add(
             calendar::Calendar::new(&mut selection, &mut month)

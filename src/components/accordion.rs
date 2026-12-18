@@ -5,15 +5,17 @@ use crate::{
     font::weight::FontWeight,
     theme::Theme,
 };
-use egui::{Color32, Id, RichText, Shape, Stroke, TextStyle, TextWrapMode, Ui, WidgetText};
+use egui::{
+    CollapsingResponse, Color32, RichText, Shape, Stroke, TextStyle, TextWrapMode, Ui, WidgetText,
+};
 
-#[derive(Clone)]
-pub struct Style {
+/// How an [`Accordion`] looks. Start from [`AccordionStyle::from_theme`] and change fields.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AccordionStyle {
     pub focus_ring: crate::theme::FocusRing,
-    pub background: Color32,
-    /// Optional hover fill. Transparent uses the normal background.
-    pub hover_background: Color32,
-    pub foreground: Color32,
+    pub fill: Color32,
+    pub hover_fill: Color32,
+    pub text_color: Color32,
     pub stroke: Stroke,
     pub corner_radius: egui::CornerRadius,
     /// Vertical padding on each side of the title. Negative values are treated as zero.
@@ -23,13 +25,18 @@ pub struct Style {
     /// Draws a vertical guide beside the expanded body.
     pub show_body_guide: bool,
 }
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
+impl AccordionStyle {
+    /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
+    pub fn from_theme(ui: &Ui) -> Self {
+        crate::theme::with_current(ui, Self::of)
+    }
+
+    pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             focus_ring: theme.focus_ring,
-            background: Color32::TRANSPARENT,
-            hover_background: Color32::TRANSPARENT,
-            foreground: theme.colors.fg.base,
+            fill: Color32::TRANSPARENT,
+            hover_fill: Color32::TRANSPARENT,
+            text_color: theme.colors.fg.base,
             stroke: Stroke::NONE,
             corner_radius: egui::CornerRadius::same(theme.corner_radius.md as u8),
             header_padding_y: 10,
@@ -37,50 +44,97 @@ impl Style {
             show_body_guide: false,
         }
     }
-    pub fn show_body_guide(mut self, value: bool) -> Self {
-        self.show_body_guide = value;
-        self
+}
+
+/// A disclosure with a full-width header, like egui's [`egui::CollapsingHeader`].
+///
+/// ```ignore
+/// Accordion::new("Shipping")
+///     .description("Delivery takes 3 to 5 days.")
+///     .show(ui, |ui| ui.label("Details"));
+/// ```
+///
+/// Plain titles use the component's medium-weight font. Pass [`RichText`] to customize the title.
+/// Disable it with [`Ui::add_enabled_ui`].
+#[must_use = "call .show(ui, |ui| ..) to draw the accordion"]
+pub struct Accordion<'a> {
+    title: WidgetText,
+    id_salt: Option<egui::IdSalt>,
+    style: Option<AccordionStyle>,
+    description: Option<String>,
+    default_open: bool,
+    open: Option<&'a mut bool>,
+}
+
+impl<'a> Accordion<'a> {
+    /// Like `CollapsingHeader::new`, the title also salts the id unless [`Self::id_salt`] is set.
+    pub fn new(title: impl Into<WidgetText>) -> Self {
+        Self {
+            title: title.into(),
+            id_salt: None,
+            style: None,
+            description: None,
+            default_open: false,
+            open: None,
+        }
     }
-}
-/// Behavior of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Options<'a> {
-    /// Secondary text under the title.
-    pub description: Option<&'a str>,
-    /// Whether an item without `open` starts expanded. Defaults to `false`.
-    pub default_open: bool,
-    pub disabled: bool,
-}
-impl<'a> Options<'a> {
-    pub fn description(mut self, description: &'a str) -> Self {
-        self.description = Some(description);
+
+    /// Tells apart accordions that share a title.
+    pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
+        self.id_salt = Some(egui::IdSalt::new(id_salt));
         self
     }
 
+    pub fn style(mut self, style: AccordionStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    /// Secondary text above the body.
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    /// Whether an accordion without [`Self::open`] starts expanded. Defaults to `false`.
     pub fn default_open(mut self, default_open: bool) -> Self {
         self.default_open = default_open;
         self
     }
 
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
+    /// Keeps the open state in `open`, so a group can keep one item open at a time.
+    /// Clicking the header flips it. Without it, egui keeps each item's state.
+    pub fn open(mut self, open: &'a mut bool) -> Self {
+        self.open = Some(open);
         self
+    }
+
+    pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> CollapsingResponse<R> {
+        let style = self.style.unwrap_or_else(|| AccordionStyle::from_theme(ui));
+        render(
+            ui,
+            self.id_salt,
+            self.title,
+            self.open,
+            body,
+            style,
+            self.description.as_deref(),
+            self.default_open,
+        )
     }
 }
 
-/// Use a unique ID per item. `open` enables externally controlled, exclusive groups.
-/// Without it, egui stores each item's independent state. Returns the header and optional body.
-/// Plain titles use the component's medium-weight font. Pass [`RichText`] to customize the title.
-pub fn render<R>(
+#[allow(clippy::too_many_arguments)]
+fn render<R>(
     ui: &mut Ui,
-    id: Id,
-    title: impl Into<WidgetText>,
+    id_salt: Option<egui::IdSalt>,
+    title: WidgetText,
     open: Option<&mut bool>,
     body: impl FnOnce(&mut Ui) -> R,
-    style: Style,
-    options: Options<'_>,
-) -> egui::CollapsingResponse<R> {
-    let title = title.into();
+    style: AccordionStyle,
+    description: Option<&str>,
+    default_open: bool,
+) -> CollapsingResponse<R> {
     ui.scope(|ui| {
         let family = FONT_MANAGER.default_egui_font_family(ui.ctx());
         for (text_style, font) in &mut ui.style_mut().text_styles {
@@ -88,20 +142,12 @@ pub fn render<R>(
                 font.family = family.clone();
             }
         }
-        if options.disabled {
-            ui.disable();
-        }
         let visuals = &mut ui.style_mut().visuals;
-        visuals.override_text_color = Some(style.foreground);
+        visuals.override_text_color = Some(style.text_color);
         visuals.collapsing_header_frame = true;
-        visuals.widgets.inactive.weak_bg_fill = style.background;
-        let hover_background = if style.hover_background == Color32::TRANSPARENT {
-            style.background
-        } else {
-            style.hover_background
-        };
-        visuals.widgets.hovered.weak_bg_fill = hover_background;
-        visuals.widgets.active.weak_bg_fill = hover_background;
+        visuals.widgets.inactive.weak_bg_fill = style.fill;
+        visuals.widgets.hovered.weak_bg_fill = style.hover_fill;
+        visuals.widgets.active.weak_bg_fill = style.hover_fill;
         visuals.widgets.inactive.bg_stroke = style.stroke;
         for widget in [
             &mut visuals.widgets.inactive,
@@ -124,13 +170,13 @@ pub fn render<R>(
                     FontWeight::Medium,
                     false,
                 );
-                (RichText::new(text).family(family).into(), style.foreground)
+                (RichText::new(text).family(family).into(), style.text_color)
             }
             WidgetText::RichText(ref text) => {
-                let color = text.color_override().unwrap_or(style.foreground);
+                let color = text.color_override().unwrap_or(style.text_color);
                 (title, color)
             }
-            _ => (title, style.foreground),
+            _ => (title, style.text_color),
         };
         let title = title.into_galley(
             ui,
@@ -139,8 +185,7 @@ pub fn render<R>(
             TextStyle::Button,
         );
         let mut header = egui::CollapsingHeader::new(title.clone())
-            .id_salt(id)
-            .default_open(options.default_open)
+            .default_open(default_open)
             .show_background(true)
             .icon(move |ui, openness, response| {
                 // With zero header indent, egui centers the icon slot at the title's left edge.
@@ -175,6 +220,9 @@ pub fn render<R>(
                     Stroke::new(1.5, color),
                 ));
             });
+        if let Some(id_salt) = id_salt {
+            header = header.id_salt(id_salt);
+        }
         if let Some(value) = open.as_deref() {
             header = header.open(Some(*value));
         }
@@ -190,7 +238,7 @@ pub fn render<R>(
                     ..egui::Margin::ZERO
                 })
                 .show(ui, |ui| {
-                    if let Some(description) = options.description {
+                    if let Some(description) = description {
                         ui.label(description);
                         ui.add_space(8.0);
                     }
@@ -245,17 +293,16 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let r = render(
-                        ui,
-                        Id::unique("test"),
-                        "Details",
-                        Some(&mut open),
-                        |ui| {
-                            ui.label("Body");
-                        },
-                        Style::new(&theme),
-                        Options::default().disabled(disabled),
-                    );
+                    let r = ui
+                        .add_enabled_ui(!disabled, |ui| {
+                            Accordion::new("Details")
+                                .open(&mut open)
+                                .style(AccordionStyle::of(&theme))
+                                .show(ui, |ui| {
+                                    ui.label("Body");
+                                })
+                        })
+                        .inner;
                     header = r.header_response.rect;
                     if focus {
                         r.header_response.request_focus();
