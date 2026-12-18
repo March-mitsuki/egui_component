@@ -82,7 +82,7 @@ pub struct Style {
     pub table_cell_padding: Vec2,
     /// The horizontal scroll areas of code blocks and tables that are wider than the
     /// document.
-    pub scroll_area: scroll_area::Style,
+    pub scroll_area: scroll_area::ScrollAreaStyle,
     /// The source of raw HTML, drawn as text.
     pub html_color: Color32,
 }
@@ -133,7 +133,7 @@ impl Style {
             table_stripe_fill: colors.bg.subtle,
             table_corner_radius: CornerRadius::same(theme.corner_radius.md as u8),
             table_cell_padding: Vec2::new(12.0, 8.0),
-            scroll_area: scroll_area::Style::new(theme),
+            scroll_area: scroll_area::ScrollAreaStyle::default(),
             html_color: colors.fg.subtle,
         }
     }

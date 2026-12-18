@@ -65,7 +65,7 @@ impl Options {
 /// an id made from its key, so their state stays with the row as rows come and go.
 ///
 /// ```ignore
-/// scroll_area::render(ui, "messages", ScrollAxes::Vertical, |ui| {
+/// scroll_area::ScrollArea::vertical().id_salt("messages").show(ui, |ui| {
 ///     virtual_list::render(
 ///         ui,
 ///         "messages",
@@ -74,7 +74,7 @@ impl Options {
 ///         |m| m.id,
 ///         |ui, m| { ui.label(&m.text); },
 ///     );
-/// }, scroll_area::Style::new(theme), Default::default());
+/// });
 /// ```
 pub fn render<T, K: egui::AsIdSalt>(
     ui: &mut Ui,
@@ -351,11 +351,6 @@ mod tests {
     use crate::components::scroll_area;
     use egui::{Context, Pos2, RawInput, Rect, ScrollArea, Vec2};
 
-    fn theme() -> crate::theme::Theme {
-        crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
-            .unwrap()
-            .light
-    }
     use std::cell::RefCell;
 
     const VIEW: Vec2 = Vec2::new(300.0, 200.0);
@@ -371,7 +366,7 @@ mod tests {
         /// Input for the next frame.
         events: RefCell<Vec<egui::Event>>,
         frames: std::cell::Cell<u32>,
-        /// `scroll_area::Options::stick_to_bottom`.
+        /// `scroll_area::ScrollArea::stick_to_bottom`.
         stick: std::cell::Cell<bool>,
         /// Send `scroll_area::scroll_to_bottom` on the next frame.
         to_bottom: std::cell::Cell<bool>,
@@ -438,25 +433,18 @@ mod tests {
                             }
                             area.show(ui, draw);
                         } else {
-                            let mut options =
-                                scroll_area::Options::default().stick_to_bottom(self.stick.get());
+                            let mut area = scroll_area::ScrollArea::vertical()
+                                .id_salt("scroll")
+                                .auto_shrink([false, false])
+                                .stick_to_bottom(self.stick.get());
                             if self.to_bottom.take() {
                                 let id = self.area.get().expect("drawn before");
                                 scroll_area::scroll_to_bottom(ui.ctx(), id);
                             }
                             if let Some(offset) = jump {
-                                options = options.scroll_offset(egui::vec2(0.0, offset));
+                                area = area.scroll_offset(egui::vec2(0.0, offset));
                             }
-                            let mut style = scroll_area::Style::new(&theme());
-                            style.auto_shrink = [false, false];
-                            let response = scroll_area::render(
-                                ui,
-                                "scroll",
-                                scroll_area::ScrollAxes::Vertical,
-                                draw,
-                                style,
-                                options,
-                            );
+                            let response = area.show(ui, draw).response;
                             if let Some(id) = self.area.get() {
                                 assert_eq!(id, response.id, "the response id is stable");
                             }

@@ -230,14 +230,14 @@ pub(in crate::ecml) enum Kind {
     },
     /// A scrolled viewport around children, like the Rust `scroll_area` component.
     ScrollArea {
-        /// `Style::new_with_frame` rather than `Style::new`.
+        /// `ScrollAreaStyle::from_theme(ui, true)`: inside the theme's card frame.
         with_frame: bool,
         /// `vertical`, `horizontal` or `both`.
         scroll_axes: &'static str,
         max_height: Option<Float>,
         min_height: Option<Float>,
         auto_shrink: [BoolExpr; 2],
-        /// `Options::stick_to_bottom`.
+        /// `ScrollArea::stick_to_bottom`.
         stick_to_bottom: BoolExpr,
         children: Vec<Node>,
     },

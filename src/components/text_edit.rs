@@ -928,11 +928,9 @@ mod tests {
             ..Default::default()
         };
         ctx.run_ui(input, |ui| {
-            crate::components::scroll_area::render(
-                ui,
-                "page",
-                crate::components::scroll_area::ScrollAxes::Vertical,
-                |ui| {
+            crate::components::scroll_area::ScrollArea::vertical()
+                .id_salt("page")
+                .show(ui, |ui| {
                     // Far down a long page, the remaining viewport height is tiny,
                     // and columns cap their height to it.
                     ui.add_space(ui.available_height() - 10.0);
@@ -946,10 +944,7 @@ mod tests {
                             .rect
                             .height();
                     });
-                },
-                crate::components::scroll_area::Style::new(&theme.light),
-                Default::default(),
-            );
+                });
         })
         .textures_delta
         .clear();

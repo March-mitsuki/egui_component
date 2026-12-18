@@ -253,11 +253,12 @@ pub(super) static DIALOG: LazyLock<Schema<dialog::Style>> =
     LazyLock::new(|| Schema::<dialog::Style>::new().nested("frame", |s| &mut s.frame, &FRAME));
 pub(super) static DRAWER: LazyLock<Schema<drawer::Style>> =
     LazyLock::new(|| Schema::<drawer::Style>::new().nested("frame", |s| &mut s.frame, &FRAME));
-pub(super) static SCROLL_AREA: LazyLock<Schema<scroll_area::Style>> = LazyLock::new(|| {
-    Schema::<scroll_area::Style>::new()
-        .nested("outer_frame", |s| &mut s.outer_frame, &FRAME)
-        .nested("inner_frame", |s| &mut s.inner_frame, &FRAME)
-});
+pub(super) static SCROLL_AREA: LazyLock<Schema<scroll_area::ScrollAreaStyle>> =
+    LazyLock::new(|| {
+        Schema::<scroll_area::ScrollAreaStyle>::new()
+            .nested("outer_frame", |s| &mut s.outer_frame, &FRAME)
+            .nested("inner_frame", |s| &mut s.inner_frame, &FRAME)
+    });
 static BUTTON_METRICS: LazyLock<Schema<ButtonMetrics>> = LazyLock::new(|| {
     Schema::<ButtonMetrics>::new()
         .length("height", |m| &mut m.height)

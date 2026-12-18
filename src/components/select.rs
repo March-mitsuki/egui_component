@@ -227,20 +227,10 @@ impl Select {
                 // The items scroll in this crate's scroll area, so the scrollbar matches
                 // the other components.
                 super::menu_nav::content(ui, &response, id, |ui| {
-                    super::scroll_area::render(
-                        ui,
-                        "select_items",
-                        super::scroll_area::ScrollAxes::Vertical,
-                        |ui| inner = Some(add_contents(ui)),
-                        super::scroll_area::Style {
-                            outer_frame: egui::Frame::NONE,
-                            inner_frame: egui::Frame::NONE,
-                            max_height: Some(style.popup_max_height),
-                            min_height: None,
-                            auto_shrink: [true, true],
-                        },
-                        Default::default(),
-                    );
+                    super::scroll_area::ScrollArea::vertical()
+                        .id_salt("select_items")
+                        .max_height(style.popup_max_height)
+                        .show(ui, |ui| inner = Some(add_contents(ui)));
                 });
                 ui.data_mut(|d| match outer {
                     Some(outer) => {

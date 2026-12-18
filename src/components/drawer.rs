@@ -215,20 +215,11 @@ pub fn render<'a, R>(
                             ui.set_clip_rect(body_rect.intersect(screen));
                             // This crate's scroll area, so the scrollbar matches the
                             // rest of the components.
-                            super::scroll_area::render(
-                                ui,
-                                "drawer_body",
-                                super::scroll_area::ScrollAxes::Vertical,
-                                body,
-                                super::scroll_area::Style {
-                                    outer_frame: egui::Frame::NONE,
-                                    inner_frame: egui::Frame::NONE,
-                                    max_height: Some(body_rect.height()),
-                                    min_height: None,
-                                    auto_shrink: [false, false],
-                                },
-                                Default::default(),
-                            );
+                            super::scroll_area::ScrollArea::vertical()
+                                .id_salt("drawer_body")
+                                .max_height(body_rect.height())
+                                .auto_shrink([false, false])
+                                .show(ui, body);
                         },
                     );
                 }

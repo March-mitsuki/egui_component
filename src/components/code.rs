@@ -262,18 +262,13 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    crate::components::scroll_area::render(
-                        ui,
-                        "code",
-                        crate::components::scroll_area::ScrollAxes::Horizontal,
-                        |ui| {
+                    crate::components::scroll_area::ScrollArea::horizontal()
+                        .id_salt("code")
+                        .show(ui, |ui| {
                             let response = ui
                                 .add(Code::new(&mut code, "rs").style(CodeStyle::of(&theme.light)));
                             focused = response.has_focus();
-                        },
-                        crate::components::scroll_area::Style::new(&theme.light),
-                        Default::default(),
-                    );
+                        });
                 },
             )
             .textures_delta

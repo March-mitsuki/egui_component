@@ -566,11 +566,10 @@ impl<'a> Renderer<'a> {
             .inner_margin(style.code_block_padding)
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                scroll_area::render(
-                    ui,
-                    self.id.with(("code", id)),
-                    scroll_area::ScrollAxes::Horizontal,
-                    |ui| {
+                scroll_area::ScrollArea::horizontal()
+                    .id_salt(self.id.with(("code", id)))
+                    .style(style.scroll_area.clone())
+                    .show(ui, |ui| {
                         #[cfg(feature = "code")]
                         {
                             use crate::components::code::{Code, CodeStyle};
@@ -597,10 +596,7 @@ impl<'a> Renderer<'a> {
                                     .extend(),
                             );
                         }
-                    },
-                    style.scroll_area.clone(),
-                    scroll_area::Options::default(),
-                );
+                    });
             });
     }
 
@@ -643,11 +639,10 @@ impl<'a> Renderer<'a> {
             natural.clone()
         };
         let mut measured = vec![0.0_f32; columns];
-        let response = scroll_area::render(
-            ui,
-            self.id.with(("table", id)),
-            scroll_area::ScrollAxes::Horizontal,
-            |ui| {
+        let response = scroll_area::ScrollArea::horizontal()
+            .id_salt(self.id.with(("table", id)))
+            .style(style.scroll_area.clone())
+            .show(ui, |ui| {
                 // The top and bottom of each row's cells, header first, to draw the
                 // header fill, the stripes and the lines between rows once the grid is
                 // laid out.
@@ -751,10 +746,8 @@ impl<'a> Renderer<'a> {
                     style.table_stroke,
                     egui::StrokeKind::Inside,
                 );
-            },
-            style.scroll_area.clone(),
-            scroll_area::Options::default(),
-        );
+            })
+            .response;
         // Widths measured for the first time, or changed since the last pass, would
         // give the columns the wrong share of the room: lay the frame out again.
         if measured != natural {

@@ -493,48 +493,47 @@ pub(super) fn scroll_area<S: 'static>(
     else {
         unreachable!()
     };
-    let options =
-        scroll_area::Options::default().stick_to_bottom(rt.boolean(access, stick_to_bottom));
-    let mut style = if *with_frame {
-        scroll_area::Style::new_with_frame(theme)
-    } else {
-        scroll_area::Style::new(theme)
+    let style = rt.style(
+        access,
+        theme,
+        scroll_area::ScrollAreaStyle::of(theme, *with_frame),
+        &style::SCROLL_AREA,
+        &node.style,
+    );
+    let mut area = match *scroll_axes {
+        "horizontal" => scroll_area::ScrollArea::horizontal(),
+        "both" => scroll_area::ScrollArea::both(),
+        _ => scroll_area::ScrollArea::vertical(),
     };
     if let Some(h) = max_height
         .as_ref()
         .and_then(|h| rt.optional_float(access, h))
     {
-        style = style.max_height(h);
+        area = area.max_height(h);
     }
     if let Some(h) = min_height
         .as_ref()
         .and_then(|h| rt.optional_float(access, h))
     {
-        style = style.min_height(h);
+        area = area.min_height(h);
     }
-    style = style.auto_shrink(auto_shrink.each_ref().map(|b| rt.boolean(access, b)));
-    let style = rt.style(access, theme, style, &style::SCROLL_AREA, &node.style);
-    let axes = match *scroll_axes {
-        "horizontal" => scroll_area::ScrollAxes::Horizontal,
-        "both" => scroll_area::ScrollAxes::Both,
-        _ => scroll_area::ScrollAxes::Vertical,
-    };
     // The element's identity keeps the scroll position with the element.
     let id = rt.instance.with(&node.key).with("ecml_scroll_area");
     // Its response keeps one id, so Rust can send it requests such as
     // `scroll_area::scroll_to_bottom`.
-    Some(scroll_area::render(
-        ui,
-        id,
-        axes,
-        |ui| {
+    let area = area
+        .id_salt(id)
+        .style(style)
+        .auto_shrink(auto_shrink.each_ref().map(|b| rt.boolean(access, b)))
+        .stick_to_bottom(rt.boolean(access, stick_to_bottom));
+    Some(
+        area.show(ui, |ui| {
             for child in children {
                 render(child, ui, theme, rt, access);
             }
-        },
-        style,
-        options,
-    ))
+        })
+        .response,
+    )
 }
 /// The innermost `<virtual_list>` being drawn.
 fn window<'a, S>(rt: &'a mut Runtime<'_, S>) -> &'a mut virtual_list::Window {
