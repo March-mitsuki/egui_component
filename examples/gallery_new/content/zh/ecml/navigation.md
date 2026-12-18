@@ -13,18 +13,6 @@ description: 侧边栏和目录里的链接，标出当前所在的一项。
 
 `<nav_item>` 遵循和 [select 的选项](select.md)相同的规则：`value` 或 `:value`，文字是标签，可以写 `e-for` 和 `e-if`，也可以用 `<template>` 分组；导航项必须有文字。分组标题不是导航项：像示例那样，标题写成 `<text>`，每组写一个 `navigation`，几组共用同一个 model。
 
-## 样式字段
+<x-attrs of="navigation" />
 
-组件 Rust `Style` 的每个字段都是一个属性，属性名就是字段路径。颜色是 `$theme` 颜色，长度为 `f32`，`radius` 为 `u8`。导航项的文字在 `text.` 下接受 `<text>` 的属性：`text.size`、`text.font_weight`、`text.color` 和 `text.font_family`。
-
-每个字段也都可以加冒号写表达式。`focus_ring` 交给主题设置。这个标签接受：
-
-```text
-height
-padding
-radius
-selected_background
-hover_background
-selected_hover_background
-selected_color
-```
+<x-attrs of="nav_item" heading="`<nav_item>` 的属性" />

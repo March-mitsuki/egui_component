@@ -15,45 +15,6 @@ A choice may show an icon. `:icon` takes an icon registered with `.bind`, such a
 
 `color` takes the indicator's color scale, such as `$theme.colors.red` (default: primary). `animation` sets how the indicator slides to a new choice: `smooth`, `snappy` (the default), `bouncy`, or `none` to move it at once. Both also work with a colon. The choices sit on a track, styled by the `track_*` fields below.
 
-## Style fields
+<x-attrs of="segmented_control" />
 
-Each field of the component's Rust `Style` is an attribute named by its field path, applied over the preset that `color` builds. A `Stroke` is `.width` and `.color`; a `corner_radius` or margin is the whole value or one part, such as `.nw` or `.left`, and a part wins over the whole. Colors are `$theme` colors, lengths `f32`, radii `u8`, margins `i8`, and a font weight is a name as on `<text>`, such as `medium` or `bold`.
-
-Every field also takes a colon expression. `focus_ring` is left to the theme. This tag takes:
-
-```text
-selected.padding_x
-selected.height
-selected.corner_radius (.nw, .ne, .sw, .se)
-selected.text_size
-selected.font_weight
-selected.icon_size
-selected.gap
-selected.content_align
-selected.palette.normal_bg
-selected.palette.hover_bg
-selected.palette.active_bg
-selected.palette.text_color
-selected.palette.stroke.width
-selected.palette.stroke.color
-unselected.padding_x
-unselected.height
-unselected.corner_radius (.nw, .ne, .sw, .se)
-unselected.text_size
-unselected.font_weight
-unselected.icon_size
-unselected.gap
-unselected.content_align
-unselected.palette.normal_bg
-unselected.palette.hover_bg
-unselected.palette.active_bg
-unselected.palette.text_color
-unselected.palette.stroke.width
-unselected.palette.stroke.color
-track_fill
-track_stroke.width
-track_stroke.color
-track_corner_radius (.nw, .ne, .sw, .se)
-track_padding
-gap
-```
+<x-attrs of="choice" heading="Attributes of `<choice>`" />

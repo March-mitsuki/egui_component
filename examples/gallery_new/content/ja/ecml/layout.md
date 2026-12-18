@@ -26,3 +26,5 @@ egui の `Button` と同じく、ボタンは `justify` された枠いっぱい
 どの設定もそのレイアウトと子孫にだけ影響し、`bool`、サイズ、間隔、`opacity` はコロン付きの式も受け付けます。横方向のレイアウトはコントロール 1 つ分の高さから始まり、内容に合わせて伸びます。`layout` は子要素をスクロールやクリップしません。
 
 子要素を持てるのは `layout`、`frame`、`template`、`card`、`slot`、読み込んだコンポーネントだけです。`id` を付けた `layout` は、`response`（割り当てられた領域を含む）を Rust 側の `View::response` に渡します。
+
+<x-attrs of="layout" />

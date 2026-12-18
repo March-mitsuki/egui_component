@@ -13,19 +13,4 @@ description: 拖动来在一个范围内选择数值。
 
 常量的 `max` 不大于 `min` 时在加载时报错；binding 的范围出现这种情况时在绘制时报告，滑块不再响应。
 
-## 样式字段
-
-组件 Rust `Style` 的每个字段都是一个属性，属性名就是字段路径，在 `size`、`variant` 和 `color` 构造的预设之上生效。`Stroke` 写成 `.width` 和 `.color`；`corner_radius` 和边距可以写整体，也可以写单个部分（如 `.nw`、`.left`），单个部分优先于整体。
-
-颜色是 `$theme` 颜色，长度为 `f32`，圆角为 `u8`，边距为 `i8`。每个字段也都可以加冒号写表达式。`focus_ring` 交给主题设置。这个标签接受：
-
-```text
-height
-track_height
-thumb_radius
-track_color
-fill_color
-thumb_color
-thumb_stroke.width
-thumb_stroke.color
-```
+<x-attrs of="slider" />

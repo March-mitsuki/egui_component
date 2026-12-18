@@ -20,3 +20,5 @@ description: サイズ、太さ、色、埋め込み値を持つテキスト。
 `@click` と `@double_click` は handler を実行し、egui の `clicked()` と `double_clicked()` に対応します。ブラウザと同じく、ダブルクリックの 2 回目のクリックでも `@double_click` より先に `@click` が発火します。
 
 イベントのある `text` はクリックでき、テキストは決して選択できないため、`selectable` は書けません。Tab でフォーカスでき、Space や Enter で `@click` が発火します。ダブルクリックにはキーボード操作がないので、ボタンなど別の手段も用意してください。
+
+<x-attrs of="text" />

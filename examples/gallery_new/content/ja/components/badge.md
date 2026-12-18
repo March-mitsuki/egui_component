@@ -27,11 +27,4 @@ description: 状態や件数、バージョンを示す小さな角丸ラベル�
 > Badge のサイズは 1 つだけです。別のサイズが必要なときはフィールドを変えます。例：
 > `badge::Style::new_outline(theme).height(24.0).text_size(14.0)`。
 
-## Options
-
-| フィールド | 型 | 説明 |
-| --- | --- | --- |
-| `loading` | `bool` | スピナーを表示する |
-| `spinner_side` | `Side` | `Start`（既定）または `End`：スピナーが置き換えるアイコンの側 |
-| `sense` | `Sense` | 既定は `Sense::hover()`。`Sense::click()` でボタンになる |
-| `aria_label` | `Option<&str>` | スクリーンリーダーが読み上げる名前。既定は badge のテキスト |
+<x-api of="badge" />

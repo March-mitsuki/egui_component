@@ -10,3 +10,5 @@ description: URL を開くテキストまたはボタン。スクリーンリー
 ボタンの見た目でも、リンクとして読み上げられます。
 
 <x-demo of="Component::Link" example="buttons" />
+
+<x-api of="link" />

@@ -17,45 +17,6 @@ description: 在并排的几个选项中选一个。
 
 `color` 设置指示块的颜色色阶，如 `$theme.colors.red`（默认 primary）。`animation` 设置指示块滑到新选项的方式：`smooth`、`snappy`（默认）、`bouncy`，或 `none` 直接跳过去。两者都可以加冒号写表达式。选项排在一条底槽上，底槽由下面的 `track_*` 字段设置。
 
-## 样式字段
+<x-attrs of="segmented_control" />
 
-组件 Rust `Style` 的每个字段都是一个属性，属性名就是字段路径，在 `color` 构造的预设之上生效。`Stroke` 写成 `.width` 和 `.color`；`corner_radius` 和边距可以写整体，也可以写单个部分（如 `.nw`、`.left`），单个部分优先于整体。
-
-颜色是 `$theme` 颜色，长度为 `f32`，圆角为 `u8`，边距为 `i8`，字重和 `<text>` 一样写名字，如 `medium`、`bold`。每个字段也都可以加冒号写表达式。`focus_ring` 交给主题设置。这个标签接受：
-
-```text
-selected.padding_x
-selected.height
-selected.corner_radius (.nw, .ne, .sw, .se)
-selected.text_size
-selected.font_weight
-selected.icon_size
-selected.gap
-selected.content_align
-selected.palette.normal_bg
-selected.palette.hover_bg
-selected.palette.active_bg
-selected.palette.text_color
-selected.palette.stroke.width
-selected.palette.stroke.color
-unselected.padding_x
-unselected.height
-unselected.corner_radius (.nw, .ne, .sw, .se)
-unselected.text_size
-unselected.font_weight
-unselected.icon_size
-unselected.gap
-unselected.content_align
-unselected.palette.normal_bg
-unselected.palette.hover_bg
-unselected.palette.active_bg
-unselected.palette.text_color
-unselected.palette.stroke.width
-unselected.palette.stroke.color
-track_fill
-track_stroke.width
-track_stroke.color
-track_corner_radius (.nw, .ne, .sw, .se)
-track_padding
-gap
-```
+<x-attrs of="choice" heading="`<choice>` 的属性" />

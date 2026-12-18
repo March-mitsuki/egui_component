@@ -10,3 +10,5 @@ description: Keep related actions together in a contextual menu.
 Menu items can carry an icon.
 
 <x-demo of="Component::MenuButton" example="icon" />
+
+<x-api of="menu_button" />

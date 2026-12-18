@@ -4,3 +4,5 @@ description: 言語に応じた構文ハイライトで、読みやすく選択�
 ---
 
 <x-demo of="Component::Code" />
+
+<x-api of="code" />

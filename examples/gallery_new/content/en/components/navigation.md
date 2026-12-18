@@ -4,3 +4,5 @@ description: A focused, keyboard-friendly navigation item for sidebars and outli
 ---
 
 <x-demo of="Component::Navigation" />
+
+<x-api of="navigation" />

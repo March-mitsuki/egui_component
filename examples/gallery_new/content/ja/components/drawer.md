@@ -4,3 +4,5 @@ description: 本文のスクロールと固定アクションに対応したア�
 ---
 
 <x-demo of="Component::Drawer" />
+
+<x-api of="drawer" />

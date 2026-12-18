@@ -10,3 +10,5 @@ description: Text or a button that opens a URL, announced as a link.
 A link can look like a button and still be announced as a link.
 
 <x-demo of="Component::Link" example="buttons" />
+
+<x-api of="link" />

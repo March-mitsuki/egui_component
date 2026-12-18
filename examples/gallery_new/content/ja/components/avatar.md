@@ -4,3 +4,5 @@ description: 人、チーム、アカウントを表すコンパクトなビジ�
 ---
 
 <x-demo of="Component::Avatar" />
+
+<x-api of="avatar" />

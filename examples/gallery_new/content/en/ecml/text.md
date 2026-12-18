@@ -14,3 +14,5 @@ Double-brace interpolation displays any registered model or binding. Leading and
 Text is selectable by default; `selectable="false"` turns that off. All of these also work with a colon, such as `:size` or `:truncate`; see [Dynamic styling](dynamic-styling.md). `@click` and `@double_click` run a handler, following egui's `clicked()` and `double_clicked()`; the second click of a double click also fires `@click`, as in browsers, before `@double_click`.
 
 Text with an event is clickable and never selectable, so it rejects selectable. Tab can focus it so Space or Enter fires `@click`; a double click has no keyboard equivalent, so offer another way, such as a button.
+
+<x-attrs of="text" />

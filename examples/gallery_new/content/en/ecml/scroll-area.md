@@ -17,23 +17,4 @@ A scrolled viewport around its children, like the Rust `scroll_area` component. 
 
 The scroll position follows the element's `id`, so give it an `id` to keep the position when the template changes.
 
-## Style fields
-
-Each field of the component's Rust `Style` is an attribute named by its field path, applied over the preset that `size`, `variant` and `color` build. A `Stroke` is `.width` and `.color`; a `corner_radius` or margin is the whole value or one part, such as `.nw` or `.left`, and a part wins over the whole. Colors are `$theme` colors, lengths `f32`, radii `u8` and margins `i8`.
-
-Every field also takes a colon expression. `focus_ring` is left to the theme. This tag takes:
-
-```text
-outer_frame.inner_margin (.left, .right, .top, .bottom)
-outer_frame.outer_margin (.left, .right, .top, .bottom)
-outer_frame.fill
-outer_frame.stroke.width
-outer_frame.stroke.color
-outer_frame.corner_radius (.nw, .ne, .sw, .se)
-inner_frame.inner_margin (.left, .right, .top, .bottom)
-inner_frame.outer_margin (.left, .right, .top, .bottom)
-inner_frame.fill
-inner_frame.stroke.width
-inner_frame.stroke.color
-inner_frame.corner_radius (.nw, .ne, .sw, .se)
-```
+<x-attrs of="scroll_area" />

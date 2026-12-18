@@ -36,10 +36,4 @@ let quiet = button::Style::new_ghost_sm(theme);
 > [!TIP]
 > `Style` 只管外观，状态和屏幕阅读器读出的名称放在 `Options` 里。所以加载中、禁用和正常时可以共用同一个 `Style`。
 
-## Options
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `state` | `ButtonState` | `None`、`Disable` 或 `Loading` |
-| `spinner_side` | `Side` | `Start`（默认）或 `End`：加载转圈替换哪一侧的图标 |
-| `aria_label` | `Option<&str>` | 屏幕阅读器读出的名称，默认用按钮文字 |
+<x-api of="button" />

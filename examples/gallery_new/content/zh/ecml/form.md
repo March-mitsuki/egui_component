@@ -16,3 +16,5 @@ description: 一起校验、全部有效后才能提交的一组字段。
 表单里的 `@click="$submit"`（或任何处理器属性）会校验所有字段，全部通过后执行 `@submit`；在单行输入框里按 Enter 也会提交，除非 `submit_on_enter` 为 `false`。`$reset` 会清除提交尝试并执行 `@reset`，由 Rust 恢复草稿。
 
 在表单外面，例如对话框的 `footer` 里，按钮用 `id` 指定表单：`$submit.<id>` 和 `$reset.<id>`。表单不能嵌套。
+
+<x-attrs of="form" />

@@ -10,3 +10,5 @@ description: 支持主题颜色、字重、下划线与删除线、可点击文�
 字号来自主题，从 `xs` 到 `xl`。
 
 <x-demo of="Component::Text" example="sizes" />
+
+<x-api of="text" />

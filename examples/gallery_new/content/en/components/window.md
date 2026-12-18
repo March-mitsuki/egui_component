@@ -4,3 +4,5 @@ description: A floating panel that people can move, with a header and a close bu
 ---
 
 <x-demo of="Component::Window" />
+
+<x-api of="window" />

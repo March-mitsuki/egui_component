@@ -4,3 +4,5 @@ description: サイドバーや目次に適した、キーボード対応のナ�
 ---
 
 <x-demo of="Component::Navigation" />
+
+<x-api of="navigation" />

@@ -24,3 +24,5 @@ description: egui 的 Layout：子元素的方向、对齐、换行和间距。
 `disabled` 禁用所有子元素，`opacity`（`0.0` 到 `1.0`）让它们变淡。所有设置只影响当前布局及其后代；`bool`、尺寸、间距和 `opacity` 也可以加冒号写表达式。横向布局初始高度为一个控件的高度，并随内容增长。`layout` 不会滚动或裁剪子元素。
 
 只有 `layout`、`frame`、`template`、`card`、`slot` 和引入的组件可以包含子元素。带 `id` 的 `layout` 会把 `response`（包括它分配到的区域）交给 Rust 侧的 `View::response`。
+
+<x-attrs of="layout" />

@@ -13,18 +13,6 @@ description: サイドバーや目次のリンク。現在の項目を示しま�
 
 `<nav_item>` は [select の選択肢](select.md)と同じ規則に従います。`value` または `:value`、テキストがラベル、`e-for` と `e-if`、項目をまとめる `<template>` が使えます。項目にはテキストが必要です。セクションの見出しは項目ではありません。例のように、見出しを `<text>` で書き、セクションごとに `navigation` を 1 つずつ置いて、同じ model を共有します。
 
-## スタイルフィールド
+<x-attrs of="navigation" />
 
-コンポーネントの Rust `Style` の各フィールドは、フィールドのパスを名前とする属性になります。色は `$theme` の色、長さは `f32`、`radius` は `u8` です。項目のテキストは `text.` の下で `<text>` の属性を受け付けます: `text.size`、`text.font_weight`、`text.color`、`text.font_family`。
-
-どのフィールドもコロンを付けて式を書けます。`focus_ring` はテーマに任せます。このタグが受け付けるもの:
-
-```text
-height
-padding
-radius
-selected_background
-hover_background
-selected_hover_background
-selected_color
-```
+<x-attrs of="nav_item" heading="`<nav_item>` の属性" />

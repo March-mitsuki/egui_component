@@ -36,10 +36,4 @@ let quiet = button::Style::new_ghost_sm(theme);
 > [!TIP]
 > `Style` が決めるのは見た目だけです。状態とスクリーンリーダーが読み上げる名前は `Options` に入れるので、読み込み中・無効・通常のどれでも同じ `Style` を使えます。
 
-## Options
-
-| フィールド | 型 | 説明 |
-| --- | --- | --- |
-| `state` | `ButtonState` | `None`、`Disable`、`Loading` のいずれか |
-| `spinner_side` | `Side` | `Start`（既定）または `End`：読み込みスピナーが置き換えるアイコンの側 |
-| `aria_label` | `Option<&str>` | スクリーンリーダーが読み上げる名前。既定はボタンの文字 |
+<x-api of="button" />

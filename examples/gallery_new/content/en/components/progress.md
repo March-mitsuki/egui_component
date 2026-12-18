@@ -10,3 +10,5 @@ description: Display determinate or indeterminate task progress.
 Pass `None` when the total is unknown.
 
 <x-demo of="Component::Progress" example="indeterminate" />
+
+<x-api of="progress" />

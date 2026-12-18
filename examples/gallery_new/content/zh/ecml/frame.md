@@ -21,17 +21,4 @@ description: egui 的 Frame：给子元素加边距、填充、描边和圆角�
 
 带 `id` 的 `frame` 会把 `response` 交给 Rust 侧的 `View::response`，其 `rect` 覆盖整个 `frame`，包括外边距。
 
-## 样式字段
-
-组件 Rust `Style` 的每个字段都是一个属性，属性名就是字段路径，在 `size`、`variant` 和 `color` 构造的预设之上生效。`Stroke` 写成 `.width` 和 `.color`；`corner_radius` 和边距可以写整体，也可以写单个部分（如 `.nw`、`.left`），单个部分优先于整体。
-
-颜色是 `$theme` 颜色，长度为 `f32`，圆角为 `u8`，边距为 `i8`。每个字段也都可以加冒号写表达式。`focus_ring` 交给主题设置。这个标签接受：
-
-```text
-inner_margin (.left, .right, .top, .bottom)
-outer_margin (.left, .right, .top, .bottom)
-fill
-stroke.width
-stroke.color
-corner_radius (.nw, .ne, .sw, .se)
-```
+<x-attrs of="frame" />

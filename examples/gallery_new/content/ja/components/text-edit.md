@@ -10,3 +10,5 @@ description: 柔軟なスタイルとパスワード入力に対応したテキ�
 パスワード入力、無効な値、無効化された入力。
 
 <x-demo of="Component::TextEdit" example="states" />
+
+<x-api of="text_edit" />

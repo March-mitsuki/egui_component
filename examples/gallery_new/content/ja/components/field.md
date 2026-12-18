@@ -10,3 +10,5 @@ description: ラベル、操作、検証を一貫したレイアウトに。
 ラベルを操作の横に置きます。設定一覧に向いています。
 
 <x-demo of="Component::Field" example="horizontal" />
+
+<x-api of="field" />

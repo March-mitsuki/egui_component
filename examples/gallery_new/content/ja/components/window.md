@@ -4,3 +4,5 @@ description: ヘッダーと閉じるボタンを備えた、移動できるフ�
 ---
 
 <x-demo of="Component::Window" />
+
+<x-api of="window" />

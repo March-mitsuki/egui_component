@@ -13,18 +13,6 @@ description: Sidebar and outline links, with the current one marked.
 
 `<nav_item>` follows the same rules as [select's choices](select.md): `value` or `:value`, its text as the label, `e-for` and `e-if`, and `<template>` to group items; an item needs text. Section headings are not items: write a `<text>` heading and one `navigation` per section, all on the same model, as in the example.
 
-## Style fields
+<x-attrs of="navigation" />
 
-Each field of the component's Rust `Style` is an attribute named by its field path. Colors are `$theme` colors, lengths `f32` and `radius` a `u8`. The item text takes `<text>`'s attributes under `text.`: `text.size`, `text.font_weight`, `text.color` and `text.font_family`.
-
-Every field also takes a colon expression. `focus_ring` is left to the theme. This tag takes:
-
-```text
-height
-padding
-radius
-selected_background
-hover_background
-selected_hover_background
-selected_color
-```
+<x-attrs of="nav_item" heading="Attributes of `<nav_item>`" />

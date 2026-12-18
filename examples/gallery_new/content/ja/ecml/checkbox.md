@@ -15,19 +15,4 @@ description: 1 つのオプションをオン・オフします。ラベルも�
 
 `label_style.size`、`font_weight`、`color`、`underline`、`strikethrough`、`font_family` は `text` と同じ値でテキストのスタイルを設定します。
 
-## スタイルフィールド
-
-コンポーネントの Rust `Style` の各フィールドは、フィールドのパスを名前とする属性になり、`size`、`variant`、`color` が作るプリセットの上に適用されます。
-
-`Stroke` は `.width` と `.color`、`corner_radius` と余白は全体または一部（`.nw` や `.left` など）で書き、一部の指定が全体より優先されます。色は `$theme` の色、長さは `f32`、角丸は `u8`、余白は `i8` です。どのフィールドもコロンを付けて式を書けます。
-
-`focus_ring` はテーマに任せます。このタグが受け付けるもの:
-
-```text
-box_size
-corner_radius (.nw, .ne, .sw, .se)
-checked_bg
-border_color
-check_color
-gap
-```
+<x-attrs of="checkbox" />

@@ -109,6 +109,7 @@ pub(super) trait StyleNames: Sync {
     /// The index and type of the field an attribute (without `:`) names.
     fn find(&self, name: &str) -> Option<(usize, Ty)>;
     fn names(&self) -> Vec<&str>;
+    fn types(&self) -> Vec<Ty>;
 }
 impl<S> StyleNames for Schema<S>
 where
@@ -122,6 +123,9 @@ where
     }
     fn names(&self) -> Vec<&str> {
         self.fields.iter().map(|f| f.name.as_str()).collect()
+    }
+    fn types(&self) -> Vec<Ty> {
+        self.fields.iter().map(|f| f.ty).collect()
     }
 }
 
@@ -411,4 +415,52 @@ pub(super) fn for_tag(tag: &str) -> Option<&'static dyn StyleNames> {
 /// for tags without any. Each may also be written with `:` for an expression.
 pub fn style_attributes(tag: &str) -> Vec<&'static str> {
     for_tag(tag).map_or_else(Vec::new, |schema| schema.names())
+}
+
+/// The `Style` field attributes a built-in tag accepts, as [`style_attributes`] lists
+/// them, each with the kind of value it takes: `"length"` (an `f32`), `"u8"` (a corner
+/// radius), `"i8"` (a margin), `"color"` (a `$theme` color), `"align"` (`min`, `center`
+/// or `max`) or `"font_weight"` (a weight by name, such as `medium`).
+pub fn style_fields(tag: &str) -> Vec<(&'static str, &'static str)> {
+    for_tag(tag).map_or_else(Vec::new, |schema| {
+        schema
+            .names()
+            .into_iter()
+            .zip(schema.types())
+            .map(|(name, ty)| {
+                let kind = match ty {
+                    Ty::Length => "length",
+                    Ty::U8 => "u8",
+                    Ty::I8 => "i8",
+                    Ty::Color => "color",
+                    Ty::Align => "align",
+                    Ty::FontWeight => "font_weight",
+                };
+                (name, kind)
+            })
+            .collect()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn style_fields_name_their_kinds() {
+        let fields = style_fields("switch");
+        let names: Vec<&str> = fields.iter().map(|(n, _)| *n).collect();
+        assert_eq!(names, style_attributes("switch"));
+        assert!(fields.contains(&("on_bg", "color")));
+        assert!(fields.contains(&("height", "length")));
+        assert!(style_fields("template").is_empty());
+    }
+
+    #[test]
+    fn tag_attributes_list_each_form() {
+        let switch = crate::ecml::tag_attributes("switch").unwrap();
+        assert!(switch.contains(&"e-model") && switch.contains(&":size"));
+        assert_eq!(crate::ecml::tag_attributes("template"), Some(&[][..]));
+        assert_eq!(crate::ecml::tag_attributes("no_such_tag"), None);
+    }
 }

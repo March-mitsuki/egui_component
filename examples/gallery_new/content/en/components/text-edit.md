@@ -10,3 +10,5 @@ description: Text inputs with flexible visual styles and password support.
 Password input, an invalid value, and a disabled field.
 
 <x-demo of="Component::TextEdit" example="states" />
+
+<x-api of="text_edit" />

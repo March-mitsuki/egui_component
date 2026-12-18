@@ -33,38 +33,4 @@ description: 绑定到 String model 的单行或多行输入框。
 
 <x-ecml of="text_events" />
 
-## 样式字段
-
-组件 Rust `Style` 的每个字段都是一个属性，属性名就是字段路径，在 `size`、`variant` 和 `color` 构造的预设之上生效。`Stroke` 写成 `.width` 和 `.color`；`corner_radius` 和边距可以写整体，也可以写单个部分（如 `.nw`、`.left`），单个部分优先于整体。
-
-颜色是 `$theme` 颜色，长度为 `f32`，圆角为 `u8`，边距为 `i8`。每个字段也都可以加冒号写表达式。`focus_ring` 交给主题设置。这个标签接受：
-
-```text
-padding_x
-height
-corner_radius (.nw, .ne, .sw, .se)
-text_size
-palette.normal_bg
-palette.hover_bg
-palette.focus_bg
-palette.text_color
-palette.placeholder_color
-palette.border_stroke.width
-palette.border_stroke.color
-palette.hover_stroke.width
-palette.hover_stroke.color
-palette.focus_stroke.width
-palette.focus_stroke.color
-palette.invalid_stroke.width
-palette.invalid_stroke.color
-password_toggle_style.width
-password_toggle_style.height
-password_toggle_style.icon_size
-password_toggle_style.corner_radius (.nw, .ne, .sw, .se)
-password_toggle_style.palette.normal_bg
-password_toggle_style.palette.hover_bg
-password_toggle_style.palette.active_bg
-password_toggle_style.palette.text_color
-password_toggle_style.palette.stroke.width
-password_toggle_style.palette.stroke.color
-```
+<x-attrs of="text_edit" />

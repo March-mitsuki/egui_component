@@ -499,7 +499,7 @@ fn quick_start_doc() -> Doc {
 
 fn centered(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui, f32)) {
     let available = ui.available_width();
-    let width = (available - 48.0).min(WIDTH).max(0.0);
+    let width = (available - 48.0).clamp(0.0, WIDTH);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.add_space(((available - width) / 2.0).max(0.0));

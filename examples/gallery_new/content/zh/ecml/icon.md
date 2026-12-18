@@ -12,3 +12,5 @@ description: 一个 Lucide 图标或任意图片，尺寸和颜色来自主题�
 `box_size` 是它占用的空间，`icon_size` 是图像本身的大小，都是 `f32`（默认为主题的 `md` 文字大小）；`color` 接受主题颜色，例如 `$theme.colors.fg.subtle`。图标默认是装饰性的，读屏器会跳过，除非用 `aria_label` 命名。
 
 如需背景，把它包在 `frame` 里。
+
+<x-attrs of="icon" />

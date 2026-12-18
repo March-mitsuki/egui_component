@@ -1,0 +1,658 @@
+# Descriptions for the reference tables that `<x-api>` and `<x-attrs>` write out; see
+# src/reference.rs. `[rust]` and `[ecml]` hold what many components or tags share, and
+# `[rust switch]` or `[ecml switch]` one module's or tag's own, which wins. Names, types,
+# signatures and Rust defaults come from the code; a test checks every entry is used.
+# An ECML entry is `values | default | description`; an event's is when it fires.
+
+[labels]
+api = API
+function = Function
+description = Description
+parameter = Parameter
+type = Type
+parameters = Parameters of {fn}:
+example = A minimal example:
+presets = Presets: {presets}. Every field is public, so a preset can be changed before it is passed in.
+color_presets = Most also come with a `_color` suffix, such as {example}, to take a color scale from the theme.
+field = Field
+default = Default
+attributes = Attributes
+attributes_intro = Besides these, elements take `id`, `visible` and the directives `e-if`, `e-else-if`, `e-else` and `e-for`; see [Syntax](syntax.md). Each attribute also takes a colon expression, such as `:size`, unless marked otherwise.
+basic = Properties
+binding = Binding
+events = Events
+event = Event
+when = Fires when
+attribute = Attribute
+values = Values
+literal_only = Takes no `:` form.
+style_fields = Style fields
+style_fields_intro = Each field of the component's Rust `Style` is an attribute named by its path. It applies over the preset that `size`, `variant` and `color` build, and also takes a colon expression. A `corner_radius` or margin sets every side, and a part such as `.nw` or `.left` overrides one. `focus_ring` is left to the theme.
+kind.length = length (`f32`)
+kind.u8 = radius (`u8`, 0 to 255)
+kind.i8 = margin (`i8`, -128 to 127)
+kind.color = `$theme` color
+kind.align = `min`, `center` or `max`
+kind.font_weight = font weight, such as `medium`
+
+[rust]
+param.ui = The `Ui` to draw in.
+param.style = How it looks; start from a preset.
+param.options = What it does besides its look; `Default::default()` for the defaults.
+param.id = Keeps its state between frames; unique among its siblings.
+param.ctx = The `egui::Context`; it draws in its own layer.
+param.theme = The theme its parts take their colors from.
+focus_ring = The ring drawn while it has keyboard focus.
+aria_label = Screen reader name, like `aria-label`; never drawn.
+disabled = Ignores input and draws dimmed.
+corner_radius = Corner rounding.
+height = Height.
+width = Width.
+text_size = Text size.
+font_weight = Weight of the text.
+font_family = Font family registered with `FontManager`.
+icon_size = Size of the icons.
+gap = Space between the icon and the text.
+padding_x = Space left and right of the content.
+palette = Background, text and border colors for each state.
+sense = What input it reacts to, such as clicks.
+placeholder = Shown while it holds nothing.
+is_invalid = Draws the invalid border and tells screen readers the value is invalid.
+close_behavior = When the popup closes.
+backdrop_color = Color laid over the page behind it.
+frame = Fill, border, margins and shadow.
+spinner_side = Which icon the loading spinner replaces.
+icon_left = Icon before the text.
+icon_right = Icon after the text.
+underline = Line under the text.
+strikethrough = Line through the text.
+response = The `Response` of the whole component.
+inner = What the content closure returned, while it is drawn.
+selection_finished = A date, or both ends of a range, was picked this frame.
+
+[rust accordion]
+param.render.id = Keeps whether it is open between frames.
+param.render.title = The header's text.
+param.render.open = The open state the caller keeps; `None` lets the accordion keep it.
+param.render.body = Draws the body while it is open.
+background = Header background.
+hover_background = Header background under the pointer.
+foreground = Title and chevron color.
+stroke = Border.
+header_padding_y = Space above and below the title.
+body_indent = Left indent of the body when the guide is shown.
+show_body_guide = Draws a vertical line beside the open body.
+description = Second line of text under the title.
+default_open = Whether an item without `open` starts open.
+
+[rust avatar]
+param.render.url = Image URI; loading it needs the matching `egui_extras` loader.
+param.render.name = Read by screen readers; its first letter is drawn until the image loads.
+size = Diameter.
+bg_color = Background behind the letter.
+text_color = Color of the letter.
+sense = `Sense::click()` makes it a button that Tab reaches.
+
+[rust badge]
+fn.render = Draws a badge.
+fn.match_badge_palette = The colors a variant and color scale give.
+param.render.text = The badge's text.
+loading = Shows a spinner in place of an icon.
+sense = `Sense::click()` makes it a button that Tab reaches.
+aria_label = Screen reader name in place of the text; needed when it shows only an icon.
+
+[rust button]
+fn.render = Draws a button.
+fn.match_button_palette = The colors a variant and color scale give.
+param.render.text = The button's text; empty for an icon-only button.
+width = Fixed width; `None` fits the content.
+content_align = Where the icon and text sit when the button is wider than them.
+state = `Disable` or `Loading`; `None` is clickable.
+aria_label = Screen reader name in place of the text; needed when it shows only an icon.
+
+[rust calendar]
+fn.render = Draws the calendar.
+fn.default_label = The English text of each label, for labels an app does not translate.
+param.render.selection = The picked date or range, written when the user picks.
+param.render.state = The month shown, kept between frames.
+CalendarResponse.month_changed = The visible month changed this frame.
+first_weekday = The day each week starts on.
+number_of_months = Months shown side by side, from 1 to 12.
+fixed_weeks = Always shows six weeks.
+show_outside_days = Shows the days of the months before and after.
+caption_layout = A plain month label, or dropdowns to pick the month and year.
+caption_order = Whether the month or the year comes first.
+year_range = Years in the dropdown; `None` is 100 years either side of the one shown.
+min_date = Earliest date that can be picked.
+max_date = Latest date that can be picked.
+is_date_disabled = Returns `true` for dates that cannot be picked.
+today = Date marked as today; `None` uses the system date.
+labels = Text for the buttons and screen readers, for another language.
+visible_month = The month shown.
+theme = The theme its dropdowns and buttons use.
+month_select_width = Width of the month dropdown.
+year_select_width = Width of the year dropdown.
+day_size = Smallest size of a day cell.
+row_gap = Space between weeks.
+month_gap = Space between months shown side by side.
+header_gap = Space between the header's controls.
+padding = Space around the calendar.
+background = Background.
+text_color = Color of the days.
+muted_text_color = Color of the weekday names.
+outside_text_color = Color of days in the months before and after.
+disabled_text_color = Color of days that cannot be picked.
+hover_bg = Day background under the pointer.
+selected_bg = Background of a picked day.
+selected_text_color = Text color of a picked day.
+range_bg = Background of the days inside a range.
+today_stroke = Border around today.
+border_stroke = Border around the calendar.
+
+[rust card]
+param.render.renderer = Draws the card's content.
+frame = The card's frame: padding, fill, border and rounding.
+
+[rust checkbox]
+param.render.checked = The value, flipped when clicked.
+box_size = Size of the box.
+checked_bg = Box color while checked.
+border_color = Box border while unchecked.
+check_color = Color of the check mark.
+label_style = Style of the label text.
+gap = Space between the box and the label.
+indeterminate = Shows a dash for a partly checked group; a click checks it.
+label = Text beside the box; clicking it toggles the box too.
+
+[rust code]
+param.render.code = The code; a `String` is edited, a `&str` only shown.
+param.render.language = Language to highlight, such as `"rust"`.
+size = Text size.
+syntax_theme = Highlighting colors; `None` follows the theme's light or dark mode.
+selectable = Shown code can be selected and copied.
+rows = Rows an editor shows at least.
+aria_label = Screen reader name of the editor.
+
+[rust color_picker]
+fn.render = Draws the swatch that opens the picker.
+fn.hex_to_rgba = Reads `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.
+fn.rgba_to_hex = Writes `#rrggbbaa`.
+param.render.color = The color, written as the user picks.
+border_stroke = Border of the swatch.
+theme = The theme the popup's parts use.
+alpha = Edits and shows the alpha channel.
+error_message = Message for an invalid input; without it only a red outline shows.
+aria_labels = Screen reader names of the popup's sliders.
+AriaLabels.plane = Name of the saturation and brightness plane.
+AriaLabels.saturation = Word before the saturation value the plane reads out.
+AriaLabels.brightness = Word before the brightness value the plane reads out.
+AriaLabels.hue = Name of the hue slider.
+AriaLabels.alpha = Name of the alpha slider.
+
+[rust date_picker]
+fn.render = Draws the trigger and its calendar popup.
+fn.default_format = The trigger text for a selection when `format_selection` is not set.
+param.render.selection = The picked date or range.
+param.render.state = Whether the popup is open, and its calendar's month.
+open = Whether the popup is open.
+State.calendar = The calendar's month.
+Style.calendar = Style of the calendar in the popup.
+trigger = Style of the trigger, a select.
+Options.calendar = Options of the calendar in the popup.
+format_selection = Text the trigger shows for a selection.
+close_on_selection = Closes the popup once a date or a range is picked.
+open_changed = The popup opened or closed this frame.
+
+[rust dialog]
+param.render.id = Keeps its focus and size between frames.
+param.render.open = Whether it is shown; set it to `false` when `should_close()`.
+param.render.renderer = Fills the header, body and footer through `Slots`.
+size = Width and height; a height of `0.0` fits the content.
+close_on_escape = Escape asks it to close.
+close_on_backdrop = A click on the backdrop asks it to close.
+DialogResponse.response = The `Response` of the dialog's area, while it is drawn.
+
+[rust divider]
+param.render.content = Draws what sits in the middle of the line, such as a label.
+ratio = Length of the line, as a share of the width.
+content_padding = Space either side of the content.
+
+[rust drawer]
+param.render.id = Keeps its focus and animation between frames.
+param.render.open = Whether it is shown; set it to `false` when `should_close()`.
+param.render.renderer = Fills the header, body and footer through `Slots`.
+side = The edge it slides in from.
+width = Width of the panel.
+animation_duration = Seconds the slide takes; `0.0` turns it off.
+close_on_escape = Escape asks it to close.
+close_on_backdrop = A click on the backdrop asks it to close.
+DrawerResponse.response = The `Response` of the panel, while it is drawn.
+
+[rust field]
+param.render.label = The label; it names the control for screen readers.
+param.render.input_content = Draws the control and returns its `Response`.
+direction = Label on the left or above.
+label_width = Width of a label on the left.
+label_style = Style of the label text.
+
+[rust icon]
+param.render.icon = The image, such as `lucide::HEART`.
+box_size = Space it takes.
+icon_size = Size of the drawn image.
+color = Tint of the image.
+aria_label = Screen reader name; without it the icon is skipped as decoration.
+
+[rust icon_button]
+param.render.icon = The icon, such as `lucide::TRASH`.
+param.render.aria_label = Screen reader name; required, as the button has no text.
+icon_size = Size of the icon.
+
+[rust icon_menu_button]
+param.render.icons = The main icon first, then the ones in the menu.
+param.render.on_click = Called with the index of the icon picked.
+button = Style of the main icon button.
+menu = Style of the menu.
+gap = Space between the button and the menu handle.
+menu_handle_width = Width of the handle that opens the menu.
+menu_handle_icon_size = Size of the handle's arrow.
+align = Where the menu opens relative to the button.
+MenuStyle.gap = Space between the button and the menu.
+MenuStyle.frame = The menu's frame.
+menu_handle_aria_label = Screen reader name of the menu handle.
+icon = The icon.
+tooltip = Text shown while it is hovered, and its screen reader name.
+
+[rust link]
+param.render.text = The link's text.
+param.render.href = The URL it opens.
+color = Text color.
+hover_color = Text color under the pointer.
+size = Text size.
+underline = When to underline the text.
+gap = Space between the text and the icon.
+button = Draws the link as a button with this style.
+open = Where the URL opens; `None` opens nothing, for a link handled in the app.
+
+[rust menu_button]
+param.render.id = Keeps whether the menu is open.
+param.render.button_render = Draws the button that opens the menu.
+param.render.menu_render = Draws the menu's content.
+
+[rust navigation]
+fn.render = Draws one item.
+fn.group = Groups the items drawn inside into one navigation landmark.
+param.render.label = The item's text.
+param.render.current = Whether it is the current item.
+height = Height of an item.
+padding = Space left and right of the text.
+radius = Corner rounding.
+text = Style of the text.
+selected_background = Background of the current item.
+hover_background = Background of another item under the pointer.
+selected_hover_background = Background of the current item under the pointer.
+selected_color = Text color of the current item.
+current_kind = How screen readers announce the current item: page, location or step.
+
+[rust progress]
+param.render.value = From `0.0` to `1.0`; `None` animates an unknown amount.
+width = Width; capped by the space available.
+height = Thickness.
+track_color = Color of the empty track.
+fill_color = Color of the filled part.
+
+[rust scroll_area]
+fn.render = Draws the scrolled area.
+fn.scroll_to_bottom = Scrolls the area with this id to the bottom on the next frames.
+fn.mutate_style = Applies this crate's scrollbar style to the whole context.
+param.render.id_salt = Keeps the scroll position between frames.
+param.render.scroll_axes = Vertical, horizontal or both.
+param.render.renderer = Draws the content.
+outer_frame = Border and background around the area.
+inner_frame = Margin around the content, inside the scrolling.
+max_height = Grows at most to this height; `None` is the space left.
+min_height = Smallest height.
+auto_shrink = Whether each axis shrinks to fit small content.
+scroll_offset = Scrolls to this offset.
+stick_to_bottom = Stays at the bottom as content grows, until the user scrolls up.
+global_style = Leaves the scrollbar style to the context, as `mutate_style` sets it.
+
+[rust segmented_control]
+param.render.value = The picked value, written when the user picks.
+param.render.choices = The choices, as `(value, label)` pairs or `Choice`.
+selected = Style of the picked choice; its background is the sliding indicator.
+unselected = Style of the other choices.
+track_fill = Background of the track behind the choices.
+track_stroke = Border of the track.
+track_corner_radius = Corner rounding of the track.
+track_padding = Space between the track's edge and the choices.
+gap = Space between two choices.
+animation = How the indicator slides to a new choice; `None` moves it at once.
+
+[rust select]
+fn.render = Draws the trigger and its popup.
+fn.render_item = Draws one item in the popup; call it from `menu_render`.
+param.render.id = Keeps whether the popup is open.
+param.render.selected_text = The trigger's text; empty shows the placeholder.
+param.render.menu_render = Draws the popup's items.
+width = Fixed width; `None` fits the content.
+gap = Space between the text and the arrow.
+arrow_icon_size = Size of the arrow.
+arrow_icon_color = Color of the arrow.
+popup_align = Where the popup opens relative to the trigger.
+popup_gap = Space between the trigger and the popup.
+popup_frame = The popup's frame.
+popup_max_height = The popup scrolls past this height.
+popup_close_behavior = When the popup closes.
+
+[rust separator]
+param.render.ratio = Length of the line, as a share of the space available.
+
+[rust slider]
+param.render.value = The value, written as the user drags.
+param.render.range = Smallest and largest value.
+height = Height of the area that reacts to the pointer.
+track_height = Thickness of the track.
+thumb_radius = Radius of the thumb.
+track_color = Color of the empty track.
+fill_color = Color of the filled part.
+thumb_color = Color of the thumb.
+thumb_stroke = Border of the thumb.
+step = Amount an arrow key moves it; dragging is not snapped.
+
+[rust switch]
+param.render.on = The value, flipped when clicked.
+height = Height of the track.
+width = Width of the track.
+on_bg = Track color while on.
+off_bg = Track color while off.
+knob_color = Color of the knob.
+
+[rust text]
+param.render.text = The text.
+truncate = Keeps it on one line and ends it with an ellipsis.
+color = Text color.
+size = Text size.
+selectable = Can be selected and copied.
+sense = Input it reacts to; a click makes it focusable.
+
+[rust text_edit]
+fn.render = Draws the field.
+fn.match_text_edit_palette = The colors a variant and color scale give.
+param.render.text = The text, edited in place.
+width = Fixed width; `None` takes the width available.
+variant = Subtle, outline or flushed.
+password_toggle_style = Style of the show-password button.
+max_rows = Rows a multiline field grows to before it scrolls.
+input_type = `Password` hides the text and adds a show button.
+read_only = Can be focused, selected and copied, not edited.
+password_toggle_aria_label = Screen reader name of the show-password button.
+multiline = Rows shown at least; `None` is a single-line field.
+
+[rust toast]
+fn.set_position = Where toasts show.
+fn.create = Shows a message of a kind.
+fn.custom = Shows any content; returns its id.
+fn.dismiss = Closes a toast by its id.
+fn.info = Shows an info message.
+fn.success = Shows a success message.
+fn.warning = Shows a warning.
+fn.error = Shows an error.
+fn.renderer = Draws the toasts; call it once per frame, after the rest of the UI.
+id = Its id, for `dismiss`.
+kind = Info, success, warning or error.
+message = The message.
+created_at = When it was shown.
+duration = How long it stays.
+
+[rust tooltip]
+param.render.target = The response it is shown for.
+param.render.content = Draws the tooltip's content.
+
+[rust virtual_list]
+param.render.id_salt = Keeps the measured rows between frames.
+param.render.rows = The rows.
+param.render.key = Tells rows apart, so a row keeps its measured height as others move.
+param.render.row = Draws one row.
+overscan = How far past each edge of the view rows are still drawn.
+estimated_height = Height of a row before it is measured.
+anchor = Keeps what is in view still when rows above it change height.
+
+[rust window]
+param.render.id = Keeps its position and size between frames.
+param.render.open = Whether it is open; the close button sets it to `false`. `None` has no close button.
+param.render.title = Draws the header's title.
+param.render.content = Draws the body.
+pos = Where it is.
+is_collapsed = Whether it is collapsed.
+is_open = Whether it is open.
+min_size = Smallest size it can be resized to.
+header_title_width = Width of the title.
+header_frame = The header's frame.
+min_width = Smallest width it can be resized to; `None` is the header's width.
+min_height = Smallest height it can be resized to; `None` is the header's and content's.
+width = Fixed width, not resizable; `None` can be resized.
+height = Fixed height, not resizable; `None` can be resized.
+header_height = Height of the header.
+close_button_style = Style of the close button.
+init_pos = Where it first shows.
+collapsible = Whether it can be collapsed.
+close_aria_label = Screen reader name of the close button.
+collapse_aria_label = Screen reader name of the collapse button.
+
+[ecml]
+aria_label = text, interpolated | none | Screen reader name; never drawn.
+disabled = `bool` | `false` | Ignores input and draws dimmed.
+@click = It is clicked, or Space or Enter is pressed while it has focus.
+color = color scale, such as `$theme.colors.green` | `primary` | Colors it.
+is_invalid = `bool` | `false` | Draws the invalid border and tells screen readers the value is invalid.
+placeholder = text, interpolated | none | Shown while it holds nothing.
+icon_left = icon bound with `.bind`, or `cond ? a : b` | none | Icon before the text.
+icon_right = icon bound with `.bind`, or `cond ? a : b` | none | Icon after the text.
+spinner_side = `start`, `end` | `start` | Which icon the loading spinner replaces.
+close_aria_label = text | `Close` | Screen reader name of the close button.
+close_on_escape = `bool` | `true` | Escape closes it.
+close_on_backdrop = `bool` | `true` | A click on the backdrop closes it.
+backdrop_color = `$theme` color | dim black | Color laid over the page behind it.
+title = text, interpolated | none | Draws the standard header and names it for screen readers.
+
+[ecml layout]
+main_dir = `top_down`, `bottom_up`, `left_to_right`, `right_to_left` | `top_down` | Direction children are placed in.
+main_wrap = `bool` | `false` | Starts a new row when the next child does not fit.
+main_align = `min`, `center`, `max` | `min` | Where children sit along the main axis.
+main_justify = `bool` | `false` | Gives each child's slot the whole main axis.
+cross_align = `min`, `center`, `max` | `min` | Where children sit across the main axis.
+cross_justify = `bool` | `false` | Gives each child's slot the whole cross axis.
+width = length (`f32`) | fits the content | Sets both the smallest and largest width.
+height = length (`f32`) | fits the content | Sets both the smallest and largest height.
+min_width = length (`f32`) | none | Smallest width.
+max_width = length (`f32`) | none | Largest width.
+min_height = length (`f32`) | none | Smallest height.
+max_height = length (`f32`) | none | Largest height.
+take_available_width = `bool` | `false` | Fills the rest of the width.
+take_available_height = `bool` | `false` | Fills the rest of the height.
+item_spacing.x = length (`f32`) | the parent's | Space between children side by side.
+item_spacing.y = length (`f32`) | the parent's | Space between children one above another.
+disabled = `bool` | `false` | Disables every child.
+opacity = `0.0` to `1.0` | `1.0` | Fades the children.
+
+[ecml card]
+size = `sm`, `md`, `lg` | `md` | Padding and rounding preset.
+
+[ecml scroll_area]
+with_frame = `true`, `false` | `false` | Draws the card frame around it.
+scroll_axes = `vertical`, `horizontal`, `both` | `vertical` | Directions it scrolls in.
+max_height = length (`f32`), or `none` | the height left | Grows at most to this height.
+min_height = length (`f32`), or `none` | none | Smallest height.
+auto_shrink = `bool` | `true` | Both axes shrink to fit small content.
+auto_shrink.x = `bool` | `true` | The width shrinks to fit small content.
+auto_shrink.y = `bool` | `true` | The height shrinks to fit small content.
+stick_to_bottom = `bool` | `false` | Stays at the bottom as content grows, until the user scrolls up.
+
+[ecml virtual_list]
+overscan = length (`f32`) | `120.0` | How far past each edge of the view rows are still drawn.
+estimated_height = length (`f32`) | `24.0` | Height of a row before it is measured.
+anchor = `bool` | `true` | Keeps what is in view still when rows above it change height.
+
+[ecml separator]
+ratio = `0.0` to `1.0` | `1.0` | Length as a share of the space available.
+
+[ecml text]
+size = `xxs`, `xs`, `sm`, `md`, `lg`, `xl`, `heading` | `md` | Text size; `heading` is the large bold preset.
+font_weight = `thin` to `black`, such as `medium` | the size's | Weight of the text.
+color = `$theme` color | the text color | Text color.
+underline = `bool` | `false` | Line under the text.
+strikethrough = `bool` | `false` | Line through the text.
+truncate = `bool` | `false` | Keeps it on one line and ends it with an ellipsis.
+font_family = family registered with `FontManager` | the default | Font family.
+selectable = `bool` | `true` | Can be selected and copied; text with an event never is.
+@double_click = It is double-clicked, after `@click` for the second click.
+
+[ecml button]
+size = `xs`, `sm`, `md`, `lg` | `md` | Size preset.
+variant = `solid`, `surface`, `outline`, `ghost` | `solid` | Look preset.
+width = length (`f32`) | fits the content | Fixed width.
+loading = `bool` | `false` | Shows a spinner and ignores clicks, keeping focus.
+aria_label = text, interpolated | the text | Screen reader name in place of the text; needed when it shows only an icon.
+
+[ecml badge]
+variant = `solid`, `surface`, `outline` | `solid` | Look preset.
+loading = `bool` | `false` | Shows a spinner.
+aria_label = text, interpolated | the text | Screen reader name in place of the text; needed when it shows only an icon.
+@click = It is clicked; with it the badge is a button that Tab reaches.
+
+[ecml icon_button]
+icon = icon bound with `.bind`, or `cond ? a : b` | required | The icon.
+size = `xs`, `sm`, `md`, `lg` | `md` | Size preset.
+variant = `solid`, `surface`, `outline`, `ghost` | `solid` | Look preset.
+aria_label = text, interpolated | required | Screen reader name.
+
+[ecml icon]
+icon = icon bound with `.bind`, or `cond ? a : b` | required | The image.
+box_size = length (`f32`) | the theme's `md` text size | Space it takes.
+icon_size = length (`f32`) | the theme's `md` text size | Size of the drawn image.
+color = `$theme` color | the text color | Tint of the image.
+aria_label = text, interpolated | none | Screen reader name; without it the icon is skipped as decoration.
+
+[ecml link]
+href = text, interpolated | required | The URL it opens.
+open = `same_tab`, `new_tab`, `none` | `same_tab` | Where it opens; `none` opens nothing, for `@click` to handle.
+variant = `text`, `subtle`, `solid`, `surface`, `outline`, `ghost` | `text` | Look; the last four draw a button.
+size = `xs`, `sm`, `md`, `lg` | `md` | Size of a button link.
+aria_label = text, interpolated | the text | Screen reader name; needed when it has no text.
+@click = It is clicked, whether or not it opens.
+
+[ecml avatar]
+name = text, interpolated | required | Read by screen readers; its first letter is drawn until the image loads.
+url = text, interpolated | none | Image URI that egui's loaders read.
+size = `sm`, `md`, `lg` | `md` | Size preset.
+@click = It is clicked; with it the avatar is a button that Tab reaches.
+
+[ecml progress]
+value = `0.0` to `1.0` | none | Share filled; without it the bar animates an unknown amount.
+width = length (`f32`) | the width available | Width.
+height = length (`f32`) | `4.0` | Thickness.
+aria_label = text, interpolated | none | Screen reader name, read with the percentage.
+
+[ecml segmented_control]
+e-model = `String` | The picked choice's `value`.
+animation = `smooth`, `snappy`, `bouncy`, `none` | `snappy` | How the indicator slides to a new choice.
+color = color scale, such as `$theme.colors.red` | `primary` | Color of the indicator.
+
+[ecml choice]
+value = text | required | What the model takes when it is picked; unique in its group.
+icon = icon bound with `.bind`, or `cond ? a : b` | none | Icon before the text; not in a `select`.
+aria_label = text, interpolated | none | Screen reader name of a choice that shows only an icon.
+
+[ecml navigation]
+e-model = `String` | The current item's `value`; clicking an item writes its value.
+aria_label = text, interpolated | required | Name of the navigation landmark.
+current_kind = `page`, `location`, `step` | `page` | How screen readers announce the current item.
+text.size = text sizes, as on `text` | `md` | Text size of the items.
+text.font_weight = `thin` to `black` | the size's | Weight of the items' text.
+text.color = `$theme` color | the text color | Color of the items' text.
+text.font_family = family registered with `FontManager` | the default | Font of the items.
+
+[ecml nav_item]
+value = text | required | What the model takes when the item is clicked.
+
+[ecml select]
+e-model = `String` or `Option<String>` | The picked choice's `value`.
+size = `xs`, `sm`, `md`, `lg` | `md` | Size preset.
+width = length (`f32`) | fits the content | Fixed width.
+popup_max_height = length (`f32`) | `200.0` | The popup scrolls past this height.
+
+[ecml slider]
+e-model = `f32` | The value, written as the user drags.
+min = `f32` | required | Smallest value.
+max = `f32` | required | Largest value; greater than `min`.
+step = `f32` above 0 | none | Amount an arrow key moves it; dragging is not snapped.
+width = length (`f32`) | `160.0` | Width.
+
+[ecml text_edit]
+e-model = `String` | The text, edited in place.
+size = `xs`, `sm`, `md`, `lg` | `md` | Size preset.
+variant = `subtle`, `outline`, `flushed` | `outline` | Look preset.
+width = length (`f32`) | the width available | Fixed width.
+read_only = `bool` | `false` | Can be focused, selected and copied, not edited; fires no events.
+input_type = `text`, `password` | `text` | `password` hides the text and adds a show button; single-line only.
+password_toggle_aria_label = text, interpolated | `Show password` | Screen reader name of the show button.
+multiline = bare, or `true`, `false` | `false` | Several lines; Enter starts a new one.
+rows = whole number from 1 | `4` | Rows a multiline field shows at least.
+max_rows = whole number, or `none` | `5` | Rows a multiline field grows to before it scrolls.
+autofocus = `true`, `false` | `false` | Takes focus when it appears.
+@submit = Enter is pressed; the field keeps focus. Single-line only.
+@cancel = Escape is pressed.
+@blur = It loses focus any other way, or by a key whose handler is not set.
+
+[ecml switch]
+e-model = `bool` | Whether it is on.
+size = `sm`, `md`, `lg` | `md` | Size preset.
+color = color scale, such as `$theme.colors.green` | `primary` | Track color while on.
+aria_label = text, interpolated | none | Screen reader name; a switch draws no text, so give it one.
+
+[ecml checkbox]
+e-model = `bool` | Whether it is checked.
+size = `sm`, `md`, `lg` | `md` | Size preset.
+color = color scale | `primary` | Box color while checked.
+indeterminate = `bool` | `false` | Shows a dash for a partly checked group; a click checks it.
+aria_label = text, interpolated | the text | Screen reader name in place of the text.
+label_style.size = text sizes, as on `text` | `md` | Text size of the label.
+label_style.font_weight = `thin` to `black` | the size's | Weight of the label.
+label_style.color = `$theme` color | the text color | Color of the label.
+label_style.underline = `bool` | `false` | Line under the label.
+label_style.strikethrough = `bool` | `false` | Line through the label.
+label_style.font_family = family registered with `FontManager` | the default | Font of the label.
+
+[ecml form]
+submit_on_enter = `bool` | `true` | Enter in a single-line field submits.
+@submit = Every field passed its validator after `$submit`.
+@reset = `$reset` ran, to restore the draft.
+
+[ecml field]
+label = text, interpolated | required | Names the control and focuses it when clicked.
+direction = `horizontal`, `vertical` | `horizontal` | Label on the left or above.
+label_width = length (`f32`) | `120.0` | Width of a label on the left.
+validate = validator name, or `alias.name` in a loop | none | Validator registered in Rust whose error the field shows.
+label_style.size = text sizes, as on `text` | `md` | Text size of the label.
+label_style.font_weight = `thin` to `black` | the size's | Weight of the label.
+label_style.color = `$theme` color | the text color | Color of the label.
+label_style.underline = `bool` | `false` | Line under the label.
+label_style.strikethrough = `bool` | `false` | Line through the label.
+label_style.truncate = `bool` | `false` | Ends a long label with an ellipsis.
+label_style.font_family = family registered with `FontManager` | the default | Font of the label.
+
+[ecml tooltip]
+text = text, interpolated | required | Shown while the wrapped element is hovered or focused.
+
+[ecml dialog]
+e-model = `bool` | Whether it is open; every close request writes `false`.
+aria_label = text, interpolated | none | Screen reader name when `<template #header>` replaces the title.
+width = length (`f32`), or `none` | `400.0` | Width; `none` fits the content.
+height = length (`f32`), or `none` | fits the content | Height.
+
+[ecml drawer]
+e-model = `bool` | Whether it is open; every close request writes `false`.
+aria_label = text, interpolated | none | Screen reader name when `<template #header>` replaces the title.
+side = `left`, `right` | `right` | The edge it slides in from.
+width = length (`f32`) | `320.0` | Width of the panel.
+animation_duration = seconds (`f32`) | `0.2` | Time the slide takes; `0.0` turns it off.

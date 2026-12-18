@@ -207,7 +207,7 @@ fn replace_cmap(font: &[u8], map: &BTreeMap<u32, u16>) -> Option<Vec<u8>> {
     }
 
     let mut out = font.to_vec();
-    while out.len() % 4 != 0 {
+    while !out.len().is_multiple_of(4) {
         out.push(0);
     }
     let offset = u32::try_from(out.len()).ok()?;
@@ -221,7 +221,7 @@ fn replace_cmap(font: &[u8], map: &BTreeMap<u32, u16>) -> Option<Vec<u8>> {
         })
         .fold(0u32, u32::wrapping_add);
     out.extend_from_slice(&table);
-    while out.len() % 4 != 0 {
+    while !out.len().is_multiple_of(4) {
         out.push(0);
     }
     let tables = usize::from(u16::from_be_bytes([*font.get(4)?, *font.get(5)?]));

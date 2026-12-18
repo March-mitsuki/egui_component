@@ -313,40 +313,17 @@ mod tests {
         }
     }
 
-    /// The fields as a tag page lists them: one line each, with the parts a corner
-    /// radius or margin can also take after it.
-    fn listed(fields: &[&str]) -> String {
-        const PARTS: [&str; 8] = ["nw", "ne", "sw", "se", "left", "right", "top", "bottom"];
-        let mut lines = vec![];
-        for field in fields {
-            if let Some((head, last)) = field.rsplit_once('.')
-                && PARTS.contains(&last)
-                && fields.contains(&head)
-            {
-                continue;
-            }
-            let parts: Vec<String> = PARTS
-                .iter()
-                .filter(|p| fields.contains(&format!("{field}.{p}").as_str()))
-                .map(|p| format!(".{p}"))
-                .collect();
-            if parts.is_empty() {
-                lines.push(field.to_string());
-            } else {
-                lines.push(format!("{field} ({})", parts.join(", ")));
-            }
-        }
-        lines.join("\n")
-    }
-
     #[test]
-    fn tag_pages_list_their_style_fields() {
+    fn tag_pages_write_out_their_attributes() {
         for entry in crate::catalog::ECML
             .iter()
             .filter(|e| e.group == "group:tags")
         {
             let tag = entry.slug.replace('-', "_");
-            let fields = ecml::style_attributes(&tag);
+            // `template` and `slot` take no attributes of their own.
+            if ecml::tag_attributes(&tag).is_none_or(|a| a.is_empty()) {
+                continue;
+            }
             for locale in ["en", "zh", "ja"] {
                 let path = format!(
                     "{}/content/{locale}/ecml/{}.md",
@@ -354,12 +331,12 @@ mod tests {
                     entry.slug
                 );
                 let page = std::fs::read_to_string(&path).unwrap();
-                if fields.is_empty() {
-                    assert!(!page.contains("```text"), "{path} lists fields");
-                } else {
-                    let block = format!("```text\n{}\n```", listed(&fields));
-                    assert!(page.contains(&block), "{path} should list:\n{block}");
-                }
+                let table = format!("<x-attrs of=\"{tag}\" />");
+                assert!(page.contains(&table), "{path} should end with {table}");
+                assert!(
+                    !page.contains("```text"),
+                    "{path} still lists fields by hand"
+                );
             }
         }
     }

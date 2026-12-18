@@ -10,3 +10,5 @@ description: A quiet surface for grouping related content and controls.
 `sm`, `md` and `lg` change the padding and the corner radius.
 
 <x-demo of="Component::Card" example="sizes" />
+
+<x-api of="card" />

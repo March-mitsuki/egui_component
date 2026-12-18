@@ -353,7 +353,43 @@ fn load(locale: Locale, doc: Doc) -> Result<View<DocState>, ecml::Error> {
             column: 1,
             message: "no such page".into(),
         })?;
-    builder()?.load_markdown(source)
+    builder()?.load_markdown(with_reference(source, locale)?)
+}
+
+/// `source` with its `<x-api>` and `<x-attrs>` tables written out, as an inline source.
+fn with_reference(source: ecml::Source, locale: Locale) -> Result<ecml::Source, ecml::Error> {
+    let (name, text, imports) = match source {
+        ecml::Source::Inline {
+            name,
+            text,
+            imports,
+        } => (name, text, imports),
+        #[cfg(not(target_arch = "wasm32"))]
+        ecml::Source::File(path) => {
+            let text = std::fs::read_to_string(&path).map_err(|e| ecml::Error {
+                file: path.display().to_string(),
+                line: 1,
+                column: 1,
+                message: e.to_string(),
+            })?;
+            if !crate::reference::has_tables(&text) {
+                // Kept as a file, so it reloads after saves.
+                return Ok(ecml::Source::File(path));
+            }
+            (path.display().to_string(), text, vec![])
+        }
+    };
+    let text = crate::reference::expand(&text, locale.code()).map_err(|message| ecml::Error {
+        file: name.clone(),
+        line: 1,
+        column: 1,
+        message,
+    })?;
+    let mut source = ecml::Source::inline(name, text);
+    for (import, text) in imports {
+        source = source.with_import(import, text);
+    }
+    Ok(source)
 }
 
 fn element(path: &str) -> Result<ecml::Source, ecml::Error> {

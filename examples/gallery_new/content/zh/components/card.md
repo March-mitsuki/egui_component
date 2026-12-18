@@ -10,3 +10,5 @@ description: 将相关内容和控件组合在柔和的容器中。
 `sm`、`md`、`lg` 改变内边距和圆角。
 
 <x-demo of="Component::Card" example="sizes" />
+
+<x-api of="card" />

@@ -13,22 +13,4 @@ description: 表示状态或数量的小标签。支持变体、颜色、图标�
 
 `loading` 会在徽章里显示加载动画，默认在开头，写 `spinner_side="end"` 时在末尾。`aria_label` 会替代文字作为读屏器读出的名称，支持插值。`variant`、`color`、`loading`、`spinner_side` 和 `aria_label` 也可以加冒号写成表达式，见[动态样式](dynamic-styling.md)。
 
-## 样式字段
-
-组件 Rust `Style` 的每个字段都是一个属性，属性名就是字段路径，在 `variant` 和 `color` 构造的预设之上生效。`Stroke` 写成 `.width` 和 `.color`；`corner_radius` 可以写整体，也可以写单个部分（如 `.nw`），单个部分优先于整体。
-
-颜色是 `$theme` 颜色，长度为 `f32`，圆角为 `u8`，字重和 `<text>` 一样写名字，如 `medium`、`bold`。每个字段也都可以加冒号写表达式。这个标签接受：
-
-```text
-height
-padding_x
-text_size
-font_weight
-icon_size
-gap
-corner_radius (.nw, .ne, .sw, .se)
-palette.fill
-palette.text_color
-palette.stroke.width
-palette.stroke.color
-```
+<x-attrs of="badge" />

@@ -21,19 +21,4 @@ description: egui の Frame：子要素の周りの余白、塗り、線、角�
 
 `id` を付けた `frame` は `response` を Rust 側の `View::response` に渡し、その `rect` は外側の余白を含むフレーム全体です。
 
-## スタイルフィールド
-
-コンポーネントの Rust `Style` の各フィールドは、フィールドのパスを名前とする属性になり、`size`、`variant`、`color` が作るプリセットの上に適用されます。
-
-`Stroke` は `.width` と `.color`、`corner_radius` と余白は全体または一部（`.nw` や `.left` など）で書き、一部の指定が全体より優先されます。色は `$theme` の色、長さは `f32`、角丸は `u8`、余白は `i8` です。どのフィールドもコロンを付けて式を書けます。
-
-`focus_ring` はテーマに任せます。このタグが受け付けるもの:
-
-```text
-inner_margin (.left, .right, .top, .bottom)
-outer_margin (.left, .right, .top, .bottom)
-fill
-stroke.width
-stroke.color
-corner_radius (.nw, .ne, .sw, .se)
-```
+<x-attrs of="frame" />

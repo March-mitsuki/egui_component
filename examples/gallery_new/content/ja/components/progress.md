@@ -10,3 +10,5 @@ description: 確定または不確定のタスク進捗を表示します。
 全体量がわからないときは `None` を渡します。
 
 <x-demo of="Component::Progress" example="indeterminate" />
+
+<x-api of="progress" />

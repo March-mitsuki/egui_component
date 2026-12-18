@@ -18,3 +18,5 @@ description: まとめて検証され、有効になってから送信される�
 1 行の入力欄で Enter を押しても送信されます（`submit_on_enter` が `false` の場合を除く）。`$reset` は送信の試みを忘れて `@reset` を実行し、下書きは Rust が元に戻します。
 
 フォームの外、たとえばダイアログの `footer` では、ボタンが `id` でフォームを指定します：`$submit.<id>` と `$reset.<id>`。フォームは入れ子にできません。
+
+<x-attrs of="form" />

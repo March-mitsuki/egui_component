@@ -10,3 +10,5 @@ description: 関連する操作をコンテキストメニューにまとめま�
 メニュー項目にアイコンを付けられます。
 
 <x-demo of="Component::MenuButton" example="icon" />
+
+<x-api of="menu_button" />

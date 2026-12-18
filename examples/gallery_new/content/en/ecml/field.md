@@ -13,17 +13,4 @@ label is required and supports interpolation. direction is horizontal (default, 
 
 The control is always drawn, so put `e-if` on the field rather than on the control. ECML has no class: to reuse a styled field, wrap it in a component.
 
-## Style fields
-
-Each field of the component's Rust `Style` is an attribute named by its field path, applied over the preset that `size`, `variant` and `color` build. A `Stroke` is `.width` and `.color`; a `corner_radius` or margin is the whole value or one part, such as `.nw` or `.left`, and a part wins over the whole. Colors are `$theme` colors, lengths `f32`, radii `u8` and margins `i8`.
-
-Every field also takes a colon expression. `focus_ring` is left to the theme. This tag takes:
-
-```text
-frame.inner_margin (.left, .right, .top, .bottom)
-frame.outer_margin (.left, .right, .top, .bottom)
-frame.fill
-frame.stroke.width
-frame.stroke.color
-frame.corner_radius (.nw, .ne, .sw, .se)
-```
+<x-attrs of="field" />

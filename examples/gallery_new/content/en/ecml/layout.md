@@ -18,3 +18,5 @@ Like egui's Button, a button fills its justified slot, while text keeps its `siz
 Every setting affects only the layout and its descendants; the bools, sizes, spacing and opacity also take a colon expression. Horizontal layouts start at one control's `height` and grow with content. Layout does not scroll or clip children. Only layout, frame, template, card, slot and imported components accept child elements.
 
 With an `id`, a layout reports its response, and so the region it allocated, to `View::response` in Rust.
+
+<x-attrs of="layout" />

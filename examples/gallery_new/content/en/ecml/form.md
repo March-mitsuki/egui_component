@@ -16,3 +16,5 @@ A validator returns `Err` with the message to show; it reads the whole state, so
 `@click="$submit"` (or any handler attribute) inside the form validates every field, and `@submit` runs once all of them pass; Enter in a single-line field submits too, unless `submit_on_enter` is `false`. `$reset` forgets the attempt and runs `@reset`, where Rust restores the draft. Outside the form, such as in a dialog's footer, a button names the form: `$submit.<id>` and `$reset.<id>`.
 
 Forms cannot be nested.
+
+<x-attrs of="form" />

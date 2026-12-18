@@ -27,11 +27,4 @@ description: 小巧的圆角标签，用来显示状态、数量或版本。三�
 > Badge 只有一个尺寸。需要别的尺寸时改字段即可，比如
 > `badge::Style::new_outline(theme).height(24.0).text_size(14.0)`。
 
-## Options
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `loading` | `bool` | 显示转圈 |
-| `spinner_side` | `Side` | `Start`（默认）或 `End`：转圈替换哪一侧的图标 |
-| `sense` | `Sense` | 默认 `Sense::hover()`；`Sense::click()` 让它成为按钮 |
-| `aria_label` | `Option<&str>` | 屏幕阅读器读出的名称，默认用 badge 的文字 |
+<x-api of="badge" />

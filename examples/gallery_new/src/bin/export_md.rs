@@ -23,6 +23,9 @@
 mod catalog;
 #[path = "../demo_source.rs"]
 mod demo_source;
+#[path = "../reference.rs"]
+#[allow(dead_code)]
+mod reference;
 
 use std::{
     fmt::Write as _,
@@ -174,6 +177,8 @@ fn read_pages(
         .map(|path| {
             let source =
                 fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let source = reference::expand(&source, language)
+                .map_err(|message| format!("{}: {message}", path.display()))?;
             let slug = path
                 .file_stem()
                 .and_then(|s| s.to_str())

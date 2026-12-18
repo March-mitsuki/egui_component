@@ -14,3 +14,5 @@ description: 打开网址或执行 handler 的文字。
 `variant` 为 `text`（默认）、`subtle`（更安静，悬停时才显示下划线），或按钮的 `solid`、`surface`、`outline`、`ghost`，按钮样式还接受 `size`；`color` 接受主题色阶，例如 `$theme.colors.green`，对所有 `variant` 都有效。
 
 `:icon_right` 在文字后加一个图标，`aria_label` 为读屏器命名，没有文字时必填。无论是否打开链接，`@click` 都会运行。
+
+<x-attrs of="link" />

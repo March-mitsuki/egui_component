@@ -10,3 +10,5 @@ description: ポインターやキーボードで範囲内の値を調整しま�
 `step` を指定すると値が刻みに合わせて動きます。
 
 <x-demo of="Component::Slider" example="step" />
+
+<x-api of="slider" />

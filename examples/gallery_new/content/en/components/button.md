@@ -37,10 +37,4 @@ let quiet = button::Style::new_ghost_sm(theme);
 > `Style` is only the look. The state and the screen reader name go in `Options`, so one
 > `Style` serves a button while it loads, when it is disabled, and when it is ready.
 
-## Options
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `state` | `ButtonState` | `None`, `Disable` or `Loading` |
-| `spinner_side` | `Side` | `Start` (default) or `End`: the side whose icon the loading spinner replaces |
-| `aria_label` | `Option<&str>` | The name screen readers announce; the button's text by default |
+<x-api of="button" />

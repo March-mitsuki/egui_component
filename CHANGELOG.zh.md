@@ -36,6 +36,7 @@
 - `segmented_control::Choice` 描述分段控件的一个选项：`Choice::new(value, label)` 显示标签文字，`.icon(icon)` 在文字前加图标，`Choice::icon_only(value, icon, label)` 是只显示图标的正方形，读屏器按 label 朗读。三种可以放在同一组里，例如 `segmented_control::render(ui, &mut tab, &[Choice::new(Tab::Home, "Home").icon(lucide::HOUSE), Choice::icon_only(Tab::Grid, lucide::LAYOUT_GRID, "Grid view")], style, options)`。图标和文字一样，在指示条覆盖的地方变成选中文字颜色。
 - `theme_gen::color_scale(seed, &theme, dark)` 用一个种子色生成色阶，和 `theme_gen::generate` 用 `Options::seed` 生成 `primary` 的方式相同：每一级取种子色的色相和彩度，配上亮色或暗色模式下该级的亮度，并调整 `l5` 到 `l7` 和 `foreground`，使它们与 `theme` 的背景色达到 4.5:1 对比度。把结果赋给任意色阶（比如 `theme.colors.red`），就能在那里使用自己的颜色。
 - `egui_component_router` 会保留 URL 的片段，也就是 `#` 后面的部分。`Router::hash()` 读取它（已解码，不含 `#`）；`Router::set_hash(Some(slug), HistoryMode::Push)` 在当前路由和查询参数上设置片段，效果和点到某一节的链接一样，传 `None` 则去掉。`Router::set_location(location, mode)` 推入或替换完整的位置，`Location::with_hash` 给位置设置片段。浏览器历史会连同片段一起恢复；在 Web 上，启动时以及用户在地址栏改片段时都会读取它。`navigate` 和 `replace` 会清掉片段，和清掉查询参数一样。
+- `ecml::tag_attributes(tag)` 列出内置 ECML 标签接受的属性（不含 `id`、`visible`、指令和 `Style` 字段），有 `:` 写法的同时列出；不是内置标签时返回 `None`。`ecml::style_fields(tag)` 按 `ecml::style_attributes` 的顺序列出标签的 `Style` 字段属性，并给出每个字段的取值种类（`"length"`、`"u8"`、`"i8"`、`"color"`、`"align"` 或 `"font_weight"`）。编译器用同一份列表检查属性，所以基于它们做的工具和文档会和编译器保持一致。
 
 ### 外观变更
 

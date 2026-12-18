@@ -8,6 +8,7 @@ use egui_component::{consts::FONT_MANAGER, theme::UiTheme};
 #[cfg(not(target_arch = "wasm32"))]
 mod logging;
 
+mod api_examples;
 mod app;
 mod catalog;
 mod code_font;
@@ -19,6 +20,7 @@ mod home;
 mod i18n;
 mod pages;
 mod player;
+mod reference;
 mod routes;
 mod shell;
 mod theme_generator;

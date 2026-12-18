@@ -13,6 +13,4 @@ Any element works: a button, an icon button, a badge, a text or a Rust widget (`
 
 `text` supports interpolation. `:text` takes an expression, and `none` (or an `Option` binding that is `None`) leaves the element without a tooltip, as in the switch above.
 
-## Style fields
-
-The tooltip's look comes from the theme, so this tag accepts no style fields.
+<x-attrs of="tooltip" />

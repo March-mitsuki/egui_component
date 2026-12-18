@@ -10,3 +10,5 @@ description: Edit colors with a color plane and HEX / RGB(A) inputs.
 Set `alpha` to edit transparency as well.
 
 <x-demo of="Component::ColorPicker" example="alpha" />
+
+<x-api of="color_picker" />

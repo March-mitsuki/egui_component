@@ -1,0 +1,657 @@
+# 参考表格的说明文字，由 `<x-api>` 和 `<x-attrs>` 写出，见 src/reference.rs。
+# `[rust]` 和 `[ecml]` 放多个组件或标签共用的说明，`[rust switch]`、`[ecml switch]`
+# 放单个模块或标签自己的，优先使用。名称、类型、签名和 Rust 默认值来自代码；测试会检查每条都被用到。
+# ECML 条目写作 `取值 | 默认值 | 说明`；事件写触发时机。
+
+[labels]
+api = API
+function = 函数
+description = 说明
+parameter = 参数
+type = 类型
+parameters = `{fn}` 的参数：
+example = 最小示例：
+presets = 预设：{presets}。所有字段都是公开的，传入前可以修改预设。
+color_presets = 多数预设还有带 `_color` 后缀的版本，例如 {example}，用主题里的色阶上色。
+field = 字段
+default = 默认值
+attributes = 属性
+attributes_intro = 除了下面这些，元素还接受 `id`、`visible` 以及指令 `e-if`、`e-else-if`、`e-else` 和 `e-for`，见[语法](syntax.md)。除非另有标注，每个属性也接受冒号表达式，例如 `:size`。
+basic = 基本属性
+binding = 绑定
+events = 事件
+event = 事件
+when = 触发时机
+attribute = 属性
+values = 取值
+literal_only = 不支持 `:` 写法。
+style_fields = 样式字段
+style_fields_intro = 组件 Rust `Style` 的每个字段都是一个属性，名称就是字段路径。它覆盖在 `size`、`variant` 和 `color` 生成的预设之上，也接受冒号表达式。`corner_radius` 或边距写整体时设置所有边，写 `.nw`、`.left` 这样的部分时只覆盖那一边。`focus_ring` 交给主题。
+kind.length = 长度（`f32`）
+kind.u8 = 圆角（`u8`，0 到 255）
+kind.i8 = 边距（`i8`，-128 到 127）
+kind.color = `$theme` 颜色
+kind.align = `min`、`center` 或 `max`
+kind.font_weight = 字重，例如 `medium`
+
+[rust]
+param.ui = 绘制所在的 `Ui`。
+param.style = 外观；从预设开始。
+param.options = 外观以外的行为；用 `Default::default()` 取默认值。
+param.id = 在帧之间保存状态；在同级之间唯一。
+param.ctx = `egui::Context`；它画在自己的图层里。
+param.theme = 各部分取色用的主题。
+focus_ring = 获得键盘焦点时画的焦点环。
+aria_label = 屏幕阅读器读出的名称，相当于 `aria-label`；不会画出来。
+disabled = 不响应输入，并画成变暗的样子。
+corner_radius = 圆角。
+height = 高度。
+width = 宽度。
+text_size = 文字大小。
+font_weight = 文字字重。
+font_family = 在 `FontManager` 注册的字体族。
+icon_size = 图标大小。
+gap = 图标和文字之间的间距。
+padding_x = 内容左右的留白。
+palette = 各状态下的背景、文字和边框颜色。
+sense = 响应哪些输入，例如点击。
+placeholder = 没有内容时显示的文字。
+is_invalid = 画出无效边框，并告诉屏幕阅读器值无效。
+close_behavior = 弹出层何时关闭。
+backdrop_color = 盖在后方页面上的颜色。
+frame = 填充、边框、边距和阴影。
+spinner_side = 加载转圈替换哪一侧的图标。
+icon_left = 文字前的图标。
+icon_right = 文字后的图标。
+underline = 文字下划线。
+strikethrough = 文字删除线。
+response = 整个组件的 `Response`。
+inner = 内容闭包的返回值，仅在绘制时有。
+selection_finished = 这一帧选完了一个日期，或区间的两端。
+
+[rust accordion]
+param.render.id = 在帧之间保存是否展开。
+param.render.title = 标题文字。
+param.render.open = 调用方保存的展开状态；`None` 由 accordion 自己保存。
+param.render.body = 展开时绘制内容。
+background = 标题栏背景。
+hover_background = 指针悬停时的标题栏背景。
+foreground = 标题和箭头的颜色。
+stroke = 边框。
+header_padding_y = 标题上下的留白。
+body_indent = 显示引导线时内容的左缩进。
+show_body_guide = 在展开的内容旁画一条竖线。
+description = 标题下的第二行文字。
+default_open = 没有传 `open` 时是否默认展开。
+
+[rust avatar]
+param.render.url = 图片 URI；加载需要对应的 `egui_extras` 加载器。
+param.render.name = 屏幕阅读器读出的名称；图片加载前显示它的首字母。
+size = 直径。
+bg_color = 字母后面的背景。
+text_color = 字母的颜色。
+sense = `Sense::click()` 让它成为 Tab 能聚焦的按钮。
+
+[rust badge]
+fn.render = 绘制一个 badge。
+fn.match_badge_palette = 某个变体和色阶对应的颜色。
+param.render.text = badge 的文字。
+loading = 显示转圈代替图标。
+sense = `Sense::click()` 让它成为 Tab 能聚焦的按钮。
+aria_label = 代替文字给屏幕阅读器读出的名称；只显示图标时必须设置。
+
+[rust button]
+fn.render = 绘制一个按钮。
+fn.match_button_palette = 某个变体和色阶对应的颜色。
+param.render.text = 按钮文字；纯图标按钮传空字符串。
+width = 固定宽度；`None` 按内容决定。
+content_align = 按钮比内容宽时，图标和文字的对齐位置。
+state = `Disable` 或 `Loading`；`None` 表示可点击。
+aria_label = 代替文字给屏幕阅读器读出的名称；只显示图标时必须设置。
+
+[rust calendar]
+fn.render = 绘制日历。
+fn.default_label = 每个标签的英文文字，用于应用没有翻译的标签。
+param.render.selection = 选中的日期或区间，用户选择时写入。
+param.render.state = 显示的月份，在帧之间保存。
+CalendarResponse.month_changed = 这一帧显示的月份变了。
+first_weekday = 每周从哪天开始。
+number_of_months = 并排显示的月数，1 到 12。
+fixed_weeks = 总是显示六周。
+show_outside_days = 显示前后月份的日期。
+caption_layout = 标题是普通的月份文字，还是选择月份和年份的下拉框。
+caption_order = 月份在前还是年份在前。
+year_range = 下拉框里的年份；`None` 为当前年份前后各 100 年。
+min_date = 能选的最早日期。
+max_date = 能选的最晚日期。
+is_date_disabled = 对不能选的日期返回 `true`。
+today = 标记为今天的日期；`None` 用系统日期。
+labels = 按钮和屏幕阅读器用的文字，用于其他语言。
+visible_month = 显示的月份。
+theme = 下拉框和按钮使用的主题。
+month_select_width = 月份下拉框的宽度。
+year_select_width = 年份下拉框的宽度。
+day_size = 日期格子的最小尺寸。
+row_gap = 周与周之间的间距。
+month_gap = 并排的月份之间的间距。
+header_gap = 标题栏控件之间的间距。
+padding = 日历四周的留白。
+background = 背景。
+text_color = 日期的颜色。
+muted_text_color = 星期名称的颜色。
+outside_text_color = 前后月份日期的颜色。
+disabled_text_color = 不能选的日期的颜色。
+hover_bg = 指针悬停时日期的背景。
+selected_bg = 选中日期的背景。
+selected_text_color = 选中日期的文字颜色。
+range_bg = 区间内日期的背景。
+today_stroke = 今天的边框。
+border_stroke = 日历的边框。
+
+[rust card]
+param.render.renderer = 绘制卡片内容。
+frame = 卡片的框：内边距、填充、边框和圆角。
+
+[rust checkbox]
+param.render.checked = 值，点击时翻转。
+box_size = 方框大小。
+checked_bg = 选中时方框的颜色。
+border_color = 未选中时方框的边框。
+check_color = 勾的颜色。
+label_style = 标签文字的样式。
+gap = 方框和标签之间的间距。
+indeterminate = 为部分选中的分组显示横线；点击后变为选中。
+label = 方框旁的文字；点击文字也会切换。
+
+[rust code]
+param.render.code = 代码；传 `String` 可编辑，传 `&str` 只显示。
+param.render.language = 高亮的语言，例如 `"rust"`。
+size = 文字大小。
+syntax_theme = 高亮配色；`None` 跟随主题的亮色或暗色模式。
+selectable = 只读代码可以选中和复制。
+rows = 编辑器至少显示的行数。
+aria_label = 编辑器给屏幕阅读器读出的名称。
+
+[rust color_picker]
+fn.render = 绘制打开取色器的色块。
+fn.hex_to_rgba = 解析 `#rgb`、`#rgba`、`#rrggbb` 或 `#rrggbbaa`。
+fn.rgba_to_hex = 输出 `#rrggbbaa`。
+param.render.color = 颜色，用户选择时写入。
+border_stroke = 色块的边框。
+theme = 弹出层各部分使用的主题。
+alpha = 编辑并显示透明度通道。
+error_message = 输入无效时的提示；不设置时只显示红色边框。
+aria_labels = 弹出层里滑块给屏幕阅读器读出的名称。
+AriaLabels.plane = 饱和度和亮度平面的名称。
+AriaLabels.saturation = 平面读出饱和度数值前的词。
+AriaLabels.brightness = 平面读出亮度数值前的词。
+AriaLabels.hue = 色相滑块的名称。
+AriaLabels.alpha = 透明度滑块的名称。
+
+[rust date_picker]
+fn.render = 绘制触发器和日历弹出层。
+fn.default_format = 没有设置 `format_selection` 时，触发器显示的选中文字。
+param.render.selection = 选中的日期或区间。
+param.render.state = 弹出层是否打开，以及其中日历的月份。
+open = 弹出层是否打开。
+State.calendar = 日历的月份。
+Style.calendar = 弹出层里日历的样式。
+trigger = 触发器（一个 select）的样式。
+Options.calendar = 弹出层里日历的选项。
+format_selection = 触发器为选中值显示的文字。
+close_on_selection = 选好日期或区间后关闭弹出层。
+open_changed = 这一帧弹出层打开或关闭了。
+
+[rust dialog]
+param.render.id = 在帧之间保存焦点和尺寸。
+param.render.open = 是否显示；`should_close()` 时设为 `false`。
+param.render.renderer = 通过 `Slots` 填充标题、内容和底部。
+size = 宽度和高度；高度为 `0.0` 时按内容决定。
+close_on_escape = 按 Escape 请求关闭。
+close_on_backdrop = 点击遮罩请求关闭。
+DialogResponse.response = 对话框区域的 `Response`，仅在绘制时有。
+
+[rust divider]
+param.render.content = 绘制线条中间的内容，例如一个标签。
+ratio = 线条长度占宽度的比例。
+content_padding = 内容两侧的留白。
+
+[rust drawer]
+param.render.id = 在帧之间保存焦点和动画。
+param.render.open = 是否显示；`should_close()` 时设为 `false`。
+param.render.renderer = 通过 `Slots` 填充标题、内容和底部。
+side = 从哪一侧滑入。
+width = 面板宽度。
+animation_duration = 滑动所用的秒数；`0.0` 关闭动画。
+close_on_escape = 按 Escape 请求关闭。
+close_on_backdrop = 点击遮罩请求关闭。
+DrawerResponse.response = 面板的 `Response`，仅在绘制时有。
+
+[rust field]
+param.render.label = 标签；它也是控件给屏幕阅读器读出的名称。
+param.render.input_content = 绘制控件并返回它的 `Response`。
+direction = 标签在左侧还是上方。
+label_width = 左侧标签的宽度。
+label_style = 标签文字的样式。
+
+[rust icon]
+param.render.icon = 图像，例如 `lucide::HEART`。
+box_size = 占用的空间。
+icon_size = 绘制的图像大小。
+color = 图像的着色。
+aria_label = 屏幕阅读器读出的名称；不设置时图标被当作装饰跳过。
+
+[rust icon_button]
+param.render.icon = 图标，例如 `lucide::TRASH`。
+param.render.aria_label = 屏幕阅读器读出的名称；按钮没有文字，所以必填。
+icon_size = 图标大小。
+
+[rust icon_menu_button]
+param.render.icons = 第一个是主图标，其余在菜单里。
+param.render.on_click = 以所选图标的序号调用。
+button = 主图标按钮的样式。
+menu = 菜单的样式。
+gap = 按钮和菜单把手之间的间距。
+menu_handle_width = 打开菜单的把手的宽度。
+menu_handle_icon_size = 把手箭头的大小。
+align = 菜单相对按钮的打开位置。
+MenuStyle.gap = 按钮和菜单之间的间距。
+MenuStyle.frame = 菜单的框。
+menu_handle_aria_label = 菜单把手给屏幕阅读器读出的名称。
+icon = 图标。
+tooltip = 悬停时显示的文字，也是它给屏幕阅读器读出的名称。
+
+[rust link]
+param.render.text = 链接文字。
+param.render.href = 打开的 URL。
+color = 文字颜色。
+hover_color = 指针悬停时的文字颜色。
+size = 文字大小。
+underline = 何时给文字加下划线。
+gap = 文字和图标之间的间距。
+button = 用这个样式把链接画成按钮。
+open = URL 在哪里打开；`None` 不打开，用于由应用自己处理的链接。
+
+[rust menu_button]
+param.render.id = 保存菜单是否打开。
+param.render.button_render = 绘制打开菜单的按钮。
+param.render.menu_render = 绘制菜单内容。
+
+[rust navigation]
+fn.render = 绘制一个导航项。
+fn.group = 把其中绘制的导航项归为一个导航地标。
+param.render.label = 导航项的文字。
+param.render.current = 是否为当前项。
+height = 导航项的高度。
+padding = 文字左右的留白。
+radius = 圆角。
+text = 文字样式。
+selected_background = 当前项的背景。
+hover_background = 指针悬停时其他项的背景。
+selected_hover_background = 指针悬停时当前项的背景。
+selected_color = 当前项的文字颜色。
+current_kind = 屏幕阅读器如何读出当前项：page、location 或 step。
+
+[rust progress]
+param.render.value = `0.0` 到 `1.0`；`None` 以动画表示未知进度。
+width = 宽度；不超过可用空间。
+height = 粗细。
+track_color = 空轨道的颜色。
+fill_color = 已填充部分的颜色。
+
+[rust scroll_area]
+fn.render = 绘制滚动区域。
+fn.scroll_to_bottom = 在接下来的几帧把这个 id 的区域滚到底部。
+fn.mutate_style = 把本库的滚动条样式应用到整个 context。
+param.render.id_salt = 在帧之间保存滚动位置。
+param.render.scroll_axes = 纵向、横向或两者。
+param.render.renderer = 绘制内容。
+outer_frame = 区域外的边框和背景。
+inner_frame = 内容四周、在滚动范围之内的边距。
+max_height = 最多长到这个高度；`None` 为剩余空间。
+min_height = 最小高度。
+auto_shrink = 每个方向在内容较少时是否收缩。
+scroll_offset = 滚动到这个偏移。
+stick_to_bottom = 内容增加时保持在底部，直到用户向上滚动。
+global_style = 滚动条样式交给 context，由 `mutate_style` 设置。
+
+[rust segmented_control]
+param.render.value = 选中的值，用户选择时写入。
+param.render.choices = 选项，可以是 `(value, label)` 对或 `Choice`。
+selected = 选中项的样式；它的背景就是滑动的指示块。
+unselected = 其他选项的样式。
+track_fill = 选项后面轨道的背景。
+track_stroke = 轨道的边框。
+track_corner_radius = 轨道的圆角。
+track_padding = 轨道边缘和选项之间的间距。
+gap = 两个选项之间的间距。
+animation = 指示块如何滑到新选项；`None` 立即移动。
+
+[rust select]
+fn.render = 绘制触发器和弹出层。
+fn.render_item = 在弹出层里绘制一项；在 `menu_render` 里调用。
+param.render.id = 保存弹出层是否打开。
+param.render.selected_text = 触发器的文字；为空时显示占位文字。
+param.render.menu_render = 绘制弹出层里的选项。
+width = 固定宽度；`None` 按内容决定。
+gap = 文字和箭头之间的间距。
+arrow_icon_size = 箭头大小。
+arrow_icon_color = 箭头颜色。
+popup_align = 弹出层相对触发器的打开位置。
+popup_gap = 触发器和弹出层之间的间距。
+popup_frame = 弹出层的框。
+popup_max_height = 超过这个高度时弹出层滚动。
+popup_close_behavior = 弹出层何时关闭。
+
+[rust separator]
+param.render.ratio = 线条长度占可用空间的比例。
+
+[rust slider]
+param.render.value = 值，用户拖动时写入。
+param.render.range = 最小值和最大值。
+height = 响应指针的区域高度。
+track_height = 轨道粗细。
+thumb_radius = 滑块半径。
+track_color = 空轨道的颜色。
+fill_color = 已填充部分的颜色。
+thumb_color = 滑块的颜色。
+thumb_stroke = 滑块的边框。
+step = 方向键每次移动的量；拖动不对齐步长。
+
+[rust switch]
+param.render.on = 值，点击时翻转。
+height = 轨道高度。
+width = 轨道宽度。
+on_bg = 打开时轨道的颜色。
+off_bg = 关闭时轨道的颜色。
+knob_color = 圆钮的颜色。
+
+[rust text]
+param.render.text = 文字。
+truncate = 保持在一行，超出部分以省略号结尾。
+color = 文字颜色。
+size = 文字大小。
+selectable = 可以选中和复制。
+sense = 响应的输入；可点击时可以获得焦点。
+
+[rust text_edit]
+fn.render = 绘制输入框。
+fn.match_text_edit_palette = 某个变体和色阶对应的颜色。
+param.render.text = 文字，原地编辑。
+width = 固定宽度；`None` 使用可用宽度。
+variant = subtle、outline 或 flushed。
+password_toggle_style = 显示密码按钮的样式。
+max_rows = 多行输入框开始滚动前最多长到的行数。
+input_type = `Password` 隐藏文字并加上显示按钮。
+read_only = 可以聚焦、选中和复制，但不能编辑。
+password_toggle_aria_label = 显示密码按钮给屏幕阅读器读出的名称。
+multiline = 至少显示的行数；`None` 为单行输入框。
+
+[rust toast]
+fn.set_position = toast 显示的位置。
+fn.create = 显示某种类型的消息。
+fn.custom = 显示任意内容；返回它的 id。
+fn.dismiss = 按 id 关闭一个 toast。
+fn.info = 显示一条提示消息。
+fn.success = 显示一条成功消息。
+fn.warning = 显示一条警告。
+fn.error = 显示一条错误。
+fn.renderer = 绘制 toast；每帧在其余界面之后调用一次。
+id = 它的 id，用于 `dismiss`。
+kind = info、success、warning 或 error。
+message = 消息。
+created_at = 显示的时间。
+duration = 持续多久。
+
+[rust tooltip]
+param.render.target = 为哪个 response 显示。
+param.render.content = 绘制提示内容。
+
+[rust virtual_list]
+param.render.id_salt = 在帧之间保存已测量的行。
+param.render.rows = 各行数据。
+param.render.key = 区分各行，让行在其他行移动时保留测得的高度。
+param.render.row = 绘制一行。
+overscan = 视口每侧之外仍绘制多远的行。
+estimated_height = 行在测量前的高度。
+anchor = 上方的行高度变化时，保持视口内的内容不动。
+
+[rust window]
+param.render.id = 在帧之间保存位置和尺寸。
+param.render.open = 是否打开；关闭按钮把它设为 `false`。`None` 时没有关闭按钮。
+param.render.title = 绘制标题栏的标题。
+param.render.content = 绘制内容。
+pos = 当前位置。
+is_collapsed = 是否折叠。
+is_open = 是否打开。
+min_size = 能缩放到的最小尺寸。
+header_title_width = 标题的宽度。
+header_frame = 标题栏的框。
+min_width = 能缩放到的最小宽度；`None` 为标题栏宽度。
+min_height = 能缩放到的最小高度；`None` 为标题栏加内容的高度。
+width = 固定宽度，不能缩放；`None` 可以缩放。
+height = 固定高度，不能缩放；`None` 可以缩放。
+header_height = 标题栏高度。
+close_button_style = 关闭按钮的样式。
+init_pos = 第一次显示的位置。
+collapsible = 能否折叠。
+close_aria_label = 关闭按钮给屏幕阅读器读出的名称。
+collapse_aria_label = 折叠按钮给屏幕阅读器读出的名称。
+
+[ecml]
+aria_label = 文字，可插值 | 无 | 屏幕阅读器读出的名称；不会画出来。
+disabled = `bool` | `false` | 不响应输入，并画成变暗的样子。
+@click = 被点击，或获得焦点时按下 Space 或 Enter。
+color = 色阶，例如 `$theme.colors.green` | `primary` | 上色。
+is_invalid = `bool` | `false` | 画出无效边框，并告诉屏幕阅读器值无效。
+placeholder = 文字，可插值 | 无 | 没有内容时显示。
+icon_left = 用 `.bind` 绑定的图标，或 `cond ? a : b` | 无 | 文字前的图标。
+icon_right = 用 `.bind` 绑定的图标，或 `cond ? a : b` | 无 | 文字后的图标。
+spinner_side = `start`、`end` | `start` | 加载转圈替换哪一侧的图标。
+close_aria_label = 文字 | `Close` | 关闭按钮给屏幕阅读器读出的名称。
+close_on_escape = `bool` | `true` | 按 Escape 关闭。
+close_on_backdrop = `bool` | `true` | 点击遮罩关闭。
+backdrop_color = `$theme` 颜色 | 半透明黑色 | 盖在后方页面上的颜色。
+title = 文字，可插值 | 无 | 绘制标准标题栏，并作为屏幕阅读器读出的名称。
+
+[ecml layout]
+main_dir = `top_down`、`bottom_up`、`left_to_right`、`right_to_left` | `top_down` | 子元素排列的方向。
+main_wrap = `bool` | `false` | 下一个子元素放不下时换行。
+main_align = `min`、`center`、`max` | `min` | 子元素在主轴上的位置。
+main_justify = `bool` | `false` | 每个子元素的槽位占满整个主轴。
+cross_align = `min`、`center`、`max` | `min` | 子元素在交叉轴上的位置。
+cross_justify = `bool` | `false` | 每个子元素的槽位占满整个交叉轴。
+width = 长度（`f32`） | 按内容决定 | 同时设置最小和最大宽度。
+height = 长度（`f32`） | 按内容决定 | 同时设置最小和最大高度。
+min_width = 长度（`f32`） | 无 | 最小宽度。
+max_width = 长度（`f32`） | 无 | 最大宽度。
+min_height = 长度（`f32`） | 无 | 最小高度。
+max_height = 长度（`f32`） | 无 | 最大高度。
+take_available_width = `bool` | `false` | 占满剩余宽度。
+take_available_height = `bool` | `false` | 占满剩余高度。
+item_spacing.x = 长度（`f32`） | 继承父级 | 横向相邻子元素的间距。
+item_spacing.y = 长度（`f32`） | 继承父级 | 纵向相邻子元素的间距。
+disabled = `bool` | `false` | 禁用所有子元素。
+opacity = `0.0` 到 `1.0` | `1.0` | 子元素的不透明度。
+
+[ecml card]
+size = `sm`、`md`、`lg` | `md` | 内边距和圆角的预设。
+
+[ecml scroll_area]
+with_frame = `true`、`false` | `false` | 在外面画卡片边框。
+scroll_axes = `vertical`、`horizontal`、`both` | `vertical` | 滚动方向。
+max_height = 长度（`f32`），或 `none` | 剩余高度 | 最多长到这个高度。
+min_height = 长度（`f32`），或 `none` | 无 | 最小高度。
+auto_shrink = `bool` | `true` | 两个方向在内容较少时都收缩。
+auto_shrink.x = `bool` | `true` | 内容较少时宽度收缩。
+auto_shrink.y = `bool` | `true` | 内容较少时高度收缩。
+stick_to_bottom = `bool` | `false` | 内容增加时保持在底部，直到用户向上滚动。
+
+[ecml virtual_list]
+overscan = 长度（`f32`） | `120.0` | 视口每侧之外仍绘制多远的行。
+estimated_height = 长度（`f32`） | `24.0` | 行在测量前的高度。
+anchor = `bool` | `true` | 上方的行高度变化时，保持视口内的内容不动。
+
+[ecml separator]
+ratio = `0.0` 到 `1.0` | `1.0` | 长度占可用空间的比例。
+
+[ecml text]
+size = `xxs`、`xs`、`sm`、`md`、`lg`、`xl`、`heading` | `md` | 文字大小；`heading` 是大号粗体预设。
+font_weight = `thin` 到 `black`，例如 `medium` | 随字号 | 文字字重。
+color = `$theme` 颜色 | 文字颜色 | 文字颜色。
+underline = `bool` | `false` | 文字下划线。
+strikethrough = `bool` | `false` | 文字删除线。
+truncate = `bool` | `false` | 保持在一行，超出部分以省略号结尾。
+font_family = 在 `FontManager` 注册的字体族 | 默认字体 | 字体族。
+selectable = `bool` | `true` | 可以选中和复制；带事件的文字始终不可选。
+@double_click = 被双击，在第二次点击的 `@click` 之后触发。
+
+[ecml button]
+size = `xs`、`sm`、`md`、`lg` | `md` | 尺寸预设。
+variant = `solid`、`surface`、`outline`、`ghost` | `solid` | 外观预设。
+width = 长度（`f32`） | 按内容决定 | 固定宽度。
+loading = `bool` | `false` | 显示转圈并忽略点击，保留焦点。
+aria_label = 文字，可插值 | 按钮文字 | 代替文字给屏幕阅读器读出的名称；只显示图标时必须设置。
+
+[ecml badge]
+variant = `solid`、`surface`、`outline` | `solid` | 外观预设。
+loading = `bool` | `false` | 显示转圈。
+aria_label = 文字，可插值 | badge 文字 | 代替文字给屏幕阅读器读出的名称；只显示图标时必须设置。
+@click = 被点击；有它时 badge 成为 Tab 能聚焦的按钮。
+
+[ecml icon_button]
+icon = 用 `.bind` 绑定的图标，或 `cond ? a : b` | 必填 | 图标。
+size = `xs`、`sm`、`md`、`lg` | `md` | 尺寸预设。
+variant = `solid`、`surface`、`outline`、`ghost` | `solid` | 外观预设。
+aria_label = 文字，可插值 | 必填 | 屏幕阅读器读出的名称。
+
+[ecml icon]
+icon = 用 `.bind` 绑定的图标，或 `cond ? a : b` | 必填 | 图像。
+box_size = 长度（`f32`） | 主题的 `md` 字号 | 占用的空间。
+icon_size = 长度（`f32`） | 主题的 `md` 字号 | 绘制的图像大小。
+color = `$theme` 颜色 | 文字颜色 | 图像的着色。
+aria_label = 文字，可插值 | 无 | 屏幕阅读器读出的名称；不设置时图标被当作装饰跳过。
+
+[ecml link]
+href = 文字，可插值 | 必填 | 打开的 URL。
+open = `same_tab`、`new_tab`、`none` | `same_tab` | 在哪里打开；`none` 不打开，交给 `@click` 处理。
+variant = `text`、`subtle`、`solid`、`surface`、`outline`、`ghost` | `text` | 外观；后四种画成按钮。
+size = `xs`、`sm`、`md`、`lg` | `md` | 按钮样式链接的尺寸。
+aria_label = 文字，可插值 | 链接文字 | 屏幕阅读器读出的名称；没有文字时必须设置。
+@click = 被点击，无论是否打开 URL。
+
+[ecml avatar]
+name = 文字，可插值 | 必填 | 屏幕阅读器读出的名称；图片加载前显示它的首字母。
+url = 文字，可插值 | 无 | egui 加载器读取的图片 URI。
+size = `sm`、`md`、`lg` | `md` | 尺寸预设。
+@click = 被点击；有它时 avatar 成为 Tab 能聚焦的按钮。
+
+[ecml progress]
+value = `0.0` 到 `1.0` | 无 | 填充的比例；不设置时以动画表示未知进度。
+width = 长度（`f32`） | 可用宽度 | 宽度。
+height = 长度（`f32`） | `4.0` | 粗细。
+aria_label = 文字，可插值 | 无 | 屏幕阅读器读出的名称，和百分比一起读出。
+
+[ecml segmented_control]
+e-model = `String` | 选中项的 `value`。
+animation = `smooth`、`snappy`、`bouncy`、`none` | `snappy` | 指示块如何滑到新选项。
+color = 色阶，例如 `$theme.colors.red` | `primary` | 指示块的颜色。
+
+[ecml choice]
+value = 文字 | 必填 | 选中时 model 取的值；在同组内唯一。
+icon = 用 `.bind` 绑定的图标，或 `cond ? a : b` | 无 | 文字前的图标；在 `select` 里不可用。
+aria_label = 文字，可插值 | 无 | 只显示图标的选项给屏幕阅读器读出的名称。
+
+[ecml navigation]
+e-model = `String` | 当前项的 `value`；点击某项时写入它的值。
+aria_label = 文字，可插值 | 必填 | 导航地标的名称。
+current_kind = `page`、`location`、`step` | `page` | 屏幕阅读器如何读出当前项。
+text.size = 字号，同 `text` | `md` | 导航项的文字大小。
+text.font_weight = `thin` 到 `black` | 随字号 | 导航项文字的字重。
+text.color = `$theme` 颜色 | 文字颜色 | 导航项文字的颜色。
+text.font_family = 在 `FontManager` 注册的字体族 | 默认字体 | 导航项的字体。
+
+[ecml nav_item]
+value = 文字 | 必填 | 点击时 model 取的值。
+
+[ecml select]
+e-model = `String` 或 `Option<String>` | 选中项的 `value`。
+size = `xs`、`sm`、`md`、`lg` | `md` | 尺寸预设。
+width = 长度（`f32`） | 按内容决定 | 固定宽度。
+popup_max_height = 长度（`f32`） | `200.0` | 超过这个高度时弹出层滚动。
+
+[ecml slider]
+e-model = `f32` | 值，用户拖动时写入。
+min = `f32` | 必填 | 最小值。
+max = `f32` | 必填 | 最大值；大于 `min`。
+step = 大于 0 的 `f32` | 无 | 方向键每次移动的量；拖动不对齐步长。
+width = 长度（`f32`） | `160.0` | 宽度。
+
+[ecml text_edit]
+e-model = `String` | 文字，原地编辑。
+size = `xs`、`sm`、`md`、`lg` | `md` | 尺寸预设。
+variant = `subtle`、`outline`、`flushed` | `outline` | 外观预设。
+width = 长度（`f32`） | 可用宽度 | 固定宽度。
+read_only = `bool` | `false` | 可以聚焦、选中和复制，但不能编辑；不触发事件。
+input_type = `text`、`password` | `text` | `password` 隐藏文字并加上显示按钮；仅单行。
+password_toggle_aria_label = 文字，可插值 | `Show password` | 显示按钮给屏幕阅读器读出的名称。
+multiline = 只写属性名，或 `true`、`false` | `false` | 多行；Enter 换行。
+rows = 从 1 起的整数 | `4` | 多行输入框至少显示的行数。
+max_rows = 整数，或 `none` | `5` | 多行输入框开始滚动前最多长到的行数。
+autofocus = `true`、`false` | `false` | 出现时获得焦点。
+@submit = 按下 Enter；输入框保持焦点。仅单行。
+@cancel = 按下 Escape。
+@blur = 以其他方式失去焦点，或按下的键没有对应的处理函数。
+
+[ecml switch]
+e-model = `bool` | 是否打开。
+size = `sm`、`md`、`lg` | `md` | 尺寸预设。
+color = 色阶，例如 `$theme.colors.green` | `primary` | 打开时轨道的颜色。
+aria_label = 文字，可插值 | 无 | 屏幕阅读器读出的名称；switch 不画文字，请设置它。
+
+[ecml checkbox]
+e-model = `bool` | 是否选中。
+size = `sm`、`md`、`lg` | `md` | 尺寸预设。
+color = 色阶 | `primary` | 选中时方框的颜色。
+indeterminate = `bool` | `false` | 为部分选中的分组显示横线；点击后变为选中。
+aria_label = 文字，可插值 | 标签文字 | 代替文字给屏幕阅读器读出的名称。
+label_style.size = 字号，同 `text` | `md` | 标签文字大小。
+label_style.font_weight = `thin` 到 `black` | 随字号 | 标签字重。
+label_style.color = `$theme` 颜色 | 文字颜色 | 标签颜色。
+label_style.underline = `bool` | `false` | 标签下划线。
+label_style.strikethrough = `bool` | `false` | 标签删除线。
+label_style.font_family = 在 `FontManager` 注册的字体族 | 默认字体 | 标签字体。
+
+[ecml form]
+submit_on_enter = `bool` | `true` | 在单行输入框里按 Enter 提交。
+@submit = `$submit` 之后所有字段都通过了校验。
+@reset = 执行了 `$reset`，用于恢复草稿。
+
+[ecml field]
+label = 文字，可插值 | 必填 | 控件的名称；点击时聚焦控件。
+direction = `horizontal`、`vertical` | `horizontal` | 标签在左侧还是上方。
+label_width = 长度（`f32`） | `120.0` | 左侧标签的宽度。
+validate = 校验函数名，循环内可写 `alias.name` | 无 | 在 Rust 注册的校验函数，字段显示它返回的错误。
+label_style.size = 字号，同 `text` | `md` | 标签文字大小。
+label_style.font_weight = `thin` 到 `black` | 随字号 | 标签字重。
+label_style.color = `$theme` 颜色 | 文字颜色 | 标签颜色。
+label_style.underline = `bool` | `false` | 标签下划线。
+label_style.strikethrough = `bool` | `false` | 标签删除线。
+label_style.truncate = `bool` | `false` | 标签过长时以省略号结尾。
+label_style.font_family = 在 `FontManager` 注册的字体族 | 默认字体 | 标签字体。
+
+[ecml tooltip]
+text = 文字，可插值 | 必填 | 包裹的元素被悬停或聚焦时显示。
+
+[ecml dialog]
+e-model = `bool` | 是否打开；每次请求关闭都会写入 `false`。
+aria_label = 文字，可插值 | 无 | 用 `<template #header>` 替换标题时，屏幕阅读器读出的名称。
+width = 长度（`f32`），或 `none` | `400.0` | 宽度；`none` 按内容决定。
+height = 长度（`f32`），或 `none` | 按内容决定 | 高度。
+
+[ecml drawer]
+e-model = `bool` | 是否打开；每次请求关闭都会写入 `false`。
+aria_label = 文字，可插值 | 无 | 用 `<template #header>` 替换标题时，屏幕阅读器读出的名称。
+side = `left`、`right` | `right` | 从哪一侧滑入。
+width = 长度（`f32`） | `320.0` | 面板宽度。
+animation_duration = 秒（`f32`） | `0.2` | 滑动所用时间；`0.0` 关闭动画。

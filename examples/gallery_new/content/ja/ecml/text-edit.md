@@ -33,40 +33,4 @@ description: String の model にバインドする 1 行または複数行の�
 
 <x-ecml of="text_events" />
 
-## スタイルフィールド
-
-コンポーネントの Rust `Style` の各フィールドは、フィールドのパスを名前とする属性になり、`size`、`variant`、`color` が作るプリセットの上に適用されます。
-
-`Stroke` は `.width` と `.color`、`corner_radius` と余白は全体または一部（`.nw` や `.left` など）で書き、一部の指定が全体より優先されます。色は `$theme` の色、長さは `f32`、角丸は `u8`、余白は `i8` です。どのフィールドもコロンを付けて式を書けます。
-
-`focus_ring` はテーマに任せます。このタグが受け付けるもの:
-
-```text
-padding_x
-height
-corner_radius (.nw, .ne, .sw, .se)
-text_size
-palette.normal_bg
-palette.hover_bg
-palette.focus_bg
-palette.text_color
-palette.placeholder_color
-palette.border_stroke.width
-palette.border_stroke.color
-palette.hover_stroke.width
-palette.hover_stroke.color
-palette.focus_stroke.width
-palette.focus_stroke.color
-palette.invalid_stroke.width
-palette.invalid_stroke.color
-password_toggle_style.width
-password_toggle_style.height
-password_toggle_style.icon_size
-password_toggle_style.corner_radius (.nw, .ne, .sw, .se)
-password_toggle_style.palette.normal_bg
-password_toggle_style.palette.hover_bg
-password_toggle_style.palette.active_bg
-password_toggle_style.palette.text_color
-password_toggle_style.palette.stroke.width
-password_toggle_style.palette.stroke.color
-```
+<x-attrs of="text_edit" />

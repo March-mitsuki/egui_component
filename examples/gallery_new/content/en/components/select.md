@@ -10,3 +10,5 @@ description: Let people choose from a compact set of options.
 Four sizes, the same heights as buttons and inputs.
 
 <x-demo of="Component::Select" example="sizes" />
+
+<x-api of="select" />

@@ -13,21 +13,4 @@ description: ドラッグして範囲から数値を選びます。
 
 定数の `max` が `min` より大きくない場合は読み込み時のエラーになります。binding の範囲がそうなった場合は描画時に報告され、スライダーは反応しなくなります。
 
-## スタイルフィールド
-
-コンポーネントの Rust `Style` の各フィールドは、フィールドのパスを名前とする属性になり、`size`、`variant`、`color` が作るプリセットの上に適用されます。
-
-`Stroke` は `.width` と `.color`、`corner_radius` と余白は全体または一部（`.nw` や `.left` など）で書き、一部の指定が全体より優先されます。色は `$theme` の色、長さは `f32`、角丸は `u8`、余白は `i8` です。どのフィールドもコロンを付けて式を書けます。
-
-`focus_ring` はテーマに任せます。このタグが受け付けるもの:
-
-```text
-height
-track_height
-thumb_radius
-track_color
-fill_color
-thumb_color
-thumb_stroke.width
-thumb_stroke.color
-```
+<x-attrs of="slider" />

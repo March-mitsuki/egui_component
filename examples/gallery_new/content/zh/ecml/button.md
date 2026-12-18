@@ -17,25 +17,4 @@ description: 触发一个操作。尺寸、变体、颜色、图标和加载状�
 
 `aria_label` 会替代按钮文字作为读屏器读出的名称，同样支持插值，因此多个 Delete 按钮可以分别按所在行命名，见[动态样式](dynamic-styling.md)的示例。要在悬停和获得键盘焦点时显示提示，把按钮包在 [tooltip](tooltip.md) 里。
 
-## 样式字段
-
-组件 Rust `Style` 的每个字段都是一个属性，属性名就是字段路径，在 `size`、`variant` 和 `color` 构造的预设之上生效。`Stroke` 写成 `.width` 和 `.color`；`corner_radius` 和边距可以写整体，也可以写单个部分（如 `.nw`、`.left`），单个部分优先于整体。
-
-颜色是 `$theme` 颜色，长度为 `f32`，圆角为 `u8`，边距为 `i8`，字重和 `<text>` 一样写名字，如 `medium`、`bold`。每个字段也都可以加冒号写表达式。`focus_ring` 交给主题设置。这个标签接受：
-
-```text
-padding_x
-height
-corner_radius (.nw, .ne, .sw, .se)
-text_size
-font_weight
-icon_size
-gap
-content_align
-palette.normal_bg
-palette.hover_bg
-palette.active_bg
-palette.text_color
-palette.stroke.width
-palette.stroke.color
-```
+<x-attrs of="button" />

@@ -18,3 +18,5 @@ description: アドレスを開くか handler を実行するテキスト。
 `color` は `$theme.colors.green` のようなテーマのカラースケールで、すべての `variant` に使えます。`:icon_right` はテキストの後にアイコンを付け、`aria_label` はスクリーンリーダー向けの名前で、テキストがない場合は必須です。
 
 `@click` はリンクを開くかどうかに関係なく実行されます。
+
+<x-attrs of="link" />

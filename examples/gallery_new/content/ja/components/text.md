@@ -10,3 +10,5 @@ description: テーマ色、ウェイト、下線と取り消し線、クリッ�
 サイズはテーマの `xs` から `xl` を使います。
 
 <x-demo of="Component::Text" example="sizes" />
+
+<x-api of="text" />

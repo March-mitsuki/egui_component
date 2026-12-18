@@ -10,3 +10,5 @@ description: 関連するコンテンツと操作をまとめる落ち着いた�
 `sm`、`md`、`lg` で余白と角丸が変わります。
 
 <x-demo of="Component::Card" example="sizes" />
+
+<x-api of="card" />

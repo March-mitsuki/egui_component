@@ -17,41 +17,6 @@ description: コントロールの下に開くリストから 1 つを選びま�
 
 ループで生じた重複は描画時に報告され、最初のものだけが残ります。
 
-## スタイルフィールド
+<x-attrs of="select" />
 
-コンポーネントの Rust `Style` の各フィールドは、フィールドのパスを名前とする属性になり、`size`、`variant`、`color` が作るプリセットの上に適用されます。
-
-`Stroke` は `.width` と `.color`、`corner_radius` と余白は全体または一部（`.nw` や `.left` など）で書き、一部の指定が全体より優先されます。色は `$theme` の色、長さは `f32`、角丸は `u8`、余白は `i8` です。どのフィールドもコロンを付けて式を書けます。
-
-`focus_ring` はテーマに任せます。このタグが受け付けるもの:
-
-```text
-height
-padding_x
-corner_radius (.nw, .ne, .sw, .se)
-text_size
-icon_size
-gap
-palette.normal_bg
-palette.hover_bg
-palette.focus_bg
-palette.text_color
-palette.placeholder_color
-palette.border_stroke.width
-palette.border_stroke.color
-palette.hover_stroke.width
-palette.hover_stroke.color
-palette.focus_stroke.width
-palette.focus_stroke.color
-palette.invalid_stroke.width
-palette.invalid_stroke.color
-arrow_icon_size
-arrow_icon_color
-popup_gap
-popup_frame.inner_margin (.left, .right, .top, .bottom)
-popup_frame.outer_margin (.left, .right, .top, .bottom)
-popup_frame.fill
-popup_frame.stroke.width
-popup_frame.stroke.color
-popup_frame.corner_radius (.nw, .ne, .sw, .se)
-```
+<x-attrs of="choice" heading="`<choice>` の属性" />

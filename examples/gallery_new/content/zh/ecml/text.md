@@ -18,3 +18,5 @@ description: 带尺寸、字重、颜色和插值的文字。
 `@click` 和 `@double_click` 执行 handler，对应 egui 的 `clicked()` 和 `double_clicked()`；与浏览器一样，双击的第二次点击也会触发 `@click`，并且先于 `@double_click`。
 
 带事件的 `text` 可以点击但永远不能选中文字，因此不能再写 `selectable`。它可以用 Tab 获得焦点，按 Space 或 Enter 触发 `@click`；双击没有对应的键盘操作，请另外提供入口，比如一个按钮。
+
+<x-attrs of="text" />
