@@ -473,38 +473,48 @@ pub(super) fn select<S: 'static>(
     let selected = choices
         .iter()
         .position(|c| Some(&c.value) == current.as_ref());
-    let mut style = select::Style::new(
+    let size = rt.value(access, size);
+    let mut style = select::SelectStyle::of(
         theme,
         color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
-        rt.value(access, size),
+        size,
     );
-    style = style.width(width.as_ref().and_then(|w| rt.optional_float(access, w)));
+    style.width = width.as_ref().and_then(|w| rt.optional_float(access, w));
     if let Some(height) = popup_max_height {
-        style = style.popup_max_height(rt.float(access, height));
+        style.popup_max_height = rt.float(access, height);
     }
     let style = rt.style(access, theme, style, &style::SELECT, &node.style);
     let placeholder = rt.optional_text(access, placeholder.as_ref());
     let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let mut options = select::Options::default()
-        .disabled(rt.boolean(access, disabled))
-        .is_invalid(rt.boolean(access, is_invalid) || std::mem::take(&mut rt.invalid));
-    options.aria_label = aria_label.as_deref();
-    if let Some(placeholder) = &placeholder {
-        options = options.placeholder(placeholder);
-    }
+    let invalid = rt.boolean(access, is_invalid) || std::mem::take(&mut rt.invalid);
     // The popup belongs to this element, so selects never share one.
     let id = rt.instance.with(&node.key).with("ecml_select");
     let label = selected.map_or("", |i| choices[i].label.as_str());
+    let mut select = select::Select::new(id, label).style(style).invalid(invalid);
+    if let Some(placeholder) = placeholder {
+        select = select.placeholder(placeholder);
+    }
+    if let Some(aria_label) = aria_label {
+        select = select.aria_label(aria_label);
+    }
     let mut chosen = None;
-    let item_style = style.clone();
-    let response = select::render(ui, id, label, style, options, |ui| {
-        for (i, label) in choices.iter().map(|c| &c.label).enumerate() {
-            if select::render_item(ui, label, selected == Some(i), &item_style, theme).clicked() {
-                chosen = Some(i);
-                egui::Popup::close_id(ui.ctx(), id);
-            }
-        }
-    });
+    let response = ui
+        .add_enabled_ui(!rt.boolean(access, disabled), |ui| {
+            select
+                .show(ui, |ui| {
+                    for (i, label) in choices.iter().map(|c| &c.label).enumerate() {
+                        if ui
+                            .add(select::SelectItem::new(label, selected == Some(i)))
+                            .clicked()
+                        {
+                            chosen = Some(i);
+                            ui.close();
+                        }
+                    }
+                })
+                .response
+        })
+        .inner;
     if let Some(i) = chosen
         && selected != Some(i)
     {

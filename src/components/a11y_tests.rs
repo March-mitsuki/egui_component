@@ -3,7 +3,10 @@ use egui::accesskit::{Node, NodeId, Role, Toggled};
 use egui::{Event, Key, Modifiers, RawInput};
 
 use super::{button, icon_button, menu_button, navigation, select, switch};
-use crate::{icon::ICONS, theme::UiTheme};
+use crate::{
+    icon::ICONS,
+    theme::{SelectSize, UiTheme},
+};
 
 fn theme() -> crate::theme::Theme {
     UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
@@ -41,14 +44,7 @@ fn controls_expose_roles_names_and_states() {
         ui.add(button::Button::new("Save"));
         ui.add(icon_button::IconButton::new(ICONS.close.clone(), "Close"));
         ui.add(switch::Switch::new(&mut on).style(switch_style(&theme)));
-        select::render(
-            ui,
-            egui::Id::unique("fruit"),
-            "Apple",
-            select::Style::new(&theme, None, select::SelectSize::Md),
-            Default::default(),
-            |_| {},
-        );
+        select::Select::new("fruit", "Apple").show(ui, |_| {});
     });
     let find = |role: Role| nodes.iter().find(|n| n.role() == role);
     let labeled = |label: &str| {
@@ -140,7 +136,7 @@ fn loading_button_keeps_focus_and_ignores_activation() {
 fn select_popup_is_keyboard_operable() {
     let ctx = egui::Context::default();
     let theme = theme();
-    let popup = egui::Id::unique("keyboard_select");
+    let popup = std::cell::Cell::new(egui::Id::NULL);
     let options = ["A", "B", "C"];
     let mut value = "B";
     // Returns (open, focused: "trigger" | option | "none").
@@ -156,25 +152,20 @@ fn select_popup_is_keyboard_operable() {
                 ..Default::default()
             },
             |ui| {
-                let style = select::Style::new(&theme, None, select::SelectSize::Md);
                 let current = *value;
-                let trigger = select::render(
-                    ui,
-                    popup,
-                    current,
-                    style.clone(),
-                    Default::default(),
-                    |ui| {
+                popup.set(select::Select::popup_id(ui, "keyboard_select"));
+                let trigger = select::Select::new("keyboard_select", current)
+                    .style(select::SelectStyle::of(&theme, None, SelectSize::Md))
+                    .show(ui, |ui| {
                         for option in options {
-                            let r =
-                                select::render_item(ui, option, option == current, &style, &theme);
+                            let r = ui.add(select::SelectItem::new(option, option == current));
                             if r.clicked() {
                                 *value = option;
                             }
                             names.insert(r.id, option);
                         }
-                    },
-                );
+                    })
+                    .response;
                 if focus_trigger {
                     trigger.request_focus();
                 }
@@ -185,7 +176,7 @@ fn select_popup_is_keyboard_operable() {
         .clear();
         let focused = ctx.memory(|m| m.focused());
         (
-            egui::Popup::is_id_open(&ctx, popup),
+            egui::Popup::is_id_open(&ctx, popup.get()),
             focused.map_or("none", |id| names.get(&id).copied().unwrap_or("other")),
         )
     };
@@ -521,22 +512,16 @@ fn popups_are_one_node_with_the_role_of_their_content() {
 
     let mut value = "B";
     let nodes = opened(&mut |ui| {
-        let style = select::Style::new(&theme, None, select::SelectSize::Md);
-        select::render(
-            ui,
-            egui::Id::unique("fruit"),
-            value,
-            style.clone(),
-            Default::default(),
-            |ui| {
-                for option in ["A", "B", "C"] {
-                    let selected = option == value;
-                    if select::render_item(ui, option, selected, &style, &theme).clicked() {
-                        value = option;
-                    }
+        select::Select::new("fruit", value).show(ui, |ui| {
+            for option in ["A", "B", "C"] {
+                if ui
+                    .add(select::SelectItem::new(option, option == value))
+                    .clicked()
+                {
+                    value = option;
                 }
-            },
-        );
+            }
+        });
     });
     assert_eq!(
         count(&nodes, Role::Menu),
@@ -807,15 +792,9 @@ fn aria_label_names_inputs_without_a_visible_label() {
                 .style(slider::SliderStyle::of(&theme))
                 .aria_label("Volume"),
         );
-        let project = select::Options::default().aria_label("Project");
-        select::render(
-            ui,
-            egui::Id::unique("project"),
-            "Apple",
-            select::Style::new(&theme, None, select::SelectSize::Md),
-            project,
-            |_| {},
-        );
+        select::Select::new("project", "Apple")
+            .aria_label("Project")
+            .show(ui, |_| {});
         ui.add(
             text_edit::TextEdit::singleline(&mut query)
                 .placeholder("Type to search")
@@ -858,7 +837,6 @@ fn is_invalid_marks_inputs_invalid() {
     use super::text_edit;
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
-    let theme = theme();
     let (mut single, mut multi) = (String::new(), String::new());
     let nodes = nodes(&ctx, |ui| {
         ui.add(text_edit::TextEdit::singleline(&mut single).invalid(true));
@@ -867,14 +845,9 @@ fn is_invalid_marks_inputs_invalid() {
                 .rows(3)
                 .invalid(true),
         );
-        select::render(
-            ui,
-            egui::Id::unique("project"),
-            "",
-            select::Style::new(&theme, None, select::SelectSize::Md),
-            select::Options::default().is_invalid(true),
-            |_| {},
-        );
+        select::Select::new("project", "")
+            .invalid(true)
+            .show(ui, |_| {});
         // A valid input is not marked.
         ui.add(text_edit::TextEdit::singleline(&mut String::new()).aria_label("Valid"));
     });

@@ -341,8 +341,8 @@ pub(super) static TEXT_EDIT: LazyLock<Schema<text_edit::TextEditStyle>> = LazyLo
             &ICON_BUTTON,
         )
 });
-pub(super) static SELECT: LazyLock<Schema<select::Style>> = LazyLock::new(|| {
-    Schema::<select::Style>::new()
+pub(super) static SELECT: LazyLock<Schema<select::SelectStyle>> = LazyLock::new(|| {
+    Schema::<select::SelectStyle>::new()
         .length("height", |s| &mut s.height)
         .length("padding_x", |s| &mut s.padding_x)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
@@ -354,6 +354,12 @@ pub(super) static SELECT: LazyLock<Schema<select::Style>> = LazyLock::new(|| {
         .color("arrow_icon_color", |s| &mut s.arrow_icon_color)
         .length("popup_gap", |s| &mut s.popup_gap)
         .nested("popup_frame", |s| &mut s.popup_frame, &FRAME)
+        .color("item_hover_fill", |s| &mut s.item_hover_fill)
+        .nested(
+            "item_corner_radius",
+            |s| &mut s.item_corner_radius,
+            &CORNER_RADIUS,
+        )
 });
 pub(super) static AVATAR: LazyLock<Schema<avatar::AvatarStyle>> = LazyLock::new(|| {
     Schema::<avatar::AvatarStyle>::new()

@@ -799,37 +799,34 @@ fn caption(
         } else {
             style.month_select_width
         };
-        let select_style = select::Style::new(
-            &style.theme,
-            Some(style.theme.colors.primary),
-            select::SelectSize::Sm,
-        )
-        .width(Some(width));
+        let select_style = select::SelectStyle {
+            width: Some(width),
+            ..select::SelectStyle::of(
+                &style.theme,
+                Some(style.theme.colors.primary),
+                crate::theme::SelectSize::Sm,
+            )
+        };
         let label = options.label(if year_first {
             Label::Year(year)
         } else {
             Label::MonthName(m)
         });
-        let popup_id = ui.make_persistent_id(if year_first { "year" } else { "month" });
-        let response = select::render(
-            ui,
-            popup_id,
-            &label,
-            select_style.clone(),
-            Default::default(),
-            |ui| {
+        let salt = if year_first { "year" } else { "month" };
+        let popup_id = select::Select::popup_id(ui, salt);
+        let response = select::Select::new(salt, label)
+            .style(select_style)
+            .show(ui, |ui| {
                 if year_first {
                     let start = (*range.start()).max(Date::MIN.year());
                     let end = (*range.end()).min(Date::MAX.year());
                     for value in start..=end {
-                        if select::render_item(
-                            ui,
-                            &options.label(Label::Year(value)),
-                            year == value,
-                            &select_style,
-                            &style.theme,
-                        )
-                        .clicked()
+                        if ui
+                            .add(select::SelectItem::new(
+                                options.label(Label::Year(value)),
+                                year == value,
+                            ))
+                            .clicked()
                         {
                             year = value;
                             ui.close();
@@ -838,22 +835,20 @@ fn caption(
                 } else {
                     for n in 1..=12 {
                         let value = Month::try_from(n).unwrap();
-                        if select::render_item(
-                            ui,
-                            &options.label(Label::MonthName(value)),
-                            m == value,
-                            &select_style,
-                            &style.theme,
-                        )
-                        .clicked()
+                        if ui
+                            .add(select::SelectItem::new(
+                                options.label(Label::MonthName(value)),
+                                m == value,
+                            ))
+                            .clicked()
                         {
                             m = value;
                             ui.close();
                         }
                     }
                 }
-            },
-        );
+            })
+            .response;
         state.caption_popup_open |= egui::Popup::is_id_open(ui.ctx(), popup_id);
         response.on_hover_text(options.label(if year_first {
             Label::ChooseYear

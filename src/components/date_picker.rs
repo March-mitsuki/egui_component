@@ -39,7 +39,7 @@ impl State {
 pub struct Style {
     /// Trigger appearance and popup frame/alignment/gap. Menu height and close
     /// behavior are managed by Date Picker rather than Select's item-menu options.
-    pub trigger: select::Style,
+    pub trigger: select::SelectStyle,
     pub calendar: calendar::Style,
 }
 impl Style {
@@ -48,8 +48,14 @@ impl Style {
         // The popup frame owns the outer border.
         calendar.border_stroke = egui::Stroke::NONE;
         Self {
-            trigger: select::Style::new(theme, Some(theme.colors.primary), select::SelectSize::Md)
-                .width(Some(280.0)),
+            trigger: select::SelectStyle {
+                width: Some(280.0),
+                ..select::SelectStyle::of(
+                    theme,
+                    Some(theme.colors.primary),
+                    crate::theme::SelectSize::Md,
+                )
+            },
             calendar,
         }
     }
@@ -138,10 +144,10 @@ pub fn render(
     if !enabled {
         state.open = false;
     }
-    let trigger = select::Options {
+    let trigger = select::Trigger {
         placeholder: options.placeholder,
-        disabled: options.disabled,
-        ..Default::default()
+        invalid: false,
+        aria_label: None,
     };
     let label = if anchor(selection).is_some() {
         options

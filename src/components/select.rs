@@ -1,44 +1,51 @@
+//! A select: a trigger showing the chosen text, opening a popup list of
+//! [`SelectItem`]s, like egui's `ComboBox`.
 use super::focus;
-use egui::{Color32, CornerRadius, Popup, Response, Sense, Stroke, Ui};
+use egui::{
+    Color32, CornerRadius, Id, InnerResponse, Popup, PopupCloseBehavior, Response, Sense, Stroke,
+    Ui, Widget,
+};
 
-use crate::theme::{Color, InputPalette, Theme};
+use crate::theme::{Color, FocusRing, InputPalette, SelectSize, Theme};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SelectSize {
-    Xs,
-    Sm,
-    Md,
-    Lg,
-}
-
-#[derive(Clone)]
-pub struct Style {
-    pub focus_ring: crate::theme::FocusRing,
+/// How a [`Select`] and its [`SelectItem`]s look.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SelectStyle {
+    pub focus_ring: FocusRing,
     pub height: f32,
     pub padding_x: f32,
     pub corner_radius: CornerRadius,
     pub text_size: f32,
     pub icon_size: f32,
     pub gap: f32,
+    /// Trigger width; `None` fills the available width.
     pub width: Option<f32>,
 
-    /// Trigger colors; "focus" is the open popup. `focus_stroke`'s color also
-    /// marks the selected item.
+    /// Trigger colors; "focus" is the open popup. `text_color` also draws the items
+    /// and the selected item's check.
     pub palette: InputPalette,
 
-    // Icon Settings
     pub arrow_icon_size: f32,
     pub arrow_icon_color: Color32,
 
-    // Popup Settings
     pub popup_align: egui::RectAlign,
     pub popup_gap: f32,
     pub popup_frame: egui::Frame,
     pub popup_max_height: f32,
+
+    /// Fill of the item under the pointer or keyboard focus.
+    pub item_hover_fill: Color32,
+    pub item_corner_radius: CornerRadius,
 }
 
-impl Style {
-    pub fn new(theme: &Theme, color: Option<Color>, size: SelectSize) -> Self {
+impl SelectStyle {
+    /// The theme's select at `size`, the same size as a button of that size. `color`
+    /// draws the open border; `None` is the primary color.
+    pub fn from_theme(ui: &Ui, color: Option<Color>, size: SelectSize) -> Self {
+        crate::theme::with_current(ui, |theme| Self::of(theme, color, size))
+    }
+
+    pub(crate) fn of(theme: &Theme, color: Option<Color>, size: SelectSize) -> Self {
         // The same sizes as a button of the same size, as shadcn/ui's select trigger.
         let (button, radius) = match size {
             SelectSize::Xs => (theme.button.xs, theme.corner_radius.md),
@@ -46,11 +53,7 @@ impl Style {
             SelectSize::Md => (theme.button.md, theme.corner_radius.lg),
             SelectSize::Lg => (theme.button.lg, theme.corner_radius.lg),
         };
-
-        let focus_color = match color {
-            Some(c) => c.normal(),
-            None => theme.colors.primary.normal(),
-        };
+        let focus_color = color.unwrap_or(theme.colors.primary).normal();
 
         Self {
             focus_ring: theme.focus_ring,
@@ -75,165 +78,209 @@ impl Style {
                 invalid_stroke: Stroke::new(1.0_f32, theme.colors.red.normal()),
             },
 
-            // Icon
             arrow_icon_size: button.icon_size,
             arrow_icon_color: super::utils::muted_text(theme),
 
-            // Popup
             popup_align: egui::RectAlign::BOTTOM_START,
             popup_gap: 4.0,
             popup_frame: super::utils::popover_frame(theme),
             popup_max_height: 200.0,
+
+            item_hover_fill: theme.colors.gray.l0,
+            item_corner_radius: CornerRadius::same(theme.corner_radius.md as u8),
         }
     }
-
-    pub fn width(mut self, width: Option<f32>) -> Self {
-        self.width = width;
-        self
-    }
-
-    pub fn popup_max_height(mut self, max_height: f32) -> Self {
-        self.popup_max_height = max_height;
-        self
-    }
 }
 
-/// Behavior and content of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug)]
-pub struct Options<'a> {
-    /// Shown while nothing is selected. Defaults to "Select...".
-    pub placeholder: &'a str,
-    pub disabled: bool,
-    /// Draws the invalid border, e.g. after failed validation.
-    pub is_invalid: bool,
-    /// When the popup closes. Defaults to `CloseOnClick`.
-    pub popup_close_behavior: egui::PopupCloseBehavior,
-    /// Screen-reader name, like `aria-label`; never drawn. `None` (default) leaves the
-    /// name to a [`field`](super::field) label, if any.
-    pub aria_label: Option<&'a str>,
+/// Where a [`Select`] hands its style to the [`SelectItem`]s inside its popup.
+fn item_style_id() -> Id {
+    Id::unique("egui_component/select_item_style")
 }
-impl Default for Options<'_> {
-    fn default() -> Self {
+
+/// A select, like egui's `ComboBox`: a trigger showing `selected_text` that opens a
+/// list. Fill the list with [`SelectItem`]s in `show`'s closure. Disable it with
+/// `ui.add_enabled_ui`.
+///
+/// ```ignore
+/// Select::new("fruit", fruit.as_str()).show(ui, |ui| {
+///     for option in ["Apple", "Pear"] {
+///         if ui.add(SelectItem::new(option, fruit == option)).clicked() {
+///             fruit = option.to_owned();
+///         }
+///     }
+/// });
+/// ```
+#[must_use = "show it with `.show(ui, |ui| ..)`"]
+pub struct Select {
+    id_salt: egui::IdSalt,
+    selected_text: String,
+    style: Option<SelectStyle>,
+    placeholder: String,
+    invalid: bool,
+    close_behavior: PopupCloseBehavior,
+    aria_label: Option<String>,
+}
+
+impl Select {
+    /// `id_salt` tells selects apart, like `ComboBox::from_id_salt`. An empty
+    /// `selected_text` shows the placeholder.
+    pub fn new(id_salt: impl egui::AsIdSalt, selected_text: impl Into<String>) -> Self {
         Self {
-            placeholder: "Select...",
-            disabled: false,
-            is_invalid: false,
-            popup_close_behavior: egui::PopupCloseBehavior::CloseOnClick,
+            id_salt: egui::IdSalt::new(id_salt),
+            selected_text: selected_text.into(),
+            style: None,
+            placeholder: "Select...".to_owned(),
+            invalid: false,
+            close_behavior: PopupCloseBehavior::CloseOnClick,
             aria_label: None,
         }
     }
+
+    /// Defaults to [`SelectStyle::from_theme`] with no color at [`SelectSize::Md`].
+    pub fn style(mut self, style: SelectStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    /// Shown while nothing is selected. Defaults to "Select...".
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    /// Draws the invalid border, e.g. after failed validation.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    /// When the popup closes. Defaults to `CloseOnClick`.
+    pub fn close_behavior(mut self, behavior: PopupCloseBehavior) -> Self {
+        self.close_behavior = behavior;
+        self
+    }
+
+    /// Screen-reader name, like `aria-label`; never drawn. Without one the name is
+    /// left to a [`Field`](super::field::Field) label, if any. The selected text
+    /// stays its value.
+    pub fn aria_label(mut self, label: impl Into<String>) -> Self {
+        self.aria_label = Some(label.into());
+        self
+    }
+
+    /// The popup's id, for `egui::Popup::is_id_open` and the like.
+    pub fn popup_id(ui: &Ui, id_salt: impl egui::AsIdSalt) -> Id {
+        ui.make_persistent_id(egui::IdSalt::new(id_salt))
+    }
+
+    /// Draws the trigger and, while open, the popup with `add_contents`, whose
+    /// result is `Some` while it is open.
+    pub fn show<R>(
+        self,
+        ui: &mut Ui,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> InnerResponse<Option<R>> {
+        let style = self
+            .style
+            .unwrap_or_else(|| SelectStyle::from_theme(ui, None, SelectSize::Md));
+        let id = ui.make_persistent_id(self.id_salt);
+        let response = render_trigger(
+            ui,
+            &self.selected_text,
+            &style,
+            &Trigger {
+                placeholder: &self.placeholder,
+                invalid: self.invalid,
+                aria_label: self.aria_label.as_deref(),
+            },
+            Popup::is_id_open(ui.ctx(), id),
+        );
+        let rect = response.rect;
+        super::menu_nav::trigger(ui, &response, id);
+        let inner = Popup::menu(&response)
+            .id(id)
+            .frame(style.popup_frame)
+            .align(style.popup_align)
+            .close_behavior(self.close_behavior)
+            .gap(style.popup_gap)
+            .show(|ui| {
+                // The options are a listbox, as the combobox trigger says, not the
+                // menu egui makes a `Popup::menu`.
+                let popup = super::utils::area_node(ui, &[egui::UiKind::Menu]);
+                ui.ctx().accesskit_node_builder(popup, |node| {
+                    node.set_role(egui::Role::ListBox);
+                });
+                // Match the trigger's width exactly (less the frame's margin and border).
+                let inner_width = (rect.width()
+                    - style.popup_frame.inner_margin.sum().x
+                    - style.popup_frame.stroke.width * 2.0)
+                    .max(0.0);
+                ui.set_width(inner_width);
+
+                // Items take this select's style; restore an outer select's after.
+                let outer = ui.data_mut(|d| {
+                    let outer = d.get_temp::<SelectStyle>(item_style_id());
+                    d.insert_temp(item_style_id(), style.clone());
+                    outer
+                });
+                let mut inner = None;
+                // The items scroll in this crate's scroll area, so the scrollbar matches
+                // the other components.
+                super::menu_nav::content(ui, &response, id, |ui| {
+                    super::scroll_area::render(
+                        ui,
+                        "select_items",
+                        super::scroll_area::ScrollAxes::Vertical,
+                        |ui| inner = Some(add_contents(ui)),
+                        super::scroll_area::Style {
+                            outer_frame: egui::Frame::NONE,
+                            inner_frame: egui::Frame::NONE,
+                            max_height: Some(style.popup_max_height),
+                            min_height: None,
+                            auto_shrink: [true, true],
+                        },
+                        Default::default(),
+                    );
+                });
+                ui.data_mut(|d| match outer {
+                    Some(outer) => {
+                        d.insert_temp(item_style_id(), outer);
+                    }
+                    None => d.remove::<SelectStyle>(item_style_id()),
+                });
+                inner
+            })
+            .and_then(|r| r.inner);
+        super::menu_nav::after(ui.ctx(), &response, id);
+
+        InnerResponse::new(inner, response)
+    }
 }
-impl<'a> Options<'a> {
-    pub fn placeholder(mut self, placeholder: &'a str) -> Self {
-        self.placeholder = placeholder;
-        self
-    }
 
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-
-    pub fn is_invalid(mut self, is_invalid: bool) -> Self {
-        self.is_invalid = is_invalid;
-        self
-    }
-
-    pub fn popup_close_behavior(mut self, behavior: egui::PopupCloseBehavior) -> Self {
-        self.popup_close_behavior = behavior;
-        self
-    }
-
-    /// Name the select for screen readers when no visible label names it, e.g.
-    /// "Project". The selected text stays its value.
-    pub fn aria_label(mut self, label: &'a str) -> Self {
-        self.aria_label = Some(label);
-        self
-    }
+/// What a trigger shows besides its text.
+pub(crate) struct Trigger<'a> {
+    pub placeholder: &'a str,
+    pub invalid: bool,
+    pub aria_label: Option<&'a str>,
 }
 
-pub fn render(
-    ui: &mut Ui,
-    id: egui::Id,
-    selected_text: &str,
-    style: Style,
-    options: Options<'_>,
-    menu_render: impl FnOnce(&mut Ui),
-) -> Response {
-    let response = render_trigger(
-        ui,
-        selected_text,
-        &style,
-        &options,
-        Popup::is_id_open(ui.ctx(), id),
-    );
-    let rect = response.rect;
-    super::menu_nav::trigger(ui, &response, id);
-    // 8. Popup Menu logic
-    Popup::menu(&response)
-        .id(id)
-        .frame(style.popup_frame)
-        .align(style.popup_align)
-        .close_behavior(options.popup_close_behavior)
-        .gap(style.popup_gap)
-        .show(|ui| {
-            // The options are a listbox, as the combobox trigger says, not the
-            // menu egui makes a `Popup::menu`.
-            let popup = super::utils::area_node(ui, &[egui::UiKind::Menu]);
-            ui.ctx().accesskit_node_builder(popup, |node| {
-                node.set_role(egui::Role::ListBox);
-            });
-            // Match select box width exactly (accounting for frame border/margin)
-            let inner_width = (rect.width()
-                - style.popup_frame.inner_margin.sum().x
-                - style.popup_frame.stroke.width * 2.0)
-                .max(0.0);
-            ui.set_width(inner_width);
-
-            // The items scroll in this crate's scroll area, so the scrollbar matches the
-            // other components.
-            super::menu_nav::content(ui, &response, id, |ui| {
-                super::scroll_area::render(
-                    ui,
-                    "select_items",
-                    super::scroll_area::ScrollAxes::Vertical,
-                    menu_render,
-                    super::scroll_area::Style {
-                        outer_frame: egui::Frame::NONE,
-                        inner_frame: egui::Frame::NONE,
-                        max_height: Some(style.popup_max_height),
-                        min_height: None,
-                        auto_shrink: [true, true],
-                    },
-                    Default::default(),
-                );
-            });
-        });
-    super::menu_nav::after(ui.ctx(), &response, id);
-
-    response
-}
-
-/// Shared select-like trigger; the caller owns popup content and open state.
+/// Shared select-like trigger; the caller owns popup content and open state. A
+/// disabled `ui` disables and fades it.
 pub(crate) fn render_trigger(
     ui: &mut Ui,
     selected_text: &str,
-    style: &Style,
-    options: &Options<'_>,
+    style: &SelectStyle,
+    options: &Trigger<'_>,
     is_open: bool,
 ) -> Response {
     // 1. Allocate exact size
     let width = style.width.unwrap_or(ui.available_width());
     let size = egui::vec2(width, style.height);
-    let sense = if options.disabled {
-        Sense::hover()
-    } else {
-        Sense::click()
-    };
-    let (rect, response) = ui.allocate_exact_size(size, sense);
+    let enabled = ui.is_enabled();
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| {
         let mut info = egui::WidgetInfo::new(egui::Role::ComboBox);
-        info.enabled = !options.disabled && ui.is_enabled();
+        info.enabled = enabled;
         info.current_text_value = Some(selected_text.to_owned());
         info.label = options.aria_label.map(str::to_owned);
         info
@@ -241,15 +288,12 @@ pub(crate) fn render_trigger(
     ui.ctx().accesskit_node_builder(response.id, |node| {
         node.set_expanded(is_open);
         // Like `aria-invalid`.
-        if options.is_invalid {
+        if options.invalid {
             node.set_invalid(egui::accesskit::Invalid::True);
         }
     });
 
-    // 2. Query popup open state
-
-    // 4. Animation factors
-    let is_hovered = response.hovered() && !options.disabled;
+    let is_hovered = response.hovered() && enabled;
     let hover_factor = ui
         .ctx()
         .animate_bool_with_time(response.id.with("hover"), is_hovered, 0.15);
@@ -258,11 +302,8 @@ pub(crate) fn render_trigger(
         .animate_bool_with_time(response.id.with("open"), is_open, 0.15);
 
     let palette = &style.palette;
-    // Disabled fades like a disabled egui Ui, as text_edit does.
-    let mut painter = ui.painter().clone();
-    if options.disabled {
-        painter.multiply_opacity(ui.visuals().disabled_alpha());
-    }
+    // A disabled Ui's painter already fades.
+    let painter = ui.painter().clone();
 
     // 5. Draw background
     let bg_color = if is_open {
@@ -276,9 +317,9 @@ pub(crate) fn render_trigger(
 
     // 6. Draw border
     let stroke = if is_open {
-        palette.focus(options.is_invalid)
+        palette.focus(options.invalid)
     } else {
-        palette.border(hover_factor, options.is_invalid)
+        palette.border(hover_factor, options.invalid)
     };
 
     painter.rect(
@@ -352,68 +393,86 @@ pub(crate) fn render_trigger(
 
     focus::ring(ui, &response, rect, style.corner_radius, style.focus_ring);
 
-    if options.disabled {
+    if !enabled {
         response.on_hover_cursor(egui::CursorIcon::NotAllowed)
     } else {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     }
 }
 
-pub fn render_item(
-    ui: &mut Ui,
-    text: &str,
+/// One option in a [`Select`]'s popup, marked with a check when `selected`. Inside a
+/// select it takes the select's style.
+///
+/// ```ignore
+/// if ui.add(SelectItem::new("Apple", fruit == "Apple")).clicked() { .. }
+/// ```
+#[must_use = "add it with `ui.add(..)`"]
+pub struct SelectItem {
+    text: String,
     selected: bool,
-    style: &Style,
-    theme: &Theme,
-) -> Response {
+    style: Option<SelectStyle>,
+}
+
+impl SelectItem {
+    pub fn new(text: impl Into<String>, selected: bool) -> Self {
+        Self {
+            text: text.into(),
+            selected,
+            style: None,
+        }
+    }
+
+    /// Defaults to the enclosing [`Select`]'s style, or [`SelectStyle::from_theme`]
+    /// outside one.
+    pub fn style(mut self, style: SelectStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+}
+
+impl Widget for SelectItem {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let style = self.style.unwrap_or_else(|| {
+            ui.data(|d| d.get_temp::<SelectStyle>(item_style_id()))
+                .unwrap_or_else(|| SelectStyle::from_theme(ui, None, SelectSize::Md))
+        });
+        draw_item(ui, &self.text, self.selected, &style)
+    }
+}
+
+fn draw_item(ui: &mut Ui, text: &str, selected: bool, style: &SelectStyle) -> Response {
     let item_height = (style.height - 4.0).max(22.0);
     let size = egui::vec2(ui.available_width(), item_height);
 
-    // Allocate space for option
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::ListBoxOption, ui.is_enabled(), selected, text)
     });
     super::menu_nav::register(&response, selected);
 
-    let is_hovered = response.hovered();
-
-    // Draw background
     // A muted row under the pointer; the selected row is marked by its check.
-    let bg_color = if is_hovered || response.has_focus() {
-        theme.colors.gray.l0
-    } else {
-        Color32::TRANSPARENT
-    };
-
-    if bg_color != Color32::TRANSPARENT {
-        // Match popup corner radius but slightly smaller or just use sm
-        let corner_radius = CornerRadius::same(theme.corner_radius.md as u8);
+    if response.hovered() || response.has_focus() {
         ui.painter().rect(
             rect,
-            corner_radius,
-            bg_color,
+            style.item_corner_radius,
+            style.item_hover_fill,
             Stroke::NONE,
             egui::StrokeKind::Inside,
         );
     }
 
-    // Draw text
     let text_color = style.palette.text_color;
-
     let font_family = crate::consts::FONT_MANAGER.default_egui_font_family(ui.ctx());
     let font_id = egui::FontId::new(style.text_size, font_family);
     let galley = ui
         .painter()
         .layout_no_wrap(text.to_string(), font_id, text_color);
-
     let text_pos = egui::pos2(rect.left() + 8.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(text_pos, galley, text_color);
 
-    // Draw checkmark icon on the right if selected
     if selected {
         let checkmark_center = egui::pos2(rect.right() - style.padding_x, rect.center().y);
-        let check_stroke = Stroke::new(1.5_f32, style.palette.text_color);
+        let check_stroke = Stroke::new(1.5_f32, text_color);
         ui.painter().line_segment(
             [
                 checkmark_center + egui::vec2(-4.0, 0.0),
@@ -434,7 +493,7 @@ pub fn render_item(
         ui,
         &response,
         rect,
-        CornerRadius::same(theme.corner_radius.md as u8),
+        style.item_corner_radius,
         style.focus_ring,
     );
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -456,7 +515,7 @@ mod tests {
             (SelectSize::Md, theme.button.md),
             (SelectSize::Lg, theme.button.lg),
         ] {
-            let style = Style::new(&theme, None, size);
+            let style = SelectStyle::of(&theme, None, size);
             assert_eq!(style.height, button.size);
             assert_eq!(style.padding_x, button.padding);
             assert_eq!(style.text_size, button.text_size);

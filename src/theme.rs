@@ -127,6 +127,16 @@ pub struct BadgePalette {
     pub stroke: Stroke,
 }
 
+/// Sizes of a [`select`](crate::components::select) trigger, matching the button of
+/// the same size.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SelectSize {
+    Xs,
+    Sm,
+    #[default]
+    Md,
+    Lg,
+}
 /// Sizes of a [`checkbox`](crate::components::checkbox).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CheckboxSize {
