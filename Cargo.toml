@@ -19,6 +19,8 @@ include = [
     "/assets/**",
     "/examples/*.rs",
     "/examples/ecml_*/**",
+    "/examples/md_*/**",
+    "/examples/shared/**",
     "/examples/theme.json",
     "/examples/assets/font-fixtures/**",
     "/images/**",

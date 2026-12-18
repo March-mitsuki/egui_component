@@ -352,6 +352,12 @@ fn find(tree: &[(NodeId, Node)], f: impl Fn(&Node) -> bool) -> &(NodeId, Node) {
     tree.iter().find(|(_, n)| f(n)).expect("node exists")
 }
 
+/// The dialog node a dialog or drawer marks as modal. egui's `Modal` adds an
+/// unnamed `Dialog` node of its own around it, and the two come in no fixed order.
+fn modal_dialog(tree: &[(NodeId, Node)]) -> &Node {
+    &find(tree, |n| n.role() == Role::Dialog && n.is_modal()).1
+}
+
 fn text_node(tree: &[(NodeId, Node)], text: &str) -> NodeId {
     find(tree, |n| n.role() == Role::Label && n.value() == Some(text)).0
 }
@@ -430,7 +436,7 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
-    let dialog = &find(&nodes, |n| n.role() == Role::Dialog).1;
+    let dialog = modal_dialog(&nodes);
     assert!(dialog.is_modal());
     assert!(
         dialog
@@ -456,7 +462,7 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
-    let drawer = &find(&nodes, |n| n.role() == Role::Dialog).1;
+    let drawer = modal_dialog(&nodes);
     assert!(drawer.is_modal());
     assert!(
         drawer
@@ -487,7 +493,7 @@ fn dialog_and_drawer_without_a_standard_header_are_named_by_aria_label() {
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
-    let dialog = &find(&nodes, |n| n.role() == Role::Dialog).1;
+    let dialog = modal_dialog(&nodes);
     assert_eq!(dialog.label(), Some("Rename file"));
 
     let ctx = egui::Context::default();
@@ -504,7 +510,7 @@ fn dialog_and_drawer_without_a_standard_header_are_named_by_aria_label() {
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
-    let drawer = &find(&nodes, |n| n.role() == Role::Dialog).1;
+    let drawer = modal_dialog(&nodes);
     assert_eq!(drawer.label(), Some("Filters"));
 }
 
