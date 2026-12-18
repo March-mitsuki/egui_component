@@ -146,27 +146,31 @@ pub(super) fn badge<S: 'static>(
         expr.as_ref()
             .and_then(|expr| rt.optional_icon(access, expr))
     };
-    let style = badge::Style::new(
+    let style = badge::BadgeStyle::of(
         theme,
-        color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
         rt.value(access, variant),
-        icon(icon_left),
-        icon(icon_right),
+        color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
     );
+    let (icon_left, icon_right) = (icon(icon_left), icon(icon_right));
     let style = rt.style(access, theme, style, &style::BADGE, &node.style);
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let options = badge::Options {
-        loading: rt.boolean(access, loading),
-        spinner_side: rt.value(access, spinner_side),
-        aria_label: aria_label.as_deref(),
-        // An avatar's rule: @click makes the badge a button that Tab reaches.
-        sense: if click.is_some() {
-            egui::Sense::click()
-        } else {
-            egui::Sense::hover()
-        },
-    };
-    let response = badge::render(ui, &rt.text(access, text), style, options);
+    let mut badge = badge::Badge::new(rt.text(access, text))
+        .style(style)
+        .loading(rt.boolean(access, loading))
+        .spinner_side(rt.value(access, spinner_side));
+    if let Some(icon) = icon_left {
+        badge = badge.icon_left(icon);
+    }
+    if let Some(icon) = icon_right {
+        badge = badge.icon_right(icon);
+    }
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        badge = badge.aria_label(label);
+    }
+    // An avatar's rule: @click makes the badge a button that Tab reaches.
+    if click.is_some() {
+        badge = badge.sense(egui::Sense::click());
+    }
+    let response = ui.add(badge);
     if rt.first
         && response.clicked()
         && let Some(click) = click
@@ -228,22 +232,21 @@ pub(super) fn icon<S: 'static>(
     else {
         unreachable!()
     };
-    let mut style = icon::Style::new(theme);
+    let mut style = icon::IconStyle::of(theme);
     if let Some(size) = box_size {
-        style = style.box_size(rt.float(access, size));
+        style.box_size = rt.float(access, size);
     }
     if let Some(size) = icon_size {
-        style = style.icon_size(rt.float(access, size));
+        style.icon_size = rt.float(access, size);
     }
     if let Some(color) = color {
-        style = style.color(rt.value(access, color).get(theme));
+        style.color = rt.value(access, color).get(theme);
     }
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let mut options = icon::Options::default();
-    if let Some(label) = &aria_label {
-        options = options.aria_label(label);
+    let mut widget = icon::Icon::new(rt.icon(access, icon)).style(style);
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        widget = widget.aria_label(label);
     }
-    Some(icon::render(ui, rt.icon(access, icon), style, options))
+    Some(ui.add(widget))
 }
 pub(super) fn link<S: 'static>(
     node: &Node,
@@ -327,14 +330,18 @@ pub(super) fn avatar<S: 'static>(
     else {
         unreachable!()
     };
-    let style = avatar::Style::new(theme, rt.value(access, size));
+    let style = avatar::AvatarStyle::of(theme, rt.value(access, size));
     let style = rt.style(access, theme, style, &style::AVATAR, &node.style);
-    let url = rt.optional_text(access, url.as_ref()).unwrap_or_default();
-    let mut options = avatar::Options::default();
-    if click.is_some() {
-        options = options.sense(egui::Sense::click());
+    let mut avatar = avatar::Avatar::new(rt.text_expr(access, name)).style(style);
+    if let Some(url) = rt.optional_text(access, url.as_ref())
+        && !url.is_empty()
+    {
+        avatar = avatar.image(url);
     }
-    let response = avatar::render(ui, url, rt.text_expr(access, name), style, options);
+    if click.is_some() {
+        avatar = avatar.sense(egui::Sense::click());
+    }
+    let response = ui.add(avatar);
     if rt.first
         && response.clicked()
         && let Some(click) = click
@@ -359,21 +366,20 @@ pub(super) fn progress<S: 'static>(
     else {
         unreachable!()
     };
-    let mut style = progress::Style::new(theme);
+    let mut style = progress::ProgressStyle::of(theme);
     if let Some(width) = width {
-        style = style.width(rt.float(access, width));
+        style.width = rt.float(access, width);
     }
     if let Some(height) = height {
-        style = style.height(rt.float(access, height));
+        style.height = rt.float(access, height);
     }
     let style = rt.style(access, theme, style, &style::PROGRESS, &node.style);
     let value = value.as_ref().and_then(|v| rt.optional_float(access, v));
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let mut options = progress::Options::default();
-    if let Some(label) = &aria_label {
-        options = options.aria_label(label);
+    let mut progress = progress::Progress::new(value).style(style);
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        progress = progress.aria_label(label);
     }
-    Some(progress::render(ui, value, style, options))
+    Some(ui.add(progress))
 }
 pub(super) fn segmented_control<S: 'static>(
     node: &Node,
@@ -863,9 +869,10 @@ pub(super) fn field<S: 'static>(
         unreachable!()
     };
     let label = rt.optional_text(access, Some(label)).unwrap_or_default();
-    let mut style = field::Style::new(theme).direction(rt.value(access, direction));
+    let mut style = field::FieldStyle::of(theme);
+    style.direction = rt.value(access, direction);
     if let Some(width) = label_width {
-        style = style.label_width(rt.float(access, width));
+        style.label_width = rt.float(access, width);
     }
     let base = std::mem::replace(
         &mut style.label_style,
@@ -874,15 +881,12 @@ pub(super) fn field<S: 'static>(
     style.label_style = rt.text_style(access, theme, base, label_style);
     let style = rt.style(access, theme, style, &style::FIELD, &node.style);
     let draw = |ui: &mut egui::Ui, rt: &mut Runtime<'_, S>, access: &mut Access<'_, S>| {
-        field::render(
-            ui,
-            &label,
-            |ui| {
+        field::Field::new(label.clone())
+            .style(style.clone())
+            .show(ui, |ui| {
                 render(control, ui, theme, rt, access)
                     .expect("a field's control is always drawn and has a response")
-            },
-            style,
-        )
+            })
     };
     if let Some(validate) = validate
         && !rt.forms.is_empty()

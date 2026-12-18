@@ -1,87 +1,93 @@
 use super::focus;
-use egui::{Response, Ui};
+use egui::{ImageSource, Response, Sense, Ui, Widget};
 
-use crate::theme::Theme;
+use crate::theme::{FocusRing, Theme};
 
-pub struct Style {
-    pub focus_ring: crate::theme::FocusRing,
+/// How an [`Icon`] looks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IconStyle {
+    /// The square the icon takes in the layout; the icon is centered in it.
     pub box_size: f32,
     pub icon_size: f32,
+    /// Tint for the icon.
     pub color: egui::Color32,
+    pub focus_ring: FocusRing,
 }
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
+impl IconStyle {
+    /// The theme's icon: body text size, base text color.
+    pub fn from_theme(ui: &Ui) -> Self {
+        crate::theme::with_current(ui, Self::of)
+    }
+
+    pub(crate) fn of(theme: &Theme) -> Self {
         Self {
-            focus_ring: theme.focus_ring,
             box_size: theme.text_size.md,
             icon_size: theme.text_size.md,
             color: theme.colors.fg.base,
-            // Icons are decorative by default and must not be Tab stops.
+            focus_ring: theme.focus_ring,
         }
     }
-
-    pub fn box_size(mut self, size: f32) -> Self {
-        self.box_size = size;
-        self
-    }
-
-    pub fn icon_size(mut self, size: f32) -> Self {
-        self.icon_size = size;
-        self
-    }
-
-    pub fn color(mut self, color: egui::Color32) -> Self {
-        self.color = color;
-        self
-    }
 }
 
-/// Behavior of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug)]
-pub struct Options<'a> {
-    /// Screen-reader name, like `aria-label`; never drawn. With it an
-    /// interactive icon is exposed as a button and a hover-only icon as a
-    /// named image. Without it a hover-only icon is decorative and hidden from
-    /// screen readers.
-    pub aria_label: Option<&'a str>,
-    /// `Sense::hover()` (default) keeps the icon decorative and out of the Tab order.
-    pub sense: egui::Sense,
+/// A tinted icon. Decorative and out of the Tab order unless given a sense and an
+/// [`Icon::aria_label`].
+///
+/// ```ignore
+/// ui.add(Icon::new(ICONS.check.clone()));
+/// ```
+#[must_use = "add it with `ui.add(..)`"]
+pub struct Icon<'a> {
+    source: ImageSource<'a>,
+    style: Option<IconStyle>,
+    aria_label: Option<String>,
+    sense: Sense,
 }
-impl Default for Options<'_> {
-    fn default() -> Self {
+impl<'a> Icon<'a> {
+    pub fn new(source: impl Into<ImageSource<'a>>) -> Self {
         Self {
+            source: source.into(),
+            style: None,
             aria_label: None,
-            sense: egui::Sense::hover(),
+            sense: Sense::hover(),
         }
     }
-}
-impl<'a> Options<'a> {
-    pub fn aria_label(mut self, label: &'a str) -> Self {
-        self.aria_label = Some(label);
+
+    /// Defaults to [`IconStyle::from_theme`].
+    pub fn style(mut self, style: IconStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
-    /// Pass `Sense::click()` or `Sense::drag()` to make the icon interactive,
-    /// for example a drag handle. Give an interactive icon an
-    /// [`Options::aria_label`]; for a plain icon button prefer
-    /// [`icon_button`](super::icon_button).
-    pub fn sense(mut self, sense: egui::Sense) -> Self {
+    /// Screen-reader name, like `aria-label`; never drawn. With it an interactive icon
+    /// is exposed as a button and a hover-only icon as a named image. Without it a
+    /// hover-only icon is decorative and hidden from screen readers.
+    pub fn aria_label(mut self, label: impl Into<String>) -> Self {
+        self.aria_label = Some(label.into());
+        self
+    }
+
+    /// `Sense::hover()` (default) keeps the icon decorative and out of the Tab order.
+    /// Pass `Sense::click()` or `Sense::drag()` to make it interactive, for example a
+    /// drag handle, and give it an [`Icon::aria_label`]. For a plain icon button use
+    /// [`IconButton`](super::icon_button::IconButton).
+    pub fn sense(mut self, sense: Sense) -> Self {
         self.sense = sense;
         self
     }
 }
+impl Widget for Icon<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let style = self.style.unwrap_or_else(|| IconStyle::from_theme(ui));
+        draw(ui, self, &style)
+    }
+}
 
 /// Debug builds warn once per icon that is interactive but has no `aria_label`.
-pub fn render(
-    ui: &mut Ui,
-    icon: egui::ImageSource,
-    style: Style,
-    options: Options<'_>,
-) -> Response {
+fn draw(ui: &mut Ui, icon: Icon<'_>, style: &IconStyle) -> Response {
     let box_size = egui::vec2(style.box_size, style.box_size);
-    let (rect, response) = ui.allocate_at_least(box_size, options.sense);
-    let interactive = options.sense.interactive();
-    match options.aria_label {
+    let (rect, response) = ui.allocate_at_least(box_size, icon.sense);
+    let interactive = icon.sense.interactive();
+    match &icon.aria_label {
         Some(label) => {
             let role = if interactive {
                 egui::Role::Button
@@ -106,7 +112,7 @@ pub fn render(
     let icon_size = egui::vec2(style.icon_size, style.icon_size);
     let icon_rect = egui::Align2::CENTER_CENTER.align_size_within_rect(icon_size, rect);
 
-    egui::Image::new(icon)
+    egui::Image::new(icon.source)
         .tint(style.color)
         .paint_at(ui, icon_rect);
 

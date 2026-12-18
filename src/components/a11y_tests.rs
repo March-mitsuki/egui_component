@@ -367,20 +367,17 @@ fn field_label_names_its_control_and_form_errors_describe_it() {
                 "email",
                 email,
                 |ui, value, _| {
-                    super::field::render(
-                        ui,
-                        "Email",
-                        |ui| {
+                    super::field::Field::new("Email")
+                        .style(super::field::FieldStyle::of(&theme))
+                        .show(ui, |ui| {
                             super::text_edit::render(
                                 ui,
                                 value,
                                 super::text_edit::Style::new_outline_md(&theme),
                                 Default::default(),
                             )
-                        },
-                        super::field::Style::new(&theme),
-                    )
-                    .inner
+                        })
+                        .inner
                 },
                 |value| {
                     if value.is_empty() {
@@ -740,12 +737,11 @@ fn icon_aria_label_picks_button_image_or_decorative() {
     ctx.enable_accesskit();
     let theme = theme();
     let nodes = nodes(&ctx, |ui| {
-        let style = || icon::Style::new(&theme);
-        let named = |label| icon::Options::default().aria_label(label);
-        icon::render(ui, ICONS.close.clone(), style(), named("Status"));
-        let handle = named("Reorder").sense(egui::Sense::drag());
-        icon::render(ui, ICONS.close.clone(), style(), handle);
-        icon::render(ui, ICONS.close.clone(), style(), Default::default());
+        let style = icon::IconStyle::of(&theme);
+        let icon = || icon::Icon::new(ICONS.close.clone()).style(style);
+        ui.add(icon().aria_label("Status"));
+        ui.add(icon().aria_label("Reorder").sense(egui::Sense::drag()));
+        ui.add(icon());
     });
     let role_of = |label| {
         nodes

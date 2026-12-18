@@ -482,7 +482,9 @@ impl<'a> Renderer<'a> {
                     response.on_hover_text(title);
                 }
             }
-            Element::Rule => separator::render(ui, 1.0),
+            Element::Rule => {
+                ui.add(separator::Separator::new());
+            }
             Element::Item { task } => self.item(ui, task, marker, children),
             Element::Html { source } => {
                 let text = egui::RichText::new(source)
@@ -572,16 +574,14 @@ impl<'a> Renderer<'a> {
                     |ui| {
                         #[cfg(feature = "code")]
                         {
-                            let code_style = crate::components::code::Style {
+                            use crate::components::code::{Code, CodeStyle};
+                            let code_style = CodeStyle {
                                 size: style.code_size,
                                 syntax_theme: None,
                             };
-                            crate::components::code::render(
-                                ui,
-                                &mut &*code,
-                                lang.unwrap_or(""),
-                                code_style,
-                                crate::components::code::Options::default()
+                            ui.add(
+                                Code::new(&mut &*code, lang.unwrap_or(""))
+                                    .style(code_style)
                                     .selectable(self.options.selectable),
                             );
                         }

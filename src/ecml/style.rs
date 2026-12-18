@@ -245,10 +245,10 @@ static INPUT_PALETTE: LazyLock<Schema<InputPalette>> = LazyLock::new(|| {
         .nested("invalid_stroke", |p| &mut p.invalid_stroke, &STROKE)
 });
 
-pub(super) static CARD: LazyLock<Schema<card::Style>> =
-    LazyLock::new(|| Schema::<card::Style>::new().nested("frame", |s| &mut s.frame, &FRAME));
-pub(super) static FIELD: LazyLock<Schema<field::Style>> =
-    LazyLock::new(|| Schema::<field::Style>::new().nested("frame", |s| &mut s.frame, &FRAME));
+pub(super) static CARD: LazyLock<Schema<card::CardStyle>> =
+    LazyLock::new(|| Schema::<card::CardStyle>::new().nested("frame", |s| &mut s.frame, &FRAME));
+pub(super) static FIELD: LazyLock<Schema<field::FieldStyle>> =
+    LazyLock::new(|| Schema::<field::FieldStyle>::new().nested("frame", |s| &mut s.frame, &FRAME));
 pub(super) static DIALOG: LazyLock<Schema<dialog::Style>> =
     LazyLock::new(|| Schema::<dialog::Style>::new().nested("frame", |s| &mut s.frame, &FRAME));
 pub(super) static DRAWER: LazyLock<Schema<drawer::Style>> =
@@ -293,8 +293,8 @@ static BADGE_PALETTE: LazyLock<Schema<BadgePalette>> = LazyLock::new(|| {
         .color("text_color", |p| &mut p.text_color)
         .nested("stroke", |p| &mut p.stroke, &STROKE)
 });
-pub(super) static BADGE: LazyLock<Schema<badge::Style>> = LazyLock::new(|| {
-    Schema::<badge::Style>::new()
+pub(super) static BADGE: LazyLock<Schema<badge::BadgeStyle>> = LazyLock::new(|| {
+    Schema::<badge::BadgeStyle>::new()
         .length("height", |s| &mut s.height)
         .length("padding_x", |s| &mut s.padding_x)
         .length("text_size", |s| &mut s.text_size)
@@ -355,9 +355,9 @@ pub(super) static SELECT: LazyLock<Schema<select::Style>> = LazyLock::new(|| {
         .length("popup_gap", |s| &mut s.popup_gap)
         .nested("popup_frame", |s| &mut s.popup_frame, &FRAME)
 });
-pub(super) static AVATAR: LazyLock<Schema<avatar::Style>> = LazyLock::new(|| {
-    Schema::<avatar::Style>::new()
-        .color("bg_color", |s| &mut s.bg_color)
+pub(super) static AVATAR: LazyLock<Schema<avatar::AvatarStyle>> = LazyLock::new(|| {
+    Schema::<avatar::AvatarStyle>::new()
+        .color("fill", |s| &mut s.fill)
         .color("text_color", |s| &mut s.text_color)
 });
 pub(super) static NAVIGATION: LazyLock<Schema<navigation::Style>> = LazyLock::new(|| {
@@ -372,10 +372,10 @@ pub(super) static NAVIGATION: LazyLock<Schema<navigation::Style>> = LazyLock::ne
         })
         .color("selected_color", |s| &mut s.selected_color)
 });
-pub(super) static PROGRESS: LazyLock<Schema<progress::Style>> = LazyLock::new(|| {
-    Schema::<progress::Style>::new()
-        .color("track_color", |s| &mut s.track_color)
-        .color("fill_color", |s| &mut s.fill_color)
+pub(super) static PROGRESS: LazyLock<Schema<progress::ProgressStyle>> = LazyLock::new(|| {
+    Schema::<progress::ProgressStyle>::new()
+        .color("track_fill", |s| &mut s.track_fill)
+        .color("fill", |s| &mut s.fill)
 });
 pub(super) static SLIDER: LazyLock<Schema<slider::Style>> = LazyLock::new(|| {
     Schema::<slider::Style>::new()

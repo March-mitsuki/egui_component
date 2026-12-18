@@ -3323,7 +3323,7 @@ fn avatars_draw_the_first_letter_name_themselves_and_click_when_handled() {
     let mut v = board_view(
         r#"<layout main_dir="left_to_right">
             <avatar id="ann" name="ann {{ total }}" size="lg" />
-            <avatar id="bob" :name="dark ? 'Bob' : 'Bea'" :url="none" bg_color="$theme.colors.primary.l3" @click="toggle" />
+            <avatar id="bob" :name="dark ? 'Bob' : 'Bea'" :url="none" fill="$theme.colors.primary.l3" @click="toggle" />
         </layout>"#,
     )
     .unwrap();
@@ -3694,7 +3694,7 @@ fn new_component_errors_have_source_locations() {
         ),
         ("<avatar />", "needs name"),
         ("<avatar name=\"a\" size=\"xl\" />", "must be one of"),
-        ("<avatar name=\"a\" bg_color=\"red\" />", "is not a color"),
+        ("<avatar name=\"a\" fill=\"red\" />", "is not a color"),
         ("<icon />", "needs :icon"),
         ("<icon :icon=\"on\" color=\"red\" />", "is not a color"),
         ("<progress value=\"1.5\" />", "must be from 0.0 to 1.0"),
@@ -5857,7 +5857,7 @@ fn style_fields_apply_over_the_preset_in_schema_order() {
                 <text>Framed</text>
             </frame>
             <card frame.fill="$theme.colors.orange.l2"><text>Card</text></card>
-            <progress value="0.5" track_color="$theme.colors.gray.l1" fill_color="$theme.colors.blue.l6" />
+            <progress value="0.5" track_fill="$theme.colors.gray.l1" fill="$theme.colors.blue.l6" />
             <segmented_control e-model="name" selected.palette.fill="$theme.colors.red.l3">
                 <choice value="">Any</choice>
                 <choice value="b">B</choice>

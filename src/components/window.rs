@@ -46,19 +46,18 @@ pub struct Style {
 
 impl Style {
     pub fn new(theme: &Theme) -> Self {
-        let card_frame = super::utils::CardFrame::new(theme, crate::theme::CardSize::Md)
+        let card_frame = super::utils::card_frame(theme, crate::theme::CardSize::Md)
             .inner_margin(egui::Margin::same(0));
-        let header_frame = super::utils::CardFrame::new(theme, crate::theme::CardSize::Md)
+        let header_frame = super::utils::card_frame(theme, crate::theme::CardSize::Md)
             .inner_margin(egui::Margin::symmetric(4, 0))
             .outer_margin(egui::Margin::same(4))
             .fill(theme.colors.gray.l0)
             .shadow(egui::Shadow::NONE)
             .stroke(egui::Stroke::NONE)
-            .corner_radius(egui::CornerRadius::same(theme.corner_radius.lg as u8))
-            .frame;
+            .corner_radius(egui::CornerRadius::same(theme.corner_radius.lg as u8));
         Self {
             // It floats over the page, so it casts a dialog's shadow.
-            frame: card_frame.frame.shadow(super::utils::dialog_shadow()),
+            frame: card_frame.shadow(super::utils::dialog_shadow()),
             header_frame,
             min_width: None,
             min_height: None,

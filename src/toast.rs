@@ -405,15 +405,12 @@ fn render_toast_ui(
             if let Some((source, color)) = status_icon {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
-                    icon::render(
-                        ui,
-                        source,
-                        icon::Style::new(theme)
-                            .box_size(18.0)
-                            .icon_size(16.0)
-                            .color(color),
-                        Default::default(),
-                    );
+                    ui.add(icon::Icon::new(source).style(icon::IconStyle {
+                        box_size: 18.0,
+                        icon_size: 16.0,
+                        color,
+                        ..icon::IconStyle::of(theme)
+                    }));
                     ui.vertical(render_content);
                 });
             } else {

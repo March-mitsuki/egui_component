@@ -460,22 +460,18 @@ pub(super) fn card<S: 'static>(
     // Like a block element: in a vertical parent the card spans the width;
     // in a row it fits its content.
     let fill = ui.layout().main_dir().is_vertical();
-    let style = card::Style::new(theme, rt.value(access, size));
+    let style = card::CardStyle::of(theme, rt.value(access, size));
     let style = rt.style(access, theme, style, &style::CARD, &node.style);
-    let inner = card::render(
-        ui,
-        |ui| {
-            if fill {
-                ui.set_min_width(ui.available_width());
+    let inner = card::Card::new().style(style).show(ui, |ui| {
+        if fill {
+            ui.set_min_width(ui.available_width());
+        }
+        ui.vertical(|ui| {
+            for child in children {
+                render(child, ui, theme, rt, access);
             }
-            ui.vertical(|ui| {
-                for child in children {
-                    render(child, ui, theme, rt, access);
-                }
-            });
-        },
-        style,
-    );
+        });
+    });
     Some(inner.response)
 }
 pub(super) fn scroll_area<S: 'static>(
@@ -595,7 +591,7 @@ pub(super) fn separator<S: 'static>(
         unreachable!()
     };
     let ratio = ratio.as_ref().map_or(1.0, |r| rt.float(access, r));
-    separator::render(ui, ratio);
+    ui.add(separator::Separator::new().ratio(ratio));
     None
 }
 

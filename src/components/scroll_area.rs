@@ -1,7 +1,7 @@
 use egui::{Context, CornerRadius, Frame, Id, Response, Sense, Ui};
 
 use crate::{
-    components::{request, utils::CardFrame},
+    components::{request, utils::card_frame},
     theme::Theme,
 };
 
@@ -30,9 +30,8 @@ impl Style {
     /// A viewport inside the theme's card frame, with a little padding.
     pub fn new_with_frame(theme: &Theme) -> Self {
         Self {
-            outer_frame: CardFrame::new(theme, crate::theme::CardSize::Md)
-                .inner_margin(egui::Margin::symmetric(4, 8))
-                .frame,
+            outer_frame: card_frame(theme, crate::theme::CardSize::Md)
+                .inner_margin(egui::Margin::symmetric(4, 8)),
             inner_frame: Frame::NONE.inner_margin(egui::Margin::same(4)),
             ..Self::new(theme)
         }

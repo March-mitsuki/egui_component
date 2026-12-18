@@ -3,20 +3,27 @@ use egui::{CursorIcon, Frame, InnerResponse, Response, Sense, Ui};
 use crate::components::text;
 use crate::theme::Theme;
 
-#[derive(Clone)]
-pub struct Style {
+/// How a [`Field`] lays out its label and control.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FieldStyle {
     pub direction: FieldDirection,
-    /// Only effective in horizontal direction
+    /// The label column's width; only used in the horizontal direction.
     pub label_width: f32,
     pub label_style: text::TextStyle,
+    /// Drawn around the label and the control; `Frame::NONE` by default.
     pub frame: Frame,
 }
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
+impl FieldStyle {
+    /// The theme's field: a 120 px label column beside the control, with the label in
+    /// medium weight like shadcn/ui's.
+    pub fn from_theme(ui: &Ui) -> Self {
+        crate::theme::with_current(ui, Self::of)
+    }
+
+    pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             direction: FieldDirection::Horizontal,
             label_width: 120.0,
-            // Labels are medium weight, like shadcn/ui's.
             label_style: text::TextStyle {
                 font_weight: crate::font::weight::FontWeight::Medium,
                 ..text::TextStyle::of(theme, text::TextVariant::Body)
@@ -24,39 +31,63 @@ impl Style {
             frame: Frame::NONE,
         }
     }
-
-    pub fn direction(mut self, direction: FieldDirection) -> Self {
-        self.direction = direction;
-        self
-    }
-
-    pub fn label_width(mut self, label_width: f32) -> Self {
-        self.label_width = label_width;
-        self
-    }
-
-    pub fn label_style(mut self, label_style: text::TextStyle) -> Self {
-        self.label_style = label_style;
-        self
-    }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldDirection {
     Horizontal,
     Vertical,
 }
 
-/// Render a label and its input control.
+/// A label with its input control. Clicking the label focuses the control, like an
+/// HTML `<label for>`; toggle controls such as [`Switch`](super::switch) also perform
+/// their primary action (on the next pass). Screen readers read the label as the
+/// control's name.
 ///
-/// `input_content` must return the control's [`Response`]. Clicking the label
-/// focuses that control; toggle controls such as [`switch`](super::switch)
-/// also perform their primary action (on the next pass).
-pub fn render(
+/// ```ignore
+/// Field::new("Name").show(ui, |ui| ui.add(TextEdit::new(&mut name)));
+/// ```
+#[must_use = "show it with `.show(ui, |ui| ..)`"]
+pub struct Field {
+    label: String,
+    style: Option<FieldStyle>,
+}
+impl Field {
+    pub fn new(label: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            style: None,
+        }
+    }
+
+    /// Defaults to [`FieldStyle::from_theme`].
+    pub fn style(mut self, style: FieldStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    /// `add_control` must return the control's [`Response`], which comes back as the
+    /// inner response.
+    pub fn show(
+        self,
+        ui: &mut Ui,
+        add_control: impl FnOnce(&mut Ui) -> Response,
+    ) -> InnerResponse<Response> {
+        let style = self.style.unwrap_or_else(|| FieldStyle::from_theme(ui));
+        let frame = style.frame;
+        let inner = frame.show(ui, |ui| draw(ui, &self.label, add_control, style));
+        InnerResponse::new(
+            inner.inner.inner,
+            inner.inner.response.union(inner.response),
+        )
+    }
+}
+
+fn draw(
     ui: &mut Ui,
     label: &str,
     input_content: impl FnOnce(&mut Ui) -> Response,
-    style: Style,
+    style: FieldStyle,
 ) -> InnerResponse<Response> {
     let label_style = style.label_style;
     let render_label = |ui: &mut Ui| {
@@ -162,27 +193,23 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let r = render(
-                        ui,
-                        "Name",
-                        |ui| {
+                    let r = Field::new("Name")
+                        .style(FieldStyle::of(&theme))
+                        .show(ui, |ui| {
                             text_edit::render(
                                 ui,
                                 text,
                                 text_edit::Style::new_outline_md(&theme),
                                 Default::default(),
                             )
-                        },
-                        Style::new(&theme),
-                    );
+                        });
                     *focused = r.inner.has_focus();
                     rects.0 = r.response.rect.with_max_x(r.response.rect.left() + 20.0);
-                    let r = render(
-                        ui,
-                        "Notify",
-                        |ui| switch::render(ui, on, switch::Style::new(&theme), Default::default()),
-                        Style::new(&theme),
-                    );
+                    let r = Field::new("Notify")
+                        .style(FieldStyle::of(&theme))
+                        .show(ui, |ui| {
+                            switch::render(ui, on, switch::Style::new(&theme), Default::default())
+                        });
                     rects.1 = r.response.rect.with_max_x(r.response.rect.left() + 20.0);
                 },
             )
@@ -249,19 +276,16 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let r = render(
-                        ui,
-                        "Name",
-                        |ui| {
+                    let r = Field::new("Name")
+                        .style(FieldStyle::of(&theme))
+                        .show(ui, |ui| {
                             text_edit::render(
                                 ui,
                                 &mut text,
                                 text_edit::Style::new_outline_md(&theme),
                                 Default::default(),
                             )
-                        },
-                        Style::new(&theme),
-                    );
+                        });
                     *label = r.response.rect.with_max_x(r.response.rect.left() + 20.0);
                     crate::toast::renderer(ui, &theme);
                     *focused = r.inner.has_focus();
@@ -302,32 +326,26 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let a = render(
-                        ui,
-                        "First",
-                        |ui| {
+                    let a = Field::new("First")
+                        .style(FieldStyle::of(&theme))
+                        .show(ui, |ui| {
                             text_edit::render(
                                 ui,
                                 &mut first,
                                 text_edit::Style::new_outline_md(&theme),
                                 Default::default(),
                             )
-                        },
-                        Style::new(&theme),
-                    );
-                    let b = render(
-                        ui,
-                        "Second",
-                        |ui| {
+                        });
+                    let b = Field::new("Second")
+                        .style(FieldStyle::of(&theme))
+                        .show(ui, |ui| {
                             text_edit::render(
                                 ui,
                                 &mut second,
                                 text_edit::Style::new_outline_md(&theme),
                                 Default::default(),
                             )
-                        },
-                        Style::new(&theme),
-                    );
+                        });
                     if pass == 0 {
                         a.inner.request_focus();
                     }
@@ -348,12 +366,11 @@ mod tests {
             .light;
         let mut on = false;
         ctx.run_ui(Default::default(), |ui| {
-            let r = render(
-                ui,
-                "Notify",
-                |ui| switch::render(ui, &mut on, switch::Style::new(&theme), Default::default()),
-                Style::new(&theme),
-            );
+            let r = Field::new("Notify")
+                .style(FieldStyle::of(&theme))
+                .show(ui, |ui| {
+                    switch::render(ui, &mut on, switch::Style::new(&theme), Default::default())
+                });
             // The row is only as tall as the taller of the label line and the
             // control, and the shorter one sits at its center rather than low.
             let (row, control) = (r.response.rect, r.inner.rect);

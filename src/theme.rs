@@ -3,7 +3,7 @@ use std::sync::{Arc, LazyLock};
 use egui::{Color32, Stroke, Ui};
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AvatarSize {
     Sm,
     Md,
@@ -120,21 +120,21 @@ pub enum BadgeVariant {
     Outline,
 }
 /// Colors of a [`badge`](crate::components::badge); it has no hover or pressed state.
-#[derive(Clone)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BadgePalette {
     pub fill: Color32,
     pub text_color: Color32,
     pub stroke: Stroke,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextEditSize {
     Xs,
     Sm,
     Md,
     Lg,
 }
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextEditVariant {
     Subtle,
     Outline,
@@ -143,7 +143,7 @@ pub enum TextEditVariant {
 /// Colors of an input-like control: [`text_edit`](crate::components::text_edit)
 /// and the [`select`](crate::components::select) trigger. "Focus" also covers an
 /// open select popup. Disabled colors are derived by fading, as in other components.
-#[derive(Clone)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InputPalette {
     pub fill: Color32,
     pub hover_fill: Color32,
@@ -185,7 +185,7 @@ impl InputPalette {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardSize {
     Sm,
     Md,

@@ -1,48 +1,77 @@
 //! Theme-driven progress: `Some(0.0..=1.0)` or `None` for indeterminate work.
-//! Like egui's `ProgressBar`, it fills the available width unless `Style::width` is smaller.
+//! Like egui's `ProgressBar`, it fills the available width unless
+//! [`ProgressStyle::width`] is smaller.
 use crate::theme::Theme;
-use egui::{Color32, Response, Sense, Ui};
+use egui::{Color32, Response, Sense, Ui, Widget};
 
-#[derive(Clone)]
-pub struct Style {
+/// How a [`Progress`] bar looks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ProgressStyle {
+    /// Capped by the available width when drawn; `f32::INFINITY` fills the row.
     pub width: f32,
     pub height: f32,
-    pub track_color: Color32,
-    pub fill_color: Color32,
+    pub track_fill: Color32,
+    /// The filled part.
+    pub fill: Color32,
 }
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
+impl ProgressStyle {
+    /// The theme's bar: as thin as a slider's track, so the two line up.
+    pub fn from_theme(ui: &Ui) -> Self {
+        crate::theme::with_current(ui, Self::of)
+    }
+
+    pub(crate) fn of(theme: &Theme) -> Self {
         Self {
-            // Capped by the available width when drawn, so the default fills the row.
             width: f32::INFINITY,
-            // As thin as a slider's track, so the two line up.
             height: 4.0,
-            track_color: theme.colors.gray.l1,
-            fill_color: theme.colors.primary.l6,
+            track_fill: theme.colors.gray.l1,
+            fill: theme.colors.primary.l6,
         }
     }
-    pub fn width(mut self, width: f32) -> Self {
-        self.width = width;
-        self
-    }
-    pub fn height(mut self, height: f32) -> Self {
-        self.height = height;
-        self
-    }
 }
-/// Behavior of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Options<'a> {
+
+/// A progress bar.
+///
+/// ```ignore
+/// ui.add(Progress::new(Some(0.4)).aria_label("Upload"));
+/// ```
+#[must_use = "add it with `ui.add(..)`"]
+pub struct Progress {
+    value: Option<f32>,
+    style: Option<ProgressStyle>,
+    aria_label: Option<String>,
+}
+impl Progress {
+    /// `Some(0.0..=1.0)` for done work, or `None` for indeterminate work, drawn as a
+    /// moving bar.
+    pub fn new(value: Option<f32>) -> Self {
+        Self {
+            value,
+            style: None,
+            aria_label: None,
+        }
+    }
+
+    /// Defaults to [`ProgressStyle::from_theme`].
+    pub fn style(mut self, style: ProgressStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
     /// The name screen readers read with the value, like `aria-label`, such as
     /// `"Completed"`. It is not drawn.
-    pub aria_label: Option<&'a str>,
-}
-impl<'a> Options<'a> {
-    pub fn aria_label(mut self, label: &'a str) -> Self {
-        self.aria_label = Some(label);
+    pub fn aria_label(mut self, label: impl Into<String>) -> Self {
+        self.aria_label = Some(label.into());
         self
     }
 }
+impl Widget for Progress {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let style = self.style.unwrap_or_else(|| ProgressStyle::from_theme(ui));
+        draw(ui, self, &style)
+    }
+}
+
 fn fraction(value: f32) -> f32 {
     if value.is_finite() {
         value.clamp(0.0, 1.0)
@@ -50,7 +79,8 @@ fn fraction(value: f32) -> f32 {
         0.0
     }
 }
-pub fn render(ui: &mut Ui, value: Option<f32>, style: Style, options: Options<'_>) -> Response {
+fn draw(ui: &mut Ui, progress: Progress, style: &ProgressStyle) -> Response {
+    let value = progress.value;
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(
             style.width.max(0.0).min(ui.available_width().max(0.0)),
@@ -60,13 +90,13 @@ pub fn render(ui: &mut Ui, value: Option<f32>, style: Style, options: Options<'_
     );
     response.widget_info(|| {
         let mut info = egui::WidgetInfo::new(egui::Role::ProgressIndicator);
-        info.label = options.aria_label.map(str::to_owned);
+        info.label = progress.aria_label.clone();
         info.value = value.map(|value| (fraction(value) * 100.0) as f64);
         info
     });
     if ui.is_rect_visible(rect) {
         let radius = rect.height() / 2.0;
-        ui.painter().rect_filled(rect, radius, style.track_color);
+        ui.painter().rect_filled(rect, radius, style.track_fill);
         let (start, end) = match value {
             Some(value) => (0.0, fraction(value)),
             None => {
@@ -80,7 +110,7 @@ pub fn render(ui: &mut Ui, value: Option<f32>, style: Style, options: Options<'_
             let mut fill = rect;
             fill.min.x = rect.left() + rect.width() * start;
             fill.max.x = rect.left() + rect.width() * end;
-            ui.painter().rect_filled(fill, radius, style.fill_color);
+            ui.painter().rect_filled(fill, radius, style.fill);
         }
     }
     response

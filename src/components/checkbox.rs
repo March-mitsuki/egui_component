@@ -402,12 +402,11 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let r = field::render(
-                        ui,
-                        "Subscribe",
-                        |ui| render(ui, checked, Style::new(&theme), Options::default()),
-                        field::Style::new(&theme),
-                    );
+                    let r = field::Field::new("Subscribe")
+                        .style(field::FieldStyle::of(&theme))
+                        .show(ui, |ui| {
+                            render(ui, checked, Style::new(&theme), Options::default())
+                        });
                     label_pos = pos2(r.response.rect.left() + 10.0, r.response.rect.center().y);
                 },
             )

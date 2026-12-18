@@ -1,100 +1,101 @@
 use super::focus;
-use crate::theme::{AvatarSize, Theme};
-use egui::{Color32, Response, Sense, Ui};
+use crate::theme::{AvatarSize, FocusRing, Theme};
+use egui::{Color32, ImageSource, Response, Sense, Ui, Widget};
 
-pub struct Style {
-    pub focus_ring: crate::theme::FocusRing,
+/// How an [`Avatar`] looks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AvatarStyle {
+    /// The circle's diameter.
     pub size: f32,
-    pub bg_color: Color32,
+    /// The circle behind the initial, seen while the image loads or when it fails.
+    pub fill: Color32,
+    /// The initial's color.
     pub text_color: Color32,
+    pub focus_ring: FocusRing,
 }
+impl AvatarStyle {
+    /// The theme's avatar at `size`: a muted circle with the initial, like shadcn/ui's
+    /// avatar fallback.
+    pub fn from_theme(ui: &Ui, size: AvatarSize) -> Self {
+        crate::theme::with_current(ui, |theme| Self::of(theme, size))
+    }
 
-impl Style {
-    pub fn new(theme: &Theme, size: AvatarSize) -> Self {
+    pub(crate) fn of(theme: &Theme, size: AvatarSize) -> Self {
         let size = match size {
             AvatarSize::Sm => theme.avatar.sm.size,
             AvatarSize::Md => theme.avatar.md.size,
             AvatarSize::Lg => theme.avatar.lg.size,
         };
         Self {
-            focus_ring: theme.focus_ring,
             size,
-            // A muted circle with the initial, like shadcn/ui's avatar fallback.
-            bg_color: theme.colors.gray.l1,
+            fill: theme.colors.gray.l1,
             text_color: theme.colors.fg.subtle,
-            // Avatars are not Tab stops unless made clickable with `.sense(...)`.
+            focus_ring: theme.focus_ring,
         }
     }
-
-    pub fn new_sm(theme: &Theme) -> Self {
-        Self::new(theme, AvatarSize::Sm)
-    }
-
-    pub fn new_md(theme: &Theme) -> Self {
-        Self::new(theme, AvatarSize::Md)
-    }
-
-    pub fn new_lg(theme: &Theme) -> Self {
-        Self::new(theme, AvatarSize::Lg)
-    }
-
-    pub fn size(mut self, size: f32) -> Self {
-        self.size = size;
-        self
-    }
-
-    pub fn bg_color(mut self, color: Color32) -> Self {
-        self.bg_color = color;
-        self
-    }
-
-    pub fn text_color(mut self, color: Color32) -> Self {
-        self.text_color = color;
-        self
-    }
 }
 
-/// Behavior of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug)]
-pub struct Options {
-    /// `Sense::hover()` (default) keeps the avatar inert; pass `Sense::click()` to make it a
-    /// button named after `name`.
-    pub sense: Sense,
+/// A round picture of a person, with their initial while the image loads or when it
+/// fails. Screen readers announce the name, like an `<img alt>`, or a button when
+/// clickable.
+///
+/// ```ignore
+/// ui.add(Avatar::new("Ada").image("https://example.com/ada.png"));
+/// ```
+#[must_use = "add it with `ui.add(..)`"]
+pub struct Avatar<'a> {
+    name: String,
+    image: Option<ImageSource<'a>>,
+    style: Option<AvatarStyle>,
+    sense: Sense,
 }
-impl Default for Options {
-    fn default() -> Self {
+impl<'a> Avatar<'a> {
+    /// `name`'s first character is the fallback initial.
+    pub fn new(name: impl Into<String>) -> Self {
         Self {
+            name: name.into(),
+            image: None,
+            style: None,
             sense: Sense::hover(),
         }
     }
-}
-impl Options {
+
+    /// The picture, such as an `http(s)://` or `file://` URI. Loading one needs the
+    /// matching egui_extras image loaders enabled in your app and
+    /// `egui_extras::install_image_loaders` called once.
+    pub fn image(mut self, image: impl Into<ImageSource<'a>>) -> Self {
+        self.image = Some(image.into());
+        self
+    }
+
+    /// Defaults to [`AvatarStyle::from_theme`] at [`AvatarSize::Md`].
+    pub fn style(mut self, style: AvatarStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    /// `Sense::hover()` (default) keeps the avatar inert; pass `Sense::click()` to make
+    /// it a button named after the name.
     pub fn sense(mut self, sense: Sense) -> Self {
         self.sense = sense;
         self
     }
 }
+impl Widget for Avatar<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let style = self
+            .style
+            .unwrap_or_else(|| AvatarStyle::from_theme(ui, AvatarSize::Md));
+        draw(ui, self, &style)
+    }
+}
 
-/// ## Arguments
-///   - `ui`: The UI to render the avatar on.
-///   - `url`: The URL of the avatar, e.g. 'http(s)://' or 'file://'. Loading it requires the
-///     matching egui_extras image loaders (e.g. `http`, `file`, `image`) enabled in your app
-///     and `egui_extras::install_image_loaders` called once.
-///   - `name`: The name of the avatar. Uses the first character as default if image fails.
-///   - `style`: The style of the avatar.
-pub fn render(
-    ui: &mut Ui,
-    url: impl Into<String>,
-    name: impl Into<String>,
-    style: Style,
-    options: Options,
-) -> Response {
-    let url = url.into();
-    let name = name.into();
+fn draw(ui: &mut Ui, avatar: Avatar<'_>, style: &AvatarStyle) -> Response {
+    let name = avatar.name;
     let size = egui::vec2(style.size, style.size);
-    let (rect, response) = ui.allocate_at_least(size, options.sense);
+    let (rect, response) = ui.allocate_at_least(size, avatar.sense);
     // Screen readers announce the name, like an <img alt>, or a button when clickable.
-    let role = if options.sense.is_focusable() {
+    let role = if avatar.sense.is_focusable() {
         egui::Role::Button
     } else {
         egui::Role::Image
@@ -104,7 +105,7 @@ pub fn render(
     // 用作用域块隔离 painter 借用
     {
         let painter = ui.painter();
-        painter.circle_filled(rect.center(), style.size / 2.0, style.bg_color);
+        painter.circle_filled(rect.center(), style.size / 2.0, style.fill);
 
         let first_char = name
             .chars()
@@ -123,9 +124,9 @@ pub fn render(
         }
     } // painter 借用在此结束
 
-    if !url.is_empty() {
-        egui::Image::new(&url)
-            .corner_radius(style.size / 2.0) // 根据你的 egui 版本调整类型
+    if let Some(image) = avatar.image {
+        egui::Image::new(image)
+            .corner_radius(style.size / 2.0)
             .paint_at(ui, rect);
     }
 
