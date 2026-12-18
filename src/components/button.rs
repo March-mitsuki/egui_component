@@ -756,11 +756,12 @@ pub fn match_button_palette(
                 text_color: theme.colors.bg.base,
                 stroke: Stroke::NONE,
             },
-            // A muted gray fill with foreground text, like shadcn/ui's secondary button.
+            // A muted gray fill with foreground text, like shadcn/ui's secondary button,
+            // in the gray of an avatar's fallback circle.
             ButtonVariant::Surface => ButtonPalette {
-                normal_bg: theme.colors.gray.l0,
-                hover_bg: theme.colors.gray.l1,
-                active_bg: theme.colors.gray.l2,
+                normal_bg: theme.colors.gray.l1,
+                hover_bg: theme.colors.gray.l2,
+                active_bg: theme.colors.gray.l3,
                 text_color: theme.colors.fg.base,
                 stroke: Stroke::NONE,
             },
@@ -772,10 +773,11 @@ pub fn match_button_palette(
                 text_color: theme.colors.fg.base,
                 stroke: Stroke::new(1.0_f32, theme.colors.gray.l2),
             },
+            // Hovered, the same gray as a surface button.
             ButtonVariant::Ghost => ButtonPalette {
                 normal_bg: Color32::TRANSPARENT,
-                hover_bg: theme.colors.gray.l0,
-                active_bg: theme.colors.gray.l1,
+                hover_bg: theme.colors.gray.l1,
+                active_bg: theme.colors.gray.l2,
                 text_color: theme.colors.fg.base,
                 stroke: Stroke::NONE,
             },

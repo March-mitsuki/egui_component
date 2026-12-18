@@ -35,7 +35,7 @@
 以下变更只影响组件的默认外观，应用自己设置的 `Style` 字段或主题 token 仍然优先。整体上，亮色和暗色模式的默认样式都向 shadcn/ui 的 “nova” 风格靠拢：中性灰、细边框、圆角，只有浮层才有柔和的阴影。
 
 - `examples/theme.json` 的主题 token：`corner_radius.lg` 改为 10（原先 12），`xl` 改为 14（原先 16）。`theme_gen::generate` 也按同样比例缩放圆角 token：`lg` 为 `Options::radius` 的 1.25 倍（原先 1.5 倍），`xl` 为 1.75 倍（原先 2 倍），所以圆角设为 8 时生成的主题和 `examples/theme.json` 的圆角相同。按钮 `xs` 到 `lg` 的高度为 24、28、32、36 点（原先 18、24、32、40），图标更小（10、12、14、16 点；原先 10、14、20、26），内边距也更小。自定义主题保留原值；如需一致，复制 `button` 和 `corner_radius` 两段。
-- 按钮和图标按钮的圆角：`xs`、`sm` 用 `corner_radius.md`，`md`、`lg` 用 `lg`，文字改为中等字重。不带颜色时，outline 按钮为背景色填充加 `gray.l2` 边框，ghost 按钮悬停时为灰底，`Surface` 按钮为浅灰底（`gray.l0`）、无边框，悬停和按下时加深。原先不带颜色的 `Surface` 按钮是 70% 不透明度的深色底配背景色文字。
+- 按钮和图标按钮的圆角：`xs`、`sm` 用 `corner_radius.md`，`md`、`lg` 用 `lg`，文字改为中等字重。不带颜色时，outline 按钮为背景色填充加 `gray.l2` 边框，ghost 按钮悬停时为 `gray.l1`、按下时为 `gray.l2`，`Surface` 按钮为灰底（`gray.l1`，与 avatar 占位圆的灰色相同）、无边框，悬停时为 `gray.l2`，按下时为 `gray.l3`。不带颜色的 `Surface` badge 也用 `gray.l1` 填充。原先不带颜色的 `Surface` 按钮是 70% 不透明度的深色底配背景色文字。
 - `progress` 高 4 点（原先 6），底槽为 `gray.l1`。`slider` 轨道保持 4 点，颜色改为 `gray.l1`，并和 `progress` 一样铺满整个宽度；圆点为背景色加 1.5 点 primary 色外圈，悬停时有柔和光晕。
 - `segmented_control` 的选项放在 `gray.l0` 底槽上，选中项是会滑动的 primary 色块；见新功能。
 - `text_edit` 和 `select` 的 `xs` 到 `lg` 高度为 24、28、32、36 点，透明填充、`gray.l2` 边框，占位文字为弱化色。`select` 的菜单改为浮层样式：背景色填充、`gray.l1` 细边框、`corner_radius.lg` 和柔和阴影，选项悬停时为 `gray.l0`，勾选标记用文字颜色。
@@ -48,7 +48,7 @@
 - Markdown 的行内代码和正文一样在行内垂直居中，不再贴着行底；只有行内代码的一行与普通文字行等高。原先只放代码的表格单元格更矮，显得比旁边的单元格偏高。
 - 代码（包括 Markdown 行内代码和 `code` 组件）中等宽字体缺少的字符，会回退到 `FontManager` 的字体：先用应用的 `FontFamily::Monospace` 字体（顺序不变），再用默认字体族和回退链的常规字重。原先使用 egui 默认字体时，代码里的中日韩文字会显示为缺字方框。
 - `scroll_area` 的滚动条浮在内容上，不再在旁边占一列，内容可以一直排到右边缘。滚动条宽 6 点，悬停时不变宽，没有轨道，只在指针位于区域内时显示，比如用滚轮或触控板滚动时。嵌套在里面的原生 `egui::ScrollArea` 和多行 `text_edit` 也使用同样的滚动条。
-- `drawer` 的内容区改用本库的 `scroll_area` 滚动，滚动条和其他滚动区域一致；原先用的是 egui 自带的 `ScrollArea`，滚动条取应用的样式。
+- `drawer` 和 `dialog` 的内容区，以及 `select` 的菜单，改用本库的 `scroll_area` 滚动，滚动条和其他滚动区域一致；原先用的是 egui 自带的 `ScrollArea`，滚动条取应用的样式。
 - `select` 的高度、内边距、字号、间距和箭头大小改为取主题的 `button` 尺寸，和同尺寸的按钮完全对齐；`lg` 字号为 14 点（原先 15），箭头为 10 到 16 点（原先所有尺寸都是 12）。箭头按 Lucide 的 `chevron-down` 绘制：宽为图标框的一半、高为四分之一，端点圆头，线宽为框的 1/12。
 - Markdown 行内代码改为圆角背景，和 GitHub 一样两侧留出一点空隙：圆角由 `Style::code_corner_radius` 控制（默认 `corner_radius.sm`），留白由 `Style::code_padding` 控制（默认左右 4 点、上下 1 点，`x` 同时也是两侧空出的距离）。换行的代码每行各有一块背景。原先的背景是紧贴文字的直角方块。
 - 加载中按钮的转圈替换所在一侧的图标，所以那一侧有图标的按钮开始加载时宽度不变。原先转圈画在左侧图标之外，按钮会加宽一个转圈的位置。

@@ -152,7 +152,7 @@ pub fn match_badge_palette(
                 stroke: Stroke::NONE,
             },
             BadgeVariant::Surface => BadgePalette {
-                fill: theme.colors.gray.l0,
+                fill: theme.colors.gray.l1,
                 text_color: theme.colors.fg.base,
                 stroke: Stroke::NONE,
             },
@@ -436,7 +436,7 @@ mod tests {
         let surface = Style::new_surface(&theme).palette;
         assert_eq!(
             (surface.fill, surface.text_color),
-            (theme.colors.gray.l0, theme.colors.fg.base)
+            (theme.colors.gray.l1, theme.colors.fg.base)
         );
         let solid = Style::new_solid_color(&theme, red).palette;
         assert_eq!((solid.fill, solid.text_color), (red.l6, red.foreground));

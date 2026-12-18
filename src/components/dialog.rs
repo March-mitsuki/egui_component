@@ -185,12 +185,21 @@ fn render_slots(ui: &mut Ui, id: egui::Id, slots: Slots<'_>, max_height: f32, fi
             0.0
         };
         let height = (max_height - used - footer).max(0.0);
-        egui::ScrollArea::vertical()
-            .id_salt("body")
-            .auto_shrink([!fixed_width, !fixed_height])
-            .max_height(height)
-            .min_scrolled_height(if fixed_height { height } else { 0.0 })
-            .show(ui, body);
+        // This crate's scroll area, so the scrollbar matches the other components.
+        super::scroll_area::render(
+            ui,
+            "body",
+            super::scroll_area::ScrollAxes::Vertical,
+            body,
+            super::scroll_area::Style {
+                outer_frame: egui::Frame::NONE,
+                inner_frame: egui::Frame::NONE,
+                max_height: Some(height),
+                min_height: Some(if fixed_height { height } else { 0.0 }),
+                auto_shrink: [!fixed_width, !fixed_height],
+            },
+            Default::default(),
+        );
     }
     if let Some(footer) = slots.footer {
         ui.add_space(FOOTER_GAP);
