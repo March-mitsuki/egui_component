@@ -395,6 +395,53 @@ fn a_clicked_link_is_reported() {
 }
 
 #[test]
+fn a_link_shows_the_pointing_hand_over_selectable_text() {
+    let ctx = egui::Context::default();
+    let theme = theme();
+    let doc = md("[Example](https://example.com) and more text");
+    let cursor_at = |at: Option<Pos2>| {
+        let mut origin = Pos2::ZERO;
+        let mut cursor = egui::CursorIcon::Default;
+        for _ in 0..3 {
+            let events = at.map_or(vec![], |at| {
+                vec![Event::PointerMoved(origin + at.to_vec2())]
+            });
+            let input = RawInput {
+                events,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(600.0, 400.0),
+                )),
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| {
+                let r = render(
+                    ui,
+                    "doc",
+                    &doc,
+                    Style::new(&theme),
+                    Options::default(),
+                    |_, _, _| false,
+                );
+                origin = r.response.rect.min;
+            });
+            cursor = output.platform_output.cursor_icon;
+            output.drop_without_applying_deltas();
+        }
+        cursor
+    };
+    assert_eq!(
+        cursor_at(Some(Pos2::new(4.0, 6.0))),
+        egui::CursorIcon::PointingHand
+    );
+    // Over plain selectable text, the text cursor.
+    assert_eq!(
+        cursor_at(Some(Pos2::new(90.0, 6.0))),
+        egui::CursorIcon::Text
+    );
+}
+
+#[test]
 fn a_slug_link_and_scroll_to_heading_scroll_to_the_heading() {
     let mut source = String::from("[Down](#target)\n\n");
     for i in 0..40 {

@@ -2464,6 +2464,40 @@ fn layouts_take_every_egui_direction_and_max_width() {
 }
 
 #[test]
+fn a_row_aligns_every_child_on_its_tallest_child() {
+    for (align, place) in [
+        (
+            "center",
+            (|r: egui::Rect| r.center().y) as fn(egui::Rect) -> f32,
+        ),
+        ("max", |r: egui::Rect| r.bottom()),
+    ] {
+        let ctx = egui::Context::default();
+        let mut v = view(&format!(
+            r#"<layout main_dir="left_to_right" cross_align="{align}">
+                <checkbox id="small" e-model="enabled" />
+                <text_edit id="tall" e-model="name" size="lg" />
+                <button id="mid" size="sm">Delete</button>
+            </layout>"#
+        ));
+        let mut state = State::default();
+        frame(&ctx, &mut v, &mut state, vec![], false);
+        let rect = |id: &str| v.response(id).unwrap().rect;
+        // The checkbox comes before the taller text field, and still lines up with it.
+        assert!(rect("tall").height() > rect("small").height() + 4.0);
+        for id in ["small", "mid"] {
+            assert!(
+                (place(rect(id)) - place(rect("tall"))).abs() < 1.0,
+                "{align} {id}: {:?} beside {:?}",
+                rect(id),
+                rect("tall")
+            );
+        }
+        assert!(v.last_error().is_none());
+    }
+}
+
+#[test]
 fn bottom_up_layouts_stack_from_the_bottom() {
     let ctx = egui::Context::default();
     let mut v = view(
@@ -3172,7 +3206,9 @@ fn hello_world_centers_its_card_and_fits_its_window() {
         );
         let (toggle, input) = (v.response("enabled").unwrap(), v.response("name").unwrap());
         assert!(
-            toggle.rect.top() - input.rect.bottom() < 120.0,
+            // The rows between them take about 120 points; a row that took the
+            // remaining height would take hundreds.
+            toggle.rect.top() - input.rect.bottom() < 160.0,
             "a row consumed the remaining window height"
         );
     }

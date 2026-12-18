@@ -887,9 +887,6 @@ impl<'a> Renderer<'a> {
                 .map(|(_, link)| *link)
         };
         let hovered = response.hover_pos().and_then(link_at);
-        if hovered.is_some() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
         if response.clicked()
             && let Some(p) = response.interact_pointer_pos()
             && let Some(link) = link_at(p)
@@ -922,6 +919,10 @@ impl<'a> Renderer<'a> {
             } else {
                 ui.painter().galley(pos, galley, base.color);
             }
+        }
+        // After the text selection, which shows the text cursor over selectable text.
+        if hovered.is_some() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         response
     }
