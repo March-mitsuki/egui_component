@@ -45,15 +45,14 @@ fn save(ctx: &Context, popup_id: Id, state: State) {
 }
 
 /// Call after rendering the trigger and before showing the popup.
-pub(super) fn trigger(ui: &Ui, trigger: &Response, popup_id: Id) {
-    let ctx = ui.ctx();
+pub(super) fn trigger(ctx: &Context, trigger: &Response, popup_id: Id) {
     if !trigger.has_focus() {
         return;
     }
     let open = egui::Popup::is_id_open(ctx, popup_id);
     let keyboard_click = trigger.clicked() && !trigger.clicked_by(egui::PointerButton::Primary);
     let arrow = !open
-        && ui.input_mut(|i| {
+        && ctx.input_mut(|i| {
             i.consume_key(Modifiers::NONE, Key::ArrowDown)
                 | i.consume_key(Modifiers::NONE, Key::ArrowUp)
         });

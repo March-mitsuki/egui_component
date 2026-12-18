@@ -234,26 +234,22 @@ fn menu_button_popup_is_keyboard_operable() {
                 ..Default::default()
             },
             |ui| {
-                let mut trigger_id = egui::Id::NULL;
-                menu_button::render(
-                    ui,
-                    popup,
-                    |ui| {
-                        let r = ui.add(button::Button::new("Actions").style(
-                            crate::components::button::ButtonStyle::from_theme(
-                                ui,
-                                crate::theme::ButtonVariant::Outline,
-                                None,
-                                crate::theme::ButtonSize::Md,
-                            ),
-                        ));
-                        if focus_trigger {
-                            r.request_focus();
-                        }
-                        trigger_id = r.id;
-                        r
-                    },
-                    |ui| {
+                let r = ui.add(button::Button::new("Actions").style(
+                    crate::components::button::ButtonStyle::from_theme(
+                        ui,
+                        crate::theme::ButtonVariant::Outline,
+                        None,
+                        crate::theme::ButtonSize::Md,
+                    ),
+                ));
+                if focus_trigger {
+                    r.request_focus();
+                }
+                names.insert(r.id, "trigger");
+                menu_button::MenuButton::new(&r)
+                    .id(popup)
+                    .style(menu_button::MenuStyle::of(&theme))
+                    .show(|ui| {
                         for item in ["New", "Archive"] {
                             let r = ui.add(button::Button::new(item).style(
                                 crate::components::button::ButtonStyle::from_theme(
@@ -268,11 +264,7 @@ fn menu_button_popup_is_keyboard_operable() {
                             }
                             names.insert(r.id, item);
                         }
-                    },
-                    menu_button::Style::new(&theme),
-                    Default::default(),
-                );
-                names.insert(trigger_id, "trigger");
+                    });
             },
         )
         .textures_delta
