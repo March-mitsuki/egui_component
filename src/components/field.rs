@@ -8,7 +8,7 @@ pub struct Style {
     pub direction: FieldDirection,
     /// Only effective in horizontal direction
     pub label_width: f32,
-    pub label_style: text::Style,
+    pub label_style: text::TextStyle,
     pub frame: Frame,
 }
 impl Style {
@@ -17,8 +17,10 @@ impl Style {
             direction: FieldDirection::Horizontal,
             label_width: 120.0,
             // Labels are medium weight, like shadcn/ui's.
-            label_style: text::Style::new(theme)
-                .font_weight(crate::font::weight::FontWeight::Medium),
+            label_style: text::TextStyle {
+                font_weight: crate::font::weight::FontWeight::Medium,
+                ..text::TextStyle::of(theme, text::TextVariant::Body)
+            },
             frame: Frame::NONE,
         }
     }
@@ -33,7 +35,7 @@ impl Style {
         self
     }
 
-    pub fn label_style(mut self, label_style: text::Style) -> Self {
+    pub fn label_style(mut self, label_style: text::TextStyle) -> Self {
         self.label_style = label_style;
         self
     }
@@ -58,12 +60,11 @@ pub fn render(
 ) -> InnerResponse<Response> {
     let label_style = style.label_style;
     let render_label = |ui: &mut Ui| {
-        let text = text::render(
-            ui,
-            label,
-            label_style.clone(),
-            // Selectable text would compete with the label's click sense.
-            text::Options::default().selectable(false),
+        // Selectable text would compete with the label's click sense.
+        let text = ui.add(
+            text::Text::new(label)
+                .style(label_style.clone())
+                .selectable(false),
         );
         // `Sense::CLICK` without `FOCUSABLE`: like an HTML <label>, the label
         // reacts to clicks but is not a Tab stop.

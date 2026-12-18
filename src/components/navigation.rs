@@ -36,7 +36,7 @@ pub struct Style {
     pub height: f32,
     pub padding: f32,
     pub radius: u8,
-    pub text: text::Style,
+    pub text: text::TextStyle,
     pub selected_background: Color32,
     /// The background of an item that is not the current one, under the pointer.
     pub hover_background: Color32,
@@ -51,7 +51,7 @@ impl Style {
             height: 32.0,
             padding: 10.0,
             radius: theme.corner_radius.md as u8,
-            text: text::Style::new(theme).size(theme.text_size.md),
+            text: text::TextStyle::of(theme, text::TextVariant::Body),
             // Neutral, like shadcn/ui's sidebar: a muted fill marks the current item.
             // The same grays as buttons: an outline button's hover, a surface button's
             // fill and a surface button's hover.
@@ -125,12 +125,11 @@ pub fn render(ui: &mut Ui, label: &str, current: bool, style: Style, options: Op
             .max_rect(rect.shrink2(Vec2::new(style.padding, 0.0)))
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
         |ui| {
-            text::render(
-                ui,
-                label,
-                text_style.truncate(true),
-                text::Options::default().selectable(false),
-            );
+            let style = text::TextStyle {
+                truncate: true,
+                ..text_style
+            };
+            ui.add(text::Text::new(label).style(style).selectable(false));
         },
     );
     focus::ring(

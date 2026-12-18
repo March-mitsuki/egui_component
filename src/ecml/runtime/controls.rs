@@ -31,16 +31,17 @@ pub(super) fn text<S: 'static>(
     else {
         unreachable!()
     };
-    let style = rt.text_style(access, theme, text::Style::new(theme), style);
-    let mut options = text::Options::default();
+    let base = text::TextStyle::of(theme, text::TextVariant::Body);
+    let style = rt.text_style(access, theme, base, style);
+    let mut widget = text::Text::new(rt.text(access, parts)).style(style);
     if let Some(selectable) = selectable {
-        options = options.selectable(rt.boolean(access, selectable));
+        widget = widget.selectable(rt.boolean(access, selectable));
     }
     if click.is_some() || double_click.is_some() {
         // A double click would otherwise also select a word.
-        options = options.selectable(false).sense(egui::Sense::click());
+        widget = widget.selectable(false).sense(egui::Sense::click());
     }
-    let response = text::render(ui, &rt.text(access, parts), style, options);
+    let response = ui.add(widget);
     if rt.first {
         // egui reports the second release of a double click as a click too,
         // as browsers do; the click handler runs first.
@@ -531,7 +532,10 @@ pub(super) fn navigation<S: 'static>(
         _ => None,
     };
     let mut style = navigation::Style::new(theme);
-    let base = std::mem::replace(&mut style.text, text::Style::new(theme));
+    let base = std::mem::replace(
+        &mut style.text,
+        text::TextStyle::of(theme, text::TextVariant::Body),
+    );
     style.text = rt.text_style(access, theme, base, text_style);
     let style = rt.style(access, theme, style, &style::NAVIGATION, &node.style);
     let options = navigation::Options::default().current_kind(rt.value(access, current_kind));
@@ -820,7 +824,10 @@ pub(super) fn checkbox<S: 'static>(
         "lg" => checkbox::Style::new_lg_color(theme, color),
         _ => checkbox::Style::new_md_color(theme, color),
     };
-    let base = std::mem::replace(&mut style.label_style, text::Style::new(theme));
+    let base = std::mem::replace(
+        &mut style.label_style,
+        text::TextStyle::of(theme, text::TextVariant::Body),
+    );
     style.label_style = rt.text_style(access, theme, base, label_style);
     let style = rt.style(access, theme, style, &style::CHECKBOX, &node.style);
     let aria_label = rt.optional_text(access, aria_label.as_ref());
@@ -860,7 +867,10 @@ pub(super) fn field<S: 'static>(
     if let Some(width) = label_width {
         style = style.label_width(rt.float(access, width));
     }
-    let base = std::mem::replace(&mut style.label_style, text::Style::new(theme));
+    let base = std::mem::replace(
+        &mut style.label_style,
+        text::TextStyle::of(theme, text::TextVariant::Body),
+    );
     style.label_style = rt.text_style(access, theme, base, label_style);
     let style = rt.style(access, theme, style, &style::FIELD, &node.style);
     let draw = |ui: &mut egui::Ui, rt: &mut Runtime<'_, S>, access: &mut Access<'_, S>| {
@@ -896,7 +906,10 @@ pub(super) fn show_tooltip<S: 'static>(
     tooltip::render(
         target,
         |ui| {
-            text::render(ui, &content, text::Style::new(theme), Default::default());
+            ui.add(
+                text::Text::new(&content)
+                    .style(text::TextStyle::of(theme, text::TextVariant::Body)),
+            );
         },
         &tooltip::Style::new(theme),
         Default::default(),

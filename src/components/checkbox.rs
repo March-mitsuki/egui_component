@@ -23,7 +23,7 @@ pub struct Style {
     pub border_color: Color32,
     /// Check mark and indeterminate dash.
     pub check_color: Color32,
-    pub label_style: text::Style,
+    pub label_style: text::TextStyle,
     /// Space between the box and its label.
     pub gap: f32,
     pub focus_ring: crate::theme::FocusRing,
@@ -38,7 +38,10 @@ impl Style {
             // Strong enough to show an unchecked box (3:1 on the background).
             border_color: theme.colors.gray.l4,
             check_color: color.foreground,
-            label_style: text::Style::new(theme).size(text_size),
+            label_style: text::TextStyle {
+                size: text_size,
+                ..text::TextStyle::of(theme, text::TextVariant::Body)
+            },
             gap: 8.0,
             focus_ring: theme.focus_ring,
         }
@@ -87,7 +90,7 @@ impl Style {
         self
     }
 
-    pub fn label_style(mut self, label_style: text::Style) -> Self {
+    pub fn label_style(mut self, label_style: text::TextStyle) -> Self {
         self.label_style = label_style;
         self
     }

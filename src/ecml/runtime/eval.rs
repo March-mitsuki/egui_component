@@ -625,44 +625,45 @@ impl<S: 'static> Runtime<'_, S> {
         &self,
         access: &Access<'_, S>,
         theme: &Theme,
-        mut base: text::Style,
+        mut base: text::TextStyle,
         style: &TextStyle,
-    ) -> text::Style {
+    ) -> text::TextStyle {
         if let Some(size) = &style.size {
             let sizes = &theme.text_size;
-            base = match self.value(access, size) {
+            match self.value(access, size) {
                 // The heading preset's size and weight; font_weight below overrides it.
                 TextSize::Heading => {
-                    let heading = text::Style::new_heading(theme);
-                    base.size(heading.size).font_weight(heading.font_weight)
+                    let heading = text::TextStyle::of(theme, text::TextVariant::Heading);
+                    base.size = heading.size;
+                    base.font_weight = heading.font_weight;
                 }
-                TextSize::Xxs => base.size(sizes.xxs),
-                TextSize::Xs => base.size(sizes.xs),
-                TextSize::Sm => base.size(sizes.sm),
-                TextSize::Md => base.size(sizes.md),
-                TextSize::Lg => base.size(sizes.lg),
-                TextSize::Xl => base.size(sizes.xl),
-            };
+                TextSize::Xxs => base.size = sizes.xxs,
+                TextSize::Xs => base.size = sizes.xs,
+                TextSize::Sm => base.size = sizes.sm,
+                TextSize::Md => base.size = sizes.md,
+                TextSize::Lg => base.size = sizes.lg,
+                TextSize::Xl => base.size = sizes.xl,
+            }
         }
         if let Some(weight) = &style.font_weight {
-            base = base.font_weight(self.value(access, weight));
+            base.font_weight = self.value(access, weight);
         }
         if self.boolean(access, &style.truncate) {
-            base = base.truncate(true);
+            base.truncate = true;
         }
         if let Some(color) = &style.color {
-            base = base.color(self.value(access, color).get(theme));
+            base.color = self.value(access, color).get(theme);
         }
         if let Some(family) = self.optional_text(access, style.font_family.as_ref()) {
-            base = base.font_family(family);
+            base.font_family = family;
         }
         // Lines take the text's color, as egui's RichText decorations do.
         let line = egui::Stroke::new(1.0, base.color);
         if self.boolean(access, &style.underline) {
-            base = base.underline(line);
+            base.underline = line;
         }
         if self.boolean(access, &style.strikethrough) {
-            base = base.strikethrough(line);
+            base.strikethrough = line;
         }
         base
     }

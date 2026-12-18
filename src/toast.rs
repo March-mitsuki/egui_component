@@ -396,12 +396,10 @@ fn render_toast_ui(
                 if let Some(content) = content {
                     content(ui, theme);
                 } else {
-                    text::render(
-                        ui,
-                        &toast.message,
-                        text::Style::new(theme).size(theme.text_size.sm),
-                        Default::default(),
-                    );
+                    ui.add(text::Text::new(&toast.message).style(text::TextStyle {
+                        size: theme.text_size.sm,
+                        ..text::TextStyle::of(theme, text::TextVariant::Body)
+                    }));
                 }
             };
             if let Some((source, color)) = status_icon {

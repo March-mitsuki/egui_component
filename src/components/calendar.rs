@@ -773,13 +773,14 @@ fn caption(
     options: &Options<'_>,
 ) {
     if options.caption_layout == CaptionLayout::Label {
-        text::render(
-            ui,
-            &options.label(Label::MonthTitle(month)),
-            text::Style::new(&style.theme)
-                .size(style.text_size + 2.0)
-                .color(style.text_color),
-            text::Options::default().selectable(false),
+        ui.add(
+            text::Text::new(&options.label(Label::MonthTitle(month)))
+                .style(text::TextStyle {
+                    size: style.text_size + 2.0,
+                    color: style.text_color,
+                    ..text::TextStyle::of(&style.theme, text::TextVariant::Body)
+                })
+                .selectable(false),
         );
         return;
     }

@@ -521,14 +521,11 @@ fn picker_ui(ui: &mut Ui, state: &mut Editor, theme: &Theme, options: &Options<'
             if let (Some(error), Some(message)) =
                 (state.errors.iter().flatten().next(), options.error_message)
             {
-                text::render(
-                    ui,
-                    &message(error),
-                    text::Style::new(theme)
-                        .color(theme.colors.red.normal())
-                        .size(11.0),
-                    Default::default(),
-                );
+                ui.add(text::Text::new(&message(error)).style(text::TextStyle {
+                    color: theme.colors.red.normal(),
+                    size: 11.0,
+                    ..text::TextStyle::of(theme, text::TextVariant::Body)
+                }));
             }
         });
     });

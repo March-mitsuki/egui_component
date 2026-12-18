@@ -34,7 +34,7 @@ impl AlertColors {
 #[derive(Clone)]
 pub struct Style {
     /// Body text: paragraphs, list items, table cells.
-    pub text: text::Style,
+    pub text: text::TextStyle,
     /// Sizes of `h1` to `h6`.
     pub heading_sizes: [f32; 6],
     pub heading_weight: FontWeight,
@@ -92,7 +92,7 @@ impl Style {
         let size = theme.text_size;
         let colors = &theme.colors;
         Self {
-            text: text::Style::new(theme),
+            text: text::TextStyle::of(theme, text::TextVariant::Body),
             heading_sizes: [
                 size.xl * 1.6,
                 size.xl * 1.25,

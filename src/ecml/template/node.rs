@@ -507,7 +507,7 @@ pub(in crate::ecml) enum Kind {
     },
 }
 /// Text styling: `<text>`'s attributes, and the same attributes under a prefix such as
-/// `label_style.` for a component's nested `text::Style`. Each applies over a base style;
+/// `label_style.` for a component's nested `text::TextStyle`. Each applies over a base style;
 /// unwritten ones keep it.
 pub(in crate::ecml) struct ModalNode {
     /// The bool that opens it; any close request writes false.

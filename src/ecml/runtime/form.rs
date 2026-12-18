@@ -90,9 +90,11 @@ pub(super) fn render_field<S: 'static>(
     // The form is taken off the stack while its field draws, so the field can reach
     // the runtime; a field inside this field's control sees no form.
     let (form_id, mut form) = rt.forms.pop()?;
-    let error_style = text::Style::new(theme)
-        .size(theme.text_size.sm)
-        .color(theme.colors.red.normal());
+    let error_style = text::TextStyle {
+        size: theme.text_size.sm,
+        color: theme.colors.red.normal(),
+        ..text::TextStyle::of(theme, text::TextVariant::Body)
+    };
     let mut whole = None;
     let column = ui.vertical(|ui| {
         let mut both = (&mut *rt, &mut *access);
@@ -109,7 +111,7 @@ pub(super) fn render_field<S: 'static>(
             },
             |(rt, access)| rt.check(access, validate),
             |ui, error| {
-                text::render(ui, error, error_style, Default::default());
+                ui.add(text::Text::new(error).style(error_style.clone()));
             },
         );
     });

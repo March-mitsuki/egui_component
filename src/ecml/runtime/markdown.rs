@@ -120,12 +120,12 @@ pub(super) fn render_text<S: 'static>(
             match &parsed.doc {
                 Some(doc) => Arc::clone(doc),
                 None => {
-                    return crate::components::text::render(
-                        ui,
-                        &parsed.source,
-                        crate::components::text::Style::new(theme),
-                        Default::default(),
-                    );
+                    return ui.add(crate::components::text::Text::new(&parsed.source).style(
+                        crate::components::text::TextStyle::of(
+                            theme,
+                            crate::components::text::TextVariant::Body,
+                        ),
+                    ));
                 }
             }
         }

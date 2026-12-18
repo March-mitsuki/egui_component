@@ -164,11 +164,9 @@ pub fn render<'a>(
         tooltip::render(
             &response,
             |ui| {
-                text::render(
-                    ui,
-                    &icon_with_tooltip.tooltip,
-                    text::Style::new(theme),
-                    Default::default(),
+                ui.add(
+                    text::Text::new(&icon_with_tooltip.tooltip)
+                        .style(text::TextStyle::of(theme, text::TextVariant::Body)),
                 );
             },
             &tooltip::Style::new(theme),
@@ -238,11 +236,9 @@ pub fn render<'a>(
                     tooltip::render(
                         &btn_resp,
                         |ui| {
-                            text::render(
-                                ui,
-                                &icon_with_tooltip.tooltip,
-                                text::Style::new(theme),
-                                Default::default(),
+                            ui.add(
+                                text::Text::new(&icon_with_tooltip.tooltip)
+                                    .style(text::TextStyle::of(theme, text::TextVariant::Body)),
                             );
                         },
                         &tooltip::Style::new(theme),

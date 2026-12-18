@@ -61,11 +61,11 @@ impl Default for HeaderOptions<'_> {
 pub fn render_header(ui: &mut Ui, theme: &Theme, title: &str, options: HeaderOptions<'_>) -> bool {
     let mut clicked = false;
     ui.horizontal(|ui| {
-        let title = super::text::render(
-            ui,
-            title,
-            super::text::Style::new_heading(theme),
-            Default::default(),
+        let title = ui.add(
+            super::text::Text::new(title).style(super::text::TextStyle::of(
+                theme,
+                super::text::TextVariant::Heading,
+            )),
         );
         super::modal_focus::label_dialog(ui.ctx(), title.id);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
