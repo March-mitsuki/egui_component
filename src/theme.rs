@@ -458,6 +458,11 @@ pub(crate) fn store(ctx: &egui::Context, theme: UiTheme) {
 }
 
 /// Calls `f` with the theme in `ui`'s context, dark when `ui`'s visuals are.
+/// The theme `ui` draws with, owned, for drawing that also needs `&mut Ui`.
+pub(crate) fn current(ui: &Ui) -> Theme {
+    with_current(ui, Theme::clone)
+}
+
 pub(crate) fn with_current<R>(ui: &Ui, f: impl FnOnce(&Theme) -> R) -> R {
     let ui_theme = ui
         .ctx()

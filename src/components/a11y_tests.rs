@@ -508,7 +508,6 @@ fn count(tree: &[(NodeId, Node)], role: Role) -> usize {
 fn popups_are_one_node_with_the_role_of_their_content() {
     use super::{calendar, color_picker, date_picker};
     use egui::accesskit::HasPopup;
-    let theme = theme();
 
     let mut value = "B";
     let nodes = opened(&mut |ui| {
@@ -533,13 +532,7 @@ fn popups_are_one_node_with_the_role_of_their_content() {
 
     let mut color = egui::Color32::RED;
     let nodes = opened(&mut |ui| {
-        color_picker::render(
-            ui,
-            egui::Id::unique("accent"),
-            &mut color,
-            color_picker::Style::new(&theme),
-            Default::default(),
-        );
+        ui.add(color_picker::ColorPicker::new(&mut color).id_salt("accent"));
     });
     assert_eq!(count(&nodes, Role::Menu), 0, "the editor is no menu");
     only_dialog(&nodes);
