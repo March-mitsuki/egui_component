@@ -30,6 +30,7 @@ Thanks to its non-intrusive design, you can seamlessly use it in any `eframe` or
 
 | `egui_component` | Supported egui version |
 | --- | --- |
+| 0.5.0 | 0.37 |
 | 0.4.0 | 0.37 |
 | 0.3.0 | 0.34 |
 | 0.2.0 | 0.34 |
@@ -42,7 +43,7 @@ Add the following dependency to your `Cargo.toml` file:
 
 ```
 [dependencies]
-egui_component = "0.4.0"
+egui_component = "0.5.0"
 ```
 
 ### Development Version (from the main branch)
@@ -66,7 +67,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 | `full` | All of the above |
 
 ```toml
-egui_component = { version = "0.4.0", features = ["full"] }
+egui_component = { version = "0.5.0", features = ["full"] }
 ```
 
 ### Optional calendar components
@@ -74,7 +75,7 @@ egui_component = { version = "0.4.0", features = ["full"] }
 `calendar` and `date_picker` depend on the [`time`](https://crates.io/crates/time) date library, so they live behind the `calendar` feature:
 
 ```toml
-egui_component = { version = "0.4.0", features = ["calendar"] }
+egui_component = { version = "0.5.0", features = ["calendar"] }
 ```
 
 Without the feature, neither the components nor the `time` dependency are compiled.
@@ -84,7 +85,7 @@ Without the feature, neither the components nor the `time` dependency are compil
 The syntax-highlighted `code` component uses `egui_extras` with [`syntect`](https://crates.io/crates/syntect), which is heavy, so it lives behind the `code` feature:
 
 ```toml
-egui_component = { version = "0.4.0", features = ["code"] }
+egui_component = { version = "0.5.0", features = ["code"] }
 ```
 
 ### Image loaders
@@ -102,7 +103,7 @@ egui_extras = { version = "0.37", features = ["http", "file", "image"] }
 Enable `lucide_icon` for the complete vendored Lucide SVG set:
 
 ```toml
-egui_component = { version = "0.4.0", features = ["lucide_icon"] }
+egui_component = { version = "0.5.0", features = ["lucide_icon"] }
 ```
 
 ```rust
