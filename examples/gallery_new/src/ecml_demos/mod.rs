@@ -28,6 +28,7 @@ macro_rules! templates {
 
 templates!(
     "avatar",
+    "badge",
     "button",
     "card",
     "checkbox",

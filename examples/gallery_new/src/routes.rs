@@ -115,6 +115,33 @@ pub fn markdown_path(locale: Locale, doc: Doc) -> String {
     )
 }
 
+/// The address of a plain-text file that the build writes beside the pages, as a link
+/// in a page of `section` names it: `../llms.txt` is the language's own `llms.txt`,
+/// `notes.txt` one in the section's folder. Only `.txt` files are such links.
+pub fn text_file_path(locale: Locale, section: Section, link: &str) -> Option<String> {
+    text_file_at(deployment_base(), locale, section, link)
+}
+
+fn text_file_at(base: &str, locale: Locale, section: Section, link: &str) -> Option<String> {
+    let link = link.split('#').next()?;
+    if !link.ends_with(".txt") || link.contains("://") {
+        return None;
+    }
+    let locale = locale.code();
+    let file = if let Some(rest) = link.strip_prefix("../") {
+        rest.to_owned()
+    } else if let Some(rest) = link.strip_prefix('/') {
+        rest.to_owned()
+    } else {
+        format!("{}/{}", section.dir(), link.trim_start_matches("./"))
+    };
+    // A file outside the language's folder is not one the build writes.
+    if file.split('/').any(|part| part.is_empty() || part == "..") {
+        return None;
+    }
+    Some(format!("{}/{locale}/{file}", base.trim_end_matches('/')))
+}
+
 impl Route for GalleryRoute {
     fn from_path(path: &str) -> Self {
         Self::from_deployment_path(path, deployment_base())
@@ -154,6 +181,23 @@ mod tests {
         );
         let route = GalleryRoute::from_deployment_path("/fr/components/button", "");
         assert!(matches!(route.page, Page::NotFound(_)));
+    }
+
+    #[test]
+    fn text_file_links_point_at_the_files_beside_the_pages() {
+        let at = |base, link| text_file_at(base, Locale::Zh, Section::Docs, link);
+        assert_eq!(
+            at("/egui_component/nova-style", "../llms.txt").as_deref(),
+            Some("/egui_component/nova-style/zh/llms.txt")
+        );
+        assert_eq!(at("", "/llms.txt").as_deref(), Some("/zh/llms.txt"));
+        assert_eq!(
+            at("", "notes.txt#top").as_deref(),
+            Some("/zh/docs/notes.txt")
+        );
+        assert_eq!(at("", "../../llms.txt"), None);
+        assert_eq!(at("", "button.md"), None);
+        assert_eq!(at("", "https://example.com/llms.txt"), None);
     }
 
     #[test]

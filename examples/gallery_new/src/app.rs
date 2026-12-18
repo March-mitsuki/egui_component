@@ -330,12 +330,16 @@ impl GalleryApp {
     }
 
     /// A link clicked in `doc`: another page by its `.md` file, as `button.md` in the
-    /// same section or `../components/button.md` in another, or a web address.
+    /// same section or `../components/button.md` in another, a `.txt` file the build
+    /// writes, such as `../llms.txt`, or a web address.
     fn follow(&mut self, ctx: &egui::Context, locale: Locale, doc: Doc, link: &str) {
         if link.contains("://") {
             ctx.open_url(egui::OpenUrl::new_tab(link));
         } else if let Some(page) = link_target(doc.section(), link) {
             self.go(GalleryRoute::new(locale, page));
+        } else if let Some(path) = crate::routes::text_file_path(locale, doc.section(), link) {
+            // A file the build writes beside the pages, such as `llms.txt`.
+            ctx.open_url(egui::OpenUrl::new_tab(path));
         } else {
             self.error = Some(format!("No page for the link {link}"));
         }
