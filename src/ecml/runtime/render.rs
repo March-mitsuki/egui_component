@@ -90,6 +90,8 @@ pub(super) fn render<S: 'static>(
                 Kind::Separator { .. } => separator(node, ui, theme, rt, access),
                 Kind::Text { .. } => controls::text(node, ui, theme, rt, access),
                 Kind::Button { .. } => controls::button(node, ui, theme, rt, access),
+                Kind::Badge { .. } => controls::badge(node, ui, theme, rt, access),
+                Kind::Navigation { .. } => controls::navigation(node, ui, theme, rt, access),
                 Kind::IconButton { .. } => controls::icon_button(node, ui, theme, rt, access),
                 Kind::Icon { .. } => controls::icon(node, ui, theme, rt, access),
                 Kind::Link { .. } => controls::link(node, ui, theme, rt, access),
@@ -104,6 +106,13 @@ pub(super) fn render<S: 'static>(
                 Kind::Switch { .. } => controls::switch(node, ui, theme, rt, access),
                 Kind::Checkbox { .. } => controls::checkbox(node, ui, theme, rt, access),
                 Kind::Field { .. } => controls::field(node, ui, theme, rt, access),
+                Kind::Tooltip { text, child } => {
+                    let response = render(child, ui, theme, rt, access);
+                    if let Some(response) = &response {
+                        controls::show_tooltip(response, Some(text), theme, rt, access);
+                    }
+                    response
+                }
                 Kind::Form { .. } => form::render_form(node, ui, theme, rt, access),
                 Kind::Widget { .. } => rust_widget::render(node, ui, theme, rt, access),
                 #[cfg(feature = "markdown")]
@@ -332,12 +341,29 @@ pub(super) fn layout<S: 'static>(
     }
     let available = ui.available_size_before_wrap();
     let horizontal = layout.main_dir().is_horizontal();
+    // egui places a row's children one by one, each aligned on the cross axis within
+    // the height the row has so far, so a child before a taller one is not centered
+    // on the whole row. A row of one line therefore starts as tall as its tallest
+    // child was in the previous pass, and a change discards the pass.
+    let fits_tallest = horizontal
+        && height.is_none()
+        && max_height.is_none()
+        && !layout.main_wrap
+        && layout.cross_align != egui::Align::Min;
+    let tallest_id = ui.scope_id().with("ecml_row_height");
+    let tallest_before = fits_tallest
+        .then(|| ui.data(|d| d.get_temp::<f32>(tallest_id)))
+        .flatten();
     // The box the parent places (by its cross_align), capped by width or max_width.
     let cap_width = width.or(max_width).map(|w| w.min(available.x));
     let box_height = match height.or(max_height) {
         Some(h) => Some(h.min(available.y)),
         // Match Ui::horizontal's initial height, not all remaining height.
-        None if horizontal => Some(ui.spacing().interact_size.y),
+        None if horizontal => Some(
+            tallest_before
+                .unwrap_or(0.0)
+                .max(ui.spacing().interact_size.y),
+        ),
         None => None,
     };
     let contents = |ui: &mut egui::Ui| {
@@ -372,9 +398,13 @@ pub(super) fn layout<S: 'static>(
         if let Some(opacity) = opacity {
             ui.multiply_opacity(opacity);
         }
+        let mut tallest = 0.0_f32;
         for child in children {
-            render(child, ui, theme, rt, access);
+            if let Some(response) = render(child, ui, theme, rt, access) {
+                tallest = tallest.max(response.rect.height());
+            }
         }
+        tallest
     };
     let inner = if cap_width.is_some() || box_height.is_some() {
         let size = egui::vec2(
@@ -385,6 +415,11 @@ pub(super) fn layout<S: 'static>(
     } else {
         ui.with_layout(layout, contents)
     };
+    if fits_tallest && tallest_before.is_none_or(|before| (before - inner.inner).abs() > 0.5) {
+        ui.data_mut(|d| d.insert_temp(tallest_id, inner.inner));
+        ui.ctx()
+            .request_discard("an ECML row's tallest child changed");
+    }
     Some(inner.response)
 }
 pub(super) fn frame<S: 'static>(

@@ -332,6 +332,20 @@ pub(super) const BUTTON_VARIANTS: &[(&str, ButtonVariant)] = &[
     ("outline", ButtonVariant::Outline),
     ("ghost", ButtonVariant::Ghost),
 ];
+pub(super) const BADGE_VARIANTS: &[(&str, crate::theme::BadgeVariant)] = &[
+    ("solid", crate::theme::BadgeVariant::Solid),
+    ("surface", crate::theme::BadgeVariant::Surface),
+    ("outline", crate::theme::BadgeVariant::Outline),
+];
+pub(super) const CURRENT_KINDS: &[(&str, crate::components::navigation::Current)] = &[
+    ("page", crate::components::navigation::Current::Page),
+    ("location", crate::components::navigation::Current::Location),
+    ("step", crate::components::navigation::Current::Step),
+];
+pub(super) const SPINNER_SIDES: &[(&str, crate::components::Side)] = &[
+    ("start", crate::components::Side::Start),
+    ("end", crate::components::Side::End),
+];
 pub(super) fn color(leaf: Leaf) -> Result<ThemeColor, String> {
     match leaf {
         Leaf::Theme(path) => theme_color(path),

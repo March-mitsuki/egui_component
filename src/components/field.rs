@@ -16,7 +16,9 @@ impl Style {
         Self {
             direction: FieldDirection::Horizontal,
             label_width: 120.0,
-            label_style: text::Style::new(theme),
+            // Labels are medium weight, like shadcn/ui's.
+            label_style: text::Style::new(theme)
+                .font_weight(crate::font::weight::FontWeight::Medium),
             frame: Frame::NONE,
         }
     }
@@ -227,6 +229,53 @@ mod tests {
         assert!(!on, "a second label click toggles back exactly once");
     }
 
+    /// The toast renderer reads the focused widget's response, which egui treats as the
+    /// widget's own interaction: after the label's click it surrendered the focus the
+    /// label had just given the input.
+    #[test]
+    fn label_click_focus_survives_the_toast_renderer() {
+        let ctx = egui::Context::default();
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light;
+        let mut text = String::new();
+        let mut label = egui::Rect::NOTHING;
+        let mut focused = false;
+        let mut run = |events: Vec<Event>, label: &mut egui::Rect, focused: &mut bool| {
+            ctx.run_ui(
+                RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let r = render(
+                        ui,
+                        "Name",
+                        |ui| {
+                            text_edit::render(
+                                ui,
+                                &mut text,
+                                text_edit::Style::new_outline_md(&theme),
+                                Default::default(),
+                            )
+                        },
+                        Style::new(&theme),
+                    );
+                    *label = r.response.rect.with_max_x(r.response.rect.left() + 20.0);
+                    crate::toast::renderer(ui, &theme);
+                    *focused = r.inner.has_focus();
+                },
+            )
+            .textures_delta
+            .clear();
+        };
+        run(vec![], &mut label, &mut focused);
+        for events in click(label.center()) {
+            run(events, &mut label, &mut focused);
+        }
+        assert!(focused);
+    }
+
     #[test]
     fn tab_skips_labels() {
         let ctx = egui::Context::default();
@@ -304,12 +353,16 @@ mod tests {
                 |ui| switch::render(ui, &mut on, switch::Style::new(&theme), Default::default()),
                 Style::new(&theme),
             );
-            // The row is no taller than its tallest child, so neither is offset.
+            // The row is only as tall as the taller of the label line and the
+            // control, and the shorter one sits at its center rather than low.
+            let (row, control) = (r.response.rect, r.inner.rect);
             assert!(
-                (r.response.rect.height() - r.inner.rect.height()).abs() <= 1.0,
-                "row {:?} control {:?}",
-                r.response.rect,
-                r.inner.rect
+                row.height() <= control.height() + 4.0,
+                "row {row:?} control {control:?}"
+            );
+            assert!(
+                (row.center().y - control.center().y).abs() <= 1.0,
+                "row {row:?} control {control:?}"
             );
         })
         .textures_delta

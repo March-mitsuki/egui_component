@@ -71,7 +71,7 @@ git switch -c my-change upstream/main
 - `src/`：组件、样式、字体与库 API。
 - `style_macros/`：样式过程宏。
 - `router/`：路由库。
-- `examples/gallery/`：原生/Web Gallery、文档与翻译。ECML 语法参考和可交互 demo 也放在这里。
+- `examples/gallery/`：原生/Web Gallery 和文档站。页面是 `content/{en,zh,ja}/` 下带可运行 demo 的 Markdown，ECML 语法参考也在其中；界面文案在 `locales/`。
 - `examples/ecml_*/`：ECML 应用示例，目录与 example 名统一以 `ecml_` 开头。只为完整应用场景新增示例（如 `ecml_hello_world`、`ecml_todo_app`），单个语法的演示放到 Gallery。
 - `tools/ecml/` 存放 ECML 编辑器工具。目录设计和贡献流程见 [ECML 编辑器工具](#ecml-编辑器工具)。
 - `examples/theme.json`：示例明暗主题。
@@ -80,7 +80,7 @@ git switch -c my-change upstream/main
 在仓库根目录启动原生 Gallery：
 
 ```sh
-cargo run --example gallery
+cargo run -p egui-component-gallery
 ```
 
 启动浏览器版 Gallery：
@@ -101,7 +101,7 @@ trunk serve
 cargo fmt --all -- --check
 cargo check --workspace --all-targets --all-features
 cargo test --workspace --all-features
-cargo test --example gallery
+cargo test -p egui-component-gallery
 cargo test -p egcpkg_dnd --all-targets
 cargo test -p egcpkg_message_scroll --all-targets
 ```
@@ -118,8 +118,9 @@ UI 修改应检查明暗主题、窄窗口和相关交互状态，并在 PR 中�
 遵循周围 Rust 代码的风格以及现有组件和样式约定。
 行为修复应添加回归测试，新逻辑应有有意义的测试。
 公共 API 或行为变化时同步更新示例和文档，并在 PR 中说明兼容性影响。
-中英文文档应保持一致。修改 Gallery 文案时，更新所有支持的语言并保留占位符，
-详见[翻译指南](examples/gallery/locales/README.md)。
+中英文文档应保持一致。修改 Gallery 文字时，三种语言都要更新：页面在
+`examples/gallery/content/{en,zh,ja}/`，界面文案在 `examples/gallery/locales/*.json`，
+参考表说明在 `examples/gallery/reference/*.txt`。保留占位符。
 
 修改 Python 发布工具时，使用 Python 3.14+ 和 [uv](https://docs.astral.sh/uv/)，运行：
 
@@ -198,7 +199,7 @@ Zed 扩展在 `extension.toml` 中单独管理版本。维护者可以独立于 
 | --- | --- |
 | [`Cargo.toml`](Cargo.toml) | 常规依赖里的 `egui`、`egui_extras`，以及原生和 WASM 开发依赖各自的 `eframe` |
 | [`examples/router/Cargo.toml`](examples/router/Cargo.toml) | 原生和 WASM 依赖各自的 `eframe` |
-| [`examples/gallery/web/Cargo.toml`](examples/gallery/web/Cargo.toml) | 公共依赖里的 `egui_extras`，以及原生和 WASM 依赖各自的 `eframe` |
+| [`examples/gallery/Cargo.toml`](examples/gallery/Cargo.toml) | 公共依赖里的 `egui_extras`，以及原生和 WASM 依赖各自的 `eframe` |
 
 在仓库根目录搜索所有清单，也能查到这份清单写成后新增的声明。
 
@@ -212,7 +213,7 @@ rg -n '^\s*(egui|egui_extras|eframe)\s*=' -g Cargo.toml
    根目录的 `Cargo.lock`。用 `cargo tree --workspace --target all -d --locked`
    检查是否解析出了多个 egui 版本系列。排查仍引入旧版本的第三方依赖，
    尤其是会与本库交换 egui 类型的依赖。
-3. 执行[工作区检查](#检查与代码约定)，用 `cargo run --example gallery --locked`
+3. 执行[工作区检查](#检查与代码约定)，用 `cargo run -p egui-component-gallery --locked`
    启动原生 Gallery，用 `trunk build --release --locked` 构建浏览器版。
    验证两个版本的 Gallery，并将更新后的锁文件与依赖清单一起提交。
 4. 在中英文 changelog 中记录新支持的 egui 版本系列，提醒下游应用同步升级
@@ -223,14 +224,18 @@ rg -n '^\s*(egui|egui_extras|eframe)\s*=' -g Cargo.toml
 先按[开发环境](#开发环境)中的命令启动 Gallery。
 
 打开 <http://127.0.0.1:8080>。运行 `trunk build --release` 可在 `dist/` 生成静态网站。
-Web Gallery 使用 WebGL，先以默认字体显示页面，再从 GitHub 异步下载多语言字体。右下角 Toast 显示下载进度，失败时可重试；桌面版使用相同的后台下载、进度提示和失败重试流程。
-桌面版本使用 `cargo run --example gallery` 运行。
+Gallery 先用 egui 自带字体显示页面，再在后台切换到 Noto Sans CJK：原生版从本仓库读取，
+Web 版从 GitHub 下载。Toast 显示下载进度，失败时可重试。
 
-### 字体交互示例
+Gallery 也是本库的主页：Home、Docs、Components、ECML 和 Theme Generator
+共用一个页头，在两个平台上都使用 `egui_component_router`。路由是以语言开头的路径，
+例如 `/en/docs/introduction` 或 `/zh/components/button`；未知路径显示应用内的 404 页面。
+生产环境部署时，静态资源照常提供，页面请求回退到 `index.html`；Trunk 开发服务器已启用 SPA 回退。
 
-Gallery 的 **Text** 页面可以运行时切换字体、开关中文 fallback、删除主字体，以及尝试加载错误字体。
-
-该页面也支持输入 HTTP(S) 字体文件直链，通过 `ehttp` 异步下载。默认使用 Google Fonts 的 Black Ops One Latin 字体地址：粘贴字体 URL，再点击 **Load font**。Gallery 使用 `wuff` 将 WOFF2 解压为 OpenType，再调用 `replace_family`；这些依赖仅用于示例。TTF/OTF/TTC 字节直接交给管理器。下载或解析失败时保留当前字体；取消或切换其他字体后，迟到的下载结果不会覆盖新选择。Web 下载需要字体服务器允许 CORS。Google Fonts 的链接可能只包含部分字符，缺少的字符仍会使用配置的 fallback 链。
+页面是 `examples/gallery/content/{en,zh,ja}/` 下的 Markdown 文件，通过 `<x-...>`
+标签嵌入可运行的 demo 和 ECML。`<x-api>` 和 `<x-attrs>` 根据代码生成参考表，
+说明文字来自 `examples/gallery/reference/*.txt`。`export-md` 程序会把每个页面导出为纯
+Markdown，连同列出它们的 `llms.txt`，放到构建好的站点旁边。
 
 ## Lucide 图标维护
 
@@ -261,7 +266,8 @@ git push origin v0.2.0
 如果 `github-pages` 环境配置了部署限制，还需在 **Settings → Environments →
 github-pages → Deployment branches and tags** 中允许 tag 部署。
 
-Workflow 根据 Pages 元数据同时设置 Trunk 资源路径和 `GALLERY_BASE_PATH`。
+Workflow 根据 Pages 元数据同时设置 Trunk 资源路径和 `GALLERY_BASE_PATH`，再运行
+`export-md`，把每个页面的 Markdown 和 `llms.txt` 放进站点。
 生成的 `404.html` 支持直接打开和刷新子页面；这类回退请求仍返回 HTTP 404。
 Gallery 部署不需要重新发布 crates.io，也不需要提交 `dist/` 构建产物。
 

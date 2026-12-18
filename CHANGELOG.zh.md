@@ -6,15 +6,68 @@
 
 ### 不兼容变更
 
-- `scroll_area::render` 和 `render_global` 现在返回 `egui::Response`（整个滚动区域的 response，包括外框），不再返回 `()`。它的 id 每帧相同，所以可以接收一次性请求：`scroll_area::scroll_to_bottom(ctx, response.id)` 在滚动区域下一次绘制时滚到底部。写成语句的调用不需要修改；当作 `()` 表达式使用的地方（比如 match 分支）需要在末尾加 `;`。
+- `scroll_area::render` 现在返回 `egui::Response`（整个滚动区域的 response，包括外框），不再返回 `()`。它的 id 每帧相同，所以可以接收一次性请求：`scroll_area::scroll_to_bottom(ctx, response.id)` 在滚动区域下一次绘制时滚到底部。写成语句的调用不需要修改；当作 `()` 表达式使用的地方（比如 match 分支）需要在末尾加 `;`。
 - `scroll_area::Options` 新增 `stick_to_bottom: bool`（默认 `false`）。完整的结构体字面量需要加上它，或写 `..Default::default()`。开启后，内容变高时滚动区域在同一帧内跟随底部，直到用户往上滚动；里面的 `virtual_list` 会保持底部在视口内，不做锚定。滚动区域自己设置的偏移（包括 `Options::scroll_offset`）现在也会停掉 egui 的惯性滚动；以前快速滑动之后，惯性会把视口从这个位置带走。
 - `ecml::Value` 新增 `U64(u64)` 和 `Enum(&'static EnumInfo, usize)`，`ecml::ValueKind` 新增 `U64` 和 `Enum(&'static EnumInfo)`，两者现在都是 `#[non_exhaustive]`，以后再加值类型就不算破坏性变更。对它们的 `match` 需要加上 `_` 分支。
+- `button::Style` 新增 `font_weight: FontWeight`（默认 `FontWeight::Medium`），`slider::Style` 新增 `thumb_stroke: egui::Stroke`，`segmented_control::Style` 新增 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding`、`gap` 和 `animation`，`navigation::Style` 新增 `selected_hover_background: Color32`（当前项在指针下时的背景）。写全字段的结构体字面量需要补上这些字段，或使用 `..Style::new(theme)`；穷尽解构模式需要列出它们或使用 `..`。
+- `button::Options` 新增 `spinner_side: Side`（默认 `Side::Start`）。写全字段的结构体字面量需要补上它，或使用 `..Default::default()`；使用 `Options::default()` 和构造方法的代码不受影响。
+- `segmented_control::render` 的选项参数从 `&[(T, &str)]` 改为 `choices: &[C]`，`C` 是任何 `Clone + Into<segmented_control::Choice>` 的类型。`(value, label)` 元组会转成纯文字的 `Choice`，所以传元组切片或数组的调用（如 `&[(Range::Day, "Day")]`）不用改；推断不出元素类型的调用（如传空的 `&[]`）需要写上类型标注。
+- 只差一个参数或开关的变体都并进了 `Options`，每个组件只保留一个 `render`：
+  - `code::render` 的 `code` 参数从 `&str` 改为 `&mut dyn egui::TextBuffer`，`code::Options` 加了生命周期参数，并新增 `rows` 和 `aria_label` 字段。和 egui 的 `TextEdit` 一样，由传入的文本决定能否编辑：传 `&mut code.as_str()` 或 `&mut "..."` 照旧只读显示，传 `&mut String` 就能编辑。完整写出字段的 `Options` 需要补上 `..Default::default()`。
+  - 删除 `checkbox::render_with_label(ui, checked, label, style, options)`，改用 `checkbox::render(ui, checked, style, options.label(label))`。`checkbox::Options` 新增 `label: Option<&str>`。
+  - 删除 `text_edit::render_multiline(ui, text, rows, style, options)`，改用 `text_edit::render(ui, text, style, options.multiline(rows))`。`text_edit::Options` 新增 `multiline: Option<usize>`。
+  - 删除 `scroll_area::render_global(...)`，改用 `scroll_area::render(...)` 并设置 `options.global_style(true)`。`scroll_area::Options` 新增 `global_style: bool`。
+- 删除 ECML 中 `button`、`icon_button` 和 Rust 控件（`x-` 标签）的 `tooltip` 属性，改用新的 `<tooltip>` 包裹元素（见“ECML 行为变更”）。`<button tooltip="Save">Save</button>` 改写为 `<tooltip text="Save"><button>Save</button></tooltip>`，`:tooltip="expr"` 改写为 `<tooltip :text="expr">`。仍使用旧属性的模板会在加载时报 "unknown attribute"。Rust 控件现在可以声明名为 `tooltip` 的 prop。
+- `egui_component_router::Location` 新增 `hash: Option<String>`，即 URL 的片段。完整写出字段的结构体字面量需要补上它，或用 `..router.location()`；`Location::new` 不用改，创建时不带片段。
 
 ### 新功能
 
-- 新增 `markdown` feature（包含在 `full` 中），提供 `markdown` 模块，用主题和现有组件绘制 Markdown 文档。`Doc::parse(source, ParseOptions)` 解析 CommonMark 以及 GitHub 的表格、任务列表、删除线和提示块（`> [!NOTE]` 等），可选的 `key: value` 形式的 front matter，以及代码取自 `ParseOptions::include` 的 ```` ```rust file=PATH ```` 代码块。`Doc::headings()` 列出所有标题及 GitHub 风格的 slug。`markdown::render(ui, id_salt, &doc, Style::new(theme), Options::default(), map)` 负责绘制；每个块级元素（`Element::Heading`、`CodeBlock`、`BlockQuote` 等）先交给 `map`，它返回是否已经画了这个元素，类似 MDX 的 `components`；`Children::show` 绘制元素包含的内容。点击链接会写入 `Response::clicked_link`；`Options::open_anchors` 让 `#slug` 链接滚动到对应标题（与 `markdown::scroll_to_heading` 相同），`Options::open_urls`（`Option<link::Target>`，默认 `Some(Target::SameTab)`）打开其他链接，设为 `None` 时交给应用处理。链接的颜色和下划线来自 `Style::link`（一个 `link::Style`）；比文档宽的代码块和表格在本库的 `scroll_area` 中横向滚动，样式来自 `Style::scroll_area`。详见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
+- 新增 `markdown` feature（包含在 `full` 中），提供 `markdown` 模块，用主题和现有组件绘制 Markdown 文档。`Doc::parse(source, ParseOptions)` 解析 CommonMark 以及 GitHub 的表格、任务列表、删除线和提示块（`> [!NOTE]` 等），可选的 `key: value` 形式的 front matter，以及代码取自 `ParseOptions::include` 的 ```` ```rust file=PATH ```` 代码块。`Doc::headings()` 列出所有标题及 GitHub 风格的 slug。`markdown::render(ui, id_salt, &doc, Style::new(theme), Options::default(), map)` 负责绘制；每个块级元素（`Element::Heading`、`CodeBlock`、`BlockQuote` 等）先交给 `map`，它返回是否已经画了这个元素，类似 MDX 的 `components`；`Children::show` 绘制元素包含的内容。链接在悬停时显示手型光标（可选中的文字里也一样），点击会写入 `Response::clicked_link`；`Options::open_anchors` 让 `#slug` 链接滚动到对应标题（与 `markdown::scroll_to_heading` 相同），`Options::open_urls`（`Option<link::Target>`，默认 `Some(Target::SameTab)`）打开其他链接，设为 `None` 时交给应用处理。链接的颜色和下划线来自 `Style::link`（一个 `link::Style`）；比文档宽的代码块和表格在本库的 `scroll_area` 中横向滚动，样式来自 `Style::scroll_area`。详见 [MARKDOWN_DESIGN.zh.md](MARKDOWN_DESIGN.zh.md)。
 
 - 新增 `link` 组件：`link::render(ui, text, href, style, options)` 绘制点击后打开 `href` 的文字，屏幕阅读器将其读作链接，带手型光标和焦点环。`link::Options::open` 接受 `Some(Target::SameTab)`（默认）、`Some(Target::NewTab)`（相当于 HTML 的 `target="_blank"`），或 `None`：不打开，由应用自己处理点击；按住修饰键点击时总是在新标签页打开。两种目标只在 Web 上有区别，原生应用都在系统浏览器中打开。`link::Style::new(theme)` 是带下划线的蓝色链接，`new_subtle(theme)` 是悬停才显示下划线的弱化链接，`link::Style::button(button::Style)` 让链接使用任意按钮外观；`underline` 取 `Underline::Always`、`Hover` 或 `Never`，`icon_right` 在文字后加图标。
+- `button::Style::font_weight` 设置按钮文字的字重，对应 builder `.font_weight(...)`。
+- `slider::Style::thumb_stroke` 是滑块圆点外圈的描边；ECML 模板中用 `thumb_stroke` 设置。
+- `segmented_control` 的选项画在一条底槽上，选中项的背景会滑动到用户点选的位置。`Style::new_color(theme, color)` 指定指示块的色阶；底槽由 `track_fill`、`track_stroke`、`track_corner_radius`、`track_padding` 和 `gap` 控制，每项都有同名 builder 和同名 ECML 样式。`animation: Option<Spring>`（默认 `Some(Spring::SNAPPY)`；`None` 表示立即移动）设置滑动方式，有同名 builder；弹簧冲过头时指示块也不会超出底槽。选项文字只在指示块已经滑到的部分变成选中颜色，所以文字会随着指示块滑过而变色；屏幕阅读器会立即读到新的选中项。
+- `FontManager::set_y_offset_factor(family, factor)` 把某个字体族的字形下移字号的 `factor` 倍（负数为上移），在任何用到它的地方生效，不改变行高和布局。egui 按整行的行框居中，所以像 Noto Sans CJK 这样字母上方留白远多于下方的字体，在图标旁边会显得偏低；约 `-0.07` 能让 Noto Sans CJK 的大写字母居中。设为 `0.0` 取消偏移。
+- 新增 `animation` 模块（不需要 feature），提供弹簧动画。`Spring { stiffness, damping, mass }` 描述运动方式，预设有 `Spring::SMOOTH`（不回弹）、`SNAPPY`（轻微回弹，默认值）和 `BOUNCY`；`Spring::new(duration, bounce)` 和 SwiftUI、Motion 一样，用以秒为单位的稳定时长和 -1 到 1 的回弹程度来设置。`animation::animate(ctx, id, target, spring)` 返回这一帧的值，并把位置和速度保存在 egui 的内存里，用法类似 `Context::animate_value_with_time`：第一次调用时直接停在目标上，中途目标改变时保留当前速度，静止之前会持续请求重绘。`animate_pos2`、`animate_vec2` 和 `animate_rect` 对点、向量和矩形做同样的事。`SpringState { value, velocity }` 及其 `step(spring, target, dt)`、`is_at_rest(target)` 用于把同样的运动保存在自己的状态里。运动按解析解精确计算，在任何帧率下都一样。静止的值开始运动时按一帧的时长起步，所以应用空闲一段时间后再改目标，也会有动画，而不是直接跳到终点。Toast 的滑入和重新堆叠改用它，参数保持不变（刚度 200、阻尼 22）。
+- 新增 `badge` 组件：`badge::render(ui, text, style, options)` 绘制一个小巧的圆角标签，用于状态或版本号等，读屏器把它读作文字。`badge::Style::new(theme, color, BadgeVariant, icon_left, icon_right)` 接受 `BadgeVariant::Solid`、`Surface` 或 `Outline` 和可选的色阶，配色与同变体的按钮一致；`new_solid`、`new_surface`、`new_outline` 及其 `_color` 版本是预设。Badge 只有一个尺寸：高 20 点，文字 12 点、中等字重，圆角为全圆；每个 `Style` 字段（`height`、`padding_x`、`text_size`、`font_weight`、`icon_size`、`gap`、`corner_radius`、`palette`、`icon_left`、`icon_right`）都有同名构造方法可以修改。`badge::Options` 有 `loading`（显示转圈，并向读屏器标记为忙碌）、`spinner_side`、`sense`（默认 `Sense::hover()`；`Sense::click()` 让它成为按钮）和 `aria_label`。
+- `components::Side`（`Start`，默认；或 `End`）表示放在按钮或 badge 的哪一端。`button::Options::spinner_side` 设为 `Side::End` 时，加载中按钮的转圈放在文字后面，构造方法为 `.spinner_side(...)`。
+- `code::render(ui, &mut code, language, style, options)` 传入 `&mut String` 时就地编辑代码，高亮与只读显示一致，内容改变时重新高亮，使用同一个 `code::Style`。它没有边框和背景，外观随外层容器；代码行不自动换行；Tab 键插入制表符。`code::Options` 设置 `rows`（代码行数不足时显示的行数，默认 1）和 `aria_label`。它是一个文本框，不是编辑器：没有行号、补全和缩进规则。和 `code::render` 一样需要 `code` feature。
+- `segmented_control::Choice` 描述分段控件的一个选项：`Choice::new(value, label)` 显示标签文字，`.icon(icon)` 在文字前加图标，`Choice::icon_only(value, icon, label)` 是只显示图标的正方形，读屏器按 label 朗读。三种可以放在同一组里，例如 `segmented_control::render(ui, &mut tab, &[Choice::new(Tab::Home, "Home").icon(lucide::HOUSE), Choice::icon_only(Tab::Grid, lucide::LAYOUT_GRID, "Grid view")], style, options)`。图标和文字一样，在指示条覆盖的地方变成选中文字颜色。
+- `theme_gen::color_scale(seed, &theme, dark)` 用一个种子色生成色阶，和 `theme_gen::generate` 用 `Options::seed` 生成 `primary` 的方式相同：每一级取种子色的色相和彩度，配上亮色或暗色模式下该级的亮度，并调整 `l5` 到 `l7` 和 `foreground`，使它们与 `theme` 的背景色达到 4.5:1 对比度。把结果赋给任意色阶（比如 `theme.colors.red`），就能在那里使用自己的颜色。
+- `egui_component_router` 会保留 URL 的片段，也就是 `#` 后面的部分。`Router::hash()` 读取它（已解码，不含 `#`）；`Router::set_hash(Some(slug), HistoryMode::Push)` 在当前路由和查询参数上设置片段，效果和点到某一节的链接一样，传 `None` 则去掉。`Router::set_location(location, mode)` 推入或替换完整的位置，`Location::with_hash` 给位置设置片段。浏览器历史会连同片段一起恢复；在 Web 上，启动时以及用户在地址栏改片段时都会读取它。`navigate` 和 `replace` 会清掉片段，和清掉查询参数一样。
+- `ecml::tag_attributes(tag)` 列出内置 ECML 标签接受的属性（不含 `id`、`visible`、指令和 `Style` 字段），有 `:` 写法的同时列出；不是内置标签时返回 `None`。`ecml::style_fields(tag)` 按 `ecml::style_attributes` 的顺序列出标签的 `Style` 字段属性，并给出每个字段的取值种类（`"length"`、`"u8"`、`"i8"`、`"color"`、`"align"` 或 `"font_weight"`）。编译器用同一份列表检查属性，所以基于它们做的工具和文档会和编译器保持一致。
+
+### 外观变更
+
+以下变更只影响组件的默认外观，应用自己设置的 `Style` 字段或主题 token 仍然优先。整体上，亮色和暗色模式的默认样式都向 shadcn/ui 的 “nova” 风格靠拢：中性灰、细边框、圆角，只有浮层才有柔和的阴影。
+
+- `examples/theme.json` 的主题 token：`corner_radius.lg` 改为 10（原先 12），`xl` 改为 14（原先 16）。`theme_gen::generate` 也按同样比例缩放圆角 token：`lg` 为 `Options::radius` 的 1.25 倍（原先 1.5 倍），`xl` 为 1.75 倍（原先 2 倍），所以圆角设为 8 时生成的主题和 `examples/theme.json` 的圆角相同。按钮 `xs` 到 `lg` 的高度为 24、28、32、36 点（原先 18、24、32、40），图标更小（10、12、14、16 点；原先 10、14、20、26），内边距也更小。自定义主题保留原值；如需一致，复制 `button` 和 `corner_radius` 两段。
+- 按钮和图标按钮的圆角：`xs`、`sm` 用 `corner_radius.md`，`md`、`lg` 用 `lg`，文字改为中等字重。不带颜色时，outline 按钮为背景色填充加 `gray.l2` 边框，ghost 按钮悬停时为 `gray.l1`、按下时为 `gray.l2`，`Surface` 按钮为灰底（`gray.l1`，与 avatar 占位圆的灰色相同）、无边框，悬停时为 `gray.l2`，按下时为 `gray.l3`。不带颜色的 `Surface` badge 也用 `gray.l1` 填充。原先不带颜色的 `Surface` 按钮是 70% 不透明度的深色底配背景色文字。
+- `progress` 高 4 点（原先 6），底槽为 `gray.l1`。`slider` 轨道保持 4 点，颜色改为 `gray.l1`，并和 `progress` 一样铺满整个宽度；圆点为背景色加 1.5 点 primary 色外圈，悬停时有柔和光晕。
+- `segmented_control` 的选项放在 `gray.l0` 底槽上，选中项是会滑动的 primary 色块；见新功能。
+- `text_edit` 和 `select` 的 `xs` 到 `lg` 高度为 24、28、32、36 点，透明填充、`gray.l2` 边框，占位文字为弱化色。`select` 的菜单改为浮层样式：背景色填充、`gray.l1` 细边框、`corner_radius.lg` 和柔和阴影，选项悬停时为 `gray.l0`，勾选标记用文字颜色。
+- `switch` 为 32 × 18 点（`md`；`sm` 24 × 14，`lg` 40 × 22），关闭时为灰色。复选框边框为 `gray.l4`。
+- `card` 为 `gray.l1` 细边框、无阴影，`sm`、`md`、`lg` 的内边距为 12、16、24 点。`dialog` 和 `drawer` 的阴影更大更柔和，内边距 16 点，遮罩更浅；`dialog` 的底部操作区上方多留 8 点，`drawer` 不再有边框。`window` 标题栏为 `gray.l0`，圆角为 `corner_radius.lg`，并带有和 `dialog` 相同的阴影。
+- `tooltip`、`menu_button`、`icon_menu_button` 和 `color_picker` 的菜单与 `select` 使用同一种浮层框。Toast 为 `corner_radius.lg`、细边框、浮层阴影和 16 点图标。
+- `accordion` 标题改为中等字重并加高，`avatar` 为 `gray.l1` 底配 `fg.subtle` 文字，`navigation` 项高 32 点，当前项背景为 `gray.l1`、指针悬停时为 `gray.l2`，其他项悬停时为 `gray.l0`（原先两者都是叠一层 5% 不透明度的前景色），分别与 surface 按钮的底色和悬停色、outline 按钮的悬停色相同，`field` 标签改为中等字重。
+- `calendar` 用前景色表示选中，用 `gray.l1` 表示区间，今天用 `gray.l2` 描边标出。
+- Markdown 表格改为圆角外框（`Style::table_corner_radius`）、灰底表头（`table_header_fill`）及其下方的分隔线，行之间用细线（`table_row_stroke`）分隔，并和 GitHub 一样给每隔一行的正文行加浅色底（`table_stripe_fill`，`bg.subtle`）。线条和底色贯穿整个表格，表格会填满给它的宽度：文字用不完的空间按各列宽度的比例分给各列；比这更宽的表格仍像原来一样横向滚动。原先表格只有文字那么宽。单元格留白由 `table_cell_padding` 控制（默认左右 12 点、上下 8 点）。`table_stroke` 改为 `gray.l2`（原先是 `gray.l3`）。
+- Markdown 的行内代码和正文一样在行内垂直居中，不再贴着行底；只有行内代码的一行与普通文字行等高。原先只放代码的表格单元格更矮，显得比旁边的单元格偏高。
+- 代码（包括 Markdown 行内代码和 `code` 组件）中等宽字体缺少的字符，会回退到 `FontManager` 的字体：先用应用的 `FontFamily::Monospace` 字体（顺序不变），再用默认字体族和回退链的常规字重。原先使用 egui 默认字体时，代码里的中日韩文字会显示为缺字方框。
+- `scroll_area` 的滚动条浮在内容上，不再在旁边占一列，内容可以一直排到右边缘。滚动条宽 6 点，悬停时不变宽，没有轨道，只在指针位于区域内时显示，比如用滚轮或触控板滚动时。嵌套在里面的原生 `egui::ScrollArea` 和多行 `text_edit` 也使用同样的滚动条。
+- `drawer` 和 `dialog` 的内容区，以及 `select` 的菜单，改用本库的 `scroll_area` 滚动，滚动条和其他滚动区域一致；原先用的是 egui 自带的 `ScrollArea`，滚动条取应用的样式。
+- `select` 的高度、内边距、字号、间距和箭头大小改为取主题的 `button` 尺寸，和同尺寸的按钮完全对齐；`lg` 字号为 14 点（原先 15），箭头为 10 到 16 点（原先所有尺寸都是 12）。箭头按 Lucide 的 `chevron-down` 绘制：宽为图标框的一半、高为四分之一，端点圆头，线宽为框的 1/12。
+- Markdown 行内代码改为圆角背景，和 GitHub 一样两侧留出一点空隙：圆角由 `Style::code_corner_radius` 控制（默认 `corner_radius.sm`），留白由 `Style::code_padding` 控制（默认左右 4 点、上下 1 点，`x` 同时也是两侧空出的距离）。换行的代码每行各有一块背景。原先的背景是紧贴文字的直角方块。
+- 加载中按钮的转圈替换所在一侧的图标，所以那一侧有图标的按钮开始加载时宽度不变。原先转圈画在左侧图标之外，按钮会加宽一个转圈的位置。
+
+### 修复
+
+- `switch` 放在半像素位置时（在更高的行里居中就可能这样，比如 ECML 的 `<layout cross_align="center">`），圆点会比轨道中线高半个像素，看上去圆点上方的空隙比下方窄。绘制时轨道会对齐到整像素，圆点不会；现在 switch 先把自己的矩形对齐到整像素，两者用同一个矩形。
+- ECML 中 `cross_align="center"` 或 `"max"` 的横向 `<layout>` 现在会让每个子元素都以最高的那个子元素为准对齐。egui 逐个放置一行里的子元素，每个只按这一行目前的高度对齐，所以排在较高输入框前面的复选框会停在靠上的位置，而不是对齐到输入框的中线或底部。现在单行的行一开始就取上一遍里最高子元素的高度，高度变化时会在显示前重画这一帧。带 `main_wrap`、`height` 或 `max_height` 的行仍按原来的方式放置。
+- 在绘制 toast 的应用里，点击 `field` 的标签现在能让文本输入框获得焦点。`toast::renderer` 判断焦点是否在 toast 内的方式会让 egui 在同一帧交出标签刚给出的焦点；`virtual_list` 判断焦点所在行时也有同样的问题。
+- `segmented_control` 放在从右到左排列的行末（例如页头右侧）时，比旁边的按钮低 3 点；现在与它们对齐。
+- `segmented_control` 整体移动时（比如容器知道尺寸后把它居中、窗口改变大小或横向滚动），指示块会跟着一起移动，只有选中新选项时才滑动。原先它按屏幕坐标做动画，会落在后面，从控件上一帧所在的位置滑过来，途中被挤在轨道开头。
 
 ### ECML 行为变更
 
@@ -39,6 +92,18 @@
 - 没有根元素的文件以前会报错，现在是类型文件：只能写注释、`import type` 行和 `define type Name { ... }` 块，每个块是一组具名的 props，写法和 `define Props` 相同。其他文件用 `import type { Name } from "./types.ecml"`（或 `"<包名>/path.ecml"`）引入这些类型，用 `import type { Tone } from "<包名>"` 引入包的 enum，两者都可以用 `as` 改名，并用 `define Props { ..Name, extra: bool }` 把类型展开到自己的 props 里。类型在定义它的文件里解析，所以展开得到的 prop 用到的 enum，只要文件不写出它的名字就不需要 import。`import type { Alert } from "egui_component"` 引入 Markdown 的提示类型 `markdown::Alert`，它在开启 `ecml` feature 时 derive `ecml::Enum`。`define enum` 会报错并提示改用 Rust enum；在组件文件里写 `define type`、把类型文件当组件 import、用 `import type` 引入组件文件，也都会报错。包不能再命名为 `egui_component`。
 - 开启 `markdown` feature 时，`View` 可以取到它绘制的 Markdown：`View::markdown()` 返回用 `load_markdown` 加载的根文件的文档，取的是最近一次编译的结果，所以会随热重载和 `replace` 更新（`headings()` 可用于目录，`front_matter_value("title")` 可用于页面标题）；ECML 根文件返回 `None`。`View::clicked_link()` 返回上一次 show 中被点击的链接目标（原样），范围包括根文件、映射元素的内容和 `<markdown>` 元素。`View::scroll_to_heading(ctx, slug)` 把根文件滚动到某个标题，与 `markdown::scroll_to_heading` 相同。`Builder::markdown_options(markdown::Options)` 设置这些 Markdown 的行为，以前固定为 `Options::default()`：设为 `open_urls(None)` 时链接不会打开任何东西，由应用根据 `clicked_link` 自行处理，例如指向应用内其他页面的相对链接。
 - `ecml::sources!("folder")` 相当于对文件夹中每个 `.ecml` 和 `.md` 文件调用 `ecml::source!`，适合文档站点中各语言的页面：`sources.get("en/getting-started.md")` 返回该文件的 `Source`，不存在时返回 `None`；`sources.paths()` 列出所有这些文件。native debug 构建在取用时从文件夹读取，保存后热重载；release 和 Web 构建会嵌入每个这样的文件，以及它 import 或用 `file=` 展示的文件，每个文件只嵌入一次。
+- `<badge>` 原先是未知标签，现在是元素，对应 Rust 的 `badge` 组件：文字内容是标签文字；`variant`（`solid`、`surface`、`outline`，默认 `solid`）；`color`，一个色阶；`:icon_left` 和 `:icon_right`，与 button 相同；`loading`；`spinner_side`（`start`、`end`）；`aria_label`，只有图标时必填；`@click`，与 `<avatar>` 一样让徽章变成 Tab 能到达的按钮，点击时执行处理函数；以及 Style 字段 `height`、`padding_x`、`text_size`、`icon_size`、`gap`、`corner_radius` 和 `palette.*`（`fill`、`text_color`、`stroke`）。
+- `<button>` 接受 `spinner_side`（`start` 或 `end`），原先是未知属性，对应 `button::Options::spinner_side`。不写时转圈仍在开头。
+- `<segmented_control>` 里的 `<choice>` 接受 `:icon`（用 `.bind` 注册的图标，或 `cond ? a : b`）和 `aria_label`，两者原先都是未知属性。图标画在文字前面。有图标但没有文字的选项只显示图标，是一个正方形，必须写 `aria_label` 供读屏器朗读；某一帧图标为 `none` 时，它把这个标签当作文字显示。有文字的选项不接受 `aria_label`，`<select>` 里的 `<choice>` 两者都不接受。
+- `<segmented_control>` 接受 `color`（指示块的色阶，如 `$theme.colors.red`，默认 primary）和 `animation`（指示块滑动的方式：`smooth`、`snappy`（默认）、`bouncy` 或 `none`）。两者原先都是未知属性，也都可以加冒号写表达式。
+- `<tooltip>` 原先是未知标签，现在是元素：`<tooltip text="Delete"><icon_button ... /></tooltip>` 绘制它包裹的那一个元素，元素被悬停或获得键盘焦点时用 Rust `tooltip` 组件显示 `text`。任何元素都能包裹，不只是按钮；被包裹的元素保留自己的 id、事件和读屏名称。`text` 支持插值，`:text` 可以是 `none` 或值为 `None` 的 binding，表示没有提示。它取代了 `tooltip` 属性（见“不兼容变更”）。
+- `<navigation>` 和 `<nav_item>` 原先是未知标签，现在是元素，对应 Rust 的 `navigation` 组件：`<navigation e-model="page" aria_label="Docs">` 是一个 `navigation::group`，名称是必填的 `aria_label`；里面每个 `<nav_item value="intro">Introduction</nav_item>` 是一行 `navigation::render`，value 等于 `String` model 的那一项是当前项，点击其他项会写入它的 value。`current_kind`（`page`、`location`、`step`）映射到 `Options::current_kind`。导航项遵循 `<choice>` 的规则（`:value`、`e-for`、`e-if`、`<template>` 分组、重复值检查），并且必须有文字。Style 字段是 `height`、`padding`、`radius`、`selected_background`、`hover_background`、`selected_hover_background` 和 `selected_color`，`text.size`、`text.font_weight`、`text.color` 和 `text.font_family` 设置导航项文字。
+- `font_weight` 成为 `<button>` 和 `<badge>` 的样式字段，因此 `<segmented_control>` 也有 `selected.font_weight` 和 `unselected.font_weight`。取值和 `<text>` 的 `font_weight` 一样，如 `medium`、`bold`，原先是未知属性。
+
+### 仓库变更
+
+- Gallery 已重写：页面是 `examples/gallery/content/{en,zh,ja}/` 下带可运行 demo 的 Markdown，原生和 Web 用同一个应用，包含 Docs、Components、ECML 和 Theme Generator。旧版 Gallery 已删除，新版接替它放在 `examples/gallery`，工作区包名为 `egui-component-gallery`。`cargo run --example gallery` 不再可用，改用 `cargo run -p egui-component-gallery`；在仓库根目录运行 `trunk serve` 不变。crate 不再打包 Gallery 源码。
+- Gallery 仍在推送 `main` 上的 tag 时部署到 GitHub Pages，站点现在还会附带每个页面的 Markdown 和列出它们的 `llms.txt`。
 
 ## 0.4.0
 

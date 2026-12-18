@@ -1,0 +1,17 @@
+<layout item_spacing.y="12.0">
+    <!-- The model takes the value of the chosen choice; labels support interpolation. -->
+    <segmented_control e-model="filter">
+        <choice value="all">All {{ total }}</choice>
+        <choice value="active">Active {{ remaining }}</choice>
+        <choice value="completed">Completed {{ done }}</choice>
+    </segmented_control>
+    <text size="sm" color="$theme.colors.fg.subtle">filter = {{ filter }}</text>
+    <!-- :icon shows an icon before the text. A choice with an icon and no text shows
+         the icon alone and is named by aria_label. The kinds mix in one group. -->
+    <segmented_control e-model="filter" color="$theme.colors.green" animation="bouncy"
+                       :disabled="!enabled">
+        <choice value="all" :icon="list_checks">All</choice>
+        <choice value="active" :icon="circle" aria_label="Active" />
+        <choice value="completed" :icon="circle_check" aria_label="Completed" />
+    </segmented_control>
+</layout>

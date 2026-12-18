@@ -1,0 +1,24 @@
+<layout item_spacing.y="12.0">
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <badge>Solid</badge>
+        <badge variant="surface">Surface</badge>
+        <badge variant="outline">Outline</badge>
+    </layout>
+    <!-- color takes a color scale; the text supports interpolation. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <badge color="$theme.colors.green" :icon_left="circle_check">Done</badge>
+        <badge variant="surface" color="$theme.colors.red">{{ count }} errors</badge>
+        <badge variant="outline" color="$theme.colors.orange" :icon_right="list_checks">Review</badge>
+    </layout>
+    <!-- An icon-only badge needs aria_label. loading shows a spinner on spinner_side. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <badge variant="surface" :icon_left="heart" aria_label="Favorite" />
+        <badge variant="outline" :loading="enabled">Syncing</badge>
+        <badge variant="outline" :loading="enabled" spinner_side="end">Uploading</badge>
+        <badge variant="surface" font_weight="regular" corner_radius="4">Custom style</badge>
+    </layout>
+    <!-- @click makes a badge a button that Tab reaches. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <badge variant="outline" @click="increment">Clicked {{ count }} times</badge>
+    </layout>
+</layout>

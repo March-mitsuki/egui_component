@@ -33,10 +33,10 @@ pub struct Style {
     pub max_rows: Option<usize>,
 }
 
-pub const TEXT_EDIT_HEIGHT_XS: f32 = 18.0;
-pub const TEXT_EDIT_HEIGHT_SM: f32 = 24.0;
+pub const TEXT_EDIT_HEIGHT_XS: f32 = 24.0;
+pub const TEXT_EDIT_HEIGHT_SM: f32 = 28.0;
 pub const TEXT_EDIT_HEIGHT_MD: f32 = 32.0;
-pub const TEXT_EDIT_HEIGHT_LG: f32 = 40.0;
+pub const TEXT_EDIT_HEIGHT_LG: f32 = 36.0;
 
 impl Style {
     pub fn new(
@@ -49,26 +49,26 @@ impl Style {
             TextEditSize::Xs => (
                 TEXT_EDIT_HEIGHT_XS,
                 8.0,
-                10.0,
-                CornerRadius::same(theme.corner_radius.xs as u8),
+                12.0,
+                CornerRadius::same(theme.corner_radius.md as u8),
             ),
             TextEditSize::Sm => (
                 TEXT_EDIT_HEIGHT_SM,
                 10.0,
-                12.0,
-                CornerRadius::same(theme.corner_radius.xs as u8),
+                13.0,
+                CornerRadius::same(theme.corner_radius.md as u8),
             ),
             TextEditSize::Md => (
                 TEXT_EDIT_HEIGHT_MD,
-                12.0,
+                10.0,
                 14.0,
-                CornerRadius::same(theme.corner_radius.md as u8),
+                CornerRadius::same(theme.corner_radius.lg as u8),
             ),
             TextEditSize::Lg => (
                 TEXT_EDIT_HEIGHT_LG,
-                16.0,
-                16.0,
-                CornerRadius::same(theme.corner_radius.md as u8),
+                12.0,
+                15.0,
+                CornerRadius::same(theme.corner_radius.lg as u8),
             ),
         };
 
@@ -307,7 +307,7 @@ impl Style {
     }
 }
 
-/// Behavior and content of [`render`] and [`render_multiline`], separate from visual
+/// Behavior and content of [`render`], separate from visual
 /// styling.
 #[derive(Clone, Copy, Debug)]
 pub struct Options<'a> {
@@ -329,6 +329,10 @@ pub struct Options<'a> {
     /// leaves the name to a [`field`](super::field) label, if any. The placeholder is
     /// not a name: it disappears once there is text.
     pub aria_label: Option<&'a str>,
+    /// `Some(rows)` makes a multiline input, like a textarea: it shows at least `rows`
+    /// rows and grows with its text up to [`Style::max_rows`], then scrolls inside its
+    /// frame. `None` (default) is a single-line input.
+    pub multiline: Option<usize>,
 }
 impl Default for Options<'_> {
     fn default() -> Self {
@@ -340,6 +344,7 @@ impl Default for Options<'_> {
             is_invalid: false,
             password_toggle_aria_label: "Show password",
             aria_label: None,
+            multiline: None,
         }
     }
 }
@@ -381,6 +386,12 @@ impl<'a> Options<'a> {
         self.aria_label = Some(label);
         self
     }
+
+    /// Make a multiline input showing at least `rows` rows.
+    pub fn multiline(mut self, rows: usize) -> Self {
+        self.multiline = Some(rows);
+        self
+    }
 }
 
 /// Gives the editor `options.aria_label` as its accessible name, and marks it
@@ -401,12 +412,18 @@ fn set_accessibility(ui: &Ui, response: &egui::Response, options: &Options<'_>) 
     });
 }
 
+/// A text input, single-line by default or multiline with [`Options::multiline`].
+/// Styles stay local to this editor. Uses egui's text editing engine for selection,
+/// clipboard, undo, and IME.
 pub fn render(
     ui: &mut Ui,
     text: &mut String,
     style: Style,
     options: Options<'_>,
 ) -> egui::Response {
+    if let Some(rows) = options.multiline {
+        return render_multiline(ui, text, rows, style, options);
+    }
     ui.add_enabled_ui(!options.disabled, |ui| {
         render_singleline(ui, text, style, options)
     })
@@ -613,15 +630,17 @@ pub fn match_text_edit_palette(
     );
     let invalid_stroke = Stroke::new(1.0_f32, theme.colors.red.normal());
 
+    let border = super::utils::control_border(theme);
+    let placeholder_color = super::utils::muted_text(theme);
     match variant {
         TextEditVariant::Subtle => {
             // 有底色填充，无边框，focus 时出现 focus ring
             InputPalette {
-                normal_bg: theme.colors.fg.base.gamma_multiply(0.06),
-                hover_bg: theme.colors.fg.base.gamma_multiply(0.1),
-                focus_bg: theme.colors.fg.base.gamma_multiply(0.06),
+                normal_bg: theme.colors.gray.l0,
+                hover_bg: theme.colors.gray.l1,
+                focus_bg: theme.colors.gray.l0,
                 text_color: theme.colors.fg.base,
-                placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
+                placeholder_color,
                 border_stroke: Stroke::new(1.0_f32, Color32::TRANSPARENT),
                 hover_stroke: Stroke::new(1.0_f32, Color32::TRANSPARENT),
                 focus_stroke,
@@ -629,15 +648,15 @@ pub fn match_text_edit_palette(
             }
         }
         TextEditVariant::Outline => {
-            // 透明背景，有边框，focus 时边框变为 focus color
+            // 页面底色，安静的边框，focus 时边框变为 focus color
             InputPalette {
                 normal_bg: Color32::TRANSPARENT,
                 hover_bg: Color32::TRANSPARENT,
                 focus_bg: Color32::TRANSPARENT,
                 text_color: theme.colors.fg.base,
-                placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
-                border_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.25)),
-                hover_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.4)),
+                placeholder_color,
+                border_stroke: Stroke::new(1.0_f32, border),
+                hover_stroke: Stroke::new(1.0_f32, theme.colors.gray.l3),
                 focus_stroke,
                 invalid_stroke,
             }
@@ -649,9 +668,9 @@ pub fn match_text_edit_palette(
                 hover_bg: Color32::TRANSPARENT,
                 focus_bg: Color32::TRANSPARENT,
                 text_color: theme.colors.fg.base,
-                placeholder_color: theme.colors.fg.base.gamma_multiply(0.35),
-                border_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.25)),
-                hover_stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.4)),
+                placeholder_color,
+                border_stroke: Stroke::new(1.0_f32, border),
+                hover_stroke: Stroke::new(1.0_f32, theme.colors.gray.l3),
                 focus_stroke,
                 invalid_stroke,
             }
@@ -659,13 +678,10 @@ pub fn match_text_edit_palette(
     }
 }
 
-/// A multiline version of the standard input. Styles stay local to this editor.
-/// Uses egui's text editing engine for selection, clipboard, undo, and IME.
-///
-/// Shows at least `rows` rows and grows with its text up to
-/// [`Style::max_rows`], then scrolls inside its frame, which keeps the border
-/// and focus ring in place.
-pub fn render_multiline(
+/// The multiline input: shows at least `rows` rows and grows with its text up to
+/// [`Style::max_rows`], then scrolls inside its frame, which keeps the border and focus
+/// ring in place.
+fn render_multiline(
     ui: &mut Ui,
     text: &mut String,
     rows: usize,

@@ -25,22 +25,22 @@ impl Style {
             ButtonSize::Xs => (
                 theme.button.xs.size,
                 theme.button.xs.icon_size,
-                CornerRadius::same(theme.corner_radius.xs as u8),
+                CornerRadius::same(theme.corner_radius.md as u8),
             ),
             ButtonSize::Sm => (
                 theme.button.sm.size,
                 theme.button.sm.icon_size,
-                CornerRadius::same(theme.corner_radius.sm as u8),
+                CornerRadius::same(theme.corner_radius.md as u8),
             ),
             ButtonSize::Md => (
                 theme.button.md.size,
                 theme.button.md.icon_size,
-                CornerRadius::same(theme.corner_radius.sm as u8),
+                CornerRadius::same(theme.corner_radius.lg as u8),
             ),
             ButtonSize::Lg => (
                 theme.button.lg.size,
                 theme.button.lg.icon_size,
-                CornerRadius::same(theme.corner_radius.md as u8),
+                CornerRadius::same(theme.corner_radius.lg as u8),
             ),
         };
         let palette = match_button_palette(theme, color, variant);

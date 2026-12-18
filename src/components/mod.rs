@@ -1,12 +1,14 @@
 #[cfg(test)]
 mod a11y_tests;
 mod activation;
-mod focus;
+mod content;
+pub(crate) mod focus;
 mod menu_nav;
 mod modal_focus;
 
 pub mod accordion;
 pub mod avatar;
+pub mod badge;
 pub mod button;
 pub mod card;
 pub mod checkbox;
@@ -36,6 +38,8 @@ pub mod tooltip;
 pub mod utils;
 pub mod virtual_list;
 pub mod window;
+
+pub use content::Side;
 
 #[cfg(feature = "calendar")]
 pub mod calendar;

@@ -38,20 +38,27 @@ pub struct Style {
     pub radius: u8,
     pub text: text::Style,
     pub selected_background: Color32,
+    /// The background of an item that is not the current one, under the pointer.
     pub hover_background: Color32,
+    /// The background of the current item under the pointer.
+    pub selected_hover_background: Color32,
     pub selected_color: Color32,
 }
 impl Style {
     pub fn new(theme: &Theme) -> Self {
         Self {
             focus_ring: theme.focus_ring,
-            height: 34.0,
-            padding: 12.0,
-            radius: 6,
-            text: text::Style::new(theme).size(14.0),
-            selected_background: theme.colors.primary.l0,
-            hover_background: theme.colors.fg.base.gamma_multiply(0.07),
-            selected_color: theme.colors.primary.l6,
+            height: 32.0,
+            padding: 10.0,
+            radius: theme.corner_radius.md as u8,
+            text: text::Style::new(theme).size(theme.text_size.md),
+            // Neutral, like shadcn/ui's sidebar: a muted fill marks the current item.
+            // The same grays as buttons: an outline button's hover, a surface button's
+            // fill and a surface button's hover.
+            selected_background: theme.colors.gray.l1,
+            hover_background: theme.colors.gray.l0,
+            selected_hover_background: theme.colors.gray.l2,
+            selected_color: theme.colors.fg.base,
         }
     }
 }
@@ -98,19 +105,16 @@ pub fn render(ui: &mut Ui, label: &str, current: bool, style: Style, options: Op
         ui.is_enabled() && (response.hovered() || response.has_focus()),
         0.16,
     );
-    if current {
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::same(style.radius),
-            style.selected_background,
-        );
-    }
-    if hover > 0.0 {
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::same(style.radius),
-            style.hover_background.gamma_multiply(hover),
-        );
+    let background = if current {
+        style
+            .selected_background
+            .lerp_to_gamma(style.selected_hover_background, hover)
+    } else {
+        style.hover_background.gamma_multiply(hover)
+    };
+    if background.a() > 0 {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(style.radius), background);
     }
     let mut text_style = style.text;
     if current {
@@ -137,4 +141,52 @@ pub fn render(ui: &mut Ui, label: &str, current: bool, style: Style, options: Op
         style.focus_ring,
     );
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::UiTheme;
+    use egui::{Event, RawInput, Shape, pos2};
+
+    /// The fill an item settles on, with or without the pointer over it.
+    fn fill(current: bool, hovered: bool) -> Option<Color32> {
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light;
+        let ctx = egui::Context::default();
+        let mut fill = None;
+        for frame in 0..30 {
+            let mut input = RawInput {
+                time: Some(frame as f64 * 0.05),
+                ..Default::default()
+            };
+            if hovered {
+                input.events.push(Event::PointerMoved(pos2(20.0, 16.0)));
+            }
+            let mut output = ctx.run_ui(input, |ui| {
+                render(ui, "Item", current, Style::new(&theme), Options::default());
+            });
+            output.textures_delta.clear();
+            fill = output.shapes.iter().find_map(|s| match &s.shape {
+                Shape::Rect(r) if r.fill.a() > 0 => Some(r.fill),
+                _ => None,
+            });
+        }
+        fill
+    }
+
+    /// The same grays as buttons: an outline button's hover on a plain item, a surface
+    /// button's fill on the current one, and a surface button's hover on that.
+    #[test]
+    fn items_use_the_button_grays() {
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light;
+        let gray = theme.colors.gray;
+        assert_eq!(fill(false, false), None);
+        assert_eq!(fill(false, true), Some(gray.l0));
+        assert_eq!(fill(true, false), Some(gray.l1));
+        assert_eq!(fill(true, true), Some(gray.l2));
+    }
 }

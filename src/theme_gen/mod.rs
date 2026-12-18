@@ -101,8 +101,8 @@ pub fn generate(base: &UiTheme, options: Options) -> UiTheme {
             xs: r * 0.5,
             sm: r * 0.75,
             md: r,
-            lg: r * 1.5,
-            xl: r * 2.0,
+            lg: r * 1.25,
+            xl: r * 1.75,
         };
         let color = if dark {
             options.focus_ring_color_dark
@@ -112,6 +112,25 @@ pub fn generate(base: &UiTheme, options: Options) -> UiTheme {
         apply_focus_ring(theme, color, options.focus_ring_width);
     }
     result
+}
+
+/// A color scale made from `seed`, as [`generate`] makes `primary` from
+/// [`Options::seed`]: `l0` to `l9` keep the seed's hue and chroma (at most 0.24 in
+/// OKLCH) at the lightness of each step in light or `dark` mode, then the solid steps
+/// `l5` to `l7` move together until `l6` has 4.5:1 contrast with each of `theme`'s
+/// backgrounds and `foreground`, black or white, has 4.5:1 with all three. Use it to
+/// replace one of `theme`'s other scales, such as `red` or `gray`, with a color of
+/// your own.
+pub fn color_scale(seed: Color32, theme: &Theme, dark: bool) -> Color {
+    let (_, chroma, hue) = to_oklch(seed);
+    let mut color = scale(hue, chroma.clamp(0.0, 0.24), dark);
+    let backgrounds = [
+        theme.colors.bg.base,
+        theme.colors.bg.subtle,
+        theme.colors.bg.accent,
+    ];
+    correct_roles(&mut color, &backgrounds, dark);
+    color
 }
 
 /// Set `theme.focus_ring`, deriving the color with [`auto_focus_color`] when
@@ -517,6 +536,47 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn color_scale_makes_a_scale_as_generate_makes_primary() {
+        let base = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json")).unwrap();
+        for seed in [
+            Color32::from_rgb(0x24, 0x84, 0x5c),
+            Color32::from_rgb(0xff, 0xee, 0x00),
+            Color32::from_rgb(0x10, 0x10, 0x10),
+        ] {
+            let theme = generate(
+                &base,
+                Options {
+                    seed,
+                    ..Default::default()
+                },
+            );
+            let light = color_scale(seed, &theme.light, false);
+            let dark = color_scale(seed, &theme.dark, true);
+            let steps = |c: Color| {
+                [
+                    c.foreground,
+                    c.l0,
+                    c.l1,
+                    c.l2,
+                    c.l3,
+                    c.l4,
+                    c.l5,
+                    c.l6,
+                    c.l7,
+                    c.l8,
+                    c.l9,
+                ]
+            };
+            assert_eq!(steps(light), steps(theme.light.colors.primary));
+            assert_eq!(steps(dark), steps(theme.dark.colors.primary));
+            for (scale, t) in [(light, &theme.light), (dark, &theme.dark)] {
+                assert!(contrast_ratio(scale.l6, t.colors.bg.base) >= 4.5);
+                assert!(contrast_ratio(scale.foreground, scale.l6) >= 4.5);
+            }
+        }
+    }
+
     #[test]
     fn focus_ring_options_override_the_derived_color() {
         let base = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json")).unwrap();

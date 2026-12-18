@@ -5,6 +5,22 @@ use egui::{CornerRadius, Event, Id, Response, Stroke, StrokeKind, Ui};
 /// Width of the contrasting line between the ring and the control's fill.
 const SEPARATOR: f32 = 1.0;
 
+/// The response of the widget with keyboard focus, as it stands this pass.
+///
+/// `Context::read_response` treats the read like the widget's own interaction: after a
+/// click elsewhere it surrenders the widget's focus. A widget focused from elsewhere
+/// this frame, such as a text input by its field label, would lose focus to the read;
+/// this gives it back. A widget that was really clicked away from surrenders focus
+/// itself when it is drawn.
+pub(crate) fn focused_response(ctx: &egui::Context) -> Option<Response> {
+    let id = ctx.memory(|m| m.focused())?;
+    let response = ctx.read_response(id);
+    if !ctx.memory(|m| m.has_focus(id)) {
+        ctx.memory_mut(|m| m.request_focus(id));
+    }
+    response
+}
+
 pub(super) fn focused(response: &Response) -> bool {
     response.enabled() && response.sense.is_focusable() && response.has_focus()
 }

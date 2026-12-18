@@ -19,7 +19,8 @@ pub use runtime::{
     BindingValue, Builder, Enum, EnumInfo, Error, RowBuilder, Value, ValueKind, View,
 };
 pub use source::{Source, Sources};
-pub use style::style_attributes;
+pub use style::{style_attributes, style_fields};
+pub use template::tag_attributes;
 pub use widget::{Cx, HandlerProp, RowCx, RowWidgetBuilder, Widget, WidgetBuilder};
 
 /// The enums egui_component registers itself, which templates import with

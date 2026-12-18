@@ -3,7 +3,7 @@
 //! Space toggles a focused switch; Enter does not, matching checkbox, so Enter
 //! stays free for form submission.
 use super::focus;
-use egui::{Color32, CornerRadius, Response, Sense, Stroke, StrokeKind, Ui};
+use egui::{Color32, CornerRadius, Response, Sense, Stroke, StrokeKind, Ui, emath::GuiRounding};
 
 use crate::theme::{Color, Theme};
 
@@ -20,10 +20,10 @@ pub struct Style {
 impl Style {
     pub fn new(theme: &Theme) -> Self {
         Self {
-            height: 20.0,
-            width: 36.0,
+            height: 18.0,
+            width: 32.0,
             on_bg: theme.colors.primary.l6,
-            off_bg: theme.colors.gray.l3,
+            off_bg: super::utils::control_border(theme),
             knob_color: theme.colors.primary.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -31,10 +31,10 @@ impl Style {
 
     pub fn new_sm(theme: &Theme) -> Self {
         Self {
-            height: 16.0,
-            width: 28.0,
+            height: 14.0,
+            width: 24.0,
             on_bg: theme.colors.primary.l6,
-            off_bg: theme.colors.gray.l3,
+            off_bg: super::utils::control_border(theme),
             knob_color: theme.colors.primary.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -46,10 +46,10 @@ impl Style {
 
     pub fn new_lg(theme: &Theme) -> Self {
         Self {
-            height: 24.0,
-            width: 44.0,
+            height: 22.0,
+            width: 40.0,
             on_bg: theme.colors.primary.l6,
-            off_bg: theme.colors.gray.l3,
+            off_bg: super::utils::control_border(theme),
             knob_color: theme.colors.primary.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -57,10 +57,10 @@ impl Style {
 
     pub fn new_sm_color(theme: &Theme, color: Color) -> Self {
         Self {
-            height: 16.0,
-            width: 28.0,
+            height: 14.0,
+            width: 24.0,
             on_bg: color.l6,
-            off_bg: theme.colors.gray.l3,
+            off_bg: super::utils::control_border(theme),
             knob_color: color.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -68,10 +68,10 @@ impl Style {
 
     pub fn new_md_color(theme: &Theme, color: Color) -> Self {
         Self {
-            height: 20.0,
-            width: 36.0,
+            height: 18.0,
+            width: 32.0,
             on_bg: color.l6,
-            off_bg: theme.colors.gray.l3,
+            off_bg: super::utils::control_border(theme),
             knob_color: color.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -79,10 +79,10 @@ impl Style {
 
     pub fn new_lg_color(theme: &Theme, color: Color) -> Self {
         Self {
-            height: 24.0,
-            width: 44.0,
+            height: 22.0,
+            width: 40.0,
             on_bg: color.l6,
-            off_bg: theme.colors.gray.l3,
+            off_bg: super::utils::control_border(theme),
             knob_color: color.foreground,
             focus_ring: theme.focus_ring,
         }
@@ -134,6 +134,10 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style, options: Options<'_>) ->
         Sense::click()
     };
     let (rect, mut response) = ui.allocate_exact_size(size, sense);
+    // The painter rounds the track to whole pixels but not the knob, so a switch placed
+    // half a pixel down, as one centered in a taller row can be, drew its knob off the
+    // track's center. Round here so both use the same rect.
+    let rect = rect.round_to_pixels(ui.pixels_per_point());
 
     if super::activation::toggle_requested(ui, &response) && !options.disabled {
         *on = !*on;
@@ -176,7 +180,7 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style, options: Options<'_>) ->
     );
 
     // Draw knob
-    let margin = 2.0;
+    let margin = 1.5;
     let r = (style.height - 2.0 * margin) / 2.0;
     let x_start = rect.left() + margin + r;
     let x_end = rect.right() - margin - r;
@@ -193,7 +197,7 @@ pub fn render(ui: &mut Ui, on: &mut bool, style: Style, options: Options<'_>) ->
     if !options.disabled {
         let shadow_center = knob_center + egui::vec2(0.0, 1.0);
         ui.painter()
-            .circle_filled(shadow_center, r, Color32::from_black_alpha(35));
+            .circle_filled(shadow_center, r, Color32::from_black_alpha(24));
     }
 
     ui.painter().circle_filled(knob_center, r, knob_color);
@@ -234,6 +238,32 @@ mod tests {
         .textures_delta
         .clear();
         out.unwrap()
+    }
+
+    /// Placed half a pixel down, the knob stays on the center of the track the painter
+    /// draws, which is rounded to whole pixels.
+    #[test]
+    fn the_knob_is_centered_on_the_track_at_half_a_pixel() {
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+            .unwrap()
+            .light;
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            ui.add_space(10.5 - ui.spacing().item_spacing.y);
+            render(ui, &mut false, Style::new(&theme), Options::default());
+        });
+        output.textures_delta.clear();
+        let mut track = None;
+        let mut knob = None;
+        for shape in &output.shapes {
+            match &shape.shape {
+                egui::Shape::Rect(r) => track = Some(r.rect.round_to_pixels(1.0)),
+                egui::Shape::Circle(c) => knob = Some(c.center),
+                _ => {}
+            }
+        }
+        let (track, knob) = (track.unwrap(), knob.unwrap());
+        assert_eq!(knob.y, track.center().y, "{track:?} {knob:?}");
     }
 
     #[test]

@@ -12,11 +12,12 @@ pub struct Style {
 }
 impl Style {
     pub fn new(theme: &Theme) -> Self {
-        let card_frame = super::utils::CardFrame::new(theme, crate::theme::CardSize::Lg);
+        // A card with a soft shadow over a light scrim, like shadcn/ui's dialog.
+        let card_frame = super::utils::CardFrame::new(theme, crate::theme::CardSize::Md);
         Self {
             size: (400.0, 0.0),
-            frame: card_frame.frame,
-            backdrop_color: egui::Color32::from_black_alpha(100),
+            frame: card_frame.frame.shadow(super::utils::dialog_shadow()),
+            backdrop_color: egui::Color32::from_black_alpha(48),
         }
     }
 
@@ -179,19 +180,29 @@ fn render_slots(ui: &mut Ui, id: egui::Id, slots: Slots<'_>, max_height: f32, fi
         let spacing = ui.spacing().item_spacing.y;
         let used = ui.cursor().top() - top;
         let footer = if slots.footer.is_some() {
-            footer_height + spacing
+            FOOTER_GAP + footer_height + spacing
         } else {
             0.0
         };
         let height = (max_height - used - footer).max(0.0);
-        egui::ScrollArea::vertical()
-            .id_salt("body")
-            .auto_shrink([!fixed_width, !fixed_height])
-            .max_height(height)
-            .min_scrolled_height(if fixed_height { height } else { 0.0 })
-            .show(ui, body);
+        // This crate's scroll area, so the scrollbar matches the other components.
+        super::scroll_area::render(
+            ui,
+            "body",
+            super::scroll_area::ScrollAxes::Vertical,
+            body,
+            super::scroll_area::Style {
+                outer_frame: egui::Frame::NONE,
+                inner_frame: egui::Frame::NONE,
+                max_height: Some(height),
+                min_height: Some(if fixed_height { height } else { 0.0 }),
+                auto_shrink: [!fixed_width, !fixed_height],
+            },
+            Default::default(),
+        );
     }
     if let Some(footer) = slots.footer {
+        ui.add_space(FOOTER_GAP);
         let measured = ui
             .scope_builder(egui::UiBuilder::new().id_salt("footer"), footer)
             .response
@@ -203,6 +214,9 @@ fn render_slots(ui: &mut Ui, id: egui::Id, slots: Slots<'_>, max_height: f32, fi
         }
     }
 }
+
+/// Extra room between the body and the footer's actions, as under the header.
+const FOOTER_GAP: f32 = 8.0;
 
 #[cfg(test)]
 mod tests {

@@ -15,8 +15,9 @@ impl Style {
         Self {
             // Capped by the available width when drawn, so the default fills the row.
             width: f32::INFINITY,
-            height: 6.0,
-            track_color: theme.colors.gray.l2,
+            // As thin as a slider's track, so the two line up.
+            height: 4.0,
+            track_color: theme.colors.gray.l1,
             fill_color: theme.colors.primary.l6,
         }
     }

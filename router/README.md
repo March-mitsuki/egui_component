@@ -12,7 +12,8 @@ Native navigation uses in-memory history. Web reads `location.pathname` and uses
 `pushState` / `replaceState`, with `popstate` handling browser back/forward.
 Pathnames match routes; search params are stored separately in `Location`.
 Hash routing is not supported. Route output must be an encoded same-origin absolute
-pathname without a query or fragment. Browser fragments are ignored.
+pathname without a query or fragment. The fragment is kept in `Location::hash`, for
+links to a section such as `/components/button#sizes`.
 
 The Web initial route argument is ignored. Unknown paths are handled by your route
 type (the example displays a 404 page while preserving the requested URL).
@@ -60,7 +61,13 @@ assert_eq!(search.get_all("tag").collect::<Vec<_>>(), ["a", "b"]);
 - `replace_with_search(route, search)` replaces the complete current entry.
 - `search_params()` returns a copy. Modify it and call
   `set_search_params(search, HistoryMode::Push)` or `HistoryMode::Replace`.
-- `navigate(route)` and `replace(route)` clear previous search params.
+- `navigate(route)` and `replace(route)` clear previous search params and the
+  fragment.
+- `hash()` returns the fragment, decoded and without `#`. `set_hash(Some(slug), mode)`
+  sets it on the current route and search; `None` removes it. The application
+  scrolls to the section; the router only keeps the URL.
+- `set_location(location, mode)` pushes or replaces route, search and fragment
+  together.
 - `Router::with_location(location, callback)` supplies initial native params;
   Web initialization always reads pathname and search from the browser.
 

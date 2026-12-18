@@ -208,17 +208,32 @@ impl<'r> Compiler<'r> {
             e.text = escape_interpolation(&e.text);
         }
         match self.choices {
-            Some(owner) if !matches!(e.tag.as_str(), "choice" | "template") => {
+            Some(owner) if e.tag != "template" && e.tag != super::containers::item_tag(owner) => {
+                let item = super::containers::item_tag(owner);
                 return Err(self.error(
                     &e,
                     "",
                     format!(
-                        "<{owner}> holds only <choice> and <template> elements holding choices, not <{}>",
+                        "<{owner}> holds only <{item}> and <template> elements holding them, not <{}>",
                         e.tag
                     ),
                 ));
             }
-            Some(_) => {
+            Some(owner) => {
+                if owner == "select"
+                    && e.tag == "choice"
+                    && let Some(attr) = ["icon", ":icon", "aria_label", ":aria_label"]
+                        .into_iter()
+                        .find(|a| e.attrs.contains_key(*a))
+                {
+                    return Err(self.error(
+                        &e,
+                        attr,
+                        format!(
+                            "<choice> in <select> takes no {attr}; select's choices show text only"
+                        ),
+                    ));
+                }
                 if let Some(attr) = ["id", "visible", ":visible"]
                     .into_iter()
                     .find(|a| e.attrs.contains_key(*a))
@@ -229,6 +244,9 @@ impl<'r> Compiler<'r> {
                         format!("<{}> among choices takes no {attr}", e.tag),
                     ));
                 }
+            }
+            None if e.tag == "nav_item" => {
+                return Err(self.error(&e, "", "<nav_item> belongs in <navigation>"));
             }
             None if e.tag == "choice" => {
                 return Err(self.error(
@@ -255,76 +273,17 @@ impl<'r> Compiler<'r> {
                 format!("{name} names a slot to fill, so it belongs on a <template> directly inside a component's tag"),
             ));
         }
-        let allowed: &[&str] = match e.tag.as_str() {
+        if e.tag == "markdown" && !cfg!(feature = "markdown") {
+            return Err(self.error(&e, "", "<markdown> needs egui_component's markdown feature"));
+        }
+        let allowed: &[&str] = if e.tag.starts_with("x-") {
             // Widgets check their own attributes, which depend on their declaration.
-            tag if tag.starts_with("x-") => &[],
-            // Only id and directives, which are handled before reaching here.
-            "template" => &[],
-            "layout" => &["main_dir", "main_wrap", ":main_wrap", "main_align", "main_justify", ":main_justify", "cross_align", "cross_justify", ":cross_justify", "width", ":width", "min_width", ":min_width", "max_width", ":max_width", "height", ":height", "min_height", ":min_height", "max_height", ":max_height", "take_available_width", ":take_available_width", "take_available_height", ":take_available_height", "item_spacing.x", ":item_spacing.x", "item_spacing.y", ":item_spacing.y", "disabled", ":disabled", "opacity", ":opacity"],
-            // All attributes are Style fields.
-            "frame" => &[],
-            "card" => &["size", ":size"],
-            "scroll_area" => &[
-                "with_frame", "scroll_axes", "max_height", ":max_height", "min_height", ":min_height",
-                "auto_shrink", ":auto_shrink", "auto_shrink.x", ":auto_shrink.x", "auto_shrink.y", ":auto_shrink.y",
-                "stick_to_bottom", ":stick_to_bottom",
-            ],
-            "virtual_list" => &["overscan", ":overscan", "estimated_height", ":estimated_height", "anchor", ":anchor"],
-            "separator" => &["ratio", ":ratio"],
-            "text" => &["size", ":size", "font_weight", ":font_weight", "color", ":color", "underline", ":underline", "strikethrough", ":strikethrough", "truncate", ":truncate", "font_family", ":font_family", "selectable", ":selectable", "@click", "@double_click"],
-            "button" => &["size", ":size", "variant", ":variant", "color", ":color", "icon_left", ":icon_left", "icon_right", ":icon_right", "width", ":width", "disabled", ":disabled", "loading", ":loading", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
-            "icon_button" => &["icon", ":icon", "size", ":size", "variant", ":variant", "color", ":color", "aria_label", ":aria_label", "tooltip", ":tooltip", "@click"],
-            "icon" => &["icon", ":icon", "box_size", ":box_size", "icon_size", ":icon_size", "color", ":color", "aria_label", ":aria_label"],
-            "link" => &["href", ":href", "open", ":open", "variant", ":variant", "size", ":size", "color", ":color", "icon_right", ":icon_right", "aria_label", ":aria_label", "@click"],
-            "avatar" => &["name", ":name", "url", ":url", "size", ":size", "@click"],
-            "progress" => &["value", ":value", "width", ":width", "height", ":height", "aria_label", ":aria_label"],
-            "segmented_control" => &["disabled", ":disabled", "e-model"],
-            "choice" => &["value", ":value"],
-            "select" => &[
-                "e-model", "size", ":size", "color", ":color", "width", ":width",
-                "popup_max_height", ":popup_max_height", "placeholder", ":placeholder",
-                "disabled", ":disabled", "is_invalid", ":is_invalid", "aria_label", ":aria_label",
-            ],
-            "slider" => &[
-                "e-model", "min", ":min", "max", ":max", "step", ":step", "width", ":width",
-                "disabled", ":disabled", "aria_label", ":aria_label",
-            ],
-            "text_edit" => &["size", ":size", "variant", ":variant", "color", ":color", "width", ":width", "placeholder", ":placeholder", "disabled", ":disabled", "read_only", ":read_only", "is_invalid", ":is_invalid", "input_type", ":input_type", "password_toggle_aria_label", ":password_toggle_aria_label", "aria_label", ":aria_label", "multiline", "rows", ":rows", "max_rows", ":max_rows", "e-model", "autofocus", "@submit", "@cancel", "@blur"],
-            "switch" => &["size", ":size", "color", ":color", "disabled", ":disabled", "aria_label", ":aria_label", "e-model"],
-            "checkbox" => &[
-                "size", ":size", "color", ":color", "disabled", ":disabled", "indeterminate", ":indeterminate",
-                "aria_label", ":aria_label", "e-model",
-                "label_style.size", ":label_style.size", "label_style.font_weight", ":label_style.font_weight",
-                "label_style.color", ":label_style.color", "label_style.underline", ":label_style.underline",
-                "label_style.strikethrough", ":label_style.strikethrough",
-                "label_style.font_family", ":label_style.font_family",
-            ],
-            "form" => &["submit_on_enter", ":submit_on_enter", "@submit", "@reset"],
-            "field" => &[
-                "validate", "label", ":label", "direction", ":direction", "label_width", ":label_width",
-                "label_style.size", ":label_style.size", "label_style.font_weight", ":label_style.font_weight",
-                "label_style.color", ":label_style.color", "label_style.underline", ":label_style.underline",
-                "label_style.strikethrough", ":label_style.strikethrough", "label_style.truncate", ":label_style.truncate",
-                "label_style.font_family", ":label_style.font_family",
-            ],
-            #[cfg(feature = "markdown")]
-            "markdown" => &[],
-            #[cfg(not(feature = "markdown"))]
-            "markdown" => {
-                return Err(self.error(&e, "", "<markdown> needs egui_component's markdown feature"));
+            &[]
+        } else {
+            match tag_attributes(&e.tag) {
+                Some(allowed) => allowed,
+                None => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, virtual_list, separator, text, button, badge, icon_button, link, icon, avatar, progress, segmented_control, select, navigation, slider, text_edit, switch, checkbox, field, tooltip, form, dialog, drawer, markdown (no aliases), and the names this file imports", e.tag))),
             }
-            "dialog" => &[
-                "e-model", "title", ":title", "aria_label", ":aria_label", "close_aria_label", ":close_aria_label",
-                "close_on_escape", ":close_on_escape", "close_on_backdrop", ":close_on_backdrop",
-                "backdrop_color", ":backdrop_color", "width", ":width", "height", ":height",
-            ],
-            "drawer" => &[
-                "e-model", "title", ":title", "aria_label", ":aria_label", "close_aria_label", ":close_aria_label",
-                "close_on_escape", ":close_on_escape", "close_on_backdrop", ":close_on_backdrop",
-                "backdrop_color", ":backdrop_color", "side", ":side", "width", ":width",
-                "animation_duration", ":animation_duration",
-            ],
-            _ => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, virtual_list, separator, text, button, icon_button, link, icon, avatar, progress, segmented_control, select, slider, text_edit, switch, checkbox, field, form, dialog, drawer (no aliases), and the names this file imports", e.tag))),
         };
         if matches!(e.tag.as_str(), "dialog" | "drawer")
             && let Some(attr) = ["visible", ":visible"]
@@ -395,7 +354,9 @@ impl<'r> Compiler<'r> {
                     | "virtual_list"
                     | "segmented_control"
                     | "select"
+                    | "navigation"
                     | "field"
+                    | "tooltip"
                     | "form"
                     | "dialog"
                     | "drawer"
@@ -405,7 +366,7 @@ impl<'r> Compiler<'r> {
             return Err(self.error(
                 &e,
                 "",
-                "only layout, frame, template, slot, card, scroll_area, virtual_list, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, and field accepts one control",
+                "only layout, frame, template, slot, card, scroll_area, virtual_list, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, navigation accepts nav_item, field accepts one control, and tooltip wraps one element",
             ));
         }
         if !TEXT_TAGS.contains(&e.tag.as_str()) && !e.text.trim().is_empty() {
@@ -438,7 +399,9 @@ impl<'r> Compiler<'r> {
 }
 
 /// The tags that take text content, with interpolation.
-const TEXT_TAGS: [&str; 6] = ["text", "button", "link", "checkbox", "choice", "markdown"];
+const TEXT_TAGS: [&str; 8] = [
+    "text", "button", "badge", "link", "checkbox", "choice", "nav_item", "markdown",
+];
 
 /// `text` escaped so that interpolation reads it back unchanged: every `{{` gets one more
 /// backslash, and the backslashes before it are doubled.
@@ -455,4 +418,394 @@ fn escape_interpolation(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// The attributes a built-in tag takes besides `id`, `visible`, directives and its
+/// [`Style`](crate::ecml::style_fields) fields, each with its `:` form where it has one;
+/// `None` for a name that is no built-in tag.
+pub fn tag_attributes(tag: &str) -> Option<&'static [&'static str]> {
+    Some(match tag {
+        // Only id and directives, which are handled before reaching here.
+        "template" => &[],
+        "layout" => &[
+            "main_dir",
+            "main_wrap",
+            ":main_wrap",
+            "main_align",
+            "main_justify",
+            ":main_justify",
+            "cross_align",
+            "cross_justify",
+            ":cross_justify",
+            "width",
+            ":width",
+            "min_width",
+            ":min_width",
+            "max_width",
+            ":max_width",
+            "height",
+            ":height",
+            "min_height",
+            ":min_height",
+            "max_height",
+            ":max_height",
+            "take_available_width",
+            ":take_available_width",
+            "take_available_height",
+            ":take_available_height",
+            "item_spacing.x",
+            ":item_spacing.x",
+            "item_spacing.y",
+            ":item_spacing.y",
+            "disabled",
+            ":disabled",
+            "opacity",
+            ":opacity",
+        ],
+        // All attributes are Style fields.
+        "frame" => &[],
+        "card" => &["size", ":size"],
+        "scroll_area" => &[
+            "with_frame",
+            "scroll_axes",
+            "max_height",
+            ":max_height",
+            "min_height",
+            ":min_height",
+            "auto_shrink",
+            ":auto_shrink",
+            "auto_shrink.x",
+            ":auto_shrink.x",
+            "auto_shrink.y",
+            ":auto_shrink.y",
+            "stick_to_bottom",
+            ":stick_to_bottom",
+        ],
+        "virtual_list" => &[
+            "overscan",
+            ":overscan",
+            "estimated_height",
+            ":estimated_height",
+            "anchor",
+            ":anchor",
+        ],
+        "separator" => &["ratio", ":ratio"],
+        "text" => &[
+            "size",
+            ":size",
+            "font_weight",
+            ":font_weight",
+            "color",
+            ":color",
+            "underline",
+            ":underline",
+            "strikethrough",
+            ":strikethrough",
+            "truncate",
+            ":truncate",
+            "font_family",
+            ":font_family",
+            "selectable",
+            ":selectable",
+            "@click",
+            "@double_click",
+        ],
+        "button" => &[
+            "size",
+            ":size",
+            "variant",
+            ":variant",
+            "color",
+            ":color",
+            "icon_left",
+            ":icon_left",
+            "icon_right",
+            ":icon_right",
+            "width",
+            ":width",
+            "disabled",
+            ":disabled",
+            "loading",
+            ":loading",
+            "spinner_side",
+            ":spinner_side",
+            "aria_label",
+            ":aria_label",
+            "@click",
+        ],
+        "badge" => &[
+            "variant",
+            ":variant",
+            "color",
+            ":color",
+            "icon_left",
+            ":icon_left",
+            "icon_right",
+            ":icon_right",
+            "loading",
+            ":loading",
+            "spinner_side",
+            ":spinner_side",
+            "aria_label",
+            ":aria_label",
+            "@click",
+        ],
+        "icon_button" => &[
+            "icon",
+            ":icon",
+            "size",
+            ":size",
+            "variant",
+            ":variant",
+            "color",
+            ":color",
+            "aria_label",
+            ":aria_label",
+            "@click",
+        ],
+        "icon" => &[
+            "icon",
+            ":icon",
+            "box_size",
+            ":box_size",
+            "icon_size",
+            ":icon_size",
+            "color",
+            ":color",
+            "aria_label",
+            ":aria_label",
+        ],
+        "link" => &[
+            "href",
+            ":href",
+            "open",
+            ":open",
+            "variant",
+            ":variant",
+            "size",
+            ":size",
+            "color",
+            ":color",
+            "icon_right",
+            ":icon_right",
+            "aria_label",
+            ":aria_label",
+            "@click",
+        ],
+        "avatar" => &["name", ":name", "url", ":url", "size", ":size", "@click"],
+        "progress" => &[
+            "value",
+            ":value",
+            "width",
+            ":width",
+            "height",
+            ":height",
+            "aria_label",
+            ":aria_label",
+        ],
+        "segmented_control" => &[
+            "color",
+            ":color",
+            "animation",
+            ":animation",
+            "disabled",
+            ":disabled",
+            "e-model",
+        ],
+        "choice" => &[
+            "value",
+            ":value",
+            "icon",
+            ":icon",
+            "aria_label",
+            ":aria_label",
+        ],
+        "navigation" => &[
+            "e-model",
+            "aria_label",
+            ":aria_label",
+            "current_kind",
+            ":current_kind",
+            "text.size",
+            ":text.size",
+            "text.font_weight",
+            ":text.font_weight",
+            "text.color",
+            ":text.color",
+            "text.font_family",
+            ":text.font_family",
+        ],
+        "nav_item" => &["value", ":value"],
+        "select" => &[
+            "e-model",
+            "size",
+            ":size",
+            "color",
+            ":color",
+            "width",
+            ":width",
+            "popup_max_height",
+            ":popup_max_height",
+            "placeholder",
+            ":placeholder",
+            "disabled",
+            ":disabled",
+            "is_invalid",
+            ":is_invalid",
+            "aria_label",
+            ":aria_label",
+        ],
+        "slider" => &[
+            "e-model",
+            "min",
+            ":min",
+            "max",
+            ":max",
+            "step",
+            ":step",
+            "width",
+            ":width",
+            "disabled",
+            ":disabled",
+            "aria_label",
+            ":aria_label",
+        ],
+        "text_edit" => &[
+            "size",
+            ":size",
+            "variant",
+            ":variant",
+            "color",
+            ":color",
+            "width",
+            ":width",
+            "placeholder",
+            ":placeholder",
+            "disabled",
+            ":disabled",
+            "read_only",
+            ":read_only",
+            "is_invalid",
+            ":is_invalid",
+            "input_type",
+            ":input_type",
+            "password_toggle_aria_label",
+            ":password_toggle_aria_label",
+            "aria_label",
+            ":aria_label",
+            "multiline",
+            "rows",
+            ":rows",
+            "max_rows",
+            ":max_rows",
+            "e-model",
+            "autofocus",
+            "@submit",
+            "@cancel",
+            "@blur",
+        ],
+        "switch" => &[
+            "size",
+            ":size",
+            "color",
+            ":color",
+            "disabled",
+            ":disabled",
+            "aria_label",
+            ":aria_label",
+            "e-model",
+        ],
+        "checkbox" => &[
+            "size",
+            ":size",
+            "color",
+            ":color",
+            "disabled",
+            ":disabled",
+            "indeterminate",
+            ":indeterminate",
+            "aria_label",
+            ":aria_label",
+            "e-model",
+            "label_style.size",
+            ":label_style.size",
+            "label_style.font_weight",
+            ":label_style.font_weight",
+            "label_style.color",
+            ":label_style.color",
+            "label_style.underline",
+            ":label_style.underline",
+            "label_style.strikethrough",
+            ":label_style.strikethrough",
+            "label_style.font_family",
+            ":label_style.font_family",
+        ],
+        "form" => &["submit_on_enter", ":submit_on_enter", "@submit", "@reset"],
+        "field" => &[
+            "validate",
+            "label",
+            ":label",
+            "direction",
+            ":direction",
+            "label_width",
+            ":label_width",
+            "label_style.size",
+            ":label_style.size",
+            "label_style.font_weight",
+            ":label_style.font_weight",
+            "label_style.color",
+            ":label_style.color",
+            "label_style.underline",
+            ":label_style.underline",
+            "label_style.strikethrough",
+            ":label_style.strikethrough",
+            "label_style.truncate",
+            ":label_style.truncate",
+            "label_style.font_family",
+            ":label_style.font_family",
+        ],
+        "tooltip" => &["text", ":text"],
+        "markdown" => &[],
+        "dialog" => &[
+            "e-model",
+            "title",
+            ":title",
+            "aria_label",
+            ":aria_label",
+            "close_aria_label",
+            ":close_aria_label",
+            "close_on_escape",
+            ":close_on_escape",
+            "close_on_backdrop",
+            ":close_on_backdrop",
+            "backdrop_color",
+            ":backdrop_color",
+            "width",
+            ":width",
+            "height",
+            ":height",
+        ],
+        "drawer" => &[
+            "e-model",
+            "title",
+            ":title",
+            "aria_label",
+            ":aria_label",
+            "close_aria_label",
+            ":close_aria_label",
+            "close_on_escape",
+            ":close_on_escape",
+            "close_on_backdrop",
+            ":close_on_backdrop",
+            "backdrop_color",
+            ":backdrop_color",
+            "side",
+            ":side",
+            "width",
+            ":width",
+            "animation_duration",
+            ":animation_duration",
+        ],
+        _ => return None,
+    })
 }

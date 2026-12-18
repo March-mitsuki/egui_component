@@ -32,7 +32,7 @@ impl Style {
             foreground: theme.colors.fg.base,
             stroke: Stroke::NONE,
             corner_radius: egui::CornerRadius::same(theme.corner_radius.md as u8),
-            header_padding_y: 12,
+            header_padding_y: 10,
             body_indent: 12,
             show_body_guide: false,
         }
@@ -70,7 +70,7 @@ impl<'a> Options<'a> {
 
 /// Use a unique ID per item. `open` enables externally controlled, exclusive groups.
 /// Without it, egui stores each item's independent state. Returns the header and optional body.
-/// Plain titles use the component's semibold font. Pass [`RichText`] to customize the title.
+/// Plain titles use the component's medium-weight font. Pass [`RichText`] to customize the title.
 pub fn render<R>(
     ui: &mut Ui,
     id: Id,
@@ -121,7 +121,7 @@ pub fn render<R>(
                 let family = FONT_MANAGER.get_egui_font_family(
                     ui.ctx(),
                     DEFAULT_FONT_FAMILY_ALIAS,
-                    FontWeight::SemiBold,
+                    FontWeight::Medium,
                     false,
                 );
                 (RichText::new(text).family(family).into(), style.foreground)

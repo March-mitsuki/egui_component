@@ -578,7 +578,7 @@ impl<'a> Renderer<'a> {
                             };
                             crate::components::code::render(
                                 ui,
-                                code,
+                                &mut &*code,
                                 lang.unwrap_or(""),
                                 code_style,
                                 crate::components::code::Options::default()
@@ -624,29 +624,64 @@ impl<'a> Renderer<'a> {
             weight: FontWeight::Bold.max(body.weight),
             ..body
         };
-        scroll_area::render(
+        let pad = style.table_cell_padding;
+        let spacing = pad.x * 2.0;
+        let columns = head.len().max(rows.iter().map(Vec::len).max().unwrap_or(0));
+        // Each column's width with its text on one line, as measured on the last pass.
+        let widths_id = self.id.with(("table_widths", id));
+        let natural: Vec<f32> = ui
+            .data(|d| d.get_temp::<Vec<f32>>(widths_id))
+            .filter(|w| w.len() == columns)
+            .unwrap_or_else(|| vec![0.0; columns]);
+        // The table fills the width it is given: the room left over is shared among
+        // the columns in proportion to their widths. A wider table scrolls sideways.
+        let available =
+            ui.available_width() - pad.x * 2.0 - spacing * columns.saturating_sub(1) as f32;
+        let total: f32 = natural.iter().sum();
+        let targets: Vec<f32> = if total > 0.0 && available > total {
+            natural.iter().map(|w| w * available / total).collect()
+        } else {
+            natural.clone()
+        };
+        let mut measured = vec![0.0_f32; columns];
+        let response = scroll_area::render(
             ui,
             self.id.with(("table", id)),
             scroll_area::ScrollAxes::Horizontal,
             |ui| {
-                egui::Frame::new()
-                    .stroke(style.table_stroke)
-                    .inner_margin(8)
+                // The top and bottom of each row's cells, header first, to draw the
+                // header fill, the stripes and the lines between rows once the grid is
+                // laid out.
+                let mut spans: Vec<(f32, f32)> = vec![];
+                let frame = egui::Frame::new()
+                    .corner_radius(style.table_corner_radius)
+                    .inner_margin(egui::Margin::symmetric(pad.x as i8, pad.y as i8))
                     .show(ui, |ui| {
+                        // Reserved before the cells so the fills sit under their text.
+                        let fills = ui.painter().add(egui::Shape::Noop);
                         egui::Grid::new(self.id.with(("grid", id)))
-                            .striped(true)
-                            .spacing(egui::vec2(16.0, 6.0))
+                            .spacing(pad * 2.0)
                             .show(ui, |ui| {
-                                let row = |ui: &mut Ui, cells: &'a [Inlines], base: Base| {
+                                let mut row = |ui: &mut Ui, cells: &'a [Inlines], base: Base| {
+                                    let mut span = (f32::INFINITY, f32::NEG_INFINITY);
                                     for (i, cell) in cells.iter().enumerate() {
                                         let align = alignments.get(i).copied().flatten();
                                         let layout =
                                             egui::Layout::top_down(align.unwrap_or(Align::Min));
-                                        ui.with_layout(layout, |ui| {
-                                            self.inlines(ui, cell, base, false);
-                                        });
+                                        let rect = ui
+                                            .with_layout(layout, |ui| {
+                                                ui.set_min_width(targets[i]);
+                                                let text = self.inlines(ui, cell, base, false);
+                                                measured[i] = measured[i].max(text.rect.width());
+                                            })
+                                            .response
+                                            .rect;
+                                        span = (span.0.min(rect.top()), span.1.max(rect.bottom()));
                                     }
                                     ui.end_row();
+                                    if span.0 <= span.1 {
+                                        spans.push(span);
+                                    }
                                 };
                                 if !head.is_empty() {
                                     row(ui, head, header);
@@ -655,11 +690,80 @@ impl<'a> Renderer<'a> {
                                     row(ui, cells, body);
                                 }
                             });
+                        fills
                     });
+                let outer = frame.response.rect;
+                // Halfway between one row's bottom and the next row's top.
+                let gaps: Vec<f32> = spans.windows(2).map(|w| (w[0].1 + w[1].0) / 2.0).collect();
+                let painter = ui.painter();
+                if ui.is_rect_visible(outer) {
+                    // Row `i` runs from the gap above it, or the table's top, to the gap
+                    // below it, or the table's bottom, whose corners it then shares.
+                    let radius = style.table_corner_radius;
+                    let row_rect = |i: usize| {
+                        let top = if i == 0 { outer.top() } else { gaps[i - 1] };
+                        let bottom = gaps.get(i).copied().unwrap_or(outer.bottom());
+                        let corners = egui::CornerRadius {
+                            nw: if i == 0 { radius.nw } else { 0 },
+                            ne: if i == 0 { radius.ne } else { 0 },
+                            sw: if i == spans.len() - 1 { radius.sw } else { 0 },
+                            se: if i == spans.len() - 1 { radius.se } else { 0 },
+                        };
+                        (
+                            egui::Rect::from_min_max(
+                                egui::pos2(outer.left(), top),
+                                egui::pos2(outer.right(), bottom),
+                            ),
+                            corners,
+                        )
+                    };
+                    let mut shapes = vec![];
+                    let first_body = usize::from(!head.is_empty());
+                    if first_body == 1 {
+                        let (rect, corners) = row_rect(0);
+                        shapes.push(egui::Shape::rect_filled(
+                            rect,
+                            corners,
+                            style.table_header_fill,
+                        ));
+                    }
+                    // Every second body row, as on GitHub.
+                    for i in (first_body + 1..spans.len()).step_by(2) {
+                        let (rect, corners) = row_rect(i);
+                        shapes.push(egui::Shape::rect_filled(
+                            rect,
+                            corners,
+                            style.table_stripe_fill,
+                        ));
+                    }
+                    painter.set(frame.inner, egui::Shape::Vec(shapes));
+                }
+                for (i, y) in gaps.iter().enumerate() {
+                    let stroke = if i == 0 && !head.is_empty() {
+                        style.table_stroke
+                    } else {
+                        style.table_row_stroke
+                    };
+                    painter.hline(outer.x_range(), *y, stroke);
+                }
+                painter.rect_stroke(
+                    outer,
+                    style.table_corner_radius,
+                    style.table_stroke,
+                    egui::StrokeKind::Inside,
+                );
             },
             style.scroll_area.clone(),
             scroll_area::Options::default(),
-        )
+        );
+        // Widths measured for the first time, or changed since the last pass, would
+        // give the columns the wrong share of the room: lay the frame out again.
+        if measured != natural {
+            ui.data_mut(|d| d.insert_temp(widths_id, measured));
+            ui.ctx()
+                .request_discard("markdown: table column widths changed");
+        }
+        response
     }
 
     /// Lays out text as one galley, so it wraps and selects as one label does, with links
@@ -670,23 +774,41 @@ impl<'a> Renderer<'a> {
         let link_style = &style.link;
         // Character ranges of the links, and the link's index.
         let mut links: Vec<(Range<usize>, usize)> = vec![];
+        // For each character, the index of its span if it is code.
+        let mut code = vec![];
         let mut chars = 0;
-        for span in &inlines.spans {
+        for (i, span) in inlines.spans.iter().enumerate() {
             let n = span.text.chars().count();
             if let Some(link) = span.link {
                 links.push((chars..chars + n, link));
             }
+            code.extend(std::iter::repeat_n(span.code.then_some(i), n));
             chars += n;
         }
         // Laid out again with the link under the pointer in its hover style.
         let layout = |ui: &Ui, hovered: Option<usize>| {
             let mut job = LayoutJob::default();
+            // A line of code alone is as tall as a line of text, so table cells and
+            // paragraphs line up whatever they hold.
+            let body = FontId::new(
+                base.size,
+                FONT_MANAGER.get_egui_font_family(
+                    &ctx,
+                    &style.text.font_family,
+                    base.weight,
+                    false,
+                ),
+            );
+            job.first_row_min_height = ui.fonts_mut(|fonts| fonts.row_height(&body));
+            // Room for the background after a code span.
+            let mut after_code = false;
             for span in &inlines.spans {
                 let mut format = TextFormat::default();
                 if span.code {
                     format.font_id = FontId::new(base.size * 0.9, FontFamily::Monospace);
                     format.color = style.code_color;
-                    format.background = style.code_bg;
+                    // Centered on the line, as the text is, rather than on its bottom.
+                    format.valign = Align::Center;
                 } else {
                     let weight = if span.strong {
                         FontWeight::Bold.max(base.weight)
@@ -723,7 +845,14 @@ impl<'a> Renderer<'a> {
                 if span.strikethrough {
                     format.strikethrough = Stroke::new(1.0, format.color);
                 }
-                job.append(&span.text, 0.0, format);
+                // Room on both sides of code for its background, as on GitHub.
+                let leading_space = if span.code || after_code {
+                    style.code_padding.x
+                } else {
+                    0.0
+                };
+                after_code = span.code;
+                job.append(&span.text, leading_space, format);
             }
             job.wrap.max_width = if wrap {
                 ui.available_width()
@@ -758,9 +887,6 @@ impl<'a> Renderer<'a> {
                 .map(|(_, link)| *link)
         };
         let hovered = response.hover_pos().and_then(link_at);
-        if hovered.is_some() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
         if response.clicked()
             && let Some(p) = response.interact_pointer_pos()
             && let Some(link) = link_at(p)
@@ -774,6 +900,13 @@ impl<'a> Renderer<'a> {
         };
 
         if ui.is_rect_visible(rect) {
+            for code_rect in code_backgrounds(&galley, &code, style.code_padding) {
+                ui.painter().rect_filled(
+                    code_rect.translate(pos.to_vec2()),
+                    style.code_corner_radius,
+                    style.code_bg,
+                );
+            }
             if self.options.selectable {
                 LabelSelectionState::label_text_selection(
                     ui,
@@ -786,6 +919,10 @@ impl<'a> Renderer<'a> {
             } else {
                 ui.painter().galley(pos, galley, base.color);
             }
+        }
+        // After the text selection, which shows the text cursor over selectable text.
+        if hovered.is_some() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         response
     }
@@ -800,6 +937,45 @@ impl<'a> Renderer<'a> {
             link::open(ui, url, target);
         }
     }
+}
+
+/// The backgrounds of the code in `galley`, relative to it: one rounded rectangle for
+/// each code span's part on a row, `padding` larger than its text on each side. `code`
+/// holds, for each character of the galley, the index of its span if it is code.
+fn code_backgrounds(galley: &Galley, code: &[Option<usize>], padding: Vec2) -> Vec<egui::Rect> {
+    let mut rects = vec![];
+    let mut index = 0;
+    for placed in &galley.rows {
+        let offset = placed.pos.to_vec2();
+        let mut run: Option<(usize, egui::Rect)> = None;
+        for glyph in &placed.row.glyphs {
+            let span = code.get(index).copied().flatten();
+            index += 1;
+            let rect = glyph.logical_rect();
+            match &mut run {
+                Some((s, r)) if Some(*s) == span => *r = r.union(rect),
+                _ => {
+                    if let Some((_, r)) = run.take() {
+                        rects.push(r.translate(offset));
+                    }
+                    run = span.map(|s| (s, rect));
+                }
+            }
+        }
+        if let Some((_, r)) = run {
+            rects.push(r.translate(offset));
+        }
+        if placed.ends_with_newline {
+            index += 1;
+        }
+    }
+    for rect in &mut rects {
+        *rect = rect.expand2(padding);
+        // Code continued on a new row has no room on its left, which `leading_space`
+        // gives only where a span starts: keep its background inside the text's column.
+        rect.min.x = rect.min.x.max(0.0);
+    }
+    rects
 }
 
 /// The index of the character under `pos`, relative to the galley, if any.

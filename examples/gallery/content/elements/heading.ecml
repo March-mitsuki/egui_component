@@ -1,0 +1,15 @@
+<!-- Every heading; from level 2 on, a link to itself that shows "#" when pointed at.
+     A wide gap above each heading, widest above a section's, so each reads as new. -->
+import type { Heading } from "egui_component/markdown.ecml"
+import HeadingLink from "gallery/heading.ecml"
+define Props {
+  ..Heading
+}
+define Slots {
+  default,
+}
+<frame :inner_margin.top="level == 2 ? 32 : 16">
+  <HeadingLink :slug="slug" :level="level">
+    <slot />
+  </HeadingLink>
+</frame>

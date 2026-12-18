@@ -19,7 +19,7 @@ uv run python tools/ecml/prepare-zed-dev.py
 
 In Zed, run `zed: install dev extension` from the command palette and select the
 directory printed by the script. Open an `.ecml` file, such as
-[the Gallery styling example](../../examples/gallery/ecml_docs/templates/styling.ecml).
+[the Gallery styling example](../../examples/gallery/src/ecml_demos/templates/styling.ecml).
 Zed uses the WASI SDK to compile the parser and may download it on first install.
 
 The script stages the extension and a local Git snapshot of the generated parser

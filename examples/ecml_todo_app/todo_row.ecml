@@ -24,13 +24,16 @@ define Props {
              right_to_left draws, and so tabs through, Delete before Edit. -->
         <layout main_dir="right_to_left" item_spacing.x="4.0" cross_align="center"
                 :visible="$contains_pointer.todo || $contains_focus.todo">
-            <icon_button id="remove" size="sm" variant="ghost" color="$theme.colors.red"
-                         :icon="trash" aria_label="Delete {{ todo.title }}"
-                         tooltip="Delete" @click="todo.remove" />
+            <tooltip text="Delete">
+                <icon_button id="remove" size="sm" variant="ghost" color="$theme.colors.red"
+                             :icon="trash" aria_label="Delete {{ todo.title }}"
+                             @click="todo.remove" />
+            </tooltip>
             <!-- Double-click cannot be done from the keyboard; the button can. -->
-            <icon_button id="edit_button" size="sm" variant="ghost" :icon="pencil"
-                         aria_label="Edit {{ todo.title }}" tooltip="Edit"
-                         @click="todo.edit" />
+            <tooltip text="Edit">
+                <icon_button id="edit_button" size="sm" variant="ghost" :icon="pencil"
+                             aria_label="Edit {{ todo.title }}" @click="todo.edit" />
+            </tooltip>
         </layout>
     </layout>
 </frame>

@@ -1,0 +1,761 @@
+# `<x-api>` と `<x-attrs>` が書き出すリファレンス表の説明。src/reference.rs を参照。
+# `[rust]` と `[ecml]` は複数のコンポーネントやタグに共通の説明、`[rust switch]` や `[ecml switch]`
+# は個別のモジュールやタグのもので、こちらが優先される。名前、型、シグネチャ、Rust の既定値は
+# コードから取る。すべての項目が使われていることはテストで確認する。
+# ECML の項目は `値 | 既定値 | 説明`、イベントは発生するタイミングを書く。
+
+[labels]
+accessibility = アクセシビリティ
+a11y.role = 読み上げ：
+a11y.keyboard = キーボード：
+a11y.name = 名前の出どころ：
+api = API
+function = 関数
+description = 説明
+parameter = 引数
+type = 型
+parameters = {fn} の引数：
+example = 最小の例：
+presets = プリセット：{presets}。フィールドはすべて公開されているので、渡す前にプリセットを変更できる。
+color_presets = 多くは {example} のような `_color` 付きの版もあり、テーマのカラースケールで色を付ける。
+field = フィールド
+default = 既定値
+attributes = 属性
+attributes_intro = これらのほか、要素は `id`、`visible` とディレクティブ `e-if`、`e-else-if`、`e-else`、`e-for` を受け付ける。[構文](syntax.md)を参照。特に記載がなければ、どの属性も `:size` のようなコロン式を受け付ける。
+basic = 基本の属性
+binding = バインディング
+events = イベント
+event = イベント
+when = 発生するタイミング
+attribute = 属性
+values = 値
+literal_only = `:` 形式は使えない。
+style_fields = スタイルフィールド
+style_fields_intro = コンポーネントの Rust `Style` の各フィールドは、そのパスを名前とする属性になる。`size`、`variant`、`color` が作るプリセットの上に適用され、コロン式も使える。`corner_radius` や余白は全体を指定すると全辺に、`.nw` や `.left` のような部分を指定するとその辺だけに効く。`focus_ring` はテーマに任せる。
+kind.length = 長さ（`f32`）
+kind.u8 = 角丸（`u8`、0〜255）
+kind.i8 = 余白（`i8`、-128〜127）
+kind.color = `$theme` の色
+kind.align = `min`、`center`、`max`
+kind.font_weight = `medium` などのフォントウェイト
+
+[rust]
+param.ui = 描画先の `Ui`。
+param.style = 見た目。プリセットから始める。
+param.options = 見た目以外の動作。既定値は `Default::default()`。
+param.id = フレーム間で状態を保持する。兄弟の中で一意にする。
+param.ctx = `egui::Context`。独自のレイヤーに描画する。
+param.theme = 各部分の色を取るテーマ。
+focus_ring = キーボードフォーカス中に描くリング。
+aria_label = `aria-label` にあたるスクリーンリーダー用の名前。描画はされない。
+disabled = 入力を受け付けず、薄く描く。
+corner_radius = 角丸。
+height = 高さ。
+width = 幅。
+text_size = 文字サイズ。
+font_weight = 文字の太さ。
+font_family = `FontManager` に登録したフォントファミリー。
+icon_size = アイコンのサイズ。
+gap = アイコンと文字の間隔。
+padding_x = 内容の左右の余白。
+palette = 状態ごとの背景、文字、枠線の色。
+sense = クリックなど、どの入力に反応するか。
+placeholder = 何も入っていないときに表示する文字。
+is_invalid = 無効な値の枠線を描き、スクリーンリーダーに値が無効だと伝える。
+close_behavior = ポップアップを閉じるタイミング。
+backdrop_color = 背後のページに重ねる色。
+frame = 塗り、枠線、余白、影。
+spinner_side = 読み込みスピナーが置き換えるアイコンの側。
+icon_left = 文字の前のアイコン。
+icon_right = 文字の後のアイコン。
+underline = 文字の下線。
+strikethrough = 文字の取り消し線。
+response = コンポーネント全体の `Response`。
+inner = 描画中に内容のクロージャが返した値。
+selection_finished = このフレームで日付、または期間の両端が選ばれた。
+
+[rust accordion]
+param.render.id = 開いているかどうかをフレーム間で保持する。
+param.render.title = ヘッダーの文字。
+param.render.open = 呼び出し側が持つ開閉状態。`None` なら accordion 自身が保持する。
+param.render.body = 開いている間、本文を描く。
+background = ヘッダーの背景。
+hover_background = ポインターが乗ったときのヘッダーの背景。
+foreground = タイトルと矢印の色。
+stroke = 枠線。
+header_padding_y = タイトルの上下の余白。
+body_indent = ガイド線を表示するときの本文の左インデント。
+show_body_guide = 開いた本文の横に縦線を描く。
+description = タイトルの下の 2 行目の文字。
+default_open = `open` を渡さない項目が最初に開いているか。
+a11y.role = 各見出しは開閉ボタンで、本文が開いているかを伝えます（`aria-expanded` と同様）。
+a11y.keyboard = Tab で各見出しに止まり、Space か Enter で開閉します。
+a11y.name = 見出しのタイトル。
+
+[rust avatar]
+param.render.url = 画像の URI。読み込みには対応する `egui_extras` のローダーが必要。
+param.render.name = スクリーンリーダーが読む名前。画像が読み込まれるまで頭文字を描く。
+size = 直径。
+bg_color = 頭文字の背景。
+text_color = 頭文字の色。
+sense = `Sense::click()` で Tab で移動できるボタンになる。
+a11y.role = 画像（`<img alt>` と同様）。`sense` がクリックを受けるときはボタンです。
+a11y.keyboard = `sense` がフォーカス可能なときだけフォーカスを受け、Space か Enter でクリックします。
+a11y.name = 引数 `name`。イニシャルもここから取ります。
+
+[rust badge]
+fn.render = badge を描く。
+fn.match_badge_palette = バリアントとカラースケールに対応する色。
+param.render.text = badge の文字。
+loading = アイコンの代わりにスピナーを表示する。
+sense = `Sense::click()` で Tab で移動できるボタンになる。
+aria_label = 文字の代わりにスクリーンリーダーが読む名前。アイコンだけのときは必須。
+a11y.role = テキスト。`sense` がクリックを受けるときはボタンです。読み込み中は busy になります。
+a11y.keyboard = クリックできるバッジは Tab で止まり、Space か Enter でクリックします。それ以外はフォーカスを受けません。
+a11y.name = テキスト、または代わりに `aria_label`。
+
+[rust button]
+fn.render = ボタンを描く。
+fn.match_button_palette = バリアントとカラースケールに対応する色。
+param.render.text = ボタンの文字。アイコンだけのボタンでは空にする。
+width = 固定幅。`None` なら内容に合わせる。
+content_align = ボタンが内容より広いときのアイコンと文字の位置。
+state = `Disable` または `Loading`。`None` ならクリックできる。
+aria_label = 文字の代わりにスクリーンリーダーが読む名前。アイコンだけのときは必須。
+a11y.role = ボタン。
+a11y.keyboard = Tab で止まり、Space か Enter でクリックします。無効なボタンはどちらにも反応しません。
+a11y.name = テキスト、または代わりに `aria_label`。アイコンだけのボタンには `aria_label` が必要です。
+
+[rust calendar]
+fn.render = カレンダーを描く。
+fn.default_label = 各ラベルの英語の文字。アプリが翻訳しないラベルに使う。
+param.render.selection = 選んだ日付または期間。ユーザーが選ぶと書き込まれる。
+param.render.state = 表示中の月。フレーム間で保持する。
+CalendarResponse.month_changed = このフレームで表示中の月が変わった。
+first_weekday = 週の始まりの曜日。
+number_of_months = 横に並べる月の数。1〜12。
+fixed_weeks = 常に 6 週を表示する。
+show_outside_days = 前後の月の日も表示する。
+caption_layout = 見出しを月の文字にするか、月と年を選ぶドロップダウンにするか。
+caption_order = 月と年のどちらを先にするか。
+year_range = ドロップダウンの年。`None` なら表示中の年の前後 100 年。
+min_date = 選べる最も早い日付。
+max_date = 選べる最も遅い日付。
+is_date_disabled = 選べない日付に `true` を返す。
+today = 今日として示す日付。`None` ならシステムの日付。
+labels = ボタンとスクリーンリーダー用の文字。他の言語に使う。
+visible_month = 表示中の月。
+theme = ドロップダウンとボタンが使うテーマ。
+month_select_width = 月のドロップダウンの幅。
+year_select_width = 年のドロップダウンの幅。
+day_size = 日のセルの最小サイズ。
+row_gap = 週と週の間隔。
+month_gap = 横に並べた月の間隔。
+header_gap = ヘッダーのコントロールの間隔。
+padding = カレンダーの周りの余白。
+background = 背景。
+text_color = 日の色。
+muted_text_color = 曜日名の色。
+outside_text_color = 前後の月の日の色。
+disabled_text_color = 選べない日の色。
+hover_bg = ポインターが乗った日の背景。
+selected_bg = 選んだ日の背景。
+selected_text_color = 選んだ日の文字色。
+range_bg = 期間内の日の背景。
+today_stroke = 今日の枠線。
+border_stroke = カレンダーの枠線。
+a11y.role = 各日はボタンで、選ぶと選択済み、今日は現在の日付として示されます（`aria-selected` と `aria-current="date"` と同様）。月を切り替える矢印と年月の選択もボタンです。
+a11y.keyboard = Tab でフォーカス中の日に止まります。矢印キーで 1 日か 1 週間動き、Home と End で週の端へ、Page Up と Page Down で月を変え、Space か Enter でその日を選びます。
+a11y.name = 各日は完全な日付として読まれます。矢印と年月の選択は英語の名前で、`labels` がほかの文字と一緒に翻訳します。
+
+[rust card]
+param.render.renderer = カードの内容を描く。
+frame = カードの枠：余白、塗り、枠線、角丸。
+a11y.role = 固有の役割はなく、中身がそのまま読まれます。
+a11y.keyboard = フォーカスを受けません。
+a11y.name = なし。名前が要るときは中に見出しを置きます。
+
+[rust checkbox]
+param.render.checked = 値。クリックで反転する。
+box_size = ボックスのサイズ。
+checked_bg = チェック中のボックスの色。
+border_color = 未チェックのボックスの枠線。
+check_color = チェックマークの色。
+label_style = ラベルの文字のスタイル。
+gap = ボックスとラベルの間隔。
+indeterminate = 一部だけチェックされたグループに横線を表示する。クリックでチェックになる。
+label = ボックスの横の文字。文字をクリックしても切り替わる。
+a11y.role = チェックボックス。オンかオフかを伝えます。
+a11y.keyboard = Tab で止まり、Space で切り替えます。Enter はフォームの送信のために空けてあります。
+a11y.name = `label`、または代わりに `aria_label`。ラベルをクリックしても切り替わります。
+
+[rust code]
+param.render.code = コード。`String` なら編集でき、`&str` なら表示だけ。
+param.render.language = ハイライトする言語。`"rust"` など。
+size = 文字サイズ。
+syntax_theme = ハイライトの配色。`None` ならテーマのライトとダークに従う。
+selectable = 表示だけのコードを選択してコピーできる。
+rows = エディターが最低限表示する行数。
+aria_label = エディターのスクリーンリーダー用の名前。
+a11y.role = 複数行のテキスト入力。コードが編集できないときは読み取り専用です。
+a11y.keyboard = Tab で止まります。編集中の Tab は次へ移らずインデントを入れ、Escape でフォーカスを外します。
+a11y.name = `aria_label`。既定では名前がありません。
+
+[rust color_picker]
+fn.render = ピッカーを開く色見本を描く。
+fn.hex_to_rgba = `#rgb`、`#rgba`、`#rrggbb`、`#rrggbbaa` を読む。
+fn.rgba_to_hex = `#rrggbbaa` を書き出す。
+param.render.color = 色。ユーザーが選ぶと書き込まれる。
+border_stroke = 色見本の枠線。
+theme = ポップアップの各部分が使うテーマ。
+alpha = アルファチャンネルを編集して表示する。
+error_message = 入力が無効なときのメッセージ。なければ赤い枠線だけを表示する。
+aria_labels = ポップアップのスライダーのスクリーンリーダー用の名前。
+AriaLabels.plane = 彩度と明度の平面の名前。
+AriaLabels.saturation = 平面が読み上げる彩度の値の前の言葉。
+AriaLabels.brightness = 平面が読み上げる明度の値の前の言葉。
+AriaLabels.hue = 色相スライダーの名前。
+AriaLabels.alpha = アルファスライダーの名前。
+a11y.role = スウォッチはカラーウェルで、値はその 16 進の色です。ポップアップには色の平面、色相と透明度のスライダー（どれもスライダー）、テキスト入力があります。
+a11y.keyboard = スウォッチで Space か Enter を押すとポップアップが開きます。平面とスライダーでは矢印キーで 1%、Shift と一緒で 10% 動きます。テキスト入力は Enter かフォーカスが外れたときに反映されます。
+a11y.name = スウォッチは 16 進の色として読まれ、スライダーの名前は `aria_labels` から取ります。
+
+[rust date_picker]
+fn.render = トリガーとカレンダーのポップアップを描く。
+fn.default_format = `format_selection` がないときにトリガーが表示する選択の文字。
+param.render.selection = 選んだ日付または期間。
+param.render.state = ポップアップが開いているかと、そのカレンダーの月。
+open = ポップアップが開いているか。
+State.calendar = カレンダーの月。
+Style.calendar = ポップアップ内のカレンダーのスタイル。
+trigger = トリガー（select）のスタイル。
+Options.calendar = ポップアップ内のカレンダーのオプション。
+format_selection = トリガーが選択に対して表示する文字。
+close_on_selection = 日付または期間を選ぶとポップアップを閉じる。
+open_changed = このフレームでポップアップが開いたか閉じた。
+a11y.role = トリガーはコンボボックスで、値は選んだ日付です。ダイアログを開くことも伝えます（`aria-haspopup="dialog"` と同様）。ポップアップはカレンダーを入れた非モーダルのダイアログです。
+a11y.keyboard = Space か Enter で開き、中ではカレンダーのキーがそのまま使えます。Escape か外側のクリックで閉じ、選んだものは残ります。
+a11y.name = `field` に入れて、フィールドのラベルを名前にします。中の日付の名前は `calendar` と同じです。
+
+[rust dialog]
+param.render.id = フォーカスとサイズをフレーム間で保持する。
+param.render.open = 表示するか。`should_close()` のときに `false` にする。
+param.render.renderer = `Slots` でヘッダー、本文、フッターを描く。
+size = 幅と高さ。高さが `0.0` なら内容に合わせる。
+close_on_escape = Escape で閉じるよう求める。
+close_on_backdrop = 背景のクリックで閉じるよう求める。
+DialogResponse.response = 描画中のダイアログ領域の `Response`。
+a11y.role = モーダルダイアログ。
+a11y.keyboard = 開くとフォーカスが中へ移り、Tab と Shift+Tab は中で循環し、閉じると開いたコントロールに戻ります。`close_on_escape` を切っていなければ Escape で閉じるよう求めます。
+a11y.name = 見出しに `modal::render_header` を使うときはそのタイトル、それ以外は `aria_label`。
+
+[rust divider]
+param.render.content = 線の中央に置く内容を描く。ラベルなど。
+ratio = 幅に対する線の長さの割合。
+content_padding = 内容の両側の余白。
+a11y.role = 固有の役割はなく、中の内容がそのまま読まれます。
+a11y.keyboard = フォーカスを受けません。
+a11y.name = なし。
+
+[rust drawer]
+param.render.id = フォーカスとアニメーションをフレーム間で保持する。
+param.render.open = 表示するか。`should_close()` のときに `false` にする。
+param.render.renderer = `Slots` でヘッダー、本文、フッターを描く。
+side = スライドしてくる辺。
+width = パネルの幅。
+animation_duration = スライドにかかる秒数。`0.0` でアニメーションなし。
+close_on_escape = Escape で閉じるよう求める。
+close_on_backdrop = 背景のクリックで閉じるよう求める。
+DrawerResponse.response = 描画中のパネルの `Response`。
+a11y.role = 端から出てくるモーダルダイアログ。
+a11y.keyboard = 開くとフォーカスが中へ移り、Tab と Shift+Tab は中で循環し、閉じると開いたコントロールに戻ります。`close_on_escape` を切っていなければ Escape で閉じるよう求めます。
+a11y.name = 見出しに `modal::render_header` を使うときはそのタイトル、それ以外は `aria_label`。
+
+[rust field]
+param.render.label = ラベル。コントロールのスクリーンリーダー用の名前にもなる。
+param.render.input_content = コントロールを描き、その `Response` を返す。
+direction = ラベルを左に置くか上に置くか。
+label_width = 左に置くラベルの幅。
+label_style = ラベルの文字のスタイル。
+a11y.role = 固有の役割はありません。ラベルとコントロールを結びます（`<label for>` と同様）。
+a11y.keyboard = ラベルは Tab で止まりません。クリックするとコントロールにフォーカスし、チェックボックスやスイッチなら切り替えます。
+a11y.name = ラベルの文字が中のコントロールの名前になります。
+
+[rust icon]
+param.render.icon = 画像。`lucide::HEART` など。
+box_size = 占める大きさ。
+icon_size = 描く画像のサイズ。
+color = 画像の色。
+aria_label = スクリーンリーダー用の名前。なければ装飾として読み飛ばされる。
+a11y.role = `aria_label` があれば画像、`sense` がクリックを受けるときはボタンです。`aria_label` がなければスクリーンリーダーは読み飛ばします。
+a11y.keyboard = `sense` がフォーカス可能なときだけフォーカスを受けます。
+a11y.name = `aria_label`。クリックできるアイコンにないと、デバッグビルドで警告します。
+
+[rust icon_button]
+param.render.icon = アイコン。`lucide::TRASH` など。
+param.render.aria_label = スクリーンリーダー用の名前。ボタンに文字がないので必須。
+icon_size = アイコンのサイズ。
+a11y.role = ボタン。
+a11y.keyboard = Tab で止まり、Space か Enter でクリックします。
+a11y.name = 引数 `aria_label`。アイコンしか見えないので必須です。
+
+[rust icon_menu_button]
+param.render.icons = 最初がメインのアイコン、残りがメニューのアイコン。
+param.render.on_click = 選んだアイコンの番号で呼ばれる。
+button = メインのアイコンボタンのスタイル。
+menu = メニューのスタイル。
+gap = ボタンとメニューハンドルの間隔。
+menu_handle_width = メニューを開くハンドルの幅。
+menu_handle_icon_size = ハンドルの矢印のサイズ。
+align = ボタンに対してメニューを開く位置。
+MenuStyle.gap = ボタンとメニューの間隔。
+MenuStyle.frame = メニューの枠。
+menu_handle_aria_label = メニューハンドルのスクリーンリーダー用の名前。
+icon = アイコン。
+tooltip = ホバー中に表示する文字。スクリーンリーダー用の名前にもなる。
+a11y.role = 2 つのボタン：メインの操作と、メニューが開いているかを伝えるメニューハンドル（`aria-expanded` と同様）。
+a11y.keyboard = どちらも Tab で止まります。ハンドルで Space、Enter か矢印キーを押すとメニューが開きます。中では上下の矢印で移動して循環し、Home と End で端へ、Tab で閉じてハンドルに戻ります。
+a11y.name = メインのボタンは最初のアイコンのツールチップ、ハンドルは `menu_handle_aria_label`。
+
+[rust link]
+param.render.text = リンクの文字。
+param.render.href = 開く URL。
+color = 文字色。
+hover_color = ポインターが乗ったときの文字色。
+size = 文字サイズ。
+underline = 文字に下線を引くタイミング。
+gap = 文字とアイコンの間隔。
+button = このスタイルでリンクをボタンとして描く。
+open = URL を開く場所。`None` なら開かず、アプリ内で処理するリンクに使う。
+a11y.role = リンク。
+a11y.keyboard = Tab で止まり、Enter で開きます。
+a11y.name = テキスト、または代わりに `aria_label`。
+
+[rust menu_button]
+param.render.id = メニューが開いているかを保持する。
+param.render.button_render = メニューを開くボタンを描く。
+param.render.menu_render = メニューの内容を描く。
+a11y.role = トリガーは自分で描くボタンで、開閉が示されます（`aria-expanded` と同様）。メニューの項目はボタンです。
+a11y.keyboard = トリガーで Space、Enter か矢印キーを押すとメニューが開きます。中では上下の矢印で移動して循環し、Home と End で端へ、Tab で閉じてトリガーに戻ります。
+a11y.name = トリガー自身の名前。各項目はそのテキスト。
+
+[rust navigation]
+fn.render = 項目を 1 つ描く。
+fn.group = 中で描いた項目を 1 つのナビゲーションランドマークにまとめる。
+param.render.label = 項目の文字。
+param.render.current = 現在の項目か。
+height = 項目の高さ。
+padding = 文字の左右の余白。
+radius = 角丸。
+text = 文字のスタイル。
+selected_background = 現在の項目の背景。
+hover_background = ポインターが乗った他の項目の背景。
+selected_hover_background = ポインターが乗った現在の項目の背景。
+selected_color = 現在の項目の文字色。
+current_kind = スクリーンリーダーが現在の項目をどう読むか：page、location、step。
+a11y.role = 各項目はリンクで、現在の項目は `aria-current` のように示されます。`group` はナビゲーションのランドマークを作ります（`<nav>` と同様）。
+a11y.keyboard = 各項目が Tab で止まり、Space か Enter で開きます。
+a11y.name = 項目のテキスト。`group` は引数 `label` でランドマークに名前を付けます。
+
+[rust progress]
+param.render.value = `0.0`〜`1.0`。`None` なら量のわからない進行をアニメーションで示す。
+width = 幅。使える幅を超えない。
+height = 太さ。
+track_color = 空のトラックの色。
+fill_color = 埋まった部分の色。
+a11y.role = 進捗インジケーター。値は完了した割合（%）で、不確定のときは値がありません。
+a11y.keyboard = フォーカスを受けません。
+a11y.name = `aria_label`。
+
+[rust scroll_area]
+fn.render = スクロール領域を描く。
+fn.scroll_to_bottom = この id の領域を次のフレームで一番下までスクロールする。
+fn.mutate_style = このクレートのスクロールバーのスタイルを context 全体に適用する。
+param.render.id_salt = スクロール位置をフレーム間で保持する。
+param.render.scroll_axes = 縦、横、または両方。
+param.render.renderer = 内容を描く。
+outer_frame = 領域の周りの枠線と背景。
+inner_frame = スクロールする範囲の内側で、内容の周りに取る余白。
+max_height = この高さまで伸びる。`None` なら残りの空間。
+min_height = 最小の高さ。
+auto_shrink = 内容が少ないときに各方向を縮めるか。
+scroll_offset = このオフセットまでスクロールする。
+stick_to_bottom = 内容が増えても、ユーザーが上にスクロールするまで一番下に留まる。
+global_style = スクロールバーのスタイルを、`mutate_style` が設定する context に任せる。
+a11y.role = 固有の役割はなく、中身がそのまま読まれます。
+a11y.keyboard = 自身はフォーカスを受けません。中のコントロールにフォーカスが移ると、そこまでスクロールします。
+a11y.name = なし。
+
+[rust segmented_control]
+param.render.value = 選んだ値。ユーザーが選ぶと書き込まれる。
+param.render.choices = 選択肢。`(value, label)` の組か `Choice`。
+selected = 選んだ選択肢のスタイル。その背景がスライドするインジケーターになる。
+unselected = 他の選択肢のスタイル。
+track_fill = 選択肢の後ろのトラックの背景。
+track_stroke = トラックの枠線。
+track_corner_radius = トラックの角丸。
+track_padding = トラックの端と選択肢の間隔。
+gap = 選択肢どうしの間隔。
+animation = インジケーターが新しい選択肢へ動く方法。`None` ならすぐに動く。
+a11y.role = ラジオグループ。各選択肢はラジオボタンで、選ぶとチェック済みになります。
+a11y.keyboard = グループ全体で Tab は 1 つ、選択中の選択肢に止まります。矢印キーで移動して選び、端で循環します。
+a11y.name = 各選択肢のラベル。アイコンだけの選択肢も同じです。グループ自体には名前がないので、`field` に入れて名前を付けます。
+
+[rust select]
+fn.render = トリガーとポップアップを描く。
+fn.render_item = ポップアップの項目を 1 つ描く。`menu_render` の中で呼ぶ。
+param.render.id = ポップアップが開いているかを保持する。
+param.render.selected_text = トリガーの文字。空ならプレースホルダーを表示する。
+param.render.menu_render = ポップアップの項目を描く。
+width = 固定幅。`None` なら内容に合わせる。
+gap = 文字と矢印の間隔。
+arrow_icon_size = 矢印のサイズ。
+arrow_icon_color = 矢印の色。
+popup_align = トリガーに対してポップアップを開く位置。
+popup_gap = トリガーとポップアップの間隔。
+popup_frame = ポップアップの枠。
+popup_max_height = この高さを超えるとポップアップがスクロールする。
+popup_close_behavior = ポップアップを閉じるタイミング。
+a11y.role = コンボボックスで、値は選択中のテキストです。開閉と、`is_invalid` のときは無効であることを伝えます。選択肢はリストの項目で、選んだものが選択済みになります。
+a11y.keyboard = Space、Enter か矢印キーで開き、選択中の選択肢にフォーカスします。中では上下の矢印で移動して循環し、Home と End で端へ、Space か Enter で選び、Tab で閉じてトリガーに戻ります。
+a11y.name = `aria_label`、または外側の `field` のラベル。
+
+[rust separator]
+param.render.ratio = 使える空間に対する線の長さの割合。
+a11y.role = 線を描くだけで、スクリーンリーダーは読み飛ばします。
+a11y.keyboard = フォーカスを受けません。
+a11y.name = なし。
+
+[rust slider]
+param.render.value = 値。ユーザーがドラッグすると書き込まれる。
+param.render.range = 最小値と最大値。
+height = ポインターに反応する領域の高さ。
+track_height = トラックの太さ。
+thumb_radius = つまみの半径。
+track_color = 空のトラックの色。
+fill_color = 埋まった部分の色。
+thumb_color = つまみの色。
+thumb_stroke = つまみの枠線。
+step = 矢印キー 1 回で動く量。ドラッグはステップに揃えない。
+a11y.role = スライダー。値、範囲、刻みを伝えます。
+a11y.keyboard = Tab で止まります。矢印キーで 1 刻み動き、Home と End で端へ行きます。
+a11y.name = `aria_label`、または外側の `field` のラベル。
+
+[rust switch]
+param.render.on = 値。クリックで反転する。
+height = トラックの高さ。
+width = トラックの幅。
+on_bg = オンのときのトラックの色。
+off_bg = オフのときのトラックの色。
+knob_color = つまみの色。
+a11y.role = スイッチ。オンかオフかを伝えます。
+a11y.keyboard = Tab で止まり、Space で切り替えます。Enter はフォームの送信のために空けてあります。
+a11y.name = `aria_label`、または外側の `field` のラベル。
+
+[rust text]
+param.render.text = 文字。
+truncate = 1 行に収め、末尾を省略記号にする。
+color = 文字色。
+size = 文字サイズ。
+selectable = 選択してコピーできる。
+sense = 反応する入力。クリックに反応するとフォーカスできる。
+a11y.role = テキスト。そのまま読まれます。
+a11y.keyboard = フォーカスを受けません。
+a11y.name = そのテキスト自身。
+
+[rust text_edit]
+fn.render = 入力欄を描く。
+fn.match_text_edit_palette = バリアントとカラースケールに対応する色。
+param.render.text = 文字。その場で編集される。
+width = 固定幅。`None` なら使える幅いっぱい。
+variant = subtle、outline、flushed。
+password_toggle_style = パスワード表示ボタンのスタイル。
+max_rows = 複数行の入力欄がスクロールし始めるまでに伸びる行数。
+input_type = `Password` は文字を隠し、表示ボタンを付ける。
+read_only = フォーカス、選択、コピーはできるが編集はできない。
+password_toggle_aria_label = パスワード表示ボタンのスクリーンリーダー用の名前。
+multiline = 最低限表示する行数。`None` なら 1 行の入力欄。
+a11y.role = テキスト入力。`multiline` なら複数行、パスワード入力にもなります。`is_invalid` のときは無効と伝えます。パスワードの表示切り替えはボタンで、表示中は押された状態です。
+a11y.keyboard = Tab で止まり、パスワードの表示切り替えが次の止まり先です。Escape でフォーカスを外します。
+a11y.name = `aria_label`、または外側の `field` のラベル。切り替えボタンは `password_toggle_aria_label`。
+
+[rust toast]
+fn.set_position = toast を表示する位置。
+fn.create = 種類を指定してメッセージを表示する。
+fn.custom = 任意の内容を表示し、その id を返す。
+fn.dismiss = id を指定して toast を閉じる。
+fn.info = 情報メッセージを表示する。
+fn.success = 成功メッセージを表示する。
+fn.warning = 警告を表示する。
+fn.error = エラーを表示する。
+fn.renderer = toast を描く。毎フレーム、他の UI の後に 1 回呼ぶ。
+id = `dismiss` に使う id。
+kind = info、success、warning、error。
+message = メッセージ。
+created_at = 表示した時刻。
+duration = 表示しておく時間。
+a11y.role = ライブリージョン。info と success はステータスで、スクリーンリーダーの手が空いたときに読まれます。warning と error はアラートで、すぐに読まれます。
+a11y.keyboard = 自身はフォーカスを受けず、中のボタンが Tab で止まります。フォーカスかポインターがある間はタイマーが止まります。
+a11y.name = メッセージ。
+
+[rust tooltip]
+param.render.target = 表示の対象となる response。
+param.render.content = ツールチップの内容を描く。
+a11y.role = 固有の役割のないポップアップで、ターゲットの説明としては結び付けられません。
+a11y.keyboard = ホバーだけでなく、ターゲットがキーボードフォーカスを持つ間も表示されます。Escape で、フォーカスかポインターが離れるまで隠れます。
+a11y.name = なし。アイコンだけのターゲットには自分で名前を付けます。
+
+[rust virtual_list]
+param.render.id_salt = 測った行の高さをフレーム間で保持する。
+param.render.rows = 行のデータ。
+param.render.key = 行を区別し、他の行が動いても測った高さを保てるようにする。
+param.render.row = 1 行を描く。
+overscan = 表示範囲の各端からどこまで先の行を描くか。
+estimated_height = 測る前の行の高さ。
+anchor = 上の行の高さが変わっても、表示中の内容を動かさない。
+a11y.role = 固有の役割はありません。表示範囲の近くに描かれた行だけが存在するので、スクリーンリーダーが読めるのもその行だけです。
+a11y.keyboard = 自身はフォーカスを受けません。
+a11y.name = なし。
+
+[rust window]
+param.render.id = 位置とサイズをフレーム間で保持する。
+param.render.open = 開いているか。閉じるボタンが `false` にする。`None` なら閉じるボタンがない。
+param.render.title = ヘッダーのタイトルを描く。
+param.render.content = 本文を描く。
+pos = 現在の位置。
+is_collapsed = 折りたたまれているか。
+is_open = 開いているか。
+min_size = リサイズできる最小のサイズ。
+header_title_width = タイトルの幅。
+header_frame = ヘッダーの枠。
+min_width = リサイズできる最小の幅。`None` ならヘッダーの幅。
+min_height = リサイズできる最小の高さ。`None` ならヘッダーと内容の高さ。
+width = リサイズできない固定幅。`None` ならリサイズできる。
+height = リサイズできない固定の高さ。`None` ならリサイズできる。
+header_height = ヘッダーの高さ。
+close_button_style = 閉じるボタンのスタイル。
+init_pos = 最初に表示する位置。
+collapsible = 折りたためるか。
+close_aria_label = 閉じるボタンのスクリーンリーダー用の名前。
+collapse_aria_label = 折りたたみボタンのスクリーンリーダー用の名前。
+a11y.role = ヘッダーに折りたたみボタン（開閉を伝える開閉ボタン）と閉じるボタンがあります。
+a11y.keyboard = ヘッダーのボタンはそれぞれ Tab で止まり、Space か Enter で押します。
+a11y.name = 折りたたみボタンは `collapse_aria_label`、閉じるボタンは `close_aria_label`。タイトルは自分で描く内容です。
+
+[ecml]
+aria_label = 文字、補間可 | なし | スクリーンリーダー用の名前。描画はされない。
+disabled = `bool` | `false` | 入力を受け付けず、薄く描く。
+@click = クリックされたとき、またはフォーカス中に Space か Enter が押されたとき。
+color = `$theme.colors.green` などのカラースケール | `primary` | 色を付ける。
+is_invalid = `bool` | `false` | 無効な値の枠線を描き、スクリーンリーダーに値が無効だと伝える。
+placeholder = 文字、補間可 | なし | 何も入っていないときに表示する。
+icon_left = `.bind` したアイコン、または `cond ? a : b` | なし | 文字の前のアイコン。
+icon_right = `.bind` したアイコン、または `cond ? a : b` | なし | 文字の後のアイコン。
+spinner_side = `start`、`end` | `start` | 読み込みスピナーが置き換えるアイコンの側。
+close_aria_label = 文字 | `Close` | 閉じるボタンのスクリーンリーダー用の名前。
+close_on_escape = `bool` | `true` | Escape で閉じる。
+close_on_backdrop = `bool` | `true` | 背景のクリックで閉じる。
+backdrop_color = `$theme` の色 | 半透明の黒 | 背後のページに重ねる色。
+title = 文字、補間可 | なし | 標準のヘッダーを描き、スクリーンリーダー用の名前にする。
+
+[ecml layout]
+main_dir = `top_down`、`bottom_up`、`left_to_right`、`right_to_left` | `top_down` | 子を並べる方向。
+main_wrap = `bool` | `false` | 次の子が入らないときに折り返す。
+main_align = `min`、`center`、`max` | `min` | 主軸での子の位置。
+main_justify = `bool` | `false` | 各子の枠を主軸いっぱいにする。
+cross_align = `min`、`center`、`max` | `min` | 交差軸での子の位置。
+cross_justify = `bool` | `false` | 各子の枠を交差軸いっぱいにする。
+width = 長さ（`f32`） | 内容に合わせる | 最小と最大の幅を両方設定する。
+height = 長さ（`f32`） | 内容に合わせる | 最小と最大の高さを両方設定する。
+min_width = 長さ（`f32`） | なし | 最小の幅。
+max_width = 長さ（`f32`） | なし | 最大の幅。
+min_height = 長さ（`f32`） | なし | 最小の高さ。
+max_height = 長さ（`f32`） | なし | 最大の高さ。
+take_available_width = `bool` | `false` | 残りの幅いっぱいに広がる。
+take_available_height = `bool` | `false` | 残りの高さいっぱいに広がる。
+item_spacing.x = 長さ（`f32`） | 親から継承 | 横に並ぶ子の間隔。
+item_spacing.y = 長さ（`f32`） | 親から継承 | 縦に並ぶ子の間隔。
+disabled = `bool` | `false` | すべての子を無効にする。
+opacity = `0.0`〜`1.0` | `1.0` | 子の不透明度。
+
+[ecml card]
+size = `sm`、`md`、`lg` | `md` | 余白と角丸のプリセット。
+
+[ecml scroll_area]
+with_frame = `true`、`false` | `false` | 周りにカードの枠を描く。
+scroll_axes = `vertical`、`horizontal`、`both` | `vertical` | スクロールする方向。
+max_height = 長さ（`f32`）、または `none` | 残りの高さ | この高さまで伸びる。
+min_height = 長さ（`f32`）、または `none` | なし | 最小の高さ。
+auto_shrink = `bool` | `true` | 内容が少ないときに両方向を縮める。
+auto_shrink.x = `bool` | `true` | 内容が少ないときに幅を縮める。
+auto_shrink.y = `bool` | `true` | 内容が少ないときに高さを縮める。
+stick_to_bottom = `bool` | `false` | 内容が増えても、ユーザーが上にスクロールするまで一番下に留まる。
+
+[ecml virtual_list]
+overscan = 長さ（`f32`） | `120.0` | 表示範囲の各端からどこまで先の行を描くか。
+estimated_height = 長さ（`f32`） | `24.0` | 測る前の行の高さ。
+anchor = `bool` | `true` | 上の行の高さが変わっても、表示中の内容を動かさない。
+
+[ecml separator]
+ratio = `0.0`〜`1.0` | `1.0` | 使える空間に対する長さの割合。
+
+[ecml text]
+size = `xxs`、`xs`、`sm`、`md`、`lg`、`xl`、`heading` | `md` | 文字サイズ。`heading` は大きな太字のプリセット。
+font_weight = `thin`〜`black`、`medium` など | サイズによる | 文字の太さ。
+color = `$theme` の色 | 文字色 | 文字色。
+underline = `bool` | `false` | 文字の下線。
+strikethrough = `bool` | `false` | 文字の取り消し線。
+truncate = `bool` | `false` | 1 行に収め、末尾を省略記号にする。
+font_family = `FontManager` に登録したファミリー | 既定のフォント | フォントファミリー。
+selectable = `bool` | `true` | 選択してコピーできる。イベントのある文字は選択できない。
+@double_click = ダブルクリックされたとき。2 回目のクリックの `@click` の後に発生する。
+
+[ecml button]
+size = `xs`、`sm`、`md`、`lg` | `md` | サイズのプリセット。
+variant = `solid`、`surface`、`outline`、`ghost` | `solid` | 見た目のプリセット。
+width = 長さ（`f32`） | 内容に合わせる | 固定幅。
+loading = `bool` | `false` | スピナーを表示してクリックを受け付けない。フォーカスは保つ。
+aria_label = 文字、補間可 | ボタンの文字 | 文字の代わりにスクリーンリーダーが読む名前。アイコンだけのときは必須。
+
+[ecml badge]
+variant = `solid`、`surface`、`outline` | `solid` | 見た目のプリセット。
+loading = `bool` | `false` | スピナーを表示する。
+aria_label = 文字、補間可 | badge の文字 | 文字の代わりにスクリーンリーダーが読む名前。アイコンだけのときは必須。
+@click = クリックされたとき。これがあると badge は Tab で移動できるボタンになる。
+
+[ecml icon_button]
+icon = `.bind` したアイコン、または `cond ? a : b` | 必須 | アイコン。
+size = `xs`、`sm`、`md`、`lg` | `md` | サイズのプリセット。
+variant = `solid`、`surface`、`outline`、`ghost` | `solid` | 見た目のプリセット。
+aria_label = 文字、補間可 | 必須 | スクリーンリーダー用の名前。
+
+[ecml icon]
+icon = `.bind` したアイコン、または `cond ? a : b` | 必須 | 画像。
+box_size = 長さ（`f32`） | テーマの `md` の文字サイズ | 占める大きさ。
+icon_size = 長さ（`f32`） | テーマの `md` の文字サイズ | 描く画像のサイズ。
+color = `$theme` の色 | 文字色 | 画像の色。
+aria_label = 文字、補間可 | なし | スクリーンリーダー用の名前。なければ装飾として読み飛ばされる。
+
+[ecml link]
+href = 文字、補間可 | 必須 | 開く URL。
+open = `same_tab`、`new_tab`、`none` | `same_tab` | 開く場所。`none` なら開かず、`@click` で処理する。
+variant = `text`、`subtle`、`solid`、`surface`、`outline`、`ghost` | `text` | 見た目。後の 4 つはボタンとして描く。
+size = `xs`、`sm`、`md`、`lg` | `md` | ボタン型リンクのサイズ。
+aria_label = 文字、補間可 | リンクの文字 | スクリーンリーダー用の名前。文字がないときは必須。
+@click = クリックされたとき。URL を開くかどうかに関係なく発生する。
+
+[ecml avatar]
+name = 文字、補間可 | 必須 | スクリーンリーダーが読む名前。画像が読み込まれるまで頭文字を描く。
+url = 文字、補間可 | なし | egui のローダーが読む画像の URI。
+size = `sm`、`md`、`lg` | `md` | サイズのプリセット。
+@click = クリックされたとき。これがあると avatar は Tab で移動できるボタンになる。
+
+[ecml progress]
+value = `0.0`〜`1.0` | なし | 埋まる割合。なければ量のわからない進行をアニメーションで示す。
+width = 長さ（`f32`） | 使える幅 | 幅。
+height = 長さ（`f32`） | `4.0` | 太さ。
+aria_label = 文字、補間可 | なし | スクリーンリーダー用の名前。割合と一緒に読まれる。
+
+[ecml segmented_control]
+e-model = `String` | 選んだ選択肢の `value`。
+animation = `smooth`、`snappy`、`bouncy`、`none` | `snappy` | インジケーターが新しい選択肢へ動く方法。
+color = `$theme.colors.red` などのカラースケール | `primary` | インジケーターの色。
+
+[ecml choice]
+value = 文字 | 必須 | 選ばれたときにモデルが取る値。グループ内で一意にする。
+icon = `.bind` したアイコン、または `cond ? a : b` | なし | 文字の前のアイコン。`select` では使えない。
+aria_label = 文字、補間可 | なし | アイコンだけの選択肢のスクリーンリーダー用の名前。
+
+[ecml navigation]
+e-model = `String` | 現在の項目の `value`。項目をクリックするとその値が書き込まれる。
+aria_label = 文字、補間可 | 必須 | ナビゲーションランドマークの名前。
+current_kind = `page`、`location`、`step` | `page` | スクリーンリーダーが現在の項目をどう読むか。
+text.size = `text` と同じ文字サイズ | `md` | 項目の文字サイズ。
+text.font_weight = `thin`〜`black` | サイズによる | 項目の文字の太さ。
+text.color = `$theme` の色 | 文字色 | 項目の文字色。
+text.font_family = `FontManager` に登録したファミリー | 既定のフォント | 項目のフォント。
+
+[ecml nav_item]
+value = 文字 | 必須 | クリックされたときにモデルが取る値。
+
+[ecml select]
+e-model = `String` または `Option<String>` | 選んだ選択肢の `value`。
+size = `xs`、`sm`、`md`、`lg` | `md` | サイズのプリセット。
+width = 長さ（`f32`） | 内容に合わせる | 固定幅。
+popup_max_height = 長さ（`f32`） | `200.0` | この高さを超えるとポップアップがスクロールする。
+
+[ecml slider]
+e-model = `f32` | 値。ユーザーがドラッグすると書き込まれる。
+min = `f32` | 必須 | 最小値。
+max = `f32` | 必須 | 最大値。`min` より大きくする。
+step = 0 より大きい `f32` | なし | 矢印キー 1 回で動く量。ドラッグはステップに揃えない。
+width = 長さ（`f32`） | `160.0` | 幅。
+
+[ecml text_edit]
+e-model = `String` | 文字。その場で編集される。
+size = `xs`、`sm`、`md`、`lg` | `md` | サイズのプリセット。
+variant = `subtle`、`outline`、`flushed` | `outline` | 見た目のプリセット。
+width = 長さ（`f32`） | 使える幅 | 固定幅。
+read_only = `bool` | `false` | フォーカス、選択、コピーはできるが編集はできない。イベントは発生しない。
+input_type = `text`、`password` | `text` | `password` は文字を隠し、表示ボタンを付ける。1 行のみ。
+password_toggle_aria_label = 文字、補間可 | `Show password` | 表示ボタンのスクリーンリーダー用の名前。
+multiline = 属性名だけ、または `true`、`false` | `false` | 複数行。Enter で改行する。
+rows = 1 以上の整数 | `4` | 複数行の入力欄が最低限表示する行数。
+max_rows = 整数、または `none` | `5` | 複数行の入力欄がスクロールし始めるまでに伸びる行数。
+autofocus = `true`、`false` | `false` | 表示されたときにフォーカスを取る。
+@submit = Enter が押されたとき。入力欄はフォーカスを保つ。1 行のみ。
+@cancel = Escape が押されたとき。
+@blur = それ以外の方法でフォーカスを失ったとき、または押されたキーのハンドラーがないとき。
+
+[ecml switch]
+e-model = `bool` | オンかどうか。
+size = `sm`、`md`、`lg` | `md` | サイズのプリセット。
+color = `$theme.colors.green` などのカラースケール | `primary` | オンのときのトラックの色。
+aria_label = 文字、補間可 | なし | スクリーンリーダー用の名前。switch は文字を描かないので指定する。
+
+[ecml checkbox]
+e-model = `bool` | チェックされているか。
+size = `sm`、`md`、`lg` | `md` | サイズのプリセット。
+color = カラースケール | `primary` | チェック中のボックスの色。
+indeterminate = `bool` | `false` | 一部だけチェックされたグループに横線を表示する。クリックでチェックになる。
+aria_label = 文字、補間可 | ラベルの文字 | 文字の代わりにスクリーンリーダーが読む名前。
+label_style.size = `text` と同じ文字サイズ | `md` | ラベルの文字サイズ。
+label_style.font_weight = `thin`〜`black` | サイズによる | ラベルの太さ。
+label_style.color = `$theme` の色 | 文字色 | ラベルの色。
+label_style.underline = `bool` | `false` | ラベルの下線。
+label_style.strikethrough = `bool` | `false` | ラベルの取り消し線。
+label_style.font_family = `FontManager` に登録したファミリー | 既定のフォント | ラベルのフォント。
+
+[ecml form]
+submit_on_enter = `bool` | `true` | 1 行の入力欄で Enter を押すと送信する。
+@submit = `$submit` の後、すべてのフィールドがバリデーションを通ったとき。
+@reset = 下書きを戻すために `$reset` が実行されたとき。
+
+[ecml field]
+label = 文字、補間可 | 必須 | コントロールの名前。クリックするとコントロールにフォーカスする。
+direction = `horizontal`、`vertical` | `horizontal` | ラベルを左に置くか上に置くか。
+label_width = 長さ（`f32`） | `120.0` | 左に置くラベルの幅。
+validate = バリデーター名。ループ内では `alias.name` | なし | Rust で登録したバリデーター。そのエラーをフィールドに表示する。
+label_style.size = `text` と同じ文字サイズ | `md` | ラベルの文字サイズ。
+label_style.font_weight = `thin`〜`black` | サイズによる | ラベルの太さ。
+label_style.color = `$theme` の色 | 文字色 | ラベルの色。
+label_style.underline = `bool` | `false` | ラベルの下線。
+label_style.strikethrough = `bool` | `false` | ラベルの取り消し線。
+label_style.truncate = `bool` | `false` | 長いラベルの末尾を省略記号にする。
+label_style.font_family = `FontManager` に登録したファミリー | 既定のフォント | ラベルのフォント。
+
+[ecml tooltip]
+text = 文字、補間可 | 必須 | 包んだ要素にホバーまたはフォーカスしている間表示する。
+
+[ecml dialog]
+e-model = `bool` | 開いているか。閉じる要求のたびに `false` が書き込まれる。
+aria_label = 文字、補間可 | なし | `<template #header>` でタイトルを置き換えたときのスクリーンリーダー用の名前。
+width = 長さ（`f32`）、または `none` | `400.0` | 幅。`none` なら内容に合わせる。
+height = 長さ（`f32`）、または `none` | 内容に合わせる | 高さ。
+
+[ecml drawer]
+e-model = `bool` | 開いているか。閉じる要求のたびに `false` が書き込まれる。
+aria_label = 文字、補間可 | なし | `<template #header>` でタイトルを置き換えたときのスクリーンリーダー用の名前。
+side = `left`、`right` | `right` | スライドしてくる辺。
+width = 長さ（`f32`） | `320.0` | パネルの幅。
+animation_duration = 秒（`f32`） | `0.2` | スライドにかかる時間。`0.0` でアニメーションなし。

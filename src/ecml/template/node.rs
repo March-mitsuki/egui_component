@@ -194,6 +194,7 @@ pub(in crate::ecml) enum StyleExpr {
     I8(Expr<Num<i8>>),
     Color(Expr<ThemeColor>),
     Align(Expr<egui::Align>),
+    FontWeight(Expr<FontWeight>),
 }
 /// Written `Style` fields: the field's index in its tag's schema, in application order.
 pub(in crate::ecml) type StyleSets = Vec<(usize, StyleExpr)>;
@@ -273,8 +274,21 @@ pub(in crate::ecml) enum Kind {
         width: Option<Float>,
         disabled: BoolExpr,
         loading: BoolExpr,
+        spinner_side: Expr<crate::components::Side>,
         aria_label: Option<OptText>,
-        tooltip: Option<OptText>,
+        click: Option<Ref>,
+    },
+    /// A badge, like the Rust `badge` component: a small rounded label.
+    Badge {
+        text: Vec<TextPart>,
+        variant: Expr<crate::theme::BadgeVariant>,
+        color: Option<Expr<ThemeScale>>,
+        icon_left: Option<OptIcon>,
+        icon_right: Option<OptIcon>,
+        loading: BoolExpr,
+        spinner_side: Expr<crate::components::Side>,
+        aria_label: Option<OptText>,
+        /// Makes the badge a button, as on avatar.
         click: Option<Ref>,
     },
     /// An icon-only button, like the Rust `icon_button` component; `aria_label` names it.
@@ -284,7 +298,6 @@ pub(in crate::ecml) enum Kind {
         variant: Expr<ButtonVariant>,
         color: Option<Expr<ThemeScale>>,
         aria_label: TextExpr,
-        tooltip: Option<OptText>,
         click: Option<Ref>,
     },
     /// A themed image, like the Rust `icon` component: decorative unless `aria_label` names it.
@@ -329,6 +342,11 @@ pub(in crate::ecml) enum Kind {
         model: Ref,
         /// `Choice` nodes, possibly inside loops, conditionals and templates.
         choices: Vec<Node>,
+        /// The indicator's color scale; primary when unset.
+        color: Option<Expr<ThemeScale>>,
+        /// How the indicator slides: a spring preset, or `None` to move at once. Unset
+        /// keeps the style's default.
+        animation: Option<Expr<Option<crate::animation::Spring>>>,
         disabled: BoolExpr,
         /// Where the element is written, for duplicate values found when drawing.
         file: Rc<str>,
@@ -336,13 +354,29 @@ pub(in crate::ecml) enum Kind {
         column: usize,
     },
     /// One option of a segmented_control or select: the String the model takes, and the
-    /// label. Only drawn by its container.
+    /// label. Only drawn by its container. In a segmented_control, `icon` shows before the
+    /// label, or alone when the label is empty, and `aria_label` names an icon-only choice.
     Choice {
         value: TextExpr,
         label: Vec<TextPart>,
+        icon: Option<OptIcon>,
+        aria_label: Option<OptText>,
     },
     /// A dropdown, like the Rust `select` component, writing the chosen choice's value to
     /// a String or `Option<String>` model.
+    /// Navigation items, like the Rust `navigation` component: `navigation::group`
+    /// named by `aria_label`, holding one `navigation::render` per `<nav_item>`, the
+    /// current one being the item whose value is the model's.
+    Navigation {
+        model: Ref,
+        items: Vec<Node>,
+        aria_label: TextExpr,
+        current_kind: Expr<crate::components::navigation::Current>,
+        text_style: TextStyle,
+        file: Rc<str>,
+        line: usize,
+        column: usize,
+    },
     Select {
         model: Ref,
         choices: Vec<Node>,
@@ -386,7 +420,7 @@ pub(in crate::ecml) enum Kind {
         input_type: Expr<InputType>,
         password_toggle_aria_label: Option<OptText>,
         aria_label: Option<OptText>,
-        /// `Some` draws `render_multiline` with these rows. Boxed: most inputs are
+        /// `Some` draws a multiline input with these rows. Boxed: most inputs are
         /// single-line, and it would make this the largest `Kind` by far.
         multiline: Option<Box<Multiline>>,
         autofocus: bool,
@@ -408,6 +442,12 @@ pub(in crate::ecml) enum Kind {
     /// A label and one control, like the Rust `field` component: the label names the
     /// control for screen readers, and clicking it focuses or toggles the control.
     /// Inside a form, `validate` names its validator.
+    /// `<tooltip>`: shows `text` while the one element it wraps is hovered or
+    /// keyboard-focused, and draws that element in its place.
+    Tooltip {
+        text: OptText,
+        child: Box<Node>,
+    },
     Field {
         validate: Option<Ref>,
         label: OptText,
@@ -440,7 +480,7 @@ pub(in crate::ecml) enum Kind {
         aria_label: Option<OptText>,
     },
     /// A Rust widget (`<x-name>`, or `<x-alias.name>` for a row widget): the application's
-    /// egui code, given its props and slots and wrapped in `disabled` and `tooltip`.
+    /// egui code, given its props and slots and wrapped in `disabled`.
     Widget {
         widget: Ref,
         /// The tag as written, for panic messages from `Cx`.
@@ -450,7 +490,6 @@ pub(in crate::ecml) enum Kind {
         /// Filled slots and their content, compiled in the caller's frame.
         slots: Vec<(String, Vec<Node>)>,
         disabled: BoolExpr,
-        tooltip: Option<OptText>,
         click: Option<Ref>,
         double_click: Option<Ref>,
         secondary_click: Option<Ref>,

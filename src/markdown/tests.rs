@@ -395,6 +395,53 @@ fn a_clicked_link_is_reported() {
 }
 
 #[test]
+fn a_link_shows_the_pointing_hand_over_selectable_text() {
+    let ctx = egui::Context::default();
+    let theme = theme();
+    let doc = md("[Example](https://example.com) and more text");
+    let cursor_at = |at: Option<Pos2>| {
+        let mut origin = Pos2::ZERO;
+        let mut cursor = egui::CursorIcon::Default;
+        for _ in 0..3 {
+            let events = at.map_or(vec![], |at| {
+                vec![Event::PointerMoved(origin + at.to_vec2())]
+            });
+            let input = RawInput {
+                events,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(600.0, 400.0),
+                )),
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| {
+                let r = render(
+                    ui,
+                    "doc",
+                    &doc,
+                    Style::new(&theme),
+                    Options::default(),
+                    |_, _, _| false,
+                );
+                origin = r.response.rect.min;
+            });
+            cursor = output.platform_output.cursor_icon;
+            output.drop_without_applying_deltas();
+        }
+        cursor
+    };
+    assert_eq!(
+        cursor_at(Some(Pos2::new(4.0, 6.0))),
+        egui::CursorIcon::PointingHand
+    );
+    // Over plain selectable text, the text cursor.
+    assert_eq!(
+        cursor_at(Some(Pos2::new(90.0, 6.0))),
+        egui::CursorIcon::Text
+    );
+}
+
+#[test]
 fn a_slug_link_and_scroll_to_heading_scroll_to_the_heading() {
     let mut source = String::from("[Down](#target)\n\n");
     for i in 0..40 {
@@ -548,4 +595,142 @@ fn anchors_and_urls_open_apart() {
         offset_after_clicking_an_anchor(Options::default().open_anchors(false)),
         0.0
     );
+}
+
+#[test]
+fn a_line_of_inline_code_is_as_tall_as_a_line_of_text() {
+    let theme = theme();
+    let ctx = egui::Context::default();
+    let height = |source: &str| {
+        let doc = md(source);
+        let mut height = 0.0;
+        run(&ctx, vec![], |ui| {
+            let r = render(
+                ui,
+                "doc",
+                &doc,
+                Style::new(&theme),
+                Options::default(),
+                |_, _, _| false,
+            );
+            height = r.response.rect.height();
+        });
+        height
+    };
+    let text = height("text");
+    assert!(text > 0.0);
+    assert_eq!(height("`code`"), text);
+    assert_eq!(height("text `code` text"), text);
+}
+
+#[test]
+fn inline_code_has_a_rounded_background_per_span_and_row() {
+    let theme = theme();
+    let style = Style::new(&theme);
+    let ctx = egui::Context::default();
+    let backgrounds = |source: &str, width: f32| {
+        let doc = md(source);
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(width, 400.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                render(
+                    ui,
+                    "doc",
+                    &doc,
+                    style.clone(),
+                    Options::default(),
+                    |_, _, _| false,
+                );
+            },
+        );
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect)
+                    if rect.fill == style.code_bg
+                        && rect.corner_radius == style.code_corner_radius =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let two = backgrounds("one `a` two `b c` three", 600.0);
+    assert_eq!(two.len(), 2, "{two:?}");
+    assert!(two[0].right() < two[1].left());
+    assert_eq!(two[0].height(), two[1].height());
+    // Wrapped code has a background on each row.
+    let wrapped = backgrounds(&format!("`{}`", "word ".repeat(40)), 200.0);
+    assert!(wrapped.len() > 1, "{wrapped:?}");
+    assert!(
+        wrapped
+            .windows(2)
+            .all(|w| w[0].top() < w[1].top() && w[1].left() >= 0.0),
+        "{wrapped:?}"
+    );
+}
+
+#[test]
+fn tables_fill_the_width_and_stripe_every_second_row() {
+    let theme = theme();
+    let style = Style::new(&theme);
+    let ctx = egui::Context::default();
+    let doc = md("| a | b |\n|---|--:|\n| 1 | 2 |\n| 3 | 4 |\n| 5 | 6 |\n| 7 | 8 |\n");
+    let frame = || {
+        let mut width = 0.0;
+        let mut table = egui::Rect::NOTHING;
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(500.0, 400.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                width = ui.available_width();
+                render(
+                    ui,
+                    "doc",
+                    &doc,
+                    style.clone(),
+                    Options::default(),
+                    |_, _, _| false,
+                );
+            },
+        );
+        output.textures_delta.clear();
+        let mut stripes = 0;
+        for clipped in &output.shapes {
+            let mut visit = |shape: &egui::Shape| {
+                if let egui::Shape::Rect(rect) = shape {
+                    if rect.fill == style.table_stripe_fill {
+                        stripes += 1;
+                    }
+                    if rect.stroke == style.table_stroke && rect.fill == egui::Color32::TRANSPARENT
+                    {
+                        table = rect.rect;
+                    }
+                }
+            };
+            match &clipped.shape {
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(&mut visit),
+                shape => visit(shape),
+            }
+        }
+        (width, table, stripes)
+    };
+    frame();
+    let (width, table, stripes) = frame();
+    assert!((table.width() - width).abs() < 1.0, "{width} {table:?}");
+    assert_eq!(stripes, 2);
 }

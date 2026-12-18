@@ -1,0 +1,22 @@
+<layout item_spacing.y="12.0">
+    <!-- A tooltip wraps one element and shows while it is hovered or keyboard-focused. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <tooltip text="Settings">
+            <button variant="ghost" :icon_left="settings" aria_label="Settings" />
+        </tooltip>
+        <tooltip text="Clicked {{ count }} times">
+            <button variant="outline" @click="increment">Add one</button>
+        </tooltip>
+        <!-- Any element works, not only buttons. -->
+        <tooltip text="New since your last visit">
+            <badge variant="surface">New</badge>
+        </tooltip>
+    </layout>
+    <!-- :text takes an expression; none leaves the element without a tooltip. -->
+    <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+        <tooltip :text="enabled ? 'Turn off' : none">
+            <switch size="sm" e-model="enabled" aria_label="Enabled" />
+        </tooltip>
+        <text>Tooltip only while enabled</text>
+    </layout>
+</layout>

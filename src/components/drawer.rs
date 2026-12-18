@@ -27,10 +27,11 @@ impl Style {
         Self {
             frame: egui::Frame::new()
                 .fill(theme.colors.bg.base)
-                .inner_margin(24),
+                .shadow(super::utils::dialog_shadow())
+                .inner_margin(16),
             side: Side::Right,
             width: 320.0,
-            backdrop_color: egui::Color32::from_black_alpha(100),
+            backdrop_color: egui::Color32::from_black_alpha(48),
             animation_duration: 0.2,
         }
     }
@@ -212,10 +213,22 @@ pub fn render<'a, R>(
                         egui::UiBuilder::new().id_salt("body").max_rect(body_rect),
                         |ui| {
                             ui.set_clip_rect(body_rect.intersect(screen));
-                            egui::ScrollArea::vertical()
-                                .auto_shrink([false, false])
-                                .max_height(body_rect.height())
-                                .show(ui, body);
+                            // This crate's scroll area, so the scrollbar matches the
+                            // rest of the components.
+                            super::scroll_area::render(
+                                ui,
+                                "drawer_body",
+                                super::scroll_area::ScrollAxes::Vertical,
+                                body,
+                                super::scroll_area::Style {
+                                    outer_frame: egui::Frame::NONE,
+                                    inner_frame: egui::Frame::NONE,
+                                    max_height: Some(body_rect.height()),
+                                    min_height: None,
+                                    auto_shrink: [false, false],
+                                },
+                                Default::default(),
+                            );
                         },
                     );
                 }
@@ -315,8 +328,8 @@ mod tests {
         assert!(header.get().left() >= 480.0);
         assert!(header.get().bottom() <= body.get().top());
         assert!(body.get().bottom() <= footer.get().top());
-        assert!(footer.get().bottom() <= 576.0);
-        assert!(footer.get().top() > 540.0);
+        assert!(footer.get().bottom() <= 584.0);
+        assert!(footer.get().top() > 548.0);
     }
 
     #[test]

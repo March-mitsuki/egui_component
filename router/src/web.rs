@@ -1,4 +1,4 @@
-use super::{Location, NavigationError, Route, SearchParams};
+use super::{Location, NavigationError, Route, SearchParams, parse_hash};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 
 fn error(value: JsValue) -> NavigationError {
@@ -12,7 +12,8 @@ pub(super) fn location<R: Route>() -> Result<Location<R>, NavigationError> {
     Ok(Location::new(
         R::from_path(&location.pathname().map_err(error)?),
         SearchParams::parse(&location.search().map_err(error)?),
-    ))
+    )
+    .with_hash(parse_hash(&location.hash().map_err(error)?)))
 }
 
 pub(super) struct Browser {
@@ -25,10 +26,14 @@ impl Browser {
         let listener = Closure::wrap(
             Box::new(move |_: web_sys::Event| on_change()) as Box<dyn FnMut(web_sys::Event)>
         );
-        // History traversal dispatches popstate; pushes update the router directly.
-        window
-            .add_event_listener_with_callback("popstate", listener.as_ref().unchecked_ref())
-            .map_err(error)?;
+        // History traversal dispatches popstate, and so does a fragment typed into the
+        // address bar, which also dispatches hashchange; pushes update the router
+        // directly.
+        for event in ["popstate", "hashchange"] {
+            window
+                .add_event_listener_with_callback(event, listener.as_ref().unchecked_ref())
+                .map_err(error)?;
+        }
         Ok(Self { window, listener })
     }
     pub(super) fn write(&self, path: &str, replace: bool) -> Result<(), NavigationError> {
@@ -54,9 +59,10 @@ impl Browser {
 }
 impl Drop for Browser {
     fn drop(&mut self) {
-        let _ = self.window.remove_event_listener_with_callback(
-            "popstate",
-            self.listener.as_ref().unchecked_ref(),
-        );
+        for event in ["popstate", "hashchange"] {
+            let _ = self
+                .window
+                .remove_event_listener_with_callback(event, self.listener.as_ref().unchecked_ref());
+        }
     }
 }

@@ -7,8 +7,8 @@ use crate::ecml::style;
 use crate::ecml::template::{Kind, LinkOpen, LinkVariant, Node, OptIcon, OptText};
 use crate::{
     components::{
-        avatar, button, checkbox, field, icon, icon_button, link, progress, segmented_control,
-        select, slider, switch, text, text_edit, tooltip,
+        avatar, badge, button, checkbox, field, icon, icon_button, link, navigation, progress,
+        segmented_control, select, slider, switch, text, text_edit, tooltip,
     },
     theme::Theme,
 };
@@ -69,8 +69,8 @@ pub(super) fn button<S: 'static>(
         width,
         disabled,
         loading,
+        spinner_side,
         aria_label,
-        tooltip,
         click,
     } = &node.kind
     else {
@@ -104,10 +104,67 @@ pub(super) fn button<S: 'static>(
         } else {
             button::ButtonState::None
         },
+        spinner_side: rt.value(access, spinner_side),
         aria_label: aria_label.as_deref(),
     };
     let response = button::render(ui, &rt.text(access, text), style, options);
-    show_tooltip(&response, tooltip.as_ref(), theme, rt, access);
+    if rt.first
+        && response.clicked()
+        && let Some(click) = click
+    {
+        rt.handle(access, *click);
+    }
+    Some(response)
+}
+pub(super) fn badge<S: 'static>(
+    node: &Node,
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    rt: &mut Runtime<'_, S>,
+    access: &mut Access<'_, S>,
+) -> Option<egui::Response> {
+    let Kind::Badge {
+        text,
+        variant,
+        color,
+        icon_left,
+        icon_right,
+        loading,
+        spinner_side,
+        aria_label,
+        click,
+    } = &node.kind
+    else {
+        unreachable!()
+    };
+    let icon = |expr: &Option<OptIcon>| match expr
+        .as_ref()
+        .and_then(|expr| rt.optional_icon(access, expr))
+    {
+        Some(source) => button::ButtonIcon::Some(source),
+        None => button::ButtonIcon::None,
+    };
+    let style = badge::Style::new(
+        theme,
+        color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
+        rt.value(access, variant),
+        icon(icon_left),
+        icon(icon_right),
+    );
+    let style = rt.style(access, theme, style, &style::BADGE, &node.style);
+    let aria_label = rt.optional_text(access, aria_label.as_ref());
+    let options = badge::Options {
+        loading: rt.boolean(access, loading),
+        spinner_side: rt.value(access, spinner_side),
+        aria_label: aria_label.as_deref(),
+        // An avatar's rule: @click makes the badge a button that Tab reaches.
+        sense: if click.is_some() {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        },
+    };
+    let response = badge::render(ui, &rt.text(access, text), style, options);
     if rt.first
         && response.clicked()
         && let Some(click) = click
@@ -129,7 +186,6 @@ pub(super) fn icon_button<S: 'static>(
         variant,
         color,
         aria_label,
-        tooltip,
         click,
     } = &node.kind
     else {
@@ -145,7 +201,6 @@ pub(super) fn icon_button<S: 'static>(
     let source = rt.icon(access, icon);
     let aria_label = rt.text_expr(access, aria_label);
     let response = icon_button::render(ui, source, &aria_label, style);
-    show_tooltip(&response, tooltip.as_ref(), theme, rt, access);
     if rt.first
         && response.clicked()
         && let Some(click) = click
@@ -334,6 +389,8 @@ pub(super) fn segmented_control<S: 'static>(
     let Kind::SegmentedControl {
         model,
         choices,
+        color,
+        animation,
         disabled,
         file,
         line,
@@ -342,31 +399,40 @@ pub(super) fn segmented_control<S: 'static>(
     else {
         unreachable!()
     };
-    let choices = rt.choices(access, choices, (file, *line, *column));
+    let choices = rt.choices(access, choices, (file, *line, *column), "choice");
     let Value::String(current) = rt.get(access, *model) else {
         unreachable!()
     };
     // Choices are told apart by index; a model matching none selects none.
     let mut selected = choices
         .iter()
-        .position(|(value, _)| *value == current)
+        .position(|c| c.value == current)
         .unwrap_or(usize::MAX);
-    let items: Vec<(usize, &str)> = choices
+    let items: Vec<_> = choices
         .iter()
-        .map(|(_, label)| label.as_str())
         .enumerate()
+        .map(|(i, c)| match &c.icon {
+            Some(icon) if c.icon_only => {
+                segmented_control::Choice::icon_only(i, icon.clone(), &c.label)
+            }
+            Some(icon) => segmented_control::Choice::new(i, &c.label).icon(icon.clone()),
+            None => segmented_control::Choice::new(i, &c.label),
+        })
         .collect();
     let options = segmented_control::Options::default().disabled(rt.boolean(access, disabled));
-    let style = rt.style(
-        access,
-        theme,
-        segmented_control::Style::new(theme),
-        &style::SEGMENTED_CONTROL,
-        &node.style,
-    );
+    let mut base = match color {
+        Some(color) => {
+            segmented_control::Style::new_color(theme, *(rt.value(access, color).0)(theme))
+        }
+        None => segmented_control::Style::new(theme),
+    };
+    if let Some(animation) = animation {
+        base = base.animation(rt.value(access, animation));
+    }
+    let style = rt.style(access, theme, base, &style::SEGMENTED_CONTROL, &node.style);
     let response = segmented_control::render(ui, &mut selected, &items, style, options);
     if response.changed()
-        && let Some((value, _)) = choices.get(selected)
+        && let Some(value) = choices.get(selected).map(|c| &c.value)
     {
         rt.write(access, *model, Value::String(value.clone()));
     }
@@ -397,14 +463,14 @@ pub(super) fn select<S: 'static>(
     else {
         unreachable!()
     };
-    let choices = rt.choices(access, choices, (file, *line, *column));
+    let choices = rt.choices(access, choices, (file, *line, *column), "choice");
     let current = match rt.get(access, *model) {
         Value::String(value) => Some(value),
         _ => None,
     };
     let selected = choices
         .iter()
-        .position(|(value, _)| Some(value) == current.as_ref());
+        .position(|c| Some(&c.value) == current.as_ref());
     let mut style = select::Style::new(
         theme,
         color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
@@ -426,11 +492,11 @@ pub(super) fn select<S: 'static>(
     }
     // The popup belongs to this element, so selects never share one.
     let id = rt.instance.with(&node.key).with("ecml_select");
-    let label = selected.map_or("", |i| choices[i].1.as_str());
+    let label = selected.map_or("", |i| choices[i].label.as_str());
     let mut chosen = None;
     let item_style = style.clone();
     let response = select::render(ui, id, label, style, options, |ui| {
-        for (i, (_, label)) in choices.iter().enumerate() {
+        for (i, label) in choices.iter().map(|c| &c.label).enumerate() {
             if select::render_item(ui, label, selected == Some(i), &item_style, theme).clicked() {
                 chosen = Some(i);
                 egui::Popup::close_id(ui.ctx(), id);
@@ -440,7 +506,59 @@ pub(super) fn select<S: 'static>(
     if let Some(i) = chosen
         && selected != Some(i)
     {
-        rt.write(access, *model, Value::String(choices[i].0.clone()));
+        rt.write(access, *model, Value::String(choices[i].value.clone()));
+    }
+    Some(response)
+}
+pub(super) fn navigation<S: 'static>(
+    node: &Node,
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    rt: &mut Runtime<'_, S>,
+    access: &mut Access<'_, S>,
+) -> Option<egui::Response> {
+    let Kind::Navigation {
+        model,
+        items,
+        aria_label,
+        current_kind,
+        text_style,
+        file,
+        line,
+        column,
+    } = &node.kind
+    else {
+        unreachable!()
+    };
+    let items = rt.choices(access, items, (file, *line, *column), "nav_item");
+    let current = match rt.get(access, *model) {
+        Value::String(value) => Some(value),
+        _ => None,
+    };
+    let mut style = navigation::Style::new(theme);
+    let base = std::mem::replace(&mut style.text, text::Style::new(theme));
+    style.text = rt.text_style(access, theme, base, text_style);
+    let style = rt.style(access, theme, style, &style::NAVIGATION, &node.style);
+    let options = navigation::Options::default().current_kind(rt.value(access, current_kind));
+    let label = rt.text_expr(access, aria_label);
+    let mut chosen = None;
+    // Items are full-width rows, stacked whatever the parent's direction.
+    let response = navigation::group(ui, &label, |ui| {
+        ui.vertical(|ui| {
+            for (i, item) in items.iter().enumerate() {
+                let is_current = current.as_ref() == Some(&item.value);
+                if navigation::render(ui, &item.label, is_current, style.clone(), options).clicked()
+                {
+                    chosen = Some(i);
+                }
+            }
+        })
+        .response
+    });
+    if let Some(i) = chosen
+        && current.as_ref() != Some(&items[i].value)
+    {
+        rt.write(access, *model, Value::String(items[i].value.clone()));
     }
     Some(response)
 }
@@ -511,17 +629,17 @@ pub(super) fn text_edit<S: 'static>(
         options = options.password_toggle_aria_label(label);
     }
     options.aria_label = aria_label.as_deref();
-    let response = match multiline {
+    let style = match multiline {
         Some(lines) => {
-            let rows = rt.number(access, &lines.rows);
-            let style = match &lines.max_rows {
+            options = options.multiline(usize::from(rt.number(access, &lines.rows)));
+            match &lines.max_rows {
                 Some(max) => style.max_rows(rt.optional_number(access, max).map(usize::from)),
                 None => style,
-            };
-            text_edit::render_multiline(ui, &mut value, usize::from(rows), style, options)
+            }
         }
-        None => text_edit::render(ui, &mut value, style, options),
+        None => style,
     };
+    let response = text_edit::render(ui, &mut value, style, options);
     if response.changed() {
         rt.write(access, *model, Value::String(value));
     }
@@ -711,17 +829,14 @@ pub(super) fn checkbox<S: 'static>(
     style.label_style = rt.text_style(access, theme, base, label_style);
     let style = rt.style(access, theme, style, &style::CHECKBOX, &node.style);
     let aria_label = rt.optional_text(access, aria_label.as_ref());
+    let label = rt.text(access, label);
     let options = checkbox::Options {
         disabled: rt.boolean(access, disabled),
         indeterminate: rt.boolean(access, indeterminate),
+        label: Some(label.as_str()).filter(|label| !label.is_empty()),
         aria_label: aria_label.as_deref(),
     };
-    let label = rt.text(access, label);
-    let response = if label.is_empty() {
-        checkbox::render(ui, &mut value, style, options)
-    } else {
-        checkbox::render_with_label(ui, &mut value, &label, style, options)
-    };
+    let response = checkbox::render(ui, &mut value, style, options);
     if response.changed() {
         rt.write(access, *model, Value::Bool(value));
     }
@@ -772,7 +887,7 @@ pub(super) fn field<S: 'static>(
     }
     Some(draw(ui, rt, access).response)
 }
-/// Shows a `tooltip` attribute's text while `target` is hovered or keyboard-focused.
+/// Shows a `<tooltip>`'s text while `target` is hovered or keyboard-focused.
 pub(super) fn show_tooltip<S: 'static>(
     target: &egui::Response,
     tooltip: Option<&OptText>,

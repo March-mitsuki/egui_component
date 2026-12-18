@@ -12,10 +12,11 @@ use std::sync::LazyLock;
 use egui::{Align, Color32, CornerRadius, Frame, Margin, Stroke};
 
 use crate::components::{
-    avatar, button, card, checkbox, dialog, drawer, field, icon_button, progress, scroll_area,
-    segmented_control, select, slider, switch, text_edit,
+    avatar, badge, button, card, checkbox, dialog, drawer, field, icon_button, navigation,
+    progress, scroll_area, segmented_control, select, slider, switch, text_edit,
 };
-use crate::theme::{ButtonPalette, InputPalette};
+use crate::font::weight::FontWeight;
+use crate::theme::{BadgePalette, ButtonPalette, InputPalette};
 
 /// The value type of a field, which decides how its attribute is written.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,6 +31,8 @@ pub(super) enum Ty {
     Color,
     /// `egui::Align`: `min`, `center` or `max`.
     Align,
+    /// A `FontWeight`, by name: `regular`, `medium`, `bold` and the others.
+    FontWeight,
 }
 
 /// A field's value this pass.
@@ -40,6 +43,7 @@ pub(super) enum Value {
     I8(i8),
     Color(Color32),
     Align(Align),
+    FontWeight(FontWeight),
 }
 impl Value {
     fn f32(self) -> f32 {
@@ -72,6 +76,12 @@ impl Value {
             _ => unreachable!("checked when loading"),
         }
     }
+    fn font_weight(self) -> FontWeight {
+        match self {
+            Self::FontWeight(v) => v,
+            _ => unreachable!("checked when loading"),
+        }
+    }
 }
 
 type Setter<S> = Box<dyn Fn(&mut S, Value) + Send + Sync>;
@@ -99,6 +109,7 @@ pub(super) trait StyleNames: Sync {
     /// The index and type of the field an attribute (without `:`) names.
     fn find(&self, name: &str) -> Option<(usize, Ty)>;
     fn names(&self) -> Vec<&str>;
+    fn types(&self) -> Vec<Ty>;
 }
 impl<S> StyleNames for Schema<S>
 where
@@ -112,6 +123,9 @@ where
     }
     fn names(&self) -> Vec<&str> {
         self.fields.iter().map(|f| f.name.as_str()).collect()
+    }
+    fn types(&self) -> Vec<Ty> {
+        self.fields.iter().map(|f| f.ty).collect()
     }
 }
 
@@ -154,6 +168,9 @@ impl<S: 'static> Schema<S> {
     }
     fn align(self, name: &str, get: fn(&mut S) -> &mut Align) -> Self {
         self.push(name, Ty::Align, move |s, v| *get(s) = v.align())
+    }
+    fn font_weight(self, name: &str, get: fn(&mut S) -> &mut FontWeight) -> Self {
+        self.push(name, Ty::FontWeight, move |s, v| *get(s) = v.font_weight())
     }
     /// Every field of `inner`, under `prefix`, on the value `get` reaches.
     fn nested<T: 'static>(
@@ -246,10 +263,28 @@ pub(super) static BUTTON: LazyLock<Schema<button::Style>> = LazyLock::new(|| {
         .length("height", |s| &mut s.height)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
         .length("text_size", |s| &mut s.text_size)
+        .font_weight("font_weight", |s| &mut s.font_weight)
         .length("icon_size", |s| &mut s.icon_size)
         .length("gap", |s| &mut s.gap)
         .align("content_align", |s| &mut s.content_align)
         .nested("palette", |s| &mut s.palette, &BUTTON_PALETTE)
+});
+static BADGE_PALETTE: LazyLock<Schema<BadgePalette>> = LazyLock::new(|| {
+    Schema::<BadgePalette>::new()
+        .color("fill", |p| &mut p.fill)
+        .color("text_color", |p| &mut p.text_color)
+        .nested("stroke", |p| &mut p.stroke, &STROKE)
+});
+pub(super) static BADGE: LazyLock<Schema<badge::Style>> = LazyLock::new(|| {
+    Schema::<badge::Style>::new()
+        .length("height", |s| &mut s.height)
+        .length("padding_x", |s| &mut s.padding_x)
+        .length("text_size", |s| &mut s.text_size)
+        .font_weight("font_weight", |s| &mut s.font_weight)
+        .length("icon_size", |s| &mut s.icon_size)
+        .length("gap", |s| &mut s.gap)
+        .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
+        .nested("palette", |s| &mut s.palette, &BADGE_PALETTE)
 });
 pub(super) static ICON_BUTTON: LazyLock<Schema<icon_button::Style>> = LazyLock::new(|| {
     Schema::<icon_button::Style>::new()
@@ -264,6 +299,15 @@ pub(super) static SEGMENTED_CONTROL: LazyLock<Schema<segmented_control::Style>> 
         Schema::<segmented_control::Style>::new()
             .nested("selected", |s| &mut s.selected, &BUTTON)
             .nested("unselected", |s| &mut s.unselected, &BUTTON)
+            .color("track_fill", |s| &mut s.track_fill)
+            .nested("track_stroke", |s| &mut s.track_stroke, &STROKE)
+            .nested(
+                "track_corner_radius",
+                |s| &mut s.track_corner_radius,
+                &CORNER_RADIUS,
+            )
+            .length("track_padding", |s| &mut s.track_padding)
+            .length("gap", |s| &mut s.gap)
     });
 pub(super) static TEXT_EDIT: LazyLock<Schema<text_edit::Style>> = LazyLock::new(|| {
     Schema::<text_edit::Style>::new()
@@ -297,6 +341,18 @@ pub(super) static AVATAR: LazyLock<Schema<avatar::Style>> = LazyLock::new(|| {
         .color("bg_color", |s| &mut s.bg_color)
         .color("text_color", |s| &mut s.text_color)
 });
+pub(super) static NAVIGATION: LazyLock<Schema<navigation::Style>> = LazyLock::new(|| {
+    Schema::<navigation::Style>::new()
+        .length("height", |s| &mut s.height)
+        .length("padding", |s| &mut s.padding)
+        .u8("radius", |s| &mut s.radius)
+        .color("selected_background", |s| &mut s.selected_background)
+        .color("hover_background", |s| &mut s.hover_background)
+        .color("selected_hover_background", |s| {
+            &mut s.selected_hover_background
+        })
+        .color("selected_color", |s| &mut s.selected_color)
+});
 pub(super) static PROGRESS: LazyLock<Schema<progress::Style>> = LazyLock::new(|| {
     Schema::<progress::Style>::new()
         .color("track_color", |s| &mut s.track_color)
@@ -310,6 +366,7 @@ pub(super) static SLIDER: LazyLock<Schema<slider::Style>> = LazyLock::new(|| {
         .color("track_color", |s| &mut s.track_color)
         .color("fill_color", |s| &mut s.fill_color)
         .color("thumb_color", |s| &mut s.thumb_color)
+        .nested("thumb_stroke", |s| &mut s.thumb_stroke, &STROKE)
 });
 pub(super) static SWITCH: LazyLock<Schema<switch::Style>> = LazyLock::new(|| {
     Schema::<switch::Style>::new()
@@ -339,10 +396,12 @@ pub(super) fn for_tag(tag: &str) -> Option<&'static dyn StyleNames> {
         "drawer" => &*DRAWER,
         "scroll_area" => &*SCROLL_AREA,
         "button" => &*BUTTON,
+        "badge" => &*BADGE,
         "icon_button" => &*ICON_BUTTON,
         "segmented_control" => &*SEGMENTED_CONTROL,
         "text_edit" => &*TEXT_EDIT,
         "select" => &*SELECT,
+        "navigation" => &*NAVIGATION,
         "avatar" => &*AVATAR,
         "progress" => &*PROGRESS,
         "slider" => &*SLIDER,
@@ -356,4 +415,52 @@ pub(super) fn for_tag(tag: &str) -> Option<&'static dyn StyleNames> {
 /// for tags without any. Each may also be written with `:` for an expression.
 pub fn style_attributes(tag: &str) -> Vec<&'static str> {
     for_tag(tag).map_or_else(Vec::new, |schema| schema.names())
+}
+
+/// The `Style` field attributes a built-in tag accepts, as [`style_attributes`] lists
+/// them, each with the kind of value it takes: `"length"` (an `f32`), `"u8"` (a corner
+/// radius), `"i8"` (a margin), `"color"` (a `$theme` color), `"align"` (`min`, `center`
+/// or `max`) or `"font_weight"` (a weight by name, such as `medium`).
+pub fn style_fields(tag: &str) -> Vec<(&'static str, &'static str)> {
+    for_tag(tag).map_or_else(Vec::new, |schema| {
+        schema
+            .names()
+            .into_iter()
+            .zip(schema.types())
+            .map(|(name, ty)| {
+                let kind = match ty {
+                    Ty::Length => "length",
+                    Ty::U8 => "u8",
+                    Ty::I8 => "i8",
+                    Ty::Color => "color",
+                    Ty::Align => "align",
+                    Ty::FontWeight => "font_weight",
+                };
+                (name, kind)
+            })
+            .collect()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn style_fields_name_their_kinds() {
+        let fields = style_fields("switch");
+        let names: Vec<&str> = fields.iter().map(|(n, _)| *n).collect();
+        assert_eq!(names, style_attributes("switch"));
+        assert!(fields.contains(&("on_bg", "color")));
+        assert!(fields.contains(&("height", "length")));
+        assert!(style_fields("template").is_empty());
+    }
+
+    #[test]
+    fn tag_attributes_list_each_form() {
+        let switch = crate::ecml::tag_attributes("switch").unwrap();
+        assert!(switch.contains(&"e-model") && switch.contains(&":size"));
+        assert_eq!(crate::ecml::tag_attributes("template"), Some(&[][..]));
+        assert_eq!(crate::ecml::tag_attributes("no_such_tag"), None);
+    }
 }

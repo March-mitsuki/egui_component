@@ -6,7 +6,7 @@ This guide defines the goals, architectural boundaries, and behavioral contracts
 for contributors to the optional `ecml` feature. Read it before changing the
 language, binding API, renderer, or reload pipeline. For application integration
 see the [ECML user guide](examples/ecml_hello_world/README.md); for supported
-syntax, see the gallery's ECML page (`examples/gallery/ecml_docs/`). General
+syntax, see the gallery's ECML pages (`examples/gallery/content/en/ecml/`). General
 repository workflow is documented in [Contributing](CONTRIBUTING.md).
 
 ## Goals and boundaries
@@ -611,7 +611,7 @@ template.
   where the quotes unescape first, so `'\\{{'` is `{{`.
 - `e-pre`, like Vue's `v-pre`, keeps an element's text content as written: no
   interpolation and no escapes. It takes no value and only goes on elements with
-  text content (`text`, `button`, `link`, `checkbox`, `choice`, `markdown`); its
+  text content (`text`, `button`, `badge`, `link`, `checkbox`, `choice`, `nav_item`, `markdown`); its
   attributes and directives still work.
 
 ## Components (import, props and slots)
@@ -951,7 +951,10 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     preset), `font_weight` (`thin` … `black`, overriding the preset's weight),
     `color`, `underline`, `strikethrough`, `truncate`, `selectable`;
   - button `size`, `variant`, `color`, `disabled`, `loading` (disabled wins when
-    both hold);
+    both hold), `spinner_side` (`start`, `end`, default `start`: where the loading
+    spinner goes, in place of the icon on that side);
+  - badge `variant` (`solid`, `surface`, `outline`, default `solid`), `color`,
+    `loading`, `spinner_side`, as on button; a badge has one size;
   - text_edit `size`, `variant`, `color`, `disabled`, `read_only`, `is_invalid`,
     `input_type` (`text`, `password`), and on a multiline one `rows`, `max_rows`;
   - select `size`, `color`, `disabled`, `is_invalid`; slider `disabled`;
@@ -976,13 +979,13 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     text_edit `width`; separator `ratio`; progress `value`, `width`, `height`;
     icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider
     `min`, `max`, `step`, `width`;
-  - the text attributes `placeholder`, `aria_label`, `tooltip`,
+  - the text attributes `placeholder`, `aria_label`, tooltip's `text`,
     `password_toggle_aria_label`, field's `label`, avatar's `name` and `url`, link's `href`,
     and text's `font_family`
     (also `label_style.font_family`);
   - every `Style` field attribute (see Style fields).
 
-  `color` on button, icon_button, text_edit, switch and checkbox is a color scale, passed to
+  `color` on button, badge, icon_button, text_edit, switch and checkbox is a color scale, passed to
   the component's `_color` constructors. A `label_style.size` of `heading` sets the
   heading preset's size and weight, as on text. Text lines are 1 point wide in the text
   color, mapping to `text::Style::underline`/`strikethrough`. `main_dir`,
@@ -1037,9 +1040,12 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     margin is `inner_frame.inner_margin`);
   - button: `padding_x`, `height`, `corner_radius`, `text_size`, `icon_size`,
     `gap`, `content_align` and `palette.*` (`normal_bg`, `hover_bg`, `active_bg`,
-    `text_color`, `stroke`); icon_button: `width`, `height`, `icon_size`,
+    `text_color`, `stroke`); badge: `height`, `padding_x`, `text_size`,
+    `icon_size`, `gap`, `corner_radius` and `palette.*` (`fill`, `text_color`,
+    `stroke`); icon_button: `width`, `height`, `icon_size`,
     `corner_radius`, `palette.*`; segmented_control: `selected.*` and
-    `unselected.*`, each a button's;
+    `unselected.*`, each a button's, `track_fill`, `track_stroke`,
+    `track_corner_radius`, `track_padding` and `gap`;
   - text_edit: `padding_x`, `height`, `corner_radius`, `text_size`, `palette.*`
     (`InputPalette`: `normal_bg`, `hover_bg`, `focus_bg`, `text_color`,
     `placeholder_color`, `border_stroke`, `hover_stroke`, `focus_stroke`,
@@ -1048,7 +1054,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     `palette.*` (an `InputPalette`, where focus is the open popup),
     `arrow_icon_size`, `arrow_icon_color`, `popup_gap` and `popup_frame.*`;
   - avatar: `bg_color`, `text_color`; progress: `track_color`, `fill_color`; slider: `height`, `track_height`,
-    `thumb_radius`, `track_color`, `fill_color`, `thumb_color`; switch: `height`,
+    `thumb_radius`, `track_color`, `fill_color`, `thumb_color`, `thumb_stroke`; switch: `height`,
     `width`, `on_bg`, `off_bg`, `knob_color`; checkbox: `box_size`,
     `corner_radius`, `checked_bg`, `border_color`, `check_color`, `gap`.
 - Style fields are not a style sheet: they style one element. Reuse them through
@@ -1136,10 +1142,10 @@ Rust code would:
 <text_edit e-model="log" multiline :max_rows="none" read_only />
 ```
 
-- `multiline` makes a text_edit draw with `text_edit::render_multiline` instead of
-  `render`. It is a separate attribute rather than a separate tag because Rust
-  keeps both in one module with one `Style` and `Options`, as egui does with
-  `TextEdit::multiline`. It takes only a constant (the shorthand or `"true"`),
+- `multiline` sets `text_edit::Options::multiline` to the `rows` below, so
+  `text_edit::render` draws a multiline input. It is an attribute rather than a
+  separate tag because Rust draws both with one `render`, one `Style` and one
+  `Options`, as egui does with `TextEdit::multiline`. It takes only a constant (the shorthand or `"true"`),
   since it decides which other attributes are valid.
 - `rows` maps to the `rows` parameter, the rows shown at least; it defaults to 4,
   egui's `desired_rows` default, and must be at least 1. `max_rows` maps to
@@ -1253,9 +1259,9 @@ View::<State>::builder()
   returning `egui::ImageSource<'static>` registers one, so the built-in `ICONS`,
   Lucide constants, and an app's own `include_image!` SVGs all work. Templates
   name icons; they cannot construct them.
-- button's `:icon_left` and `:icon_right` take an icon binding or a `cond ? a : b`
+- button's and badge's `:icon_left` and `:icon_right` take an icon binding or a `cond ? a : b`
   expression choosing between them, mapping to `button::Style::icon_left`/
-  `icon_right`. The static form (`icon_left="heart"`) is rejected, since icons come
+  `icon_right` (and `badge::Style`'s). The static form (`icon_left="heart"`) is rejected, since icons come
   only from bindings, as are non-icon bindings and quoted words.
 - icon_button and icon take their image from a required `:icon`, with the same
   rules, mapping to the `icon` parameter of `icon_button::render` and
@@ -1278,7 +1284,7 @@ View::<State>::builder()
 <switch e-model="dark" aria_label="Dark mode" />
 ```
 
-- `aria_label` on button, checkbox, switch, icon, progress, select, slider and
+- `aria_label` on button, badge, checkbox, switch, icon, progress, select, slider and
   text_edit maps to the components' `Options::aria_label`, and on icon_button to the `aria_label`
   parameter of `icon_button::render`, which is why it is required there: the name screen readers announce, replacing the visible
   text, like HTML `aria-label`. It is never drawn. Use it when the visible text
@@ -1298,6 +1304,11 @@ View::<State>::builder()
   ```html
   <avatar :url="m.avatar" name="{{ m.sender }}" size="sm" @click="m.open_profile" />
   ```
+- A badge is read as its text, or as `aria_label`, which is required when it shows
+  only an icon, as on a button. It is text unless `@click` handles it; then, as an
+  avatar, it is a button that Tab reaches (see Badge).
+- A navigation is a navigation landmark named by its required `aria_label`, and each
+  `<nav_item>` a link named by its text (see Navigation).
 - A link is read as a link named by its text, or by `aria_label`, which is required
   when it has none. Its required `href` maps to `link::render`'s `href`, and `open`
   to `link::Options::open`: `none` opens nothing, for `@click` to route it. Without
@@ -1315,18 +1326,80 @@ View::<State>::builder()
 ## Tooltips
 
 ```html
-<icon_button :icon="trash" aria_label="Delete {{ todo.title }}" tooltip="Delete"
-             @click="todo.remove" />
+<tooltip text="Delete">
+    <icon_button :icon="trash" aria_label="Delete {{ todo.title }}" @click="todo.remove" />
+</tooltip>
+<tooltip :text="enabled ? 'Turn off' : none">
+    <switch e-model="enabled" aria_label="Enabled" />
+</tooltip>
 ```
 
-- `tooltip` on button and icon_button calls `tooltip::render` with the control's
-  response and the text, drawn with the theme's default text style and
-  `tooltip::Style::new`. It shows while the control is hovered or has keyboard
-  focus, and Escape hides it, as the Rust component does.
-- It is an attribute rather than a tag because the Rust tooltip attaches to a
-  target's response and takes no space of its own. Its content is text only,
-  with interpolation and `:tooltip`; richer content would need a slot and is
-  future work. Other elements reject it.
+- `<tooltip>` wraps exactly one element and draws it in its place. It then calls
+  `tooltip::render` with that element's response and `text`, drawn with the
+  theme's default text style and `tooltip::Style::new`. It shows while the element
+  is hovered or has keyboard focus, and Escape hides it, as the Rust component
+  does. The element keeps its id, events and accessible name.
+- It is a wrapper rather than an attribute so that any element can have a
+  tooltip (a button, a badge, a text or a Rust widget) without every tag taking
+  the attribute, and so that richer content can later come as a slot. Because the
+  Rust tooltip attaches to one response and takes no space of its own, it wraps
+  exactly one element. `template`, `slot`, `dialog` and `drawer` take no place of
+  their own and cannot be wrapped. The element takes no `e-if`, `e-else-if`,
+  `e-else` or `e-for`; they go on the `<tooltip>`.
+- `text` is required and supports interpolation. It is an optional target, so
+  `:text` may be `none` or a `None` binding, and the element then has no tooltip.
+  Content is text only for now; richer content would be a slot, future work.
+- It replaces the `tooltip` attribute that button, icon_button and Rust widgets
+  took before; the attribute is gone, not deprecated.
+
+## Badge
+
+```html
+<badge variant="surface" color="$theme.colors.green" :icon_left="check">Done</badge>
+<badge variant="outline" :loading="syncing" spinner_side="end">Syncing</badge>
+<badge variant="outline" @click="clear_filter">Status: {{ status }}</badge>
+```
+
+- `<badge>` maps to `badge::render`. Its text content, with interpolation, is the
+  text; `variant` (`solid`, the default, `surface` or `outline`) and `color`, a color
+  scale, build `badge::Style::new`, as on a button. `:icon_left` and `:icon_right`
+  take icons as on a button, and a badge with only an icon needs `aria_label`.
+- `loading` and `spinner_side` (`start`, the default, or `end`) map to
+  `badge::Options`. Badges come in one size, so there is no `size`; the Style fields
+  (see Style fields) change height, padding and text.
+- A badge only shows something: `Options::sense` stays `Sense::hover()`. As on
+  avatar, `@click` makes it a button: it sets `Sense::click()`, so Tab reaches it,
+  screen readers read it as a button, and the handler runs when it is clicked.
+- Wrap it in a `<tooltip>` (see Tooltips) to give it a tooltip.
+
+## Navigation
+
+```html
+<text size="xs" color="$theme.colors.fg.subtle">Getting started</text>
+<navigation e-model="page" aria_label="Getting started">
+    <nav_item value="intro">Introduction</nav_item>
+    <nav_item e-for="p in guides" :value="p.slug">{{ p.title }}</nav_item>
+</navigation>
+```
+
+- `<navigation>` maps to `navigation::group`, named by its required `aria_label`,
+  holding one `navigation::render` per `<nav_item>`. Items stack as full-width rows
+  whatever the parent's direction.
+- `e-model` takes a `String` model, as select's does. The current item is the one
+  whose `value` equals the model; clicking another writes its value. Routing
+  happens in the model's Rust setter. `current_kind` (`page`, the default,
+  `location` or `step`) maps to `Options::current_kind`, read like HTML
+  `aria-current`.
+- `<nav_item>` follows the Choices rules: `value` or `:value`, text content as the
+  label (required), `e-for`, `e-if` and `<template>` grouping, duplicate checks. It
+  is a separate tag from `<choice>` because a navigation item is read as a link,
+  not a form option, and is valid only in a navigation.
+- Section headings are not items: write a `<text>` heading and one `<navigation>`
+  per section, all on the same model.
+- Style fields are `height`, `padding`, `radius`, `selected_background`,
+  `hover_background`, `selected_hover_background` and `selected_color`; the item
+  text takes `<text>`'s attributes under `text.` (`text.size`, `text.font_weight`,
+  `text.color`, `text.font_family`), as `label_style.` does on field.
 
 ## Segmented control
 
@@ -1344,6 +1417,15 @@ View::<State>::builder()
   first choice, as in Rust. The model is written only when a choice is activated.
 - Rust enums are mapped in the binding's getter and setter; ECML has no enum
   values.
+- A choice may carry `:icon`, an icon binding or `cond ? a : b`, which maps to
+  `Choice::icon`: the icon is drawn before the text. With an icon and no text
+  it maps to `Choice::icon_only`, a square, and must carry `aria_label`, its
+  name for screen readers; when the icon is `none` in a pass, the label is
+  shown as text. A choice with text is named by its text and takes no
+  `aria_label`. Icon, icon-and-text and text choices mix in one group.
+- `color` takes the indicator's color scale (`Style::new_color`; default
+  primary), and `animation` sets `Style::animation`: `smooth`, `snappy` (the
+  default), `bouncy` or `none`. Both also take a colon expression.
 
 ## Choices
 
@@ -1363,7 +1445,8 @@ segmented_control and select share these rules for their choices:
   `value` is the String written to the model when it is chosen: a constant (with
   interpolation), or with `:value` a String binding or `cond ? 'a' : 'b'`. Its
   text content, with interpolation, is the label. A `<choice>` holds only text
-  and takes no `id` or `visible`.
+  and takes no `id` or `visible`. Only a segmented_control's choices take
+  `:icon` and `aria_label`; see Segmented control.
 - A `<choice>` may carry `e-for`, `e-if`, `e-else-if` and `e-else`, as Vue's
   `<option v-for>`: `e-for` repeats the `<choice>` itself, and the alias is
   available in its attributes and text. As on any element, `e-for` and a
@@ -1668,19 +1751,21 @@ View::<State>::builder()
 ```
 
 ```html
-<button :icon_left="loading ? none : save_icon" :tooltip="selected_name">Save</button>
+<tooltip :text="selected_name">
+    <button :icon_left="loading ? none : save_icon">Save</button>
+</tooltip>
 <button :width="compact ? 96.0 : none">Open</button>
 ```
 
 - Optionality belongs to the target, not to a new kind of value. Attributes that
-  are `Option` in Rust (such as button's `icon_left`, `icon_right`, `width` and
-  `tooltip`, the controls' `aria_label`, and text_edit's `placeholder`) and Rust
+  are `Option` in Rust (such as button's `icon_left`, `icon_right` and `width`,
+  tooltip's `text`, the controls' `aria_label`, and text_edit's `placeholder`) and Rust
   widget props declared as `Option<T>` are optional targets. The exact list is
   the schema's, and each attribute's description says so.
 - `none` is a reserved word valid only in the value position of an expression.
   It means "no value", the same as leaving the attribute out. It is valid only on
   optional targets; on a required one it is a load error. The constant
-  `tooltip="none"` is still the text "none": only a bare `none` inside a `:`
+  `aria_label="none"` is still the text "none": only a bare `none` inside a `:`
   expression is reserved.
 - `.bind()` and the row `.bind()` may return `Option<T>`, where `T` is one of the
   existing value types. `BindingValue` is implemented for `Option<T>`, and
@@ -1744,8 +1829,10 @@ View::<State>::builder()
 ```
 
 ```html
-<x-chart id="chart" :max="limit" title="Sales" tooltip="Click to expand"
-         @click="open_detail" @secondary_click="open_menu" />
+<tooltip text="Click to expand">
+    <x-chart id="chart" :max="limit" title="Sales"
+             @click="open_detail" @secondary_click="open_menu" />
+</tooltip>
 
 <x-panel :disabled="busy">
     <template #header><text>Settings</text></template>
@@ -1838,8 +1925,8 @@ View::<State>::builder()
   `e-for` directives.
 - `disabled`/`:disabled` wraps the whole widget in `ui.add_enabled_ui`, so slot
   content is disabled with it.
-- `tooltip`/`:tooltip` calls `tooltip::render` with the returned Response, with
-  the same rules as on button.
+- A wrapping `<tooltip>` calls `tooltip::render` with the returned Response (see
+  Tooltips).
 - Events: `@click`, `@double_click` and `@secondary_click` map to the returned
   Response's `clicked()`, `double_clicked()` and `secondary_clicked()`, named
   after egui. Handlers take no arguments, may be root or row handlers, and run
@@ -2015,16 +2102,16 @@ renderer mapping to an existing component or native layout operation. A componen
 compiler, the runtime and `style_attributes` share. Include a
 positive test and a meaningful failure/behavior regression. Document new syntax
 on the gallery's ECML page with an editable demo (a template in
-`examples/gallery/ecml_docs/templates/` plus en/zh/ja copy), and update both
+`examples/gallery/src/ecml_demos/templates/` plus en/zh/ja copy), and update both
 language versions of this design guide when contracts change. New syntax is
 designed here first and moves to the gallery once implemented; runtime contracts
 and invariants stay here. New ECML examples are only for complete application
 scenarios and are named `ecml_*`.
 
 Current adapters are layout, frame, template, slot, card, scroll_area,
-virtual_list, separator, text, button, icon_button, icon, avatar, link, progress,
-segmented_control, select, slider, text_edit (single-line and multiline),
-switch, checkbox, field, form, dialog and drawer,
+virtual_list, separator, text, button, badge, icon_button, icon, avatar, link, progress,
+segmented_control, select, navigation, slider, text_edit (single-line and multiline),
+switch, checkbox, field, tooltip, form, dialog and drawer,
 plus the `e-for`, `e-if`, `e-else-if` and `e-else` directives, imported
 components and Rust widgets as `x-` tags. Events are `@click`, the text_edit
 events, the text click events, and `@click`, `@double_click` and
@@ -2053,7 +2140,7 @@ Install the WASM target if needed. For UI changes, also run the example and chec
 that controls fit its default window, not just that responses exist. Preserve
 regressions for multipass input/clicks, focus/cursor retention, isolated instances,
 spacing inheritance and scope, invalid-template recovery, and idle file wakeup.
-Also run `cargo test --example gallery`, which checks every gallery ECML demo.
+Also run `cargo test -p egui-component-gallery`, which checks every gallery ECML demo.
 Update English and Chinese design documents together; keep contracts and
 implementation details here, syntax reference and demos in the gallery, and
 application setup in the user guide.

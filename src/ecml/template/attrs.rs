@@ -467,6 +467,9 @@ impl<'r> Compiler<'r> {
                             ),
                         )?
                         .map(StyleExpr::Align),
+                    Ty::FontWeight => self
+                        .optional(e, name, &words(name, FONT_WEIGHTS))?
+                        .map(StyleExpr::FontWeight),
                 };
                 Ok((index, expr.expect("the attribute is written")))
             })

@@ -15,14 +15,14 @@ impl From<CardFrame> for Frame {
 impl CardFrame {
     pub fn new(theme: &Theme, size: CardSize) -> Self {
         let margin = match size {
-            CardSize::Sm => Margin::same(8),
+            CardSize::Sm => Margin::same(12),
             CardSize::Md => Margin::same(16),
             CardSize::Lg => Margin::same(24),
         };
         let corner_radius = match size {
-            CardSize::Sm => CornerRadius::same(theme.corner_radius.sm as u8),
-            CardSize::Md => CornerRadius::same(theme.corner_radius.md as u8),
-            CardSize::Lg => CornerRadius::same(theme.corner_radius.lg as u8),
+            CardSize::Sm => CornerRadius::same(theme.corner_radius.lg as u8),
+            CardSize::Md => CornerRadius::same(theme.corner_radius.xl as u8),
+            CardSize::Lg => CornerRadius::same(theme.corner_radius.xl as u8),
         };
 
         Self {
@@ -30,18 +30,63 @@ impl CardFrame {
                 .inner_margin(margin)
                 .outer_margin(Margin::same(0))
                 .corner_radius(corner_radius)
-                .shadow(Shadow {
-                    offset: [0, 0],
-                    blur: 20,
-                    spread: 2,
-                    color: Color32::from_black_alpha(60),
-                })
+                // A quiet border and no shadow, like shadcn/ui's card.
                 .fill(theme.colors.bg.base)
-                .stroke(Stroke::new(1.0_f32, theme.colors.gray.border())),
+                .stroke(Stroke::new(1.0_f32, surface_border(theme))),
         }
     }
 
     pub fn show(&self, ui: &mut Ui, renderer: impl FnOnce(&mut Ui)) {
         self.frame.show(ui, renderer);
     }
+}
+
+// Shared defaults, after shadcn/ui's "nova" style: quiet borders, muted fills and
+// rounded popovers. Components read these so their defaults agree.
+
+/// The border of surfaces such as cards, popovers and separators.
+pub(crate) fn surface_border(theme: &Theme) -> Color32 {
+    theme.colors.gray.l1
+}
+
+/// The border of controls such as inputs, outline buttons and checkboxes: a step
+/// stronger than [`surface_border`].
+pub(crate) fn control_border(theme: &Theme) -> Color32 {
+    theme.colors.gray.l2
+}
+
+/// Secondary text: descriptions, placeholders, icons beside a value.
+pub(crate) fn muted_text(theme: &Theme) -> Color32 {
+    theme.colors.gray.l6
+}
+
+/// The deeper shadow under dialogs and drawers.
+pub(crate) fn dialog_shadow() -> Shadow {
+    Shadow {
+        offset: [0, 8],
+        blur: 32,
+        spread: 0,
+        color: Color32::from_black_alpha(40),
+    }
+}
+
+/// The soft shadow under popovers and menus.
+pub(crate) fn popover_shadow() -> Shadow {
+    Shadow {
+        offset: [0, 4],
+        blur: 16,
+        spread: 0,
+        color: Color32::from_black_alpha(28),
+    }
+}
+
+/// The frame of a popover, a select's list or a menu: the page's background, a
+/// quiet border, `lg` corners and 4 points of padding.
+pub(crate) fn popover_frame(theme: &Theme) -> Frame {
+    Frame::new()
+        .fill(theme.colors.bg.base)
+        .stroke(Stroke::new(1.0_f32, surface_border(theme)))
+        .corner_radius(CornerRadius::same(theme.corner_radius.lg as u8))
+        .inner_margin(Margin::same(4))
+        .shadow(popover_shadow())
 }

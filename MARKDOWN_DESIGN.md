@@ -100,7 +100,7 @@ markdown::render(
 | Fenced and indented code | `code` with the `code` feature; monospace `text` without it |
 | Lists and task lists | `text` with markers; task items show a read-only checkbox |
 | Block quotes | `frame` with an accent border; alerts in their kind's color, with its title ("Note", "Tip", ...) |
-| Tables | egui's grid, with the theme's colors |
+| Tables | egui's grid, filling the document's width, with the theme's colors and every second row striped |
 | Code blocks and tables wider than the document | `scroll_area`, scrolling sideways (`Style::scroll_area`) |
 | Thematic breaks | `separator` |
 | Images | `egui::Image`, through the loaders the application installed |

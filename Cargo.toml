@@ -10,7 +10,7 @@ description = "Unstyled, headless egui components with granular styling. Include
 categories = ["gui"]
 repository = "https://github.com/March-mitsuki/egui_component"
 homepage = "https://github.com/March-mitsuki/egui_component"
-# Keep library assets and runnable gallery sources; omit the full downloadable CJK font
+# Keep library assets and runnable examples; omit the full downloadable CJK font
 # and repository-only publishing/tooling files.
 include = [
     "/src/**",
@@ -20,7 +20,6 @@ include = [
     "/examples/*.rs",
     "/examples/ecml_*/**",
     "/examples/theme.json",
-    "/examples/gallery/**",
     "/examples/assets/font-fixtures/**",
     "/images/**",
     "/README.md",
@@ -37,7 +36,7 @@ include = [
 ]
 
 [workspace]
-members = ["style_macros", "examples/gallery/web", "examples/gallery_new", "router", "examples/router", "egcpkg_dnd", "egcpkg_message_scroll", "e2e/ecml_packages"]
+members = ["style_macros", "examples/gallery", "router", "examples/router", "egcpkg_dnd", "egcpkg_message_scroll", "e2e/ecml_packages"]
 resolver = "3"
 
 [features]
@@ -93,9 +92,6 @@ font-kit = "0.14"
 egui_component = { path = ".", features = ["full"] }
 egui_extras = { version = "0.37", features = ["all_loaders"] }
 egui_component_router = { version = "0.4.0", path = "router" }
-ehttp = { version = "0.7", features = ["streaming"] }
-wuff = { version = "0.2.9", default-features = false, features = ["brotli"] }
-log = "0.4"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4.72"
 console_error_panic_hook = "0.1.7"
@@ -103,8 +99,6 @@ web-sys = { version = "0.3.99", features = ["Window", "Document", "Element", "Ht
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 eframe = "0.37"
-tracing-subscriber = { version = "0.3", features = ["env-filter"]}
-tracing-appender = "0.2"
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow"] }

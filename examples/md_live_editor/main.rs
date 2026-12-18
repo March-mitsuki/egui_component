@@ -94,10 +94,10 @@ fn source(ui: &mut Ui, theme: &Theme, editor: &mut Editor) {
             let options = text_edit::Options {
                 is_invalid: editor.error.is_some(),
                 aria_label: Some("Markdown source"),
+                multiline: Some(rows),
                 ..Default::default()
             };
-            let response =
-                text_edit::render_multiline(ui, &mut editor.source, rows, style, options);
+            let response = text_edit::render(ui, &mut editor.source, style, options);
             if response.changed() {
                 editor.parse();
             }

@@ -1,0 +1,603 @@
+//! The app: the router, the color mode, and which page draws below the header.
+use crate::{
+    font,
+    home::{Home, HomeAction},
+    i18n::Locale,
+    pages::{self, Doc, DocState, Pages, Section},
+    routes::{self, GalleryRoute, Page},
+    shell::{self, HeaderAction},
+};
+use eframe::egui::{self, Margin};
+use egui_component::{
+    components::{button, link, scroll_area, text},
+    consts::FONT_MANAGER,
+    font::weight::FontWeight,
+    icon::lucide,
+    theme::{Theme, UiTheme},
+    theme_gen,
+};
+use egui_component_router::{HistoryMode, Location, NavigationError, Router};
+
+pub struct GalleryApp {
+    router: Router<GalleryRoute>,
+    /// The site's theme in each of the home page's accent colors; the first is
+    /// `theme.json` as it is.
+    accents: Vec<UiTheme>,
+    /// The accent picked on the home page.
+    accent: usize,
+    dark: bool,
+    pages: Pages,
+    doc_state: DocState,
+    home: Home,
+    /// The theme generator, made the first time it is opened.
+    generator: Option<crate::theme_generator::Generator>,
+    /// The page drawn last frame, to start a new page at its top.
+    last_page: Option<Page>,
+    /// Scroll the page to its top on the next frame.
+    to_top: bool,
+    /// The page and URL fragment last scrolled to, so a fragment that arrives with a
+    /// link or from history scrolls to its heading once.
+    scrolled_hash: Option<(Page, Option<String>)>,
+    /// Where the page's scroll area starts on screen, from the last frame.
+    page_top: f32,
+    /// Whether the URL was canonicalized, on the first frame.
+    canonical: bool,
+    /// Whether the color mode was taken from the system's, on the first frame.
+    system_mode: bool,
+    error: Option<String>,
+}
+
+impl GalleryApp {
+    pub fn new(ui_theme: UiTheme, ctx: &egui::Context) -> Result<Self, NavigationError> {
+        let ctx = ctx.clone();
+        Ok(Self {
+            router: Router::new(GalleryRoute::new(Locale::En, Page::Home), move || {
+                ctx.request_repaint()
+            })?,
+            dark: false,
+            accents: accents(&ui_theme),
+            accent: 0,
+            pages: Pages::default(),
+            doc_state: DocState { locale: Locale::En },
+            home: Home::new(),
+            generator: None,
+            last_page: None,
+            to_top: true,
+            scrolled_hash: None,
+            page_top: 0.0,
+            canonical: false,
+            system_mode: false,
+            error: None,
+        })
+    }
+
+    fn go(&mut self, route: GalleryRoute) {
+        self.error = self.router.navigate(route).err().map(|e| e.to_string());
+    }
+
+    fn render(&mut self, ui: &mut egui::Ui) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if ui.ctx().input(|i| i.viewport().close_requested()) {
+            // Prevents a crash report from the macOS touch bar.
+            std::process::exit(0);
+        }
+        if !self.system_mode {
+            // Starts in the system's color mode, such as a browser's
+            // `prefers-color-scheme`; the header's button switches it after that.
+            self.system_mode = true;
+            self.dark = ui.ctx().system_theme() == Some(egui::Theme::Dark);
+        }
+        let route = self.router.current();
+        let locale = route.locale;
+        font::use_locale(locale);
+        crate::code_font::use_locale(locale);
+        FONT_MANAGER.apply(ui.ctx());
+        let ui_theme = &self.accents[self.accent];
+        let theme = if self.dark {
+            ui_theme.dark.clone()
+        } else {
+            ui_theme.light.clone()
+        };
+        let mut visuals = if self.dark {
+            egui::Visuals::dark()
+        } else {
+            egui::Visuals::light()
+        };
+        visuals.panel_fill = theme.colors.bg.base;
+        ui.ctx().set_visuals(visuals);
+        if !self.canonical {
+            // Old or bare URLs, such as `/`, become `/en` without a history entry.
+            self.canonical = true;
+            // The fragment stays, as in `/en/components/button#sizes`.
+            let location = Location {
+                route: route.clone(),
+                ..self.router.location()
+            };
+            self.error = self
+                .router
+                .set_location(location, HistoryMode::Replace)
+                .err()
+                .map(|e| e.to_string());
+        }
+        if self.last_page.as_ref() != Some(&route.page) {
+            self.last_page = Some(route.page.clone());
+            // A page opened at a section scrolls to it instead.
+            self.to_top = self.router.hash().is_none();
+        }
+        self.doc_state.locale = locale;
+
+        let header = egui::Panel::top("header")
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
+            .show(ui, |ui| {
+                shell::header(ui, &theme, locale, &route.page, self.dark)
+            })
+            .inner;
+        match header {
+            Some(HeaderAction::Go(page)) => self.go(GalleryRoute::new(locale, page)),
+            Some(HeaderAction::Locale(locale)) => {
+                self.go(GalleryRoute::new(locale, route.page.clone()))
+            }
+            Some(HeaderAction::ToggleDark) => self.dark = !self.dark,
+            None => {}
+        }
+        match route.page {
+            Page::Home => self.home_page(ui, &theme, locale),
+            Page::Doc(doc) => self.document(ui, &theme, locale, doc),
+            Page::ThemeGenerator => self.theme_generator(ui, &theme, locale),
+            Page::NotFound(path) => self.not_found(ui, &theme, locale, &path),
+        }
+        if let Some(error) = &self.error {
+            egui::Window::new("Navigation error")
+                .id(egui::Id::unique("navigation-error"))
+                .show(ui.ctx(), |ui| {
+                    text::render(ui, error, text::Style::new(&theme), Default::default());
+                });
+        }
+        egui_component::toast::renderer(ui, &theme);
+    }
+
+    fn home_page(&mut self, ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
+        let mut action = None;
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
+            .show(ui, |ui| {
+                let swatches: Vec<_> = self
+                    .accents
+                    .iter()
+                    .map(|t| {
+                        let theme = if self.dark { &t.dark } else { &t.light };
+                        theme.colors.primary
+                    })
+                    .collect();
+                let home = &mut self.home;
+                let accent = self.accent;
+                page_scroll(ui, theme, &mut self.to_top, &mut self.page_top, |ui| {
+                    action = home.show(ui, theme, locale, accent, &swatches);
+                });
+            });
+        match action {
+            Some(HomeAction::Go(page)) => self.go(GalleryRoute::new(locale, page)),
+            Some(HomeAction::Accent(accent)) => self.accent = accent,
+            None => {}
+        }
+    }
+
+    /// A page of a section: the section's sidebar, the page, and its outline when they
+    /// fit.
+    fn document(&mut self, ui: &mut egui::Ui, theme: &Theme, locale: Locale, doc: Doc) {
+        let width = ui.available_width();
+        let ctx = ui.ctx().clone();
+        if width >= 900.0 {
+            let clicked = egui::Panel::left("sidebar")
+                .exact_size(250.0)
+                .resizable(false)
+                .show_separator_line(false)
+                .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
+                .show(ui, |ui| {
+                    let mut clicked = None;
+                    scroll_area::render(
+                        ui,
+                        "sidebar",
+                        scroll_area::ScrollAxes::Vertical,
+                        |ui| {
+                            clicked = shell::sidebar(
+                                ui,
+                                theme,
+                                locale,
+                                &mut self.pages,
+                                doc.section(),
+                                Some(doc),
+                            );
+                        },
+                        scroll_area::Style::new(theme)
+                            .auto_shrink([false, false])
+                            .padding(Margin::symmetric(16, 16)),
+                        Default::default(),
+                    );
+                    clicked
+                })
+                .inner;
+            if let Some(doc) = clicked {
+                self.go(GalleryRoute::new(locale, Page::Doc(doc)));
+            }
+        }
+
+        // The outline: level 2 headings, and the last one scrolled past.
+        let (headings, current) = match self.pages.get(locale, doc) {
+            Ok(view) => {
+                let headings: Vec<(String, String)> = view
+                    .markdown()
+                    .map(|doc| {
+                        doc.headings()
+                            .iter()
+                            .filter(|h| h.level == 2)
+                            .map(|h| (h.slug.clone(), h.text.clone()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let tops = pages::heading_tops(&ctx);
+                let current = headings
+                    .iter()
+                    .rfind(|(slug, _)| {
+                        tops.get(slug)
+                            .is_some_and(|top| *top <= self.page_top + 120.0)
+                    })
+                    .map(|(slug, _)| slug.clone())
+                    .unwrap_or_default();
+                (headings, current)
+            }
+            Err(_) => (vec![], String::new()),
+        };
+        // A section picked on the page goes into the URL, as a link to it would.
+        let mut scroll_to = pages::take_jump(&ctx);
+        if width >= 1200.0 {
+            let clicked = egui::Panel::right("outline")
+                .exact_size(230.0)
+                .resizable(false)
+                .show_separator_line(false)
+                .frame(
+                    egui::Frame::NONE
+                        .fill(theme.colors.bg.base)
+                        .inner_margin(Margin::symmetric(16, 32)),
+                )
+                .show(ui, |ui| {
+                    shell::outline(ui, theme, locale, &headings, &current)
+                })
+                .inner;
+            if clicked.is_some() {
+                scroll_to = clicked;
+            }
+        }
+        let page = Page::Doc(doc);
+        if let Some(slug) = &scroll_to {
+            let hash = (!slug.is_empty()).then_some(slug.as_str());
+            self.error = self
+                .router
+                .set_hash(hash, HistoryMode::Push)
+                .err()
+                .map(|e| e.to_string());
+            self.scrolled_hash = Some((page.clone(), self.router.hash()));
+        } else {
+            // A fragment from a link, the address bar or history scrolls to its heading.
+            let hash = self.router.hash();
+            if self.scrolled_hash.as_ref() != Some(&(page.clone(), hash.clone())) {
+                self.scrolled_hash = Some((page, hash.clone()));
+                scroll_to = hash;
+            }
+        }
+        match scroll_to.as_deref() {
+            Some("") => self.to_top = true,
+            Some(slug) => {
+                if let Ok(view) = self.pages.get(locale, doc) {
+                    view.scroll_to_heading(&ctx, slug);
+                }
+            }
+            None => {}
+        }
+
+        let mut link = None;
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
+            .show(ui, |ui| {
+                let pages = &mut self.pages;
+                let doc_state = &mut self.doc_state;
+                page_scroll(ui, theme, &mut self.to_top, &mut self.page_top, |ui| {
+                    column(ui, shell::CONTENT_WIDTH, |ui| {
+                        ui.add_space(36.0);
+                        page_header(ui, theme, locale, pages, doc);
+                        ui.add_space(28.0);
+                        match pages.get(locale, doc) {
+                            Ok(view) => {
+                                if let Some(error) = view.last_error() {
+                                    error_note(ui, theme, &error.to_string());
+                                }
+                                view.show(ui, theme, doc_state);
+                                link = view
+                                    .clicked_link()
+                                    .map(str::to_owned)
+                                    .or_else(|| pages::take_action(ui.ctx()));
+                            }
+                            Err(error) => error_note(ui, theme, &error.to_string()),
+                        }
+                        ui.add_space(80.0);
+                    });
+                });
+            });
+        if let Some(link) = link {
+            self.follow(&ctx, locale, doc, &link);
+        }
+    }
+
+    /// A link clicked in `doc`: another page by its `.md` file, as `button.md` in the
+    /// same section or `../components/button.md` in another, a `.txt` file the build
+    /// writes, such as `../llms.txt`, or a web address.
+    fn follow(&mut self, ctx: &egui::Context, locale: Locale, doc: Doc, link: &str) {
+        if link.contains("://") {
+            ctx.open_url(egui::OpenUrl::new_tab(link));
+        } else if let Some(page) = link_target(doc.section(), link) {
+            self.go(GalleryRoute::new(locale, page));
+        } else if let Some(path) = crate::routes::text_file_path(locale, doc.section(), link) {
+            // A file the build writes beside the pages, such as `llms.txt`.
+            ctx.open_url(egui::OpenUrl::new_tab(path));
+        } else {
+            self.error = Some(format!("No page for the link {link}"));
+        }
+    }
+
+    fn theme_generator(&mut self, ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
+        let base = &self.accents[self.accent];
+        let generator = self
+            .generator
+            .get_or_insert_with(|| crate::theme_generator::Generator::new(base.clone()));
+        let mut apply = None;
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
+            .show(ui, |ui| {
+                page_scroll(ui, theme, &mut self.to_top, &mut self.page_top, |ui| {
+                    // The generator has many settings, so it takes the whole width.
+                    column(ui, f32::INFINITY, |ui| {
+                        ui.add_space(56.0);
+                        apply = generator.show(ui, theme, locale);
+                        ui.add_space(96.0);
+                    });
+                });
+            });
+        if let Some(applied) = apply {
+            // The site takes the theme in the accent picked on the home page.
+            self.accents[self.accent] = applied;
+        }
+    }
+
+    fn not_found(&mut self, ui: &mut egui::Ui, theme: &Theme, locale: Locale, path: &str) {
+        let mut home = false;
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(theme.colors.bg.base))
+            .show(ui, |ui| {
+                column(ui, shell::CONTENT_WIDTH, |ui| {
+                    ui.add_space(96.0);
+                    text::render(
+                        ui,
+                        locale.text("error:title"),
+                        text::Style::new(theme)
+                            .size(40.0)
+                            .font_weight(FontWeight::Bold),
+                        Default::default(),
+                    );
+                    ui.add_space(8.0);
+                    text::render(
+                        ui,
+                        &locale.format("error:notFound", &[("path", path)]),
+                        text::Style::new(theme)
+                            .size(17.0)
+                            .color(theme.colors.fg.subtle),
+                        Default::default(),
+                    );
+                    ui.add_space(24.0);
+                    home = button::render(
+                        ui,
+                        locale.text("error:backHome"),
+                        button::Style::new_solid_md(theme)
+                            .icon_left(button::ButtonIcon::Some(lucide::ARROW_LEFT)),
+                        Default::default(),
+                    )
+                    .clicked();
+                });
+            });
+        if home {
+            self.go(GalleryRoute::new(locale, Page::Home));
+        }
+    }
+}
+
+impl eframe::App for GalleryApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.render(ui);
+    }
+}
+
+/// `base` with its primary scale, and the focus ring drawn from it, in each of the
+/// home page's accent colors.
+fn accents(base: &UiTheme) -> Vec<UiTheme> {
+    let seeds = crate::home::ACCENTS.iter().skip(1).map(|(_, seed)| *seed);
+    std::iter::once(base.clone())
+        .chain(seeds.map(|seed| {
+            let generated = theme_gen::generate(
+                base,
+                theme_gen::Options {
+                    seed,
+                    ..Default::default()
+                },
+            );
+            let mut theme = base.clone();
+            for (theme, generated) in [
+                (&mut theme.light, &generated.light),
+                (&mut theme.dark, &generated.dark),
+            ] {
+                theme.colors.primary = generated.colors.primary;
+                let width = theme.focus_ring.width;
+                theme_gen::apply_focus_ring(theme, None, width);
+            }
+            theme
+        }))
+        .collect()
+}
+
+/// The page a link in a page of `section` points to: `name.md` is in the same
+/// section, `../section/name.md` or `/section/name.md` in another. A `#section` after
+/// the file is left out.
+fn link_target(section: Section, link: &str) -> Option<Page> {
+    let path = link.split('#').next()?;
+    if path.trim_end_matches('/').rsplit('/').next() == Some("theme-generator") {
+        return Some(Page::ThemeGenerator);
+    }
+    let file = path.strip_suffix(".md")?;
+    let mut parts = file.rsplit('/');
+    let slug = parts.next()?;
+    let section = match parts.next() {
+        None | Some("" | ".") => section,
+        Some(dir) => *Section::ALL.iter().find(|s| s.dir() == dir)?,
+    };
+    Doc::find(section, slug).map(Page::Doc)
+}
+
+/// The scroll area every page draws in, started at the top on a new page.
+fn page_scroll(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    to_top: &mut bool,
+    page_top: &mut f32,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    *page_top = ui.max_rect().top();
+    let mut options = scroll_area::Options::default();
+    if std::mem::take(to_top) {
+        options = options.scroll_offset(egui::Vec2::ZERO);
+    }
+    scroll_area::render(
+        ui,
+        "page",
+        scroll_area::ScrollAxes::Vertical,
+        add,
+        scroll_area::Style::new(theme).auto_shrink([false, false]),
+        options,
+    );
+}
+
+/// A column at most `max` wide, centered, with a margin on narrow screens.
+fn column(ui: &mut egui::Ui, max: f32, add: impl FnOnce(&mut egui::Ui)) {
+    let available = ui.available_width();
+    let width = (available - 48.0).min(max).max(0.0);
+    ui.horizontal(|ui| {
+        ui.add_space(((available - width) / 2.0).max(0.0));
+        ui.vertical(|ui| {
+            ui.set_width(width);
+            add(ui);
+        });
+    });
+}
+
+/// The section and group, the title and the description, from the page's front
+/// matter.
+fn page_header(ui: &mut egui::Ui, theme: &Theme, locale: Locale, pages: &mut Pages, doc: Doc) {
+    let title = pages.title(locale, doc);
+    let description = match pages.get(locale, doc) {
+        Ok(view) => pages::front_matter(view, "description")
+            .unwrap_or("")
+            .to_owned(),
+        Err(_) => String::new(),
+    };
+    shell::eyebrow(
+        ui,
+        theme,
+        &format!(
+            "{}  /  {}",
+            locale.text(doc.section().key()),
+            locale.text(doc.group())
+        ),
+    );
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        text::render(
+            ui,
+            &title,
+            text::Style::new(theme)
+                .size(40.0)
+                .font_weight(FontWeight::Bold),
+            Default::default(),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let markdown = egui::include_image!("../assets/icons/markdown.svg");
+            link::render(
+                ui,
+                locale.text("common:viewAsMarkdown"),
+                &routes::markdown_path(locale, doc),
+                link::Style::button(
+                    button::Style::new_outline_sm(theme)
+                        .icon_left(button::ButtonIcon::Some(markdown))
+                        // The mark is wide, so a larger square shows it at about text height.
+                        .icon_size(18.0),
+                ),
+                link::Options::default().open(Some(link::Target::NewTab)),
+            );
+        });
+    });
+    ui.add_space(8.0);
+    text::render(
+        ui,
+        &description,
+        text::Style::new(theme)
+            .size(18.0)
+            .color(theme.colors.fg.subtle),
+        Default::default(),
+    );
+}
+
+/// A template error, shown above the page; the last valid page stays below it.
+fn error_note(ui: &mut egui::Ui, theme: &Theme, message: &str) {
+    egui::Frame::NONE
+        .fill(theme.colors.red.l0)
+        .corner_radius(egui::CornerRadius::same(12))
+        .inner_margin(Margin::same(14))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            text::render(
+                ui,
+                message,
+                text::Style::new(theme)
+                    .size(13.0)
+                    .color(theme.colors.red.l7),
+                Default::default(),
+            );
+        });
+    ui.add_space(16.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_find_pages_in_their_own_section_or_another() {
+        let button = Some(Page::Doc(Doc::Component(pages::Component::Button)));
+        assert_eq!(link_target(Section::Components, "button.md"), button);
+        assert_eq!(
+            link_target(Section::Docs, "../components/button.md"),
+            button
+        );
+        assert_eq!(
+            link_target(Section::Docs, "/components/button.md#sizes"),
+            button
+        );
+        assert_eq!(
+            link_target(Section::Docs, "./quick-start.md"),
+            Doc::find(Section::Docs, "quick-start").map(Page::Doc)
+        );
+        assert_eq!(
+            link_target(Section::Docs, "../theme-generator"),
+            Some(Page::ThemeGenerator)
+        );
+        assert_eq!(link_target(Section::Docs, "button.md"), None);
+        assert_eq!(link_target(Section::Docs, "../nowhere/button.md"), None);
+    }
+}

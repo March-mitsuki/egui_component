@@ -323,7 +323,13 @@ fn preserves_base_families_and_shares_unchanged_font_data_between_revisions() {
         &after.definitions.font_data[&key]
     ));
     for (family, fonts) in &base.families {
-        assert_eq!(&after.definitions.families[family], fonts);
+        let chain = &after.definitions.families[family];
+        if *family == egui::FontFamily::Monospace {
+            // Managed fonts follow the app's monospace fonts, which keep their order.
+            assert_eq!(&chain[..fonts.len()], fonts.as_slice());
+        } else {
+            assert_eq!(chain, fonts);
+        }
     }
     let ctx = egui::Context::default();
     manager.apply(&ctx);
@@ -430,4 +436,68 @@ fn faces_of_one_collection_share_its_bytes() {
     assert!(mine.iter().all(|(_, d)| Arc::ptr_eq(&d.font, &data)));
     let indexes: std::collections::BTreeSet<_> = mine.iter().map(|(_, d)| d.index).collect();
     assert_eq!(indexes, [0, 1].into());
+}
+
+#[test]
+fn monospace_falls_back_to_managed_fonts_after_the_apps_own() {
+    let manager = FontManager::new();
+    manager.set_fallback_chain(&["cjk"]);
+    manager.load_from_bytes("cjk", blob(FIXTURE), 1).unwrap();
+    let snapshot = manager.snapshot();
+    let chain = &snapshot.definitions.families[&egui::FontFamily::Monospace];
+    let base = &egui::FontDefinitions::default().families[&egui::FontFamily::Monospace];
+    assert_eq!(&chain[..base.len()], base.as_slice());
+    let cjk = format!(
+        "{}@400",
+        manager.font_key(&FamilyKey::new("cjk"), FontWeight::Thin, false)
+    );
+    assert_eq!(chain[base.len()..], [cjk]);
+
+    let ctx = egui::Context::default();
+    manager.apply(&ctx);
+    ctx.begin_pass(Default::default());
+    assert!(ctx.fonts_mut(|fonts| fonts.has_glyph(&egui::FontId::monospace(14.0), '中')));
+    finish(&ctx);
+}
+
+#[test]
+fn y_offset_shifts_every_face_of_a_family_and_can_be_removed() {
+    let manager = FontManager::new();
+    manager.load_from_bytes("cjk", blob(FIXTURE), 1).unwrap();
+    manager.load_from_bytes("main", bytes("Hack"), 0).unwrap();
+    let offsets = |manager: &FontManager| {
+        let snapshot = manager.snapshot();
+        let mut offsets: Vec<(String, f32)> = snapshot
+            .definitions
+            .font_data
+            .iter()
+            .filter(|(key, _)| key.starts_with("egui_component/"))
+            .map(|(key, data)| (key.clone(), data.tweak.y_offset_factor))
+            .collect();
+        offsets.sort_by(|a, b| a.0.cmp(&b.0));
+        offsets
+    };
+    let revision = manager.state.read().revision;
+    manager.set_y_offset_factor("CJK", -0.07);
+    assert_eq!(manager.state.read().revision, revision + 1);
+    manager.set_y_offset_factor("cjk", -0.07);
+    assert_eq!(manager.state.read().revision, revision + 1);
+    let shifted = offsets(&manager);
+    assert!(
+        shifted
+            .iter()
+            .all(|(key, factor)| (key.contains("/cjk/") && *factor == -0.07)
+                || (key.contains("/main/") && *factor == 0.0))
+    );
+    // Each weight of the variable face keeps its own instance.
+    let weights = manager.snapshot().definitions.font_data[&format!(
+        "{}@700",
+        manager.font_key(&FamilyKey::new("cjk"), FontWeight::Thin, false)
+    )]
+        .tweak
+        .coords
+        .clone();
+    assert!(!weights.as_ref().is_empty());
+    manager.set_y_offset_factor("cjk", 0.0);
+    assert!(offsets(&manager).iter().all(|(_, factor)| *factor == 0.0));
 }

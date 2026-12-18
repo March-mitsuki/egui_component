@@ -2313,6 +2313,135 @@ fn button_icons_come_from_icon_bindings_and_follow_conditions() {
     assert!(only.last_error().is_none() && v.last_error().is_none());
 }
 
+/// The mean x of the first path painted, the spinner of a loading button or badge.
+fn spinner_x(out: &egui::FullOutput) -> Option<f32> {
+    out.shapes.iter().find_map(|clipped| match &clipped.shape {
+        egui::Shape::Path(path) => {
+            Some(path.points.iter().map(|p| p.x).sum::<f32>() / path.points.len() as f32)
+        }
+        _ => None,
+    })
+}
+
+#[test]
+fn a_badge_with_at_click_is_a_button_and_runs_its_handler() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = liked_view(
+        r#"<layout>
+            <badge id="tag">Static</badge>
+            <badge id="filter" variant="outline" @click="like">Liked: {{ liked }}</badge>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Liked::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let nodes = access_nodes(&out);
+    let role = |name: &str| {
+        nodes
+            .iter()
+            .find(|n| n.label() == Some(name) || n.value() == Some(name))
+            .map(|n| n.role())
+    };
+    assert_eq!(role("Static"), Some(Role::Label), "a badge alone is text");
+    assert_eq!(
+        role("Liked: false"),
+        Some(Role::Button),
+        "@click makes it a button"
+    );
+    let pos = v.response("filter").unwrap().rect.center();
+    click_at(&ctx, &mut v, &mut state, pos);
+    assert!(state.liked);
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn badges_take_variants_colors_icons_loading_and_style_fields() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let t = theme();
+    let mut v = liked_view(
+        r#"<layout>
+            <badge id="version" variant="outline">v0.4.0</badge>
+            <badge id="red" variant="surface" color="$theme.colors.red" :icon_left="on">Deleting</badge>
+            <badge id="busy" variant="surface" :loading="liked" spinner_side="end" :icon_right="on">Generating</badge>
+            <badge id="tall" height="24.0" palette.fill="$theme.colors.blue.l6">Tall</badge>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = Liked::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(v.last_error().is_none(), "{:?}", v.last_error());
+    assert_eq!(v.response("version").unwrap().rect.height(), 20.0);
+    assert_eq!(v.response("tall").unwrap().rect.height(), 24.0);
+    let rect = |fill: egui::Color32| {
+        out.shapes.iter().find_map(|c| match &c.shape {
+            egui::Shape::Rect(r) if r.fill == fill => Some(r.clone()),
+            _ => None,
+        })
+    };
+    assert!(rect(t.colors.red.l0).is_some(), "a red surface badge");
+    assert!(
+        rect(t.colors.blue.l6).is_some(),
+        "palette.fill overrides the fill"
+    );
+    let outline = rect(t.colors.bg.base).expect("the outline badge");
+    assert_eq!(outline.stroke.color, t.colors.gray.l2);
+    assert_eq!(spinner_x(&out), None, "not loading yet");
+    let idle = v.response("busy").unwrap().rect;
+
+    state.liked = true;
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let busy = v.response("busy").unwrap().rect;
+    assert_eq!(
+        busy.width(),
+        idle.width(),
+        "the spinner replaces the end icon"
+    );
+    assert!(spinner_x(&out).unwrap() > busy.center().x);
+    let nodes = out.platform_output.accesskit_update.unwrap().nodes;
+    let label = nodes
+        .iter()
+        .map(|(_, n)| n)
+        .find(|n| n.role() == Role::Label && n.value() == Some("Generating"))
+        .expect("a badge reads as its text");
+    assert!(label.is_busy());
+}
+
+#[test]
+fn button_spinner_side_moves_the_spinner_to_the_end() {
+    let ctx = egui::Context::default();
+    let mut v = liked_view(
+        r#"<button id="save" :loading="liked" spinner_side="end" :icon_right="on">Save</button>"#,
+    )
+    .unwrap();
+    let mut state = Liked::default();
+    output(&ctx, &mut v, &mut state, vec![]);
+    let idle = v.response("save").unwrap().rect;
+    state.liked = true;
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let loading = v.response("save").unwrap().rect;
+    assert_eq!(loading.width(), idle.width());
+    assert!(spinner_x(&out).unwrap() > loading.center().x);
+}
+
+#[test]
+fn badge_and_spinner_side_errors() {
+    for (source, message) in [
+        ("<badge variant=\"ghost\">x</badge>", "variant"),
+        ("<button spinner_side=\"middle\">x</button>", "spinner_side"),
+        ("<badge spinner_side=\"left\">x</badge>", "spinner_side"),
+        ("<badge :icon_left=\"on\" />", "needs aria_label"),
+        ("<badge size=\"sm\">x</badge>", "size"),
+    ] {
+        let error = liked_view(&format!("\n{source}")).err().expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 2, "{source}");
+    }
+}
+
 #[test]
 fn icon_errors_have_source_locations() {
     for (source, message) in [
@@ -2365,6 +2494,40 @@ fn layouts_take_every_egui_direction_and_max_width() {
     assert!((rect("boxed").width() - 200.0).abs() < 1.0);
     assert!((rect("boxed").center().x - 300.0).abs() < 1.0);
     assert!(v.last_error().is_none());
+}
+
+#[test]
+fn a_row_aligns_every_child_on_its_tallest_child() {
+    for (align, place) in [
+        (
+            "center",
+            (|r: egui::Rect| r.center().y) as fn(egui::Rect) -> f32,
+        ),
+        ("max", |r: egui::Rect| r.bottom()),
+    ] {
+        let ctx = egui::Context::default();
+        let mut v = view(&format!(
+            r#"<layout main_dir="left_to_right" cross_align="{align}">
+                <checkbox id="small" e-model="enabled" />
+                <text_edit id="tall" e-model="name" size="lg" />
+                <button id="mid" size="sm">Delete</button>
+            </layout>"#
+        ));
+        let mut state = State::default();
+        frame(&ctx, &mut v, &mut state, vec![], false);
+        let rect = |id: &str| v.response(id).unwrap().rect;
+        // The checkbox comes before the taller text field, and still lines up with it.
+        assert!(rect("tall").height() > rect("small").height() + 4.0);
+        for id in ["small", "mid"] {
+            assert!(
+                (place(rect(id)) - place(rect("tall"))).abs() < 1.0,
+                "{align} {id}: {:?} beside {:?}",
+                rect(id),
+                rect("tall")
+            );
+        }
+        assert!(v.last_error().is_none());
+    }
 }
 
 #[test]
@@ -3076,7 +3239,9 @@ fn hello_world_centers_its_card_and_fits_its_window() {
         );
         let (toggle, input) = (v.response("enabled").unwrap(), v.response("name").unwrap());
         assert!(
-            toggle.rect.top() - input.rect.bottom() < 120.0,
+            // The rows between them take about 120 points; a row that took the
+            // remaining height would take hundreds.
+            toggle.rect.top() - input.rect.bottom() < 160.0,
             "a row consumed the remaining window height"
         );
     }
@@ -3270,9 +3435,10 @@ fn tooltips_show_their_text_while_the_target_has_keyboard_focus() {
     let ctx = egui::Context::default();
     let mut v = board_view(
         r#"<layout main_dir="left_to_right">
-            <icon_button id="remove" :icon="on" aria_label="Delete a" tooltip="Delete {{ total }}"
-                         @click="remove" />
-            <button id="save" tooltip="Save it">Save</button>
+            <tooltip text="Delete {{ total }}">
+                <icon_button id="remove" :icon="on" aria_label="Delete a" @click="remove" />
+            </tooltip>
+            <tooltip text="Save it"><button id="save">Save</button></tooltip>
         </layout>"#,
     )
     .unwrap();
@@ -3380,6 +3546,97 @@ fn segmented_control_writes_the_chosen_value_to_a_string_model() {
 }
 
 #[test]
+fn segmented_control_choices_mix_icons_and_text() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    egui_extras::install_image_loaders(&ctx);
+    let mut v = board_view(
+        r#"<segmented_control id="view" e-model="filter" color="$theme.colors.red"
+                animation="none" selected.font_weight="bold">
+            <choice value="all" :icon="on">All</choice>
+            <choice value="active" :icon="off" aria_label="Active only" />
+            <choice value="completed">Done</choice>
+        </segmented_control>"#,
+    )
+    .unwrap();
+    let mut state = Board {
+        filter: "all".into(),
+        ..Default::default()
+    };
+    let mut out = output(&ctx, &mut v, &mut state, vec![]);
+    for _ in 0..2 {
+        out = output(&ctx, &mut v, &mut state, vec![]);
+    }
+    assert!(v.last_error().is_none(), "{:?}", v.last_error());
+    let mut radios: Vec<_> = access_nodes(&out)
+        .into_iter()
+        .filter(|n| n.role() == Role::RadioButton)
+        .collect();
+    radios.sort_by(|a, b| {
+        let x = |n: &egui::accesskit::Node| n.bounds().map_or(0.0, |b| b.x0);
+        x(a).total_cmp(&x(b))
+    });
+    let names: Vec<_> = radios
+        .iter()
+        .map(|n| n.label().unwrap_or_default())
+        .collect();
+    assert_eq!(names, ["All", "Active only", "Done"]);
+    // The icon-only choice is a square; the others are as wide as what they show.
+    let size = |n: &egui::accesskit::Node| {
+        let b = n.bounds().expect("choices have bounds");
+        (b.x1 - b.x0, b.y1 - b.y0)
+    };
+    let (width, height) = size(&radios[1]);
+    assert!((width - height).abs() < 0.5, "{width} x {height}");
+    assert!(size(&radios[0]).0 > width);
+}
+
+#[test]
+fn choice_icon_and_segmented_control_attribute_errors() {
+    for (source, message) in [
+        (
+            r#"<segmented_control e-model="filter"><choice value="a" :icon="on" /></segmented_control>"#,
+            "needs aria_label",
+        ),
+        (
+            r#"<segmented_control e-model="filter"><choice value="a" aria_label="A">A</choice></segmented_control>"#,
+            "named by its text",
+        ),
+        (
+            r#"<segmented_control e-model="filter"><choice value="a" icon="on">A</choice></segmented_control>"#,
+            "is not an icon",
+        ),
+        (
+            r#"<select e-model="filter"><choice value="a" :icon="on">A</choice></select>"#,
+            "takes no :icon",
+        ),
+        (
+            r#"<segmented_control e-model="filter" animation="slow"><choice value="a">A</choice></segmented_control>"#,
+            "must be one of",
+        ),
+        (
+            r#"<button font_weight="heavy">Save</button>"#,
+            "must be one of",
+        ),
+    ] {
+        let error = board_view(source)
+            .err()
+            .unwrap_or_else(|| panic!("{source} loads"));
+        assert!(error.message.contains(message), "{source}: {error}");
+        assert_eq!(error.line, 1, "{source}");
+    }
+    // The animation presets, and a font weight on buttons and badges, load.
+    for source in [
+        r#"<segmented_control e-model="filter" :animation="dark ? 'bouncy' : 'smooth'"><choice value="a">A</choice></segmented_control>"#,
+        r#"<segmented_control e-model="filter" animation="snappy" unselected.font_weight="regular"><choice value="a">A</choice></segmented_control>"#,
+        r#"<layout><button font_weight="semi_bold">Save</button><badge font_weight="bold">New</badge></layout>"#,
+    ] {
+        board_view(source).unwrap_or_else(|e| panic!("{source}: {e}"));
+    }
+}
+
+#[test]
 fn icons_take_style_fields_and_an_optional_name() {
     use egui::accesskit::Role;
     let ctx = egui::Context::default();
@@ -3442,7 +3699,31 @@ fn new_component_errors_have_source_locations() {
         ("<icon :icon=\"on\" color=\"red\" />", "is not a color"),
         ("<progress value=\"1.5\" />", "must be from 0.0 to 1.0"),
         ("<progress :value=\"total\" />", "takes f32"),
-        ("<text tooltip=\"x\" />", "unknown attribute"),
+        ("<button tooltip=\"x\">B</button>", "unknown attribute"),
+        (
+            "<tooltip><button>B</button></tooltip>",
+            "<tooltip> needs text",
+        ),
+        (
+            "<tooltip text=\"x\">B</tooltip>",
+            "text content is only allowed",
+        ),
+        (
+            "<tooltip text=\"x\"></tooltip>",
+            "wraps exactly one element, such as <button>, but has 0",
+        ),
+        (
+            "<tooltip text=\"x\"><button>A</button><button>B</button></tooltip>",
+            "but has 2",
+        ),
+        (
+            "<tooltip text=\"x\"><template><button>B</button></template></tooltip>",
+            "cannot wrap <template>",
+        ),
+        (
+            "<tooltip text=\"x\"><button e-if=\"busy\">B</button></tooltip>",
+            "takes no e-if; put it on the <tooltip>",
+        ),
         (
             "<segmented_control e-model=\"dark\"><choice value=\"a\">A</choice></segmented_control>",
             "takes String",
@@ -4166,8 +4447,10 @@ fn rust_widgets_read_props_and_fire_events_from_their_response() {
     let ctx = egui::Context::default();
     let mut v = gadget_view(
         r#"<layout>
-            <x-meter id="a" :max="limit" title="Sales" tooltip="Meter"
-                     @click="clicked" @double_click="double_clicked" @secondary_click="menu" />
+            <tooltip text="Meter">
+                <x-meter id="a" :max="limit" title="Sales"
+                         @click="clicked" @double_click="double_clicked" @secondary_click="menu" />
+            </tooltip>
             <x-meter id="b" max="2.5" :title="busy ? none : title" :disabled="busy" />
         </layout>"#,
     )
@@ -4711,6 +4994,88 @@ fn select_writes_the_chosen_value_and_shows_its_label() {
     click_at(&ctx, &mut v, &mut state, beta);
     assert_eq!(state.maybe.as_deref(), Some("Beta"));
     assert!(v.last_error().is_none());
+}
+
+#[test]
+fn navigation_marks_the_model_item_current_and_writes_the_clicked_one() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut v = picks(
+        r#"<layout main_dir="left_to_right">
+            <navigation id="nav" e-model="choice" aria_label="Pages" text.font_weight="bold" height="40.0">
+                <nav_item value="none">Home</nav_item>
+                <template e-for="item in items">
+                    <nav_item e-if="item.active" :value="item.id">{{ item.name }}</nav_item>
+                </template>
+            </navigation>
+        </layout>"#,
+    )
+    .unwrap();
+    let mut state = picks_state();
+    state.choice = "none".into();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let shown = text_at(&out);
+    assert!(shown.contains_key("Home") && shown.contains_key("Gamma"));
+    assert!(!shown.contains_key("Beta"), "e-if filters items");
+    assert!(
+        shown["Gamma"].y > shown["Home"].y,
+        "items stack in a row parent"
+    );
+    let nodes = access_nodes(&out);
+    assert!(
+        nodes
+            .iter()
+            .any(|n| n.role() == Role::Navigation && n.label() == Some("Pages")),
+        "a navigation landmark named by aria_label"
+    );
+    let home = nodes
+        .iter()
+        .find(|n| n.role() == Role::Link && n.label() == Some("Home"))
+        .expect("items are links");
+    assert_eq!(
+        home.aria_current(),
+        Some(egui::accesskit::AriaCurrent::Page)
+    );
+    click_at(&ctx, &mut v, &mut state, shown["Gamma"]);
+    assert_eq!(state.choice, "3");
+    assert!(v.last_error().is_none());
+}
+
+#[test]
+fn navigation_items_are_checked() {
+    let fails = |template: &str, expected: &str| {
+        let error = picks(template).err().expect(template);
+        assert!(error.message.contains(expected), "{template}: {error}");
+    };
+    fails(
+        r#"<navigation e-model="choice"><nav_item value="a">A</nav_item></navigation>"#,
+        "needs aria_label",
+    );
+    fails(
+        r#"<navigation e-model="choice" aria_label="N"><nav_item value="a">A</nav_item><choice value="b">B</choice></navigation>"#,
+        "holds only <nav_item> and <template>",
+    );
+    fails(
+        r#"<select e-model="choice"><choice value="b">B</choice><nav_item value="a">A</nav_item></select>"#,
+        "holds only <choice>",
+    );
+    fails(
+        r#"<layout><nav_item value="a">A</nav_item></layout>"#,
+        "belongs in <navigation>",
+    );
+    fails(
+        r#"<navigation e-model="choice" aria_label="N"><nav_item value="a" /></navigation>"#,
+        "needs text",
+    );
+    fails(
+        r#"<navigation e-model="choice" aria_label="N"><nav_item value="a">A</nav_item><nav_item value="a">B</nav_item></navigation>"#,
+        "duplicate nav_item value 'a'",
+    );
+    fails(
+        r#"<navigation e-model="choice" aria_label="N" current_kind="tab"><nav_item value="a">A</nav_item></navigation>"#,
+        "must be one of",
+    );
 }
 
 #[test]
@@ -6019,7 +6384,7 @@ fn option_props_are_none_when_left_out_and_some_when_passed() {
 }
 <layout>
     <x-probe :label="label" />
-    <button id="button" :width="width" :tooltip="label" @click="on_click">B</button>
+    <tooltip :text="label"><button id="button" :width="width" @click="on_click">B</button></tooltip>
     <field label="Name" validate="rule"><text_edit e-model="name" /></field>
 </layout>"#,
             ),

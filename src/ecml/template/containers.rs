@@ -242,28 +242,77 @@ impl<'r> Compiler<'r> {
             control: Box::new(control),
         })
     }
-    /// The choices of a segmented_control or select: `<choice>` elements, possibly
-    /// repeated or conditional, and `<template>` elements grouping them.
+    /// `<tooltip text>` around exactly one element, which it draws in its place.
+    pub(super) fn tooltip(&mut self, mut e: Element, path: &str) -> Result<Kind, Error> {
+        let Some(text) = self.text_attr(&e, "text", true)? else {
+            return Err(self.error(
+                &e,
+                "",
+                "<tooltip> needs text, shown while the element it wraps is hovered or focused",
+            ));
+        };
+        if e.children.len() != 1 {
+            return Err(self.error(
+                &e,
+                "",
+                format!(
+                    "<tooltip> wraps exactly one element, such as <button>, but has {}",
+                    e.children.len()
+                ),
+            ));
+        }
+        let child = e.children.pop().expect("one child");
+        const WRAPPERS: &[&str] = &["template", "slot", "dialog", "drawer"];
+        if WRAPPERS.contains(&child.tag.as_str()) {
+            return Err(self.error(
+                &child,
+                "",
+                format!(
+                    "<tooltip> attaches to the element it wraps, so it cannot wrap <{}>, which takes no place of its own",
+                    child.tag
+                ),
+            ));
+        }
+        if let Some(attr) = ["e-if", "e-else-if", "e-else", "e-for"]
+            .into_iter()
+            .find(|a| child.attrs.contains_key(*a))
+        {
+            return Err(self.error(
+                &child,
+                attr,
+                format!("a tooltip's element is always drawn, so it takes no {attr}; put it on the <tooltip>"),
+            ));
+        }
+        let child = self.node(child, format!("{path}/0"), false)?;
+        Ok(Kind::Tooltip {
+            text,
+            child: Box::new(child),
+        })
+    }
+    /// The choices of a segmented_control or select, or the items of a navigation:
+    /// `<choice>` (or `<nav_item>`) elements, possibly repeated or conditional, and
+    /// `<template>` elements grouping them.
     pub(super) fn choice_children(
         &mut self,
         e: &Element,
         owner: &'static str,
         path: &str,
     ) -> Result<Vec<Node>, Error> {
-        fn has_choice(elements: &[Element]) -> bool {
+        let item = item_tag(owner);
+        fn has_item(elements: &[Element], item: &str) -> bool {
             elements
                 .iter()
-                .any(|c| c.tag == "choice" || (c.tag == "template" && has_choice(&c.children)))
+                .any(|c| c.tag == item || (c.tag == "template" && has_item(&c.children, item)))
         }
-        if !has_choice(&e.children) {
+        if !has_item(&e.children, item) {
             return Err(self.error(
                 e,
                 "",
-                format!("<{owner}> needs at least one <choice value=\"...\">"),
+                format!("<{owner}> needs at least one <{item} value=\"...\">"),
             ));
         }
-        // Constant values of unconditional choices are checked now; the rest when drawn.
-        fn constants<'e>(elements: &'e [Element], out: &mut Vec<&'e Element>) {
+        // Constant values of unconditional items are checked now; the rest when drawn.
+        fn constants<'e>(elements: &'e [Element], item: &str, out: &mut Vec<&'e Element>) {
             for child in elements {
                 if ["e-for", "e-if", "e-else-if", "e-else"]
                     .iter()
@@ -271,15 +320,15 @@ impl<'r> Compiler<'r> {
                 {
                     continue;
                 }
-                match child.tag.as_str() {
-                    "choice" => out.push(child),
-                    "template" => constants(&child.children, out),
-                    _ => {}
+                if child.tag == item {
+                    out.push(child);
+                } else if child.tag == "template" {
+                    constants(&child.children, item, out);
                 }
             }
         }
         let mut fixed = vec![];
-        constants(&e.children, &mut fixed);
+        constants(&e.children, item, &mut fixed);
         let mut seen: Vec<&str> = vec![];
         for choice in fixed {
             if let Some(value) = choice.attrs.get("value")
@@ -289,7 +338,7 @@ impl<'r> Compiler<'r> {
                     return Err(self.error(
                         choice,
                         "value",
-                        format!("duplicate choice value '{}'", value.value),
+                        format!("duplicate {item} value '{}'", value.value),
                     ));
                 }
                 seen.push(&value.value);
@@ -299,5 +348,15 @@ impl<'r> Compiler<'r> {
         let result = self.children(e.children.clone(), path);
         self.choices = outer;
         result
+    }
+}
+
+/// The child tag that holds one option of `owner`: `<nav_item>` in a navigation,
+/// `<choice>` in a segmented_control or select.
+pub(super) fn item_tag(owner: &str) -> &'static str {
+    if owner == "navigation" {
+        "nav_item"
+    } else {
+        "choice"
     }
 }

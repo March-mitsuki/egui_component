@@ -32,6 +32,7 @@ mod node;
 mod registry;
 mod tags;
 mod tree;
+pub use tree::tag_attributes;
 
 use compiler::*;
 use expr::*;

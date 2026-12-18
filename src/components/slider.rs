@@ -11,7 +11,10 @@ pub struct Style {
     pub thumb_radius: f32,
     pub track_color: Color32,
     pub fill_color: Color32,
+    /// The thumb's fill.
     pub thumb_color: Color32,
+    /// The ring around the thumb.
+    pub thumb_stroke: egui::Stroke,
     pub focus_ring: crate::theme::FocusRing,
 }
 impl Style {
@@ -21,9 +24,11 @@ impl Style {
             height: 32.0,
             track_height: 4.0,
             thumb_radius: 7.0,
-            track_color: theme.colors.gray.l2,
+            track_color: theme.colors.gray.l1,
             fill_color: theme.colors.primary.l6,
-            thumb_color: theme.colors.primary.l6,
+            // A light knob ringed in the fill color, like shadcn/ui's.
+            thumb_color: theme.colors.bg.base,
+            thumb_stroke: egui::Stroke::new(1.5, theme.colors.primary.l6),
             focus_ring: theme.focus_ring,
         }
     }
@@ -147,19 +152,38 @@ pub fn render(
     // No Context visuals are read: colors come exclusively from Style.
     let fade = |c: Color32| if enabled { c } else { c.gamma_multiply(0.4) };
     let center = egui::pos2(x0 + (*value - lo) / (hi - lo) * (x1 - x0), rect.center().y);
+    // The track spans the full width, like `progress`, so the two line up in a column.
+    // The thumb's center still travels between `x0` and `x1`, so the thumb stays
+    // inside the rect and hides the track's rounded ends at either extreme.
     let track = egui::Rect::from_min_max(
-        egui::pos2(x0, rect.center().y - style.track_height / 2.0),
-        egui::pos2(x1, rect.center().y + style.track_height / 2.0),
+        egui::pos2(rect.left(), rect.center().y - style.track_height / 2.0),
+        egui::pos2(rect.right(), rect.center().y + style.track_height / 2.0),
     );
+    let track_radius = style.track_height / 2.0;
     ui.painter()
-        .rect_filled(track, style.track_height, fade(style.track_color));
+        .rect_filled(track, track_radius, fade(style.track_color));
     ui.painter().rect_filled(
         egui::Rect::from_min_max(track.min, egui::pos2(center.x, track.max.y)),
-        style.track_height,
+        track_radius,
         fade(style.fill_color),
     );
-    ui.painter()
-        .circle_filled(center, style.thumb_radius, fade(style.thumb_color));
+    let hovered = enabled && (response.hovered() || response.dragged());
+    let halo = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("halo"), hovered, 0.15);
+    if halo > 0.0 {
+        ui.painter().circle_filled(
+            center,
+            style.thumb_radius + 4.0 * halo,
+            style.thumb_stroke.color.gamma_multiply(0.2 * halo),
+        );
+    }
+    ui.painter().circle(
+        center,
+        style.thumb_radius,
+        fade(style.thumb_color),
+        egui::Stroke::new(style.thumb_stroke.width, fade(style.thumb_stroke.color)),
+    );
     super::focus::circle(ui, &response, center, style.thumb_radius, style.focus_ring);
     response.on_hover_cursor(if enabled {
         egui::CursorIcon::PointingHand

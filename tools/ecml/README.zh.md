@@ -16,7 +16,7 @@ uv run python tools/ecml/prepare-zed-dev.py
 ```
 
 在 Zed 命令面板运行 `zed: install dev extension`，选择脚本打印的目录，再打开一个
-`.ecml` 文件，比如 [Gallery 样式示例](../../examples/gallery/ecml_docs/templates/styling.ecml)。
+`.ecml` 文件，比如 [Gallery 样式示例](../../examples/gallery/src/ecml_demos/templates/styling.ecml)。
 Zed 使用 WASI SDK 编译解析器，首次安装时可能会下载 SDK。
 
 脚本会把扩展和生成的解析器的本地 Git 快照放到仓库下的 `tmp/ecml-zed-*/` 目录。

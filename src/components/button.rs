@@ -1,8 +1,10 @@
+use super::content::{Row, Side, Slot};
 use super::focus;
 use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
 
 use crate::{
-    consts::FONT_MANAGER,
+    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
+    font::weight::FontWeight,
     theme::{ButtonPalette, ButtonSize, ButtonVariant, Color, Theme},
 };
 
@@ -21,6 +23,8 @@ pub struct Style {
     pub height: f32,
     pub corner_radius: CornerRadius,
     pub text_size: f32,
+    /// The text's weight; `Medium` by default.
+    pub font_weight: FontWeight,
     pub icon_size: f32,
     pub palette: ButtonPalette,
     pub icon_left: ButtonIcon,
@@ -55,7 +59,7 @@ impl Style {
                 theme.button.xs.padding,
                 theme.button.xs.text_size,
                 theme.button.xs.icon_size,
-                CornerRadius::same(theme.corner_radius.xxs as u8),
+                CornerRadius::same(theme.corner_radius.md as u8),
                 theme.button.xs.gap,
             ),
             ButtonSize::Sm => (
@@ -63,7 +67,7 @@ impl Style {
                 theme.button.sm.padding,
                 theme.button.sm.text_size,
                 theme.button.sm.icon_size,
-                CornerRadius::same(theme.corner_radius.xs as u8),
+                CornerRadius::same(theme.corner_radius.md as u8),
                 theme.button.sm.gap,
             ),
             ButtonSize::Md => (
@@ -71,7 +75,7 @@ impl Style {
                 theme.button.md.padding,
                 theme.button.md.text_size,
                 theme.button.md.icon_size,
-                CornerRadius::same(theme.corner_radius.md as u8),
+                CornerRadius::same(theme.corner_radius.lg as u8),
                 theme.button.md.gap,
             ),
             ButtonSize::Lg => (
@@ -79,7 +83,7 @@ impl Style {
                 theme.button.lg.padding,
                 theme.button.lg.text_size,
                 theme.button.lg.icon_size,
-                CornerRadius::same(theme.corner_radius.md as u8),
+                CornerRadius::same(theme.corner_radius.lg as u8),
                 theme.button.lg.gap,
             ),
         };
@@ -89,6 +93,7 @@ impl Style {
             height,
             padding_x,
             text_size,
+            font_weight: FontWeight::Medium,
             icon_size,
             corner_radius,
             palette,
@@ -472,6 +477,11 @@ impl Style {
         self
     }
 
+    pub fn font_weight(mut self, font_weight: FontWeight) -> Self {
+        self.font_weight = font_weight;
+        self
+    }
+
     pub fn icon_size(mut self, icon_size: f32) -> Self {
         self.icon_size = icon_size;
         self
@@ -513,12 +523,20 @@ impl Style {
 pub struct Options<'a> {
     /// Disabled or loading; `ButtonState::None` (default) is clickable.
     pub state: ButtonState,
+    /// Where a loading button's spinner goes, in place of the icon at that side;
+    /// `Side::Start` (default) before the text.
+    pub spinner_side: Side,
     /// Screen-reader name, like `aria-label`; never drawn. `None` (default) uses the button text.
     pub aria_label: Option<&'a str>,
 }
 impl<'a> Options<'a> {
     pub fn state(mut self, state: ButtonState) -> Self {
         self.state = state;
+        self
+    }
+
+    pub fn spinner_side(mut self, side: Side) -> Self {
+        self.spinner_side = side;
         self
     }
 
@@ -560,21 +578,26 @@ pub(super) fn draw(
     let mut font_id = egui::TextStyle::Button.resolve(ui.style());
     font_id.size = style.text_size;
 
-    let icon_size = style.icon_size;
     let has_text = !text.is_empty();
     let is_loading = options.state == ButtonState::Loading;
-
-    let has_left_icon = matches!(style.icon_left, ButtonIcon::Some(_));
-    let has_right_icon = matches!(style.icon_right, ButtonIcon::Some(_));
-    let gap_after_spinner = has_left_icon || has_text;
-    let gap_before_text = has_left_icon && has_text;
-    let gap_before_right = has_right_icon && (is_loading || has_left_icon || has_text);
-
-    let icon_count = u8::from(is_loading) + u8::from(has_left_icon) + u8::from(has_right_icon);
-    let gap_count = u8::from(is_loading && gap_after_spinner)
-        + u8::from(gap_before_text)
-        + u8::from(gap_before_right);
-    let icon_width = f32::from(icon_count) * icon_size + f32::from(gap_count) * style.gap;
+    // The spinner takes the place of the icon at its side.
+    let row = Row {
+        start: Slot::pick(
+            is_loading,
+            options.spinner_side,
+            Side::Start,
+            &style.icon_left,
+        ),
+        end: Slot::pick(
+            is_loading,
+            options.spinner_side,
+            Side::End,
+            &style.icon_right,
+        ),
+        icon_size: style.icon_size,
+        gap: style.gap,
+    };
+    let icon_width = row.extra_width(has_text);
 
     // 固定宽度模式下限制文字可用宽度，否则不限制（自动撑开）
     let max_text_width = style
@@ -588,7 +611,12 @@ pub(super) fn draw(
     };
 
     let galley = {
-        let font_family = FONT_MANAGER.default_egui_font_family(ui.ctx());
+        let font_family = FONT_MANAGER.get_egui_font_family(
+            ui.ctx(),
+            DEFAULT_FONT_FAMILY_ALIAS,
+            style.font_weight,
+            false,
+        );
         let font_id = egui::FontId::new(style.text_size, font_family);
 
         let full_galley =
@@ -626,7 +654,7 @@ pub(super) fn draw(
     };
 
     // 用截断后的实际宽度计算内容总宽度
-    let content_width = icon_width + if has_text { galley.size().x } else { 0.0 };
+    let content_width = row.width(has_text.then(|| galley.size().x));
 
     let total_width = style.width.unwrap_or(content_width + style.padding_x * 2.0);
     let size = egui::vec2(total_width, style.height);
@@ -691,71 +719,19 @@ pub(super) fn draw(
         StrokeKind::Inside,
     );
 
-    let mut cursor_x = match style.content_align {
+    let cursor_x = match style.content_align {
         egui::Align::Min => rect.left() + style.padding_x,
         egui::Align::Center => rect.center().x - content_width / 2.0,
         egui::Align::Max => rect.right() - style.padding_x - content_width,
     };
 
-    // Loading spinner（始终在最左边，icon_left 紧随其后）
-    if is_loading {
-        let spinner_center = egui::pos2(cursor_x + icon_size / 2.0, rect.center().y);
-        let radius = icon_size / 2.0 - 1.5;
-        let time = ui.input(|i| i.time);
-        let start_angle = time * std::f64::consts::TAU;
-        let end_angle = start_angle + 240f64.to_radians();
-        let n_points = 20usize;
-        let points: Vec<egui::Pos2> = (0..=n_points)
-            .map(|i| {
-                let angle = start_angle + (end_angle - start_angle) * (i as f64 / n_points as f64);
-                let (sin, cos) = angle.sin_cos();
-                spinner_center + egui::vec2(cos as f32, sin as f32) * radius
-            })
-            .collect();
-        ui.painter()
-            .add(egui::Shape::line(points, Stroke::new(1.5_f32, text_color)));
-        ui.ctx().request_repaint();
-        cursor_x += icon_size;
-        if gap_after_spinner {
-            cursor_x += style.gap;
-        }
-    }
-
-    // 左侧图标
-    if let ButtonIcon::Some(icon) = style.icon_left.clone() {
-        let icon_rect = egui::Rect::from_center_size(
-            egui::pos2(cursor_x + icon_size / 2.0, rect.center().y),
-            egui::vec2(icon_size, icon_size),
-        );
-        egui::Image::new(icon)
-            .tint(text_color)
-            .paint_at(ui, icon_rect);
-        cursor_x += icon_size;
-        if gap_before_text {
-            cursor_x += style.gap;
-        }
-    }
-
-    // 文字
-    if has_text {
-        let text_pos = egui::pos2(cursor_x, rect.center().y - galley.size().y / 2.0);
-        ui.painter().galley(text_pos, galley.clone(), text_color);
-        cursor_x += galley.size().x;
-    }
-
-    // 右侧图标
-    if let ButtonIcon::Some(icon) = style.icon_right {
-        if gap_before_right {
-            cursor_x += style.gap;
-        }
-        let icon_rect = egui::Rect::from_center_size(
-            egui::pos2(cursor_x + icon_size / 2.0, rect.center().y),
-            egui::vec2(icon_size, icon_size),
-        );
-        egui::Image::new(icon)
-            .tint(text_color)
-            .paint_at(ui, icon_rect);
-    }
+    row.paint(
+        ui,
+        cursor_x,
+        rect.center().y,
+        has_text.then_some(&galley),
+        text_color,
+    );
 
     focus::ring(ui, &response, rect, style.corner_radius, style.focus_ring);
 
@@ -776,28 +752,32 @@ pub fn match_button_palette(
             ButtonVariant::Solid => ButtonPalette {
                 normal_bg: theme.colors.fg.base,
                 hover_bg: theme.colors.fg.base.gamma_multiply(0.8),
-                active_bg: theme.colors.fg.base.gamma_multiply(1.2),
+                active_bg: theme.colors.fg.base.gamma_multiply(0.7),
                 text_color: theme.colors.bg.base,
                 stroke: Stroke::NONE,
             },
+            // A muted gray fill with foreground text, like shadcn/ui's secondary button,
+            // in the gray of an avatar's fallback circle.
             ButtonVariant::Surface => ButtonPalette {
-                normal_bg: theme.colors.fg.base.gamma_multiply(0.7),
-                hover_bg: theme.colors.fg.base.gamma_multiply(0.6),
-                active_bg: theme.colors.fg.base.gamma_multiply(0.8),
-                text_color: theme.colors.bg.base,
-                stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.6)),
-            },
-            ButtonVariant::Outline => ButtonPalette {
-                normal_bg: Color32::TRANSPARENT,
-                hover_bg: theme.colors.fg.base.gamma_multiply(0.1),
-                active_bg: theme.colors.fg.base.gamma_multiply(0.2),
+                normal_bg: theme.colors.gray.l1,
+                hover_bg: theme.colors.gray.l2,
+                active_bg: theme.colors.gray.l3,
                 text_color: theme.colors.fg.base,
-                stroke: Stroke::new(1.0_f32, theme.colors.fg.base.gamma_multiply(0.4)),
+                stroke: Stroke::NONE,
             },
+            // The page's background inside a quiet border, muted on hover.
+            ButtonVariant::Outline => ButtonPalette {
+                normal_bg: theme.colors.bg.base,
+                hover_bg: theme.colors.gray.l0,
+                active_bg: theme.colors.gray.l1,
+                text_color: theme.colors.fg.base,
+                stroke: Stroke::new(1.0_f32, theme.colors.gray.l2),
+            },
+            // Hovered, the same gray as a surface button.
             ButtonVariant::Ghost => ButtonPalette {
                 normal_bg: Color32::TRANSPARENT,
-                hover_bg: theme.colors.fg.base.gamma_multiply(0.2),
-                active_bg: theme.colors.fg.base.gamma_multiply(0.4),
+                hover_bg: theme.colors.gray.l1,
+                active_bg: theme.colors.gray.l2,
                 text_color: theme.colors.fg.base,
                 stroke: Stroke::NONE,
             },

@@ -125,7 +125,13 @@ fn code_block(ui: &mut Ui, theme: &Theme, lang: Option<&str>, source: &str) {
                     scroll_area::ScrollAxes::Horizontal,
                     |ui| {
                         let style = code::Style::new(theme).size(theme.text_size.sm);
-                        code::render(ui, source, lang.unwrap_or(""), style, Default::default());
+                        code::render(
+                            ui,
+                            &mut &*source,
+                            lang.unwrap_or(""),
+                            style,
+                            Default::default(),
+                        );
                     },
                     scroll_area::Style::new(theme),
                     Default::default(),

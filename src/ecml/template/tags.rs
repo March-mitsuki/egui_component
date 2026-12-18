@@ -63,9 +63,91 @@ impl<'r> Compiler<'r> {
                         "<choice> needs value, the String the model takes when it is chosen",
                     ));
                 };
+                let icon = self.icon(&e, "icon", true)?;
+                // An icon-only choice must always be named, so its label cannot be none;
+                // a choice with text is named by its text.
+                let icon_only = icon.is_some() && e.text.trim().is_empty();
+                let aria_label = self.text_attr(&e, "aria_label", false)?;
+                if icon_only && aria_label.is_none() {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "a choice with only an icon needs aria_label, so screen readers can name it",
+                    ));
+                }
+                if !icon_only && aria_label.is_some() {
+                    let attr = if e.attrs.contains_key("aria_label") {
+                        "aria_label"
+                    } else {
+                        ":aria_label"
+                    };
+                    return Err(self.error(
+                        &e,
+                        attr,
+                        "aria_label names a choice that shows only an icon; a choice with text is named by its text",
+                    ));
+                }
                 Kind::Choice {
                     value,
                     label: self.text(&e, "", e.text.trim())?,
+                    icon,
+                    aria_label,
+                }
+            }
+            "nav_item" => {
+                let Some(value) = self.text_attr(&e, "value", false)?.map(required) else {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "<nav_item> needs value, the String the model takes when it is chosen",
+                    ));
+                };
+                if e.text.trim().is_empty() {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "<nav_item> needs text, the label it shows and screen readers read",
+                    ));
+                }
+                Kind::Choice {
+                    value,
+                    label: self.text(&e, "", e.text.trim())?,
+                    icon: None,
+                    aria_label: None,
+                }
+            }
+            "navigation" => {
+                let at = self.error(&e, "", "");
+                let model = self.binding(
+                    &e,
+                    "e-model",
+                    self.attr(&e, "e-model", ""),
+                    Some(ValueKind::String),
+                    true,
+                    true,
+                )?;
+                let Some(aria_label) = self.text_attr(&e, "aria_label", false)?.map(required)
+                else {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "<navigation> needs aria_label, the name screen readers announce for the navigation landmark",
+                    ));
+                };
+                Kind::Navigation {
+                    model,
+                    items: self.choice_children(&e, "navigation", &path)?,
+                    aria_label,
+                    current_kind: self.value(
+                        &e,
+                        "current_kind",
+                        crate::components::navigation::Current::Page,
+                        &words("current_kind", CURRENT_KINDS),
+                    )?,
+                    text_style: self.text_style(&e, "text.")?,
+                    file: self.file(),
+                    line: at.line,
+                    column: at.column,
                 }
             }
             "select" => {
@@ -233,8 +315,49 @@ impl<'r> Compiler<'r> {
                     width: self.optional_length(&e, "width")?,
                     disabled: self.flag(&e, "disabled")?,
                     loading: self.flag(&e, "loading")?,
+                    spinner_side: self.value(
+                        &e,
+                        "spinner_side",
+                        crate::components::Side::Start,
+                        &words("spinner_side", SPINNER_SIDES),
+                    )?,
                     aria_label,
-                    tooltip: self.text_attr(&e, "tooltip", true)?,
+                }
+            }
+            "badge" => {
+                let icon_left = self.icon(&e, "icon_left", true)?;
+                let icon_right = self.icon(&e, "icon_right", true)?;
+                // Like a button: an icon-only badge must be named.
+                let icon_only =
+                    (icon_left.is_some() || icon_right.is_some()) && e.text.trim().is_empty();
+                let aria_label = self.text_attr(&e, "aria_label", !icon_only)?;
+                if icon_only && aria_label.is_none() {
+                    return Err(self.error(
+                        &e,
+                        "",
+                        "a badge with only an icon needs aria_label, so screen readers can name it",
+                    ));
+                }
+                Kind::Badge {
+                    text: self.text(&e, "", e.text.trim())?,
+                    variant: self.value(
+                        &e,
+                        "variant",
+                        crate::theme::BadgeVariant::Solid,
+                        &words("variant", BADGE_VARIANTS),
+                    )?,
+                    color: self.optional(&e, "color", &|l| self.scale(l))?,
+                    icon_left,
+                    icon_right,
+                    loading: self.flag(&e, "loading")?,
+                    spinner_side: self.value(
+                        &e,
+                        "spinner_side",
+                        crate::components::Side::Start,
+                        &words("spinner_side", SPINNER_SIDES),
+                    )?,
+                    aria_label,
+                    click: self.event(&e, "@click")?,
                 }
             }
             "icon_button" => {
@@ -264,7 +387,6 @@ impl<'r> Compiler<'r> {
                     )?,
                     color: self.optional(&e, "color", &|l| self.scale(l))?,
                     aria_label,
-                    tooltip: self.text_attr(&e, "tooltip", true)?,
                     click: self.event(&e, "@click")?,
                 }
             }
@@ -349,6 +471,20 @@ impl<'r> Compiler<'r> {
                 Kind::SegmentedControl {
                     model,
                     choices,
+                    color: self.optional(&e, "color", &|l| self.scale(l))?,
+                    animation: self.optional(
+                        &e,
+                        "animation",
+                        &words(
+                            "animation",
+                            &[
+                                ("smooth", Some(crate::animation::Spring::SMOOTH)),
+                                ("snappy", Some(crate::animation::Spring::SNAPPY)),
+                                ("bouncy", Some(crate::animation::Spring::BOUNCY)),
+                                ("none", None),
+                            ],
+                        ),
+                    )?,
                     disabled: self.flag(&e, "disabled")?,
                     file: self.file(),
                     line: at.line,
@@ -594,6 +730,7 @@ impl<'r> Compiler<'r> {
                 aria_label: self.text_attr(&e, "aria_label", true)?,
             },
             "field" => self.field(e, &path)?,
+            "tooltip" => self.tooltip(e, &path)?,
             "form" => self.form(e, &path, key)?,
             "dialog" | "drawer" => self.modal(e, &path)?,
             _ => unreachable!(),

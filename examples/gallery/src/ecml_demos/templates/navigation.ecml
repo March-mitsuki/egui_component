@@ -1,0 +1,20 @@
+<layout main_dir="left_to_right" item_spacing.x="32.0">
+    <!-- Each section is a navigation on the same model, under a text heading. -->
+    <layout width="200.0" item_spacing.y="16.0">
+        <layout item_spacing.y="4.0">
+            <text size="xs" color="$theme.colors.fg.subtle">Getting started</text>
+            <navigation e-model="page" aria_label="Getting started">
+                <nav_item value="introduction">Introduction</nav_item>
+                <nav_item value="installation">Installation</nav_item>
+            </navigation>
+        </layout>
+        <layout item_spacing.y="4.0">
+            <text size="xs" color="$theme.colors.fg.subtle">Projects</text>
+            <!-- Items repeat with e-for, as choices do. -->
+            <navigation e-model="page" aria_label="Projects">
+                <nav_item e-for="p in projects" :value="p.name">{{ p.name }}</nav_item>
+            </navigation>
+        </layout>
+    </layout>
+    <text>Current page: {{ page }}</text>
+</layout>

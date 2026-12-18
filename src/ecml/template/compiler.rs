@@ -158,6 +158,7 @@ pub(super) fn bool_attrs(tag: &str) -> &'static [&'static str] {
         ],
         "text" => &["underline", "strikethrough", "truncate", "selectable"],
         "button" => &["disabled", "loading"],
+        "badge" => &["loading"],
         "text_edit" => &[
             "disabled",
             "read_only",
