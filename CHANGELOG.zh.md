@@ -7,6 +7,7 @@
 ### 修复
 
 - 对读屏器来说，`dialog` 和 `drawer` 现在只是一个对话框。egui 给 `Modal` 的区域分配了对话框角色，组件又在里面另加了一个带名字的对话框，读屏器会先进入一个没有名字的对话框，再进入真正的那个。现在 modal 状态和名字（来自标题或 `aria_label`）都设在 egui 的节点上，里面那层只是普通容器。
+- 弹出层现在只有一个节点，role 与内容相符。`date_picker` 不再出现两个没有名字的对话框，`select` 的选项是列表框（listbox）而不是菜单，`color_picker` 的编辑器是非 modal 对话框而不是菜单，色块上标有 `aria-haspopup="dialog"`。
 
 ## 0.5.0
 
