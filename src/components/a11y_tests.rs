@@ -352,10 +352,16 @@ fn find(tree: &[(NodeId, Node)], f: impl Fn(&Node) -> bool) -> &(NodeId, Node) {
     tree.iter().find(|(_, n)| f(n)).expect("node exists")
 }
 
-/// The dialog node a dialog or drawer marks as modal. egui's `Modal` adds an
-/// unnamed `Dialog` node of its own around it, and the two come in no fixed order.
-fn modal_dialog(tree: &[(NodeId, Node)]) -> &Node {
-    &find(tree, |n| n.role() == Role::Dialog && n.is_modal()).1
+/// The one dialog node of a dialog or drawer. A second one, such as egui's own
+/// node for the `Modal` area around ours, would be a dialog of its own to
+/// screen readers.
+fn only_dialog(tree: &[(NodeId, Node)]) -> &Node {
+    let dialogs: Vec<_> = tree
+        .iter()
+        .filter(|(_, n)| n.role() == Role::Dialog)
+        .collect();
+    assert_eq!(dialogs.len(), 1, "one dialog node: {dialogs:?}");
+    &dialogs[0].1
 }
 
 fn text_node(tree: &[(NodeId, Node)], text: &str) -> NodeId {
@@ -436,7 +442,7 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
-    let dialog = modal_dialog(&nodes);
+    let dialog = only_dialog(&nodes);
     assert!(dialog.is_modal());
     assert!(
         dialog
@@ -462,7 +468,7 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
-    let drawer = modal_dialog(&nodes);
+    let drawer = only_dialog(&nodes);
     assert!(drawer.is_modal());
     assert!(
         drawer
@@ -493,7 +499,7 @@ fn dialog_and_drawer_without_a_standard_header_are_named_by_aria_label() {
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
-    let dialog = modal_dialog(&nodes);
+    let dialog = only_dialog(&nodes);
     assert_eq!(dialog.label(), Some("Rename file"));
 
     let ctx = egui::Context::default();
@@ -510,7 +516,7 @@ fn dialog_and_drawer_without_a_standard_header_are_named_by_aria_label() {
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
-    let drawer = modal_dialog(&nodes);
+    let drawer = only_dialog(&nodes);
     assert_eq!(drawer.label(), Some("Filters"));
 }
 

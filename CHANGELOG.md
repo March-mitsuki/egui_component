@@ -2,6 +2,12 @@
 
 Breaking changes and migration instructions are recorded here.
 
+## Unreleased
+
+### Fixes
+
+- `dialog` and `drawer` are one dialog to screen readers. egui gives the area of a `Modal` the dialog role, and the component added a second, named dialog inside it, so screen readers entered an unnamed dialog before the real one. The modal state and the name, from the header title or `aria_label`, now go on egui's node, and the inner one stays a plain container.
+
 ## 0.5.0
 
 ### Breaking changes
