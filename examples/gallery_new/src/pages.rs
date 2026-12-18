@@ -239,9 +239,15 @@ impl Section {
                 .collect(),
         }
     }
-    /// The first page, where the header's link goes.
+    /// The first page, where the header's link goes: the top of the sidebar, which
+    /// lists the pages by group.
     pub fn first(self) -> Doc {
-        self.docs()[0]
+        let docs = self.docs();
+        self.groups()
+            .first()
+            .and_then(|group| docs.iter().find(|d| d.group() == *group))
+            .copied()
+            .unwrap_or(docs[0])
     }
     /// The keys of its sidebar groups' labels, in order.
     pub fn groups(self) -> Vec<&'static str> {
@@ -576,6 +582,17 @@ fn heading_link(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The header opens the page at the top of the sidebar, not the first by name.
+    #[test]
+    fn the_header_opens_the_first_page_in_the_sidebar() {
+        assert_eq!(
+            Section::Components.first(),
+            Doc::Component(Component::Button)
+        );
+        assert_eq!(Section::Docs.first(), Doc::Guide(Section::Docs, 0));
+        assert_eq!(Section::Ecml.first(), Doc::Guide(Section::Ecml, 0));
+    }
 
     /// Every page loads in every language with the gallery's builder, so ECML errors,
     /// imports, `file=` paths and missing front matter fail here, not on the site.

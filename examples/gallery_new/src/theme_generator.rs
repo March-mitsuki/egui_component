@@ -6,7 +6,7 @@ use eframe::egui::{self, Color32};
 use egui_component::{
     components::{
         accordion, button, card, color_picker, drawer, icon, modal, segmented_control, select,
-        separator, slider, switch, text, text_edit,
+        slider, switch, text, text_edit,
     },
     font::weight::FontWeight,
     icon::lucide,
@@ -257,15 +257,27 @@ impl Generator {
                 title,
                 None,
                 |ui| {
-                    edit_value(
-                        ui,
-                        value,
-                        generated,
-                        &path,
-                        &mut self.overrides,
-                        locale,
-                        shell,
-                    );
+                    // Groups of groups, such as the button sizes, draw a line beside each
+                    // group; a group of plain values gets the same line beside it.
+                    let nested = value
+                        .as_object()
+                        .is_some_and(|object| object.values().any(Value::is_object));
+                    let mut edit = |ui: &mut egui::Ui| {
+                        edit_value(
+                            ui,
+                            value,
+                            generated,
+                            &path,
+                            &mut self.overrides,
+                            locale,
+                            shell,
+                        );
+                    };
+                    if nested {
+                        edit(ui);
+                    } else {
+                        ui.indent(key, edit);
+                    }
                 },
                 accordion::Style::new(shell),
                 Default::default(),
@@ -1439,7 +1451,8 @@ fn edit_value(
                                 shell,
                             )
                         });
-                        separator::render(ui, 1.0);
+                        // Groups are set apart by space, with only the line on the left.
+                        ui.add_space(8.0);
                     } else {
                         // A single value: its name and its control on one row.
                         row(ui, |ui| {
