@@ -129,7 +129,7 @@ fn draw_rust(ui: &mut Ui, state: &mut State) -> f32 {
             Layout::top_down(Align::Min),
             |ui| {
                 ui.set_max_width(400.0);
-                let style = CardStyle::from_theme(ui, CardSize::Lg);
+                let style = CardStyle::builder().size(CardSize::Lg).build(ui);
                 Card::new().style(style).show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     ui.vertical(|ui| draw_contents(ui, state));
@@ -146,7 +146,7 @@ fn draw_rust(ui: &mut Ui, state: &mut State) -> f32 {
 fn draw_contents(ui: &mut Ui, state: &mut State) {
     ui.spacing_mut().item_spacing.y = 12.0;
     let theme = egui_component::theme::current(ui);
-    let normal = TextStyle::from_theme(ui, TextVariant::Body);
+    let normal = TextStyle::builder().build(ui);
     let small = TextStyle {
         size: theme.text_size.sm,
         ..normal.clone()
@@ -162,10 +162,13 @@ fn draw_contents(ui: &mut Ui, state: &mut State) {
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         row(ui, Layout::left_to_right(Align::Center), |ui| {
-            let heading = TextStyle::from_theme(ui, TextVariant::Heading);
+            let heading = TextStyle::builder().variant(TextVariant::Heading).build(ui);
             ui.add(Text::new("ECML live preview").style(heading));
             row(ui, Layout::right_to_left(Align::Center), |ui| {
-                let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+                let ghost = ButtonStyle::builder()
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .build(ui);
                 toggle_theme = ui
                     .add(Button::new(state.theme_label()).style(ghost))
                     .clicked();
@@ -173,7 +176,7 @@ fn draw_contents(ui: &mut Ui, state: &mut State) {
         });
     });
     ui.add(Text::new("Edit and save counter.ecml while the app runs.").style(subtle.clone()));
-    ui.add(TextEdit::singleline(&mut state.name).placeholder("Your name"));
+    ui.add(TextEdit::singleline(&mut state.name).hint_text("Your name"));
     ui.add(Text::new(format!("Hello, {}", state.name)).style(normal.clone()));
     ui.add(Separator::new());
     ui.add(Text::new("Count").style(subtle));
@@ -186,7 +189,7 @@ fn draw_contents(ui: &mut Ui, state: &mut State) {
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         row(ui, Layout::left_to_right(Align::Center), |ui| {
-            let switch = SwitchStyle::from_theme(ui, SwitchSize::Sm, None);
+            let switch = SwitchStyle::builder().size(SwitchSize::Sm).build(ui);
             ui.add(
                 Switch::new(&mut state.enabled)
                     .style(switch)
@@ -197,8 +200,9 @@ fn draw_contents(ui: &mut Ui, state: &mut State) {
                 increment = ui
                     .add_enabled(state.can_increment(), Button::new("Increment"))
                     .clicked();
-                let outline =
-                    ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+                let outline = ButtonStyle::builder()
+                    .variant(ButtonVariant::Outline)
+                    .build(ui);
                 reset = ui.add(Button::new("Reset").style(outline)).clicked();
             });
         });

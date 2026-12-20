@@ -653,7 +653,7 @@ fn inline_code_has_a_rounded_background_per_span_and_row() {
             .iter()
             .filter_map(|clipped| match &clipped.shape {
                 egui::Shape::Rect(rect)
-                    if rect.fill == style.code_bg
+                    if rect.fill == style.code_fill
                         && rect.corner_radius == style.code_corner_radius =>
                 {
                     Some(rect.rect)

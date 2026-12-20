@@ -16,7 +16,7 @@ use egui_component::{
     components::{
         navigation::{Current, Navigation, NavigationItem, NavigationItemStyle},
         scroll_area::ScrollArea,
-        text::{Text, TextStyle, TextVariant},
+        text::{Text, TextStyle},
     },
     markdown,
     theme::UiTheme,
@@ -121,11 +121,13 @@ impl App {
         let label = TextStyle {
             size: theme.text_size.sm,
             color: theme.colors.fg.subtle,
-            ..TextStyle::from_theme(ui, TextVariant::Body)
+            ..TextStyle::builder().build(ui)
         };
         // Inset as far as the items' text.
         ui.horizontal(|ui| {
-            ui.add_space(NavigationItemStyle::from_theme(ui).padding_x);
+            ui.add_space(f32::from(
+                NavigationItemStyle::builder().build(ui).inner_margin.left,
+            ));
             ui.add(Text::new("On this page").style(label));
         });
         ui.add_space(4.0);
@@ -134,9 +136,9 @@ impl App {
             for heading in self.doc().headings() {
                 // Indented by level; `#` is the page's title.
                 let style = NavigationItemStyle {
-                    height: 28.0,
-                    padding_x: 12.0 * heading.level as f32,
-                    ..NavigationItemStyle::from_theme(ui)
+                    min_height: 28.0,
+                    inner_margin: egui::Margin::symmetric(12 * heading.level as i8, 0),
+                    ..NavigationItemStyle::builder().build(ui)
                 };
                 let current = self.current_heading.as_deref() == Some(heading.slug.as_str());
                 let item = NavigationItem::new(&heading.text)

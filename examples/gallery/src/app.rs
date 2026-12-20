@@ -13,7 +13,7 @@ use egui_component::{
         button::{Button, ButtonStyle},
         link::{Link, Target},
         scroll_area::{ScrollArea, ScrollAreaStyle},
-        text::{Text, TextStyle, TextVariant},
+        text::{Text, TextStyle},
     },
     consts::FONT_MANAGER,
     font::weight::FontWeight,
@@ -206,7 +206,7 @@ impl GalleryApp {
                 .show(ui, |ui| {
                     let mut clicked = None;
                     // Padding inside the viewport, so the scrollbar stays at the edge.
-                    let mut style = ScrollAreaStyle::from_theme(ui, false);
+                    let mut style = ScrollAreaStyle::builder().build(ui);
                     style.inner_frame = style.inner_frame.inner_margin(Margin::symmetric(16, 16));
                     ScrollArea::vertical()
                         .id_salt("sidebar")
@@ -386,7 +386,7 @@ impl GalleryApp {
                     ui.add(Text::new(locale.text("error:title")).style(TextStyle {
                         size: 40.0,
                         font_weight: FontWeight::Bold,
-                        ..TextStyle::from_theme(ui, TextVariant::Body)
+                        ..TextStyle::builder().build(ui)
                     }));
                     ui.add_space(8.0);
                     ui.add(
@@ -394,7 +394,7 @@ impl GalleryApp {
                             TextStyle {
                                 size: 17.0,
                                 color: theme.colors.fg.subtle,
-                                ..TextStyle::from_theme(ui, TextVariant::Body)
+                                ..TextStyle::builder().build(ui)
                             },
                         ),
                     );
@@ -518,12 +518,14 @@ fn page_header(ui: &mut egui::Ui, theme: &Theme, locale: Locale, pages: &mut Pag
         ui.add(Text::new(title).style(TextStyle {
             size: 40.0,
             font_weight: FontWeight::Bold,
-            ..TextStyle::from_theme(ui, TextVariant::Body)
+            ..TextStyle::builder().build(ui)
         }));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let markdown = egui::include_image!("../assets/icons/markdown.svg");
-            let mut style =
-                ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Sm);
+            let mut style = ButtonStyle::builder()
+                .variant(ButtonVariant::Outline)
+                .size(ButtonSize::Sm)
+                .build(ui);
             // The mark is wide, so a larger square shows it at about text height.
             style.metrics.icon_size = 18.0;
             let link = Link::new(
@@ -540,7 +542,7 @@ fn page_header(ui: &mut egui::Ui, theme: &Theme, locale: Locale, pages: &mut Pag
     ui.add(Text::new(description).style(TextStyle {
         size: 18.0,
         color: theme.colors.fg.subtle,
-        ..TextStyle::from_theme(ui, TextVariant::Body)
+        ..TextStyle::builder().build(ui)
     }));
 }
 
@@ -555,7 +557,7 @@ fn error_note(ui: &mut egui::Ui, theme: &Theme, message: &str) {
             ui.add(Text::new(message).style(TextStyle {
                 size: 13.0,
                 color: theme.colors.red.l7,
-                ..TextStyle::from_theme(ui, TextVariant::Body)
+                ..TextStyle::builder().build(ui)
             }));
         });
     ui.add_space(16.0);

@@ -24,21 +24,21 @@ use egui_component::ecml::{self, Package};
 ///   [`message_scroll::scroll_to_bottom`] and [`message_scroll::at_bottom`].
 /// - `<Message mine continued>` with `#avatar`, the content, `#aside` and `#footer`.
 /// - `<Bubble mine>` with the content and `#reaction`.
-/// - `<MessageComposer :model="..." :on_send="..." placeholder="..." disabled>` with
+/// - `<MessageComposer :model="..." :on_send="..." hint_text="..." disabled>` with
 ///   `#actions`.
 pub fn package<S: 'static>() -> Package<S> {
     ecml::package!("ecml")
         .widget("message_scroll", |w| {
             w.handler::<Option<fn()>>("on_reach_top")
                 .prop::<String>("jump_label")
-                .prop::<i32>("padding_x")
-                .prop::<i32>("padding_y")
+                .prop::<i32>("inner_margin_x")
+                .prop::<i32>("inner_margin_y")
                 .slots(["default", "header", "footer", "jump"])
                 .show(|ui, cx| {
                     let margin = |name| cx.prop::<i32>(name).clamp(0, 127) as i8;
-                    let mut style = message_scroll::MessageScrollStyle::from_theme(ui);
+                    let mut style = message_scroll::MessageScrollStyle::builder().build(ui);
                     style.scroll.inner_frame.inner_margin =
-                        egui::Margin::symmetric(margin("padding_x"), margin("padding_y"));
+                        egui::Margin::symmetric(margin("inner_margin_x"), margin("inner_margin_y"));
                     let r = message_scroll::MessageScroll::new(cx.id())
                         .style(style)
                         .jump_button(!cx.has_slot("jump"))
@@ -96,14 +96,14 @@ pub fn package<S: 'static>() -> Package<S> {
         .widget("message_composer", |w| {
             w.model::<String>("model")
                 .handler::<fn()>("on_send")
-                .prop::<String>("placeholder")
+                .prop::<String>("hint_text")
                 .prop::<String>("send_label")
                 .slots(["actions"])
                 .show(|ui, cx| {
                     let mut text = cx.prop::<String>("model");
                     let before = text.clone();
                     let r = composer::Composer::new(cx.id(), &mut text)
-                        .placeholder(cx.prop::<String>("placeholder"))
+                        .hint_text(cx.prop::<String>("hint_text"))
                         .send_label(cx.prop::<String>("send_label"))
                         .show(ui, |ui| {
                             cx.slot("actions", ui);

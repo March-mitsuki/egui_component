@@ -33,21 +33,33 @@ pub enum Part {
 pub struct MessageStyle {
     pub avatar_width: f32,
     /// Between the avatar, the content and the aside.
-    pub gap: f32,
+    pub item_spacing: f32,
     /// Between the content and the footer.
-    pub footer_gap: f32,
+    pub footer_spacing: f32,
     /// Above a message.
     pub space: f32,
     /// Above a [`continued`](Message::continued) message.
     pub continued_space: f32,
 }
 impl MessageStyle {
-    /// From the theme `ui` draws with: the avatar column is a medium avatar wide.
-    pub fn from_theme(ui: &Ui) -> Self {
-        Self {
+    /// Starts a [`MessageStyleBuilder`]; its `build(ui)` gives the theme's `MessageStyle`, light or dark as `ui` is.
+    pub fn builder() -> MessageStyleBuilder {
+        MessageStyleBuilder::default()
+    }
+}
+
+/// From the theme `ui` draws with: the avatar column is a medium avatar wide.
+#[derive(Clone, Copy, Debug, Default)]
+#[must_use]
+pub struct MessageStyleBuilder {}
+
+impl MessageStyleBuilder {
+    /// The `MessageStyle` from the theme set with `egui_component::set_theme`, light or dark as `ui` is.
+    pub fn build(self, ui: &Ui) -> MessageStyle {
+        MessageStyle {
             avatar_width: egui_component::theme::current(ui).avatar.md.size,
-            gap: 8.0,
-            footer_gap: 4.0,
+            item_spacing: 8.0,
+            footer_spacing: 4.0,
             space: 16.0,
             continued_space: 4.0,
         }
@@ -104,7 +116,9 @@ impl Message {
     /// Draws one message across the width of `ui`; `draw` is called for each [`Part`].
     pub fn show(self, ui: &mut Ui, mut draw: impl FnMut(&mut Ui, Part)) -> egui::Response {
         let id = ui.make_persistent_id(self.id_salt);
-        let style = self.style.unwrap_or_else(|| MessageStyle::from_theme(ui));
+        let style = self
+            .style
+            .unwrap_or_else(|| MessageStyle::builder().build(ui));
         let options = &self;
         ui.add_space(if options.continued {
             style.continued_space
@@ -117,7 +131,7 @@ impl Message {
         let mut bottom = top;
 
         let column = if options.avatar {
-            style.avatar_width + style.gap
+            style.avatar_width + style.item_spacing
         } else {
             0.0
         };
@@ -145,7 +159,7 @@ impl Message {
             .data(|d| d.get_temp::<Vec2>(aside_id))
             .unwrap_or(Vec2::ZERO);
         let aside_room = if aside_last.x > 0.0 {
-            aside_last.x + style.gap
+            aside_last.x + style.item_spacing
         } else {
             0.0
         };
@@ -168,9 +182,9 @@ impl Message {
             vec2((right - left).max(0.0), f32::INFINITY),
             |size| {
                 let x = if mine {
-                    content.left() - style.gap - size.x
+                    content.left() - style.item_spacing - size.x
                 } else {
-                    content.right() + style.gap
+                    content.right() + style.item_spacing
                 };
                 pos2(x, (content.bottom() - size.y).max(top))
             },
@@ -180,7 +194,7 @@ impl Message {
             bottom = bottom.max(aside.bottom());
         }
 
-        let below = content.bottom().max(aside.bottom()) + style.footer_gap;
+        let below = content.bottom().max(aside.bottom()) + style.footer_spacing;
         let (footer_left, footer_right) = if mine {
             (left, content.right())
         } else {

@@ -14,12 +14,12 @@ use egui::Ui;
 use egui_component::{
     components::{
         scroll_area::ScrollArea,
-        text::{Text, TextStyle, TextVariant},
+        text::{Text, TextStyle},
         text_edit::{TextEdit, TextEditStyle},
     },
     font::weight::FontWeight,
     markdown,
-    theme::{TextEditSize, TextEditVariant, UiTheme},
+    theme::{TextEditSize, UiTheme},
 };
 
 struct Editor {
@@ -78,7 +78,7 @@ fn source(ui: &mut Ui, editor: &mut Editor) {
         let theme = egui_component::theme::current(ui);
         let style = TextStyle {
             color: theme.colors.red.normal(),
-            ..TextStyle::from_theme(ui, TextVariant::Body)
+            ..TextStyle::builder().build(ui)
         };
         ui.add(Text::new(error.to_string()).style(style));
         ui.add_space(8.0);
@@ -92,13 +92,13 @@ fn source(ui: &mut Ui, editor: &mut Editor) {
             let style = TextEditStyle {
                 text_size: 13.0,
                 max_rows: None,
-                ..TextEditStyle::from_theme(ui, TextEditVariant::Outline, None, TextEditSize::Sm)
+                ..TextEditStyle::builder().size(TextEditSize::Sm).build(ui)
             };
             let invalid = editor.error.is_some();
             let response = ui.add(
                 TextEdit::multiline(&mut editor.source)
                     .style(style)
-                    .rows(rows)
+                    .desired_rows(rows)
                     .invalid(invalid)
                     .aria_label("Markdown source"),
             );
@@ -115,7 +115,7 @@ fn preview(ui: &mut Ui, editor: &Editor) {
             size: theme.text_size.sm,
             font_weight: FontWeight::Bold,
             color: theme.colors.fg.subtle,
-            ..TextStyle::from_theme(ui, TextVariant::Body)
+            ..TextStyle::builder().build(ui)
         };
         ui.add(Text::new(title).style(style));
         ui.separator();

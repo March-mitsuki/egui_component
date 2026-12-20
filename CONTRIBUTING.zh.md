@@ -182,17 +182,20 @@ Zed 扩展在 `extension.toml` 中单独管理版本。维护者可以独立于 
 - 组件编辑的值由 `new` 接收 `&mut`，例如 `Checkbox::new(&mut checked, text)` 或
   `TextEdit::singleline(&mut text)`。文字参数接收 `impl Into<String>`，图标接收
   `impl Into<ImageSource>`。
-- 外观是一个普通数据结构体 `XStyle`，公开字段沿用 egui 的命名（`fill`、`hover_fill`、
-  `text_color`、`stroke`、`corner_radius`）。`XStyle::from_theme(ui, ..)` 从 context 里的主题生成，
-  亮色或暗色跟随 `ui` 的 visuals；参数是决定外观的东西，比如变体、尺寸和可选的色阶。用
+- 外观是一个普通数据结构体 `XStyle`，公开字段沿用 egui 的命名：`fill`、`hover_fill`、
+  `text_color`、`stroke`、`corner_radius`，边缘内的空白用 `inner_margin`（`egui::Margin`），
+  `min_height`，部件之间的间距用 `icon_spacing` 或 `item_spacing`，不用 web 的 padding 和 gap。
+  `XStyle::builder()` 接收决定外观的选项，比如 `.variant(..)`、`.size(..)` 和 `.color(..)`，
+  每项都有默认值，`.build(ui)` 再按 context 里的主题解析，亮色或暗色跟随 `ui` 的 visuals；
+  没有别的构造方式。用
   `.style(style)` 整体传入；builder 上没有字段的扁平副本，也没有按变体区分的构造函数。
-- 其余都是 builder 方法：内容文字（`placeholder`、`title`）、状态（`loading(bool)`、
+- 其余都是 builder 方法：内容文字（`hint_text`、`title`）、状态（`loading(bool)`、
   `invalid(bool)`、`indeterminate(bool)`）、交互（`sense`、`selectable`、`step`、关闭方式）以及
   无障碍名称（`aria_label`）。禁用用 egui 的 `ui.add_enabled`，没有单独的选项。控件没有可见文字、
   因而必须提供的名称是 `new` 的参数，例如 `IconButton::new(icon, aria_label)`。
 - egui 已有的名称沿用 egui（`id_salt`、`sense`、`selectable`）。组件用
   `crate::theme::with_current` 读取主题，不接收 `&Theme`。在 ECML 中，样式属性是 `XStyle`
-  字段的路径，比如按钮的 `palette.fill` 或 `metrics.height`，其余对应 builder 方法。
+  字段的路径，比如按钮的 `palette.fill` 或 `metrics.min_height`，其余对应 builder 方法。
 
 ## 升级 egui 和 eframe
 

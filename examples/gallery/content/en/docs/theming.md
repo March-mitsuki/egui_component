@@ -38,8 +38,8 @@ A color scale has ten steps, `l0` (the lightest tint in light mode) to `l9`, and
 
 ```rust
 let red = theme::current(ui).colors.red;
-let save = ButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md);
-let delete = ButtonStyle::from_theme(ui, ButtonVariant::Solid, Some(red), ButtonSize::Md);
+let save = ButtonStyle::builder().build(ui);
+let delete = ButtonStyle::builder().color(red).build(ui);
 ```
 
 ## Make your own

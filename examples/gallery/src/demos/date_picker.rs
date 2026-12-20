@@ -13,7 +13,7 @@ pub fn preview(ui: &mut egui::Ui) {
     with_state(ui, initial, |ui, (selection, month)| {
         let picker = DatePicker::new(selection, month)
             .id_salt("date")
-            .placeholder("Pick a date")
+            .hint_text("Pick a date")
             .caption_layout(CaptionLayout::Dropdowns)
             .today(today);
         ui.add(picker);
@@ -32,12 +32,12 @@ pub fn range(ui: &mut egui::Ui) {
         _ => String::new(),
     };
     with_state(ui, initial, |ui, (selection, month)| {
-        let mut style = DatePickerStyle::from_theme(ui);
+        let mut style = DatePickerStyle::builder().build(ui);
         style.trigger.width = Some(320.0);
         let picker = DatePicker::new(selection, month)
             .id_salt("range")
             .style(style)
-            .placeholder("Pick a range")
+            .hint_text("Pick a range")
             .format_selection(&format)
             .number_of_months(2)
             .today(today);

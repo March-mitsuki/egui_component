@@ -13,22 +13,24 @@ use egui::{
 pub struct ColorPickerStyle {
     pub width: f32,
     pub height: f32,
-    pub border_stroke: Stroke,
+    pub stroke: Stroke,
     pub corner_radius: CornerRadius,
     pub focus_ring: FocusRing,
     pub popup_frame: egui::Frame,
 }
-impl ColorPickerStyle {
+style_builder! {
     /// The theme's color picker: a swatch the size of a medium button.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    ColorPickerStyle => ColorPickerStyleBuilder {
     }
+    |theme, b| ColorPickerStyle::of(theme)
+}
 
+impl ColorPickerStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             width: theme.button.md.size,
             height: theme.button.md.size,
-            border_stroke: Stroke::new(1.0_f32, super::utils::control_border(theme)),
+            stroke: Stroke::new(1.0_f32, super::utils::control_border(theme)),
             corner_radius: theme.corner_radius.lg.into(),
             focus_ring: theme.focus_ring,
             popup_frame: popup_frame(theme),
@@ -133,7 +135,7 @@ impl<'a> ColorPicker<'a> {
         self
     }
 
-    /// Defaults to [`ColorPickerStyle::from_theme`].
+    /// Defaults to `ColorPickerStyle::builder().build(ui)`.
     pub fn style(mut self, style: ColorPickerStyle) -> Self {
         self.style = Some(style);
         self
@@ -507,7 +509,7 @@ fn picker_ui(ui: &mut Ui, state: &mut Editor, theme: &Theme, options: &Config<'_
                 for i in 0..count {
                     ui.push_id(i, |ui| {
                         let style = text_edit::TextEditStyle {
-                            padding_x: 5.0,
+                            inner_margin: egui::Margin::symmetric(5, 0),
                             width: Some(width),
                             ..text_edit::TextEditStyle::of(
                                 theme,
@@ -600,7 +602,7 @@ impl Widget for ColorPicker<'_> {
             style,
             config,
         } = self;
-        let style = style.unwrap_or_else(|| ColorPickerStyle::from_theme(ui));
+        let style = style.unwrap_or_else(|| ColorPickerStyle::builder().build(ui));
         let id = ui.make_persistent_id(id_salt);
         let before = *color;
         let (rect, mut response) =
@@ -614,13 +616,8 @@ impl Widget for ColorPicker<'_> {
                 });
             }
             // A disabled Ui's painter already fades.
-            ui.painter().rect(
-                rect,
-                radius,
-                *color,
-                style.border_stroke,
-                StrokeKind::Inside,
-            );
+            ui.painter()
+                .rect(rect, radius, *color, style.stroke, StrokeKind::Inside);
         }
         super::focus::ring(ui, &response, rect, radius, style.focus_ring);
         response.widget_info(|| {

@@ -9,24 +9,26 @@ use crate::components::{icon_button, text, tooltip};
 use crate::icon::ICONS;
 use crate::theme::Theme;
 
-/// How an [`IconMenuButton`] looks. Start from [`IconMenuButtonStyle::from_theme`].
+/// How an [`IconMenuButton`] looks. Start from [`IconMenuButtonStyle::builder`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IconMenuButtonStyle {
     /// The main action, and each action in the menu.
     pub button: icon_button::IconButtonStyle,
     pub menu: MenuStyle,
     pub tooltip: tooltip::TooltipStyle,
-    pub gap: f32,
+    pub item_spacing: f32,
     pub menu_handle_width: f32,
     pub menu_handle_icon_size: f32,
 }
 
-impl IconMenuButtonStyle {
+style_builder! {
     /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    IconMenuButtonStyle => IconMenuButtonStyleBuilder {
     }
+    |theme, b| IconMenuButtonStyle::of(theme)
+}
 
+impl IconMenuButtonStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             button: icon_button::IconButtonStyle::of(
@@ -37,7 +39,7 @@ impl IconMenuButtonStyle {
             ),
             menu: MenuStyle::of(theme),
             tooltip: tooltip::TooltipStyle::of(theme),
-            gap: 0.0,
+            item_spacing: 0.0,
             menu_handle_width: 12.0,
             menu_handle_icon_size: 12.0,
         }
@@ -123,7 +125,7 @@ impl<'a> IconMenuButton<'a> {
     pub fn show(self, ui: &mut Ui) -> InnerResponse<Option<usize>> {
         let style = self
             .style
-            .unwrap_or_else(|| IconMenuButtonStyle::from_theme(ui));
+            .unwrap_or_else(|| IconMenuButtonStyle::builder().build(ui));
         let id = self.id_salt.map(|salt| ui.make_persistent_id(salt));
         render(
             ui,
@@ -145,7 +147,7 @@ fn render(
     close_behavior: egui::PopupCloseBehavior,
 ) -> InnerResponse<Option<usize>> {
     let mut clicked = None;
-    let total_width = style.button.width + style.gap + style.menu_handle_width;
+    let total_width = style.button.width + style.item_spacing + style.menu_handle_width;
     let size = vec2(total_width, style.button.height);
 
     // 1. Allocate space for the entire component
@@ -154,7 +156,7 @@ fn render(
     // 2. Define sub-rectangles for label and menu handle
     let label_rect = Rect::from_min_size(rect.min, vec2(style.button.width, style.button.height));
     let menu_handle_rect = Rect::from_min_size(
-        rect.min + vec2(style.button.width + style.gap, 0.0),
+        rect.min + vec2(style.button.width + style.item_spacing, 0.0),
         vec2(style.menu_handle_width, style.button.height),
     );
 

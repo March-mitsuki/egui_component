@@ -53,7 +53,7 @@ Text styles name their family, the default one unless you change it:
 ```rust
 let style = TextStyle {
     font_family: "cjk".into(),
-    ..TextStyle::from_theme(ui, TextVariant::Body)
+    ..TextStyle::builder().build(ui)
 };
 ui.add(Text::new("你好").style(style));
 ```

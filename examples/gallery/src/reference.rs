@@ -3,7 +3,7 @@
 //! `<x-api of="switch" />` on a component page becomes its API, Style and
 //! Accessibility sections: each builder's methods with their signatures, the module's
 //! own functions, a minimal example from `api_examples.rs`, the data it hands back, and
-//! each style's `from_theme` and fields. The build script reads names, types and
+//! each style's `builder()`, its builder's methods and the style's fields. The build script reads names, types and
 //! signatures from the library's source, so only the descriptions are written by hand,
 //! in `reference/{locale}.txt`.
 //!
@@ -216,7 +216,10 @@ enum Kind {
     Data,
 }
 fn kind(s: &Struct) -> Option<Kind> {
-    if s.name.ends_with("Style") {
+    if s.name.ends_with("StyleBuilder") {
+        // Shown under its style.
+        None
+    } else if s.name.ends_with("Style") {
         Some(Kind::Style)
     } else if !s.fields.is_empty() {
         Some(Kind::Data)
@@ -329,9 +332,18 @@ fn api(module: &Module, lookup: &mut Lookup) -> String {
         out.push_str(&format!("{}\n\n", lookup.label("style_intro")));
         for s in styles {
             out.push_str(&format!("### `{}`\n\n", s.name));
+            let builder = structs
+                .iter()
+                .find(|b| b.name.strip_suffix("Builder") == Some(s.name));
             if !s.methods.is_empty() {
-                out.push_str(&format!("```rust\n{}\n```\n\n", impl_block(s)));
-                out.push_str(&methods_table(&section, s, lookup));
+                let mut block = impl_block(s);
+                if let Some(b) = builder {
+                    block = format!("{block}\n\n{}", impl_block(b));
+                }
+                out.push_str(&format!("```rust\n{block}\n```\n\n"));
+                let mut with_builder = vec![s];
+                with_builder.extend(builder.copied());
+                out.push_str(&methods_table_of(&section, &with_builder, lookup));
                 out.push('\n');
             }
             if !s.fields.is_empty() {
@@ -353,12 +365,24 @@ fn api(module: &Module, lookup: &mut Lookup) -> String {
 
 /// The methods of `s` and what each does.
 fn methods_table(section: &str, s: &Struct, lookup: &mut Lookup) -> String {
-    let rows: Vec<Vec<String>> = s
-        .methods
+    methods_table_of(section, &[s], lookup)
+}
+
+/// The methods of each of `structs`, in one table.
+fn methods_table_of(section: &str, structs: &[&Struct], lookup: &mut Lookup) -> String {
+    let rows: Vec<Vec<String>> = structs
         .iter()
-        .map(|(name, _)| {
-            let description =
-                lookup.find(section, &[format!("{}.{name}", s.name), (*name).to_owned()]);
+        .flat_map(|s| s.methods.iter().map(move |m| (*s, m)))
+        .map(|(s, (name, _))| {
+            let mut keys = vec![format!("{}.{name}", s.name)];
+            if s.name.ends_with("StyleBuilder") {
+                // A style builder's setters, such as `variant`, are not the fields
+                // of the same name.
+                keys.push(format!("builder.{name}"));
+            } else {
+                keys.push((*name).to_owned());
+            }
+            let description = lookup.find(section, &keys);
             vec![code(name), description]
         })
         .collect();

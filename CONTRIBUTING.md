@@ -223,13 +223,16 @@ Components follow egui's own widgets, so one way of writing each thing:
   checked, text)` or `TextEdit::singleline(&mut text)`. Text parameters take
   `impl Into<String>` and icons `impl Into<ImageSource>`.
 - The look is one plain-data struct, `XStyle`, with public fields named as egui
-  names them (`fill`, `hover_fill`, `text_color`, `stroke`, `corner_radius`).
-  `XStyle::from_theme(ui, ..)` builds it from the theme in the context, light or
-  dark as `ui`'s visuals are; its arguments are what picks a look, such as a
-  variant, a size and an optional color scale. It is passed whole with
+  names them: `fill`, `hover_fill`, `text_color`, `stroke`, `corner_radius`,
+  `inner_margin` (an `egui::Margin`) for the space inside an edge, `min_height`,
+  and `icon_spacing` or `item_spacing` for the space between parts, where the web
+  would say padding and gap. `XStyle::builder()` takes what picks a look, such as
+  `.variant(..)`, `.size(..)` and `.color(..)`, each with a default, and
+  `.build(ui)` resolves it against the theme in the context, light or dark as
+  `ui`'s visuals are; there is no other constructor. A style is passed whole with
   `.style(style)`; the builder has no flat copies of its fields, and there are no
   per-variant constructors.
-- Everything else is a builder method: content text (`placeholder`, `title`),
+- Everything else is a builder method: content text (`hint_text`, `title`),
   state (`loading(bool)`, `invalid(bool)`, `indeterminate(bool)`), interaction
   (`sense`, `selectable`, `step`, close behavior) and accessible names
   (`aria_label`). Disabled is egui's `ui.add_enabled`, with no option of its own.
@@ -238,7 +241,7 @@ Components follow egui's own widgets, so one way of writing each thing:
 - Use egui's names where egui has one (`id_salt`, `sense`, `selectable`). A
   component reads the theme with `crate::theme::with_current`; nothing takes a
   `&Theme`. In ECML, styling attributes are the paths of the `XStyle` fields, such
-  as `palette.fill` or `metrics.height` on a button, and the rest are the builder
+  as `palette.fill` or `metrics.min_height` on a button, and the rest are the builder
   methods.
 
 ## Upgrading egui and eframe

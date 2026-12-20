@@ -4,7 +4,7 @@ use super::form;
 use super::render::render;
 use super::{Error, Value};
 use crate::ecml::style;
-use crate::ecml::template::{InputType, Kind, LinkOpen, LinkVariant, Node, OptIcon, OptText};
+use crate::ecml::template::{Kind, LinkOpen, LinkVariant, Node, OptIcon, OptText};
 use crate::{
     components::button::ButtonStyle,
     components::{
@@ -492,7 +492,7 @@ pub(super) fn select<S: 'static>(
     let label = selected.map_or("", |i| choices[i].label.as_str());
     let mut select = select::Select::new(id, label).style(style).invalid(invalid);
     if let Some(placeholder) = placeholder {
-        select = select.placeholder(placeholder);
+        select = select.hint_text(placeholder);
     }
     if let Some(aria_label) = aria_label {
         select = select.aria_label(aria_label);
@@ -599,7 +599,7 @@ pub(super) fn text_edit<S: 'static>(
         disabled,
         read_only,
         is_invalid,
-        input_type,
+        password,
         password_toggle_aria_label,
         aria_label,
         multiline,
@@ -639,7 +639,7 @@ pub(super) fn text_edit<S: 'static>(
     let toggle_label = rt.optional_text(access, password_toggle_aria_label.as_ref());
     let aria_label = rt.optional_text(access, aria_label.as_ref());
     let invalid = rt.boolean(access, is_invalid) || std::mem::take(&mut rt.invalid);
-    let password = rt.value(access, input_type) == InputType::Password;
+    let password = rt.boolean(access, password);
     let rows = multiline.as_ref().map(|lines| {
         if let Some(max) = &lines.max_rows {
             style.max_rows = rt.optional_number(access, max).map(usize::from);
@@ -647,11 +647,11 @@ pub(super) fn text_edit<S: 'static>(
         usize::from(rt.number(access, &lines.rows))
     });
     let mut edit = match rows {
-        Some(rows) => text_edit::TextEdit::multiline(&mut value).rows(rows),
+        Some(rows) => text_edit::TextEdit::multiline(&mut value).desired_rows(rows),
         None => text_edit::TextEdit::singleline(&mut value),
     }
     .style(style)
-    .placeholder(placeholder)
+    .hint_text(placeholder)
     .password(password)
     .invalid(invalid)
     // Later passes of a frame must not apply the same typing again.

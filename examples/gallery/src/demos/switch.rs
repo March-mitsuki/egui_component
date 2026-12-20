@@ -28,7 +28,7 @@ pub fn sizes(ui: &mut egui::Ui) {
             (SwitchSize::Lg, None),
             (SwitchSize::Md, Some(green)),
         ] {
-            let style = SwitchStyle::from_theme(ui, size, color);
+            let style = SwitchStyle::builder().size(size).color(color).build(ui);
             with_state(ui, true, |ui, on: &mut bool| {
                 ui.add(Switch::new(on).style(style).aria_label("Wi-Fi"));
             });

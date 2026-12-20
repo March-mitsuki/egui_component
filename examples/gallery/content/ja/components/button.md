@@ -25,13 +25,13 @@ description: 操作を実行するボタン。4 つのバリアントと 4 つ�
 
 ## バリアント
 
-`ButtonStyle::from_theme` はバリアント、サイズ、省略できるカラースケールを取ります。既定はニュートラルなグレーで、`colors.red` のようなテーマのスケールを渡すとその色になります：
+`ButtonStyle::builder()` はバリアント、サイズ、省略できるカラースケールを取ります。既定はニュートラルなグレーで、`colors.red` のようなテーマのスケールを渡すとその色になります：
 
 ```rust
-let solid = ButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md);
-let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+let solid = ButtonStyle::builder().build(ui);
+let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
 let red = theme::current(ui).colors.red;
-let danger = ButtonStyle::from_theme(ui, ButtonVariant::Solid, Some(red), ButtonSize::Md);
+let danger = ButtonStyle::builder().color(red).build(ui);
 ```
 
 > [!TIP]

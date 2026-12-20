@@ -19,7 +19,7 @@ description: 状態や件数、バージョンを示す小さな角丸ラベル�
 
 ## カラー
 
-`BadgeStyle::from_theme(ui, BadgeVariant::Surface, Some(colors.blue))` は、テーマのカラースケールを使います。
+`BadgeStyle::builder().color(colors.blue).build(ui)` は、テーマのカラースケールを使います。
 
 <x-demo of="Component::Badge" example="colors" />
 

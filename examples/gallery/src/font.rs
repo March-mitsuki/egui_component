@@ -167,7 +167,7 @@ fn download(ctx: &egui::Context) {
                 width: 260.0,
                 fill: egui::Color32::WHITE,
                 track_fill: egui::Color32::from_white_alpha(60),
-                ..ProgressStyle::from_theme(ui)
+                ..ProgressStyle::builder().build(ui)
             };
             ui.add(
                 Progress::new(value)

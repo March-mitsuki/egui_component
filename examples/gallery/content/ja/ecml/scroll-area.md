@@ -7,7 +7,7 @@ description: 子要素が収まらないときにスクロールします。
 
 ## 使い方
 
-子要素を囲むスクロール領域で、Rust の `scroll_area` コンポーネントに対応します。既定では枠も余白もありません（`ScrollAreaStyle::from_theme(ui, false)`）。`with_frame` だけを書くとカードの枠を使います（`ScrollAreaStyle::from_theme(ui, true)`）。
+子要素を囲むスクロール領域で、Rust の `scroll_area` コンポーネントに対応します。既定では枠も余白もありません（`ScrollAreaStyle::builder().build(ui)`）。`framed` だけを書くとカードの枠を使います（`ScrollAreaStyle::builder().framed(true).build(ui)`）。
 
 `scroll_axes` は `vertical`、`horizontal`、`both` のいずれかです。`max_height` と `min_height` は `f32` の省略可能な属性なので、`none` も書けます。`max_height` を書かないと、残りの高さまで広がります。
 

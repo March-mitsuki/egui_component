@@ -12,12 +12,15 @@ use crate::theme::{Color, FocusRing, InputPalette, SelectSize, Theme};
 #[derive(Clone, Debug, PartialEq)]
 pub struct SelectStyle {
     pub focus_ring: FocusRing,
-    pub height: f32,
-    pub padding_x: f32,
+    /// Height of the trigger, or more when the text and `inner_margin` need it.
+    pub min_height: f32,
+    /// Space between the trigger's edge and its content; top and bottom count only when
+    /// they make it taller than `min_height`.
+    pub inner_margin: egui::Margin,
     pub corner_radius: CornerRadius,
     pub text_size: f32,
     pub icon_size: f32,
-    pub gap: f32,
+    pub icon_spacing: f32,
     /// Trigger width; `None` fills the available width.
     pub width: Option<f32>,
 
@@ -38,13 +41,19 @@ pub struct SelectStyle {
     pub item_corner_radius: CornerRadius,
 }
 
-impl SelectStyle {
+style_builder! {
     /// The theme's select at `size`, the same size as a button of that size. `color`
     /// draws the open border; `None` is the primary color.
-    pub fn from_theme(ui: &Ui, color: Option<Color>, size: SelectSize) -> Self {
-        crate::theme::with_current(ui, |theme| Self::of(theme, color, size))
+    SelectStyle => SelectStyleBuilder {
+        /// Which size; `SelectSize::Md` unless set.
+        size: SelectSize = SelectSize::Md,
+        ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
+        color: Color,
     }
+    |theme, b| SelectStyle::of(theme, b.color, b.size)
+}
 
+impl SelectStyle {
     pub(crate) fn of(theme: &Theme, color: Option<Color>, size: SelectSize) -> Self {
         // The same sizes as a button of the same size, as shadcn/ui's select trigger.
         let (button, radius) = match size {
@@ -57,12 +66,12 @@ impl SelectStyle {
 
         Self {
             focus_ring: theme.focus_ring,
-            height: button.size,
-            padding_x: button.padding,
+            min_height: button.size,
+            inner_margin: egui::Margin::symmetric(button.padding.round() as i8, 0),
             corner_radius: CornerRadius::same(radius as u8),
             text_size: button.text_size,
             icon_size: button.icon_size,
-            gap: button.gap,
+            icon_spacing: button.gap,
             width: None,
 
             // Like an outline text_edit: the page's background in a quiet border.
@@ -71,8 +80,8 @@ impl SelectStyle {
                 hover_fill: theme.colors.gray.l0,
                 focus_fill: Color32::TRANSPARENT,
                 text_color: theme.colors.fg.base,
-                placeholder_color: super::utils::muted_text(theme),
-                border_stroke: Stroke::new(1.0_f32, super::utils::control_border(theme)),
+                hint_text_color: super::utils::muted_text(theme),
+                stroke: Stroke::new(1.0_f32, super::utils::control_border(theme)),
                 hover_stroke: Stroke::new(1.0_f32, super::utils::control_border(theme)),
                 focus_stroke: Stroke::new(1.5_f32, focus_color),
                 invalid_stroke: Stroke::new(1.0_f32, theme.colors.red.normal()),
@@ -136,15 +145,15 @@ impl Select {
         }
     }
 
-    /// Defaults to [`SelectStyle::from_theme`] with no color at [`SelectSize::Md`].
+    /// Defaults to `SelectStyle::builder().build(ui)` with no color at [`SelectSize::Md`].
     pub fn style(mut self, style: SelectStyle) -> Self {
         self.style = Some(style);
         self
     }
 
     /// Shown while nothing is selected. Defaults to "Select...".
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
-        self.placeholder = placeholder.into();
+    pub fn hint_text(mut self, hint_text: impl Into<String>) -> Self {
+        self.placeholder = hint_text.into();
         self
     }
 
@@ -182,7 +191,7 @@ impl Select {
     ) -> InnerResponse<Option<R>> {
         let style = self
             .style
-            .unwrap_or_else(|| SelectStyle::from_theme(ui, None, SelectSize::Md));
+            .unwrap_or_else(|| SelectStyle::builder().build(ui));
         let id = ui.make_persistent_id(self.id_salt);
         let response = render_trigger(
             ui,
@@ -265,7 +274,13 @@ pub(crate) fn render_trigger(
 ) -> Response {
     // 1. Allocate exact size
     let width = style.width.unwrap_or(ui.available_width());
-    let size = egui::vec2(width, style.height);
+    let row_height = ui
+        .ctx()
+        .fonts_mut(|f| f.row_height(&egui::FontId::proportional(style.text_size)));
+    let height = style
+        .min_height
+        .max(row_height + style.inner_margin.sum().y);
+    let size = egui::vec2(width, height);
     let enabled = ui.is_enabled();
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| {
@@ -322,7 +337,7 @@ pub(crate) fn render_trigger(
 
     // 7. Draw content (Selected text + arrow_down icon)
     let text_color = if selected_text.is_empty() {
-        palette.placeholder_color
+        palette.hint_text_color
     } else {
         palette.text_color
     };
@@ -337,7 +352,8 @@ pub(crate) fn render_trigger(
     let font_family = crate::consts::FONT_MANAGER.default_egui_font_family(ui.ctx());
     let font_id = egui::FontId::new(style.text_size, font_family);
     let text_width =
-        (rect.width() - style.padding_x * 2.0 - style.arrow_icon_size - style.gap).max(0.0);
+        (rect.width() - style.inner_margin.sum().x - style.arrow_icon_size - style.icon_spacing)
+            .max(0.0);
     let mut job =
         egui::text::LayoutJob::simple(display_text.to_owned(), font_id, text_color, text_width);
     job.wrap.max_rows = 1;
@@ -346,7 +362,7 @@ pub(crate) fn render_trigger(
 
     // Calculate text position (vertically centered, left aligned with padding)
     let text_pos = egui::pos2(
-        rect.left() + style.padding_x,
+        rect.left() + f32::from(style.inner_margin.left),
         rect.center().y - galley.size().y / 2.0,
     );
     painter.galley(text_pos, galley, text_color);
@@ -356,7 +372,7 @@ pub(crate) fn render_trigger(
 
     let arrow_size = style.arrow_icon_size;
     let arrow_center = egui::pos2(
-        rect.right() - style.padding_x - arrow_size / 2.0,
+        rect.right() - f32::from(style.inner_margin.right) - arrow_size / 2.0,
         rect.center().y,
     );
 
@@ -412,7 +428,7 @@ impl SelectItem {
         }
     }
 
-    /// Defaults to the enclosing [`Select`]'s style, or [`SelectStyle::from_theme`]
+    /// Defaults to the enclosing [`Select`]'s style, or [`SelectStyle::builder`]
     /// outside one.
     pub fn style(mut self, style: SelectStyle) -> Self {
         self.style = Some(style);
@@ -424,14 +440,14 @@ impl Widget for SelectItem {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self.style.unwrap_or_else(|| {
             ui.data(|d| d.get_temp::<SelectStyle>(item_style_id()))
-                .unwrap_or_else(|| SelectStyle::from_theme(ui, None, SelectSize::Md))
+                .unwrap_or_else(|| SelectStyle::builder().build(ui))
         });
         draw_item(ui, &self.text, self.selected, &style)
     }
 }
 
 fn draw_item(ui: &mut Ui, text: &str, selected: bool, style: &SelectStyle) -> Response {
-    let item_height = (style.height - 4.0).max(22.0);
+    let item_height = (style.min_height - 4.0).max(22.0);
     let size = egui::vec2(ui.available_width(), item_height);
 
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -461,7 +477,10 @@ fn draw_item(ui: &mut Ui, text: &str, selected: bool, style: &SelectStyle) -> Re
     ui.painter().galley(text_pos, galley, text_color);
 
     if selected {
-        let checkmark_center = egui::pos2(rect.right() - style.padding_x, rect.center().y);
+        let checkmark_center = egui::pos2(
+            rect.right() - f32::from(style.inner_margin.right),
+            rect.center().y,
+        );
         let check_stroke = Stroke::new(1.5_f32, text_color);
         ui.painter().line_segment(
             [
@@ -506,11 +525,11 @@ mod tests {
             (SelectSize::Lg, theme.button.lg),
         ] {
             let style = SelectStyle::of(&theme, None, size);
-            assert_eq!(style.height, button.size);
-            assert_eq!(style.padding_x, button.padding);
+            assert_eq!(style.min_height, button.size);
+            assert_eq!(f32::from(style.inner_margin.left), button.padding);
             assert_eq!(style.text_size, button.text_size);
             assert_eq!(style.arrow_icon_size, button.icon_size);
-            assert_eq!(style.gap, button.gap);
+            assert_eq!(style.icon_spacing, button.gap);
         }
     }
 }

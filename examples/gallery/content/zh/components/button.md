@@ -25,13 +25,13 @@ description: 触发一个操作。四种变体、四种尺寸，支持禁用和�
 
 ## 变体
 
-`ButtonStyle::from_theme` 接收变体、尺寸和可选的色阶。默认是中性灰，传入主题中的色阶（比如 `colors.red`）就会用它上色：
+`ButtonStyle::builder()` 接收变体、尺寸和可选的色阶。默认是中性灰，传入主题中的色阶（比如 `colors.red`）就会用它上色：
 
 ```rust
-let solid = ButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md);
-let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+let solid = ButtonStyle::builder().build(ui);
+let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
 let red = theme::current(ui).colors.red;
-let danger = ButtonStyle::from_theme(ui, ButtonVariant::Solid, Some(red), ButtonSize::Md);
+let danger = ButtonStyle::builder().color(red).build(ui);
 ```
 
 > [!TIP]

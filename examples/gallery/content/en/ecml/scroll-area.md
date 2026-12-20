@@ -7,7 +7,7 @@ description: Scrolls its children when they are larger than the room they have.
 
 ## Usage
 
-A scrolled viewport around its children, like the Rust `scroll_area` component. By default it has no frame or padding (`ScrollAreaStyle::from_theme(ui, false)`); the bare `with_frame` uses the card frame (`ScrollAreaStyle::from_theme(ui, true)`). `scroll_axes` is vertical, horizontal or both.
+A scrolled viewport around its children, like the Rust `scroll_area` component. By default it has no frame or padding (`ScrollAreaStyle::builder().build(ui)`); the bare `framed` uses the card frame (`ScrollAreaStyle::builder().framed(true).build(ui)`). `scroll_axes` is vertical, horizontal or both.
 
 `max_height` and `min_height` take `f32` and are optional, so they also take `none`; without `max_height` the area grows at most to the remaining `height`.
 

@@ -180,9 +180,9 @@ impl<'r> Compiler<'r> {
                     color: self.optional(&e, "color", &|l| self.scale(l))?,
                     width: self.optional_length(&e, "width")?,
                     popup_max_height: self.length(&e, "popup_max_height")?,
-                    placeholder: self.text_attr(&e, "placeholder", true)?,
+                    placeholder: self.text_attr(&e, "hint_text", true)?,
                     disabled: self.flag(&e, "disabled")?,
-                    is_invalid: self.flag(&e, "is_invalid")?,
+                    is_invalid: self.flag(&e, "invalid")?,
                     aria_label: self.text_attr(&e, "aria_label", true)?,
                     file: self.file(),
                     line: at.line,
@@ -199,8 +199,7 @@ impl<'r> Compiler<'r> {
                 };
                 let shrink = flag_or("auto_shrink", BoolExpr::Literal(true))?;
                 Kind::ScrollArea {
-                    with_frame: self.choice(&e, "with_frame", "false", &["true", "false"])?
-                        == "true",
+                    with_frame: self.choice(&e, "framed", "false", &["true", "false"])? == "true",
                     scroll_axes: match self.choice(
                         &e,
                         "scroll_axes",
@@ -446,7 +445,7 @@ impl<'r> Compiler<'r> {
                 };
                 Kind::Avatar {
                     name,
-                    url: self.text_attr(&e, "url", true)?,
+                    url: self.text_attr(&e, "image", true)?,
                     size: self.value(&e, "size", AvatarSize::Md, &words("size", AVATAR_SIZES))?,
                     click: self.event(&e, "@click")?,
                 }
@@ -545,7 +544,7 @@ impl<'r> Compiler<'r> {
                 let multiline =
                     self.choice(&e, "multiline", "false", &["true", "false"])? == "true";
                 let multiline = if multiline {
-                    for name in ["input_type", "password_toggle_aria_label", "@submit"] {
+                    for name in ["password", "password_toggle_aria_label", "@submit"] {
                         if let Some(attr) = [name.to_owned(), format!(":{name}")]
                             .into_iter()
                             .find(|a| e.attrs.contains_key(a))
@@ -568,11 +567,11 @@ impl<'r> Compiler<'r> {
                         if v >= 1 {
                             Ok(())
                         } else {
-                            Err("'rows' must be at least 1".to_owned())
+                            Err("'desired_rows' must be at least 1".to_owned())
                         }
                     };
                     let rows = self
-                        .numeric::<u8>(&e, "rows", &at_least_one, false)?
+                        .numeric::<u8>(&e, "desired_rows", &at_least_one, false)?
                         .unwrap_or(Expr::Const(Num::Lit(4)));
                     let max_rows = self.numeric::<u8>(&e, "max_rows", &|_| Ok(()), true)?;
                     if let (Expr::Const(Num::Lit(rows)), Some(Expr::Const(Num::Lit(max)))) =
@@ -587,12 +586,14 @@ impl<'r> Compiler<'r> {
                         return Err(self.error(
                             &e,
                             attr,
-                            format!("'max_rows' is {max}, but must be at least 'rows' ({rows})"),
+                            format!(
+                                "'max_rows' is {max}, but must be at least 'desired_rows' ({rows})"
+                            ),
                         ));
                     }
                     Some(Box::new(Multiline { rows, max_rows }))
                 } else {
-                    for name in ["rows", "max_rows"] {
+                    for name in ["desired_rows", "max_rows"] {
                         if let Some(attr) = [name.to_owned(), format!(":{name}")]
                             .into_iter()
                             .find(|a| e.attrs.contains_key(a))
@@ -645,20 +646,12 @@ impl<'r> Compiler<'r> {
                     size,
                     variant,
                     color: self.optional(&e, "color", &|l| self.scale(l))?,
-                    placeholder: self.text_attr(&e, "placeholder", true)?,
+                    placeholder: self.text_attr(&e, "hint_text", true)?,
                     width: self.optional_length(&e, "width")?,
                     disabled: self.flag(&e, "disabled")?,
                     read_only: self.flag(&e, "read_only")?,
-                    is_invalid: self.flag(&e, "is_invalid")?,
-                    input_type: self.value(
-                        &e,
-                        "input_type",
-                        InputType::Text,
-                        &words(
-                            "input_type",
-                            &[("text", InputType::Text), ("password", InputType::Password)],
-                        ),
-                    )?,
+                    is_invalid: self.flag(&e, "invalid")?,
+                    password: self.flag(&e, "password")?,
                     password_toggle_aria_label: self.text_attr(
                         &e,
                         "password_toggle_aria_label",

@@ -27,7 +27,7 @@ use egui_component::{
         icon_button::{IconButton, IconButtonStyle},
         scroll_area::{self, ScrollArea, ScrollAreaStyle},
     },
-    theme::{ButtonSize, ButtonVariant},
+    theme::ButtonVariant,
 };
 
 /// The parts [`MessageScroll::show`] asks its drawing function for, in this order.
@@ -62,11 +62,24 @@ pub struct MessageScrollStyle {
     pub fade_color: Color32,
 }
 impl MessageScrollStyle {
-    /// From the theme `ui` draws with: a round button in the page's colors.
-    pub fn from_theme(ui: &Ui) -> Self {
+    /// Starts a [`MessageScrollStyleBuilder`]; its `build(ui)` gives the theme's `MessageScrollStyle`, light or dark as `ui` is.
+    pub fn builder() -> MessageScrollStyleBuilder {
+        MessageScrollStyleBuilder::default()
+    }
+}
+
+/// From the theme `ui` draws with: a round button in the page's colors.
+#[derive(Clone, Copy, Debug, Default)]
+#[must_use]
+pub struct MessageScrollStyleBuilder {}
+
+impl MessageScrollStyleBuilder {
+    /// The `MessageScrollStyle` from the theme set with `egui_component::set_theme`, light or dark as `ui` is.
+    pub fn build(self, ui: &Ui) -> MessageScrollStyle {
         let theme = egui_component::theme::current(ui);
-        let mut jump =
-            IconButtonStyle::from_theme(ui, ButtonVariant::Surface, None, ButtonSize::Md);
+        let mut jump = IconButtonStyle::builder()
+            .variant(ButtonVariant::Surface)
+            .build(ui);
         jump.palette.fill = theme.colors.bg.base;
         jump.palette.hover_fill = theme.colors.bg.subtle;
         jump.palette.active_fill = theme.colors.bg.accent;
@@ -74,11 +87,11 @@ impl MessageScrollStyle {
         jump.palette.stroke = egui::Stroke::new(1.0, theme.colors.gray.l1);
         jump.corner_radius = egui::CornerRadius::same(u8::MAX);
         jump.icon_size = 16.0;
-        let mut scroll = ScrollAreaStyle::from_theme(ui, false);
+        let mut scroll = ScrollAreaStyle::builder().build(ui);
         scroll.inner_frame = scroll
             .inner_frame
             .inner_margin(egui::Margin::symmetric(20, 16));
-        Self {
+        MessageScrollStyle {
             scroll,
             jump,
             jump_icon: egui::include_image!("../assets/arrow_down.svg"),
@@ -165,7 +178,7 @@ impl MessageScroll {
         let style = self
             .style
             .clone()
-            .unwrap_or_else(|| MessageScrollStyle::from_theme(ui));
+            .unwrap_or_else(|| MessageScrollStyle::builder().build(ui));
         let options = self;
         let salt = ui.make_persistent_id(options.id_salt);
         let whole = ui.available_rect_before_wrap();

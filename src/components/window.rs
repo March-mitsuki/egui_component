@@ -25,7 +25,7 @@ impl WindowState {
     }
 }
 
-/// How a [`Window`] looks. Start from [`WindowStyle::from_theme`].
+/// How a [`Window`] looks. Start from [`WindowStyle::builder`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowStyle {
     pub frame: egui::Frame,
@@ -37,12 +37,14 @@ pub struct WindowStyle {
     pub close_button: icon_button::IconButtonStyle,
 }
 
-impl WindowStyle {
+style_builder! {
     /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    WindowStyle => WindowStyleBuilder {
     }
+    |theme, b| WindowStyle::of(theme)
+}
 
+impl WindowStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         let card_frame = super::utils::card_frame(theme, crate::theme::CardSize::Md)
             .inner_margin(egui::Margin::same(0));

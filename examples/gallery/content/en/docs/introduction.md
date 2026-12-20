@@ -13,7 +13,7 @@ egui_component is a set of UI components for [egui](https://github.com/emilk/egu
 
 - **Non-intrusive.** The library never takes over egui's global `Visuals`. Its components sit beside egui's own widgets, in any `eframe` app or custom egui integration.
 - **Styled by default.** Every component takes its look from the theme, so a first screen looks finished with no setup.
-- **Fully adjustable.** A style is a plain struct. Start from `ButtonStyle::from_theme(..)` and change any field: height, padding, colors, corners, font weight.
+- **Fully adjustable.** A style is a plain struct. Start from `ButtonStyle::builder().build(ui)` and change any field: height, margins, colors, corners, font weight.
 - **Light and dark.** A theme holds both color modes, and components draw the one egui's visuals are in.
 
 ## How a component is called

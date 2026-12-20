@@ -5,13 +5,13 @@ description: Start from the theme's style for a component, then change any field
 
 ## From the theme
 
-Every component has a style struct, such as `ButtonStyle`, made from the theme with `from_theme`. Without one, a component uses its default: a solid, medium button, for example. `from_theme` takes what picks the look, such as a variant, a size and an optional color scale, and reads the theme and the color mode from `ui`:
+Every component has a style struct, such as `ButtonStyle`, made from the theme with its builder. Without one, a component uses its default: a solid, medium button, for example. `ButtonStyle::builder()` takes what picks the look, such as `.variant(..)`, `.size(..)` and `.color(..)`, each with a default, and `.build(ui)` reads the theme and the color mode from `ui`:
 
 ```rust
 use egui_component::components::button::{Button, ButtonStyle};
 use egui_component::theme::{ButtonSize, ButtonVariant};
 
-let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+let ghost = ButtonStyle::builder().variant(ButtonVariant::Ghost).size(ButtonSize::Sm).build(ui);
 ui.add(Button::new("Cancel").style(ghost));
 ```
 
@@ -26,8 +26,8 @@ A style is plain data with public fields. Start from the style closest to what y
 A button's colors are in `palette` and its sizes in `metrics`, so you can also replace either whole:
 
 ```rust
-let mut style = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
-style.metrics.height = 40.0;
+let mut style = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
+style.metrics.min_height = 40.0;
 style.font_weight = FontWeight::SemiBold;
 ```
 
@@ -39,7 +39,7 @@ If a style comes up in many places, give it a name in your app. It is an ordinar
 fn toolbar_button(ui: &egui::Ui) -> ButtonStyle {
     ButtonStyle {
         font_weight: FontWeight::Regular,
-        ..ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm)
+        ..ButtonStyle::builder().variant(ButtonVariant::Ghost).size(ButtonSize::Sm).build(ui)
     }
 }
 ```

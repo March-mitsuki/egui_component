@@ -20,10 +20,7 @@ use egui_component::{
     },
     font::weight::FontWeight,
     icon::lucide,
-    theme::{
-        ButtonSize, ButtonVariant, CardSize, SelectSize, TextEditSize, TextEditVariant, Theme,
-        UiTheme,
-    },
+    theme::{ButtonSize, ButtonVariant, TextEditSize, Theme, UiTheme},
     theme_gen::{self, NeutralTone, Options},
 };
 use serde_json::Value;
@@ -219,12 +216,12 @@ impl Generator {
                 && ui
                     .add(
                         Button::new(locale.text("generator:resetAllOverrides"))
-                            .style(ButtonStyle::from_theme(
-                                ui,
-                                ButtonVariant::Ghost,
-                                None,
-                                ButtonSize::Sm,
-                            ))
+                            .style(
+                                ButtonStyle::builder()
+                                    .variant(ButtonVariant::Ghost)
+                                    .size(ButtonSize::Sm)
+                                    .build(ui),
+                            )
                             .icon_left(lucide::ROTATE_CCW),
                     )
                     .clicked()
@@ -322,7 +319,7 @@ impl Generator {
             Text::new(locale.text("nav:themeGenerator")).style(TextStyle {
                 size: 40.0,
                 font_weight: FontWeight::Bold,
-                ..TextStyle::from_theme(ui, TextVariant::Body)
+                ..TextStyle::builder().build(ui)
             }),
         );
         ui.add_space(4.0);
@@ -331,7 +328,7 @@ impl Generator {
                 .style(TextStyle {
                     size: 18.0,
                     color: shell.colors.fg.subtle,
-                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                    ..TextStyle::builder().build(ui)
                 }),
         );
     }
@@ -384,12 +381,7 @@ impl Generator {
                     }
                     let style = TextEditStyle {
                         width: Some(140.0),
-                        ..TextEditStyle::from_theme(
-                            ui,
-                            TextEditVariant::Outline,
-                            None,
-                            TextEditSize::Md,
-                        )
+                        ..TextEditStyle::builder().build(ui)
                     };
                     hex_typed = ui
                         .add(TextEdit::singleline(&mut self.seed_hex).style(style))
@@ -528,12 +520,7 @@ impl Generator {
             if ui
                 .add(
                     Button::new(locale.text("generator:applyToGallery"))
-                        .style(ButtonStyle::from_theme(
-                            ui,
-                            ButtonVariant::Solid,
-                            Some(shell.colors.primary),
-                            ButtonSize::Md,
-                        ))
+                        .style(ButtonStyle::builder().color(shell.colors.primary).build(ui))
                         .icon_left(lucide::CHECK),
                 )
                 .clicked()
@@ -543,12 +530,11 @@ impl Generator {
             if ui
                 .add(
                     Button::new(locale.text("generator:resetAll"))
-                        .style(ButtonStyle::from_theme(
-                            ui,
-                            ButtonVariant::Ghost,
-                            None,
-                            ButtonSize::Md,
-                        ))
+                        .style(
+                            ButtonStyle::builder()
+                                .variant(ButtonVariant::Ghost)
+                                .build(ui),
+                        )
                         .icon_left(lucide::ROTATE_CCW),
                 )
                 .clicked()
@@ -569,12 +555,11 @@ impl Generator {
                     "{}{edited}",
                     locale.text("generator:advancedSettings")
                 ))
-                .style(ButtonStyle::from_theme(
-                    ui,
-                    ButtonVariant::Outline,
-                    None,
-                    ButtonSize::Md,
-                ))
+                .style(
+                    ButtonStyle::builder()
+                        .variant(ButtonVariant::Outline)
+                        .build(ui),
+                )
                 .icon_left(lucide::SLIDERS_HORIZONTAL),
             )
             .clicked()
@@ -604,9 +589,12 @@ impl Generator {
                     locale.text("generator:pasteACompleteUithemeJsonToImport"),
                     shell.colors.fg.subtle,
                 );
-                let style =
-                    TextEditStyle::from_theme(ui, TextEditVariant::Outline, None, TextEditSize::Sm);
-                ui.add(TextEdit::multiline(&mut self.json).style(style).rows(5));
+                let style = TextEditStyle::builder().size(TextEditSize::Sm).build(ui);
+                ui.add(
+                    TextEdit::multiline(&mut self.json)
+                        .style(style)
+                        .desired_rows(5),
+                );
                 let mut import = false;
                 ui.horizontal_wrapped(|ui| {
                     import =
@@ -662,7 +650,7 @@ impl Generator {
             ui.add(
                 Text::new(locale.text("generator:livePreview")).style(TextStyle {
                     size: 18.0,
-                    ..TextStyle::from_theme(ui, TextVariant::Heading)
+                    ..TextStyle::builder().variant(TextVariant::Heading).build(ui)
                 }),
             );
             ui.add_space(12.0);
@@ -726,7 +714,7 @@ impl Generator {
                             ui.add(Text::new(locale.text("generator:projectSettings")).style(
                                 TextStyle {
                                     size: 24.0,
-                                    ..TextStyle::from_theme(ui, TextVariant::Heading)
+                                    ..TextStyle::builder().variant(TextVariant::Heading).build(ui)
                                 },
                             ));
                             ui.add(
@@ -735,11 +723,11 @@ impl Generator {
                                 )
                                 .style(TextStyle {
                                     color: t.colors.fg.subtle,
-                                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                                    ..TextStyle::builder().build(ui)
                                 }),
                             );
                             ui.add_space(18.0);
-                            let card = CardStyle::from_theme(ui, CardSize::Md);
+                            let card = CardStyle::builder().build(ui);
                             Card::new().style(card).show(ui, |ui| {
                                 ui.add(Text::new(locale.text("generator:projectName")));
                                 ui.add(TextEdit::singleline(&mut self.project));
@@ -751,7 +739,7 @@ impl Generator {
                                 ];
                                 let style = SelectStyle {
                                     width: Some(180.0),
-                                    ..SelectStyle::from_theme(ui, None, SelectSize::Md)
+                                    ..SelectStyle::builder().build(ui)
                                 };
                                 Select::new("preview-visibility", labels[self.visibility])
                                     .style(style)
@@ -774,71 +762,73 @@ impl Generator {
                                     if ui
                                         .add(
                                             Button::new(locale.text("generator:saveChanges"))
-                                                .style(ButtonStyle::from_theme(
-                                                    ui,
-                                                    ButtonVariant::Solid,
-                                                    Some(t.colors.primary),
-                                                    ButtonSize::Md,
-                                                )),
+                                                .style(
+                                                    ButtonStyle::builder()
+                                                        .color(t.colors.primary)
+                                                        .build(ui),
+                                                ),
                                         )
                                         .clicked()
                                     {
                                         self.saved = true;
                                     }
-                                    ui.add(Button::new(locale.text("generator:cancel")).style(
-                                        ButtonStyle::from_theme(
-                                            ui,
-                                            ButtonVariant::Outline,
-                                            Some(t.colors.primary),
-                                            ButtonSize::Md,
+                                    ui.add(
+                                        Button::new(locale.text("generator:cancel")).style(
+                                            ButtonStyle::builder()
+                                                .variant(ButtonVariant::Outline)
+                                                .color(t.colors.primary)
+                                                .build(ui),
                                         ),
-                                    ));
+                                    );
                                 });
                                 if self.saved {
                                     ui.add(Text::new(locale.text("generator:changesSaved")).style(
                                         TextStyle {
                                             color: t.colors.green.l6,
-                                            ..TextStyle::from_theme(ui, TextVariant::Body)
+                                            ..TextStyle::builder().build(ui)
                                         },
                                     ));
                                 }
                             });
                             ui.add_space(18.0);
                             ui.horizontal_wrapped(|ui| {
-                                ui.add(Button::new(locale.text("generator:surface")).style(
-                                    ButtonStyle::from_theme(
-                                        ui,
-                                        ButtonVariant::Surface,
-                                        Some(t.colors.primary),
-                                        ButtonSize::Sm,
+                                ui.add(
+                                    Button::new(locale.text("generator:surface")).style(
+                                        ButtonStyle::builder()
+                                            .variant(ButtonVariant::Surface)
+                                            .color(t.colors.primary)
+                                            .size(ButtonSize::Sm)
+                                            .build(ui),
                                     ),
-                                ));
-                                ui.add(Button::new(locale.text("generator:ghost")).style(
-                                    ButtonStyle::from_theme(
-                                        ui,
-                                        ButtonVariant::Ghost,
-                                        Some(t.colors.primary),
-                                        ButtonSize::Sm,
+                                );
+                                ui.add(
+                                    Button::new(locale.text("generator:ghost")).style(
+                                        ButtonStyle::builder()
+                                            .variant(ButtonVariant::Ghost)
+                                            .color(t.colors.primary)
+                                            .size(ButtonSize::Sm)
+                                            .build(ui),
                                     ),
-                                ));
+                                );
                                 ui.add_enabled_ui(false, |ui| {
-                                    ui.add(Button::new(locale.text("generator:disabled")).style(
-                                        ButtonStyle::from_theme(
-                                            ui,
-                                            ButtonVariant::Solid,
-                                            Some(t.colors.primary),
-                                            ButtonSize::Sm,
+                                    ui.add(
+                                        Button::new(locale.text("generator:disabled")).style(
+                                            ButtonStyle::builder()
+                                                .color(t.colors.primary)
+                                                .size(ButtonSize::Sm)
+                                                .build(ui),
                                         ),
-                                    ));
+                                    );
                                 });
-                                ui.add(Button::new(locale.text("generator:deleteProject")).style(
-                                    ButtonStyle::from_theme(
-                                        ui,
-                                        ButtonVariant::Outline,
-                                        Some(t.colors.red),
-                                        ButtonSize::Sm,
+                                ui.add(
+                                    Button::new(locale.text("generator:deleteProject")).style(
+                                        ButtonStyle::builder()
+                                            .variant(ButtonVariant::Outline)
+                                            .color(t.colors.red)
+                                            .size(ButtonSize::Sm)
+                                            .build(ui),
                                     ),
-                                ));
+                                );
                             });
                             ui.add_space(18.0);
                             theme_details(ui, t, &self.seed_hex, locale);
@@ -981,12 +971,12 @@ fn audit_report(ui: &mut egui::Ui, t: &Theme, issues: &[theme_gen::ContrastCheck
                 box_size: 16.0,
                 icon_size: 14.0,
                 color,
-                ..IconStyle::from_theme(ui)
+                ..IconStyle::builder().build(ui)
             };
             ui.add(Icon::new(icon_source).style(style));
             ui.add(Text::new(label).style(TextStyle {
                 size: 13.0,
-                ..TextStyle::from_theme(ui, TextVariant::Body)
+                ..TextStyle::builder().build(ui)
             }));
         });
     };
@@ -1028,7 +1018,7 @@ fn audit_report(ui: &mut egui::Ui, t: &Theme, issues: &[theme_gen::ContrastCheck
                 .style(TextStyle {
                     size: 12.0,
                     color: t.colors.fg.subtle,
-                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                    ..TextStyle::builder().build(ui)
                 }),
             );
         });
@@ -1063,12 +1053,12 @@ fn contrast_row(ui: &mut egui::Ui, t: &Theme, label: &str, value: f32, min: f32)
             box_size: 16.0,
             icon_size: 14.0,
             color,
-            ..IconStyle::from_theme(ui)
+            ..IconStyle::builder().build(ui)
         };
         ui.add(Icon::new(icon).style(style));
         ui.add(Text::new(label).style(TextStyle {
             size: 13.0,
-            ..TextStyle::from_theme(ui, TextVariant::Body)
+            ..TextStyle::builder().build(ui)
         }));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(12.0);
@@ -1080,7 +1070,7 @@ fn contrast_row(ui: &mut egui::Ui, t: &Theme, label: &str, value: f32, min: f32)
             ui.add(Text::new(value).style(TextStyle {
                 size: 13.0,
                 color: t.colors.fg.subtle,
-                ..TextStyle::from_theme(ui, TextVariant::Body)
+                ..TextStyle::builder().build(ui)
             }));
         });
     });
@@ -1146,13 +1136,13 @@ fn section(
                 box_size: 18.0,
                 icon_size: 16.0,
                 color: theme.colors.primary.l6,
-                ..IconStyle::from_theme(ui)
+                ..IconStyle::builder().build(ui)
             };
             ui.add(Icon::new(icon_source).style(style));
             ui.add(Text::new(title).style(TextStyle {
                 size: 15.0,
                 font_weight: FontWeight::SemiBold,
-                ..TextStyle::from_theme(ui, TextVariant::Body)
+                ..TextStyle::builder().build(ui)
             }));
         });
         ui.add_space(8.0);
@@ -1164,7 +1154,7 @@ fn field_label(ui: &mut egui::Ui, label: &str, theme: &Theme) -> egui::Response 
     ui.add(Text::new(label).style(TextStyle {
         size: 13.0,
         color: theme.colors.fg.subtle,
-        ..TextStyle::from_theme(ui, TextVariant::Body)
+        ..TextStyle::builder().build(ui)
     }))
 }
 fn hint(ui: &mut egui::Ui, label: &str, color: Color32) {
@@ -1190,7 +1180,10 @@ fn preset_chip(
     selected: bool,
     theme: &Theme,
 ) -> egui::Response {
-    let mut style = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Sm);
+    let mut style = ButtonStyle::builder()
+        .variant(ButtonVariant::Outline)
+        .size(ButtonSize::Sm)
+        .build(ui);
     style.palette.text_color = color;
     style.palette.stroke = egui::Stroke::new(
         1.0_f32,
@@ -1214,7 +1207,7 @@ fn slider_with_input(
     ui.horizontal(|ui| {
         let style = SliderStyle {
             width: 180.0,
-            ..SliderStyle::from_theme(ui)
+            ..SliderStyle::builder().build(ui)
         };
         ui.add(Slider::new(value, range.clone()).style(style).step(0.5));
         numeric_input(
@@ -1233,12 +1226,12 @@ fn action(
 ) -> egui::Response {
     ui.add(
         Button::new(label)
-            .style(ButtonStyle::from_theme(
-                ui,
-                ButtonVariant::Outline,
-                None,
-                ButtonSize::Sm,
-            ))
+            .style(
+                ButtonStyle::builder()
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Sm)
+                    .build(ui),
+            )
             .icon_left(icon_source),
     )
 }
@@ -1254,7 +1247,7 @@ fn numeric_input(ui: &mut egui::Ui, id: egui::Id, value: &mut f32, min: f32, max
         .push_id(id, |ui| {
             let style = TextEditStyle {
                 width: Some(72.0),
-                ..TextEditStyle::from_theme(ui, TextEditVariant::Outline, None, TextEditSize::Sm)
+                ..TextEditStyle::builder().size(TextEditSize::Sm).build(ui)
             };
             ui.add(TextEdit::singleline(&mut draft).style(style))
         })
@@ -1341,7 +1334,7 @@ fn edit_value(
                     if value.is_object() {
                         ui.add(Text::new(label).style(TextStyle {
                             size: 14.0,
-                            ..TextStyle::from_theme(ui, TextVariant::Heading)
+                            ..TextStyle::builder().variant(TextVariant::Heading).build(ui)
                         }));
                         ui.indent(&key, |ui| {
                             edit_value(
@@ -1435,14 +1428,14 @@ fn focus_ring_contrast(ui: &mut egui::Ui, t: &Theme, shell: &Theme, locale: Loca
                 box_size: 14.0,
                 icon_size: 12.0,
                 color,
-                ..IconStyle::from_theme(ui)
+                ..IconStyle::builder().build(ui)
             };
             ui.add(Icon::new(icon_source).style(style));
             ui.add(
                 Text::new(format!("{label} {:.2}:1", check.ratio)).style(TextStyle {
                     size: 12.0,
                     color: shell.colors.fg.subtle,
-                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                    ..TextStyle::builder().build(ui)
                 }),
             );
             ui.add_space(8.0);

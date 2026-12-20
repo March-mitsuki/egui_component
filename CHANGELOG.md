@@ -10,53 +10,74 @@ Every component is now an egui-style builder. The `render` functions, `Style::ne
 
 - A widget is a builder that you add with `ui.add(...)`, as egui's own `Button` and `Slider` are, and it returns a plain `egui::Response`: `ui.add(Button::new("Save"))`. A widget that edits a value takes it as `&mut`, as `Checkbox::new(&mut checked, "Remember me")`. Popups follow egui's `ComboBox` and containers its `Frame` and `Window`: `Select::new(id, text).show(ui, |ui| ..)`, `Card::new().show(ui, |ui| ..)`.
 - The theme lives in the context. Call `egui_component::set_theme(ctx, ui_theme)` once at startup and again when the theme changes; components read it from there, and take `theme.dark` or `theme.light` from `ui.visuals().dark_mode`, so switching modes is `ctx.set_theme(egui::Theme::Dark)` as for any egui app. No function takes a `&Theme` any more. `egui_component::theme::current(ui)` returns the theme a `Ui` draws with, for styles of your own.
-- A component's look is one plain-data struct named after it, `ButtonStyle`, `BadgeStyle` and so on, with public fields and a `from_theme(ui, ..)` constructor that takes the choices the old presets were named after: `ButtonStyle::from_theme(ui, ButtonVariant::Outline, Some(colors.red), ButtonSize::Sm)`. Pass it whole with `.style(...)`; change a field by assigning it. The `_xs`/`_md`/`_color` preset families and the field-by-field style builders are gone. Without `.style(...)` a component uses its `from_theme` defaults.
-- Layout and behavior go on the builder (`.width`, `.icon_left`, `.placeholder`, `.loading`), the look on the style. `ButtonState`, `Options::state` and the other disabled flags are removed: disable a widget with `ui.add_enabled(false, ...)`, and mark it loading with `.loading(true)`.
-- Text takes `impl Into<String>` and icons `impl Into<egui::ImageSource>`. Color fields use egui's names: `fill`, `hover_fill`, `active_fill`, `text_color`, `stroke`.
+- A component's look is one plain-data struct named after it, `ButtonStyle`, `BadgeStyle` and so on, with public fields. `XStyle::builder()` takes the choices the old presets were named after, each with a default, and `.build(ui)` resolves them against the theme: `ButtonStyle::builder().variant(ButtonVariant::Outline).color(colors.red).size(ButtonSize::Sm).build(ui)`. `.color(..)` also takes an `Option<Color>`. Pass the style whole with `.style(...)`; change a field by assigning it, or with struct update syntax, `ButtonStyle { font_weight: FontWeight::Bold, ..ButtonStyle::builder().build(ui) }`. The `_xs`/`_md`/`_color` preset families and the field-by-field style builders are gone. Without `.style(...)` a component uses `XStyle::builder().build(ui)`.
+- Layout and behavior go on the builder (`.width`, `.icon_left`, `.hint_text`, `.loading`), the look on the style. `ButtonState`, `Options::state` and the other disabled flags are removed: disable a widget with `ui.add_enabled(false, ...)`, and mark it loading with `.loading(true)`.
+- Text takes `impl Into<String>` and icons `impl Into<egui::ImageSource>`. Fields and methods use egui's names: colors are `fill`, `hover_fill`, `active_fill`, `text_color` and `stroke`; the space inside an edge is `inner_margin`, an `egui::Margin`, where 0.5 had `padding_x: f32`; the space between parts is `icon_spacing` or `item_spacing`, where 0.5 had `gap`; a control's height is `min_height`, which grows when the content and the margin's top and bottom need more; empty-field text is `hint_text` and a multiline field's rows `desired_rows`, as in egui's `TextEdit`. The field renames are listed below the table.
 - The size and variant enums (`ButtonSize`, `ButtonVariant`, `BadgeVariant`, `CheckboxSize`, `SwitchSize`, `SelectSize`, `TextEditSize`, `TextEditVariant`, `CardSize`, `AvatarSize`) are in `egui_component::theme`.
-- `match_button_palette`, `match_badge_palette` and `match_text_edit_palette` are removed: `Color::to_button_palette(variant)` and `to_badge_palette(variant)` give a color scale's palette, and `XStyle::from_theme` the uncolored one.
+- `match_button_palette`, `match_badge_palette` and `match_text_edit_palette` are removed: `Color::to_button_palette(variant)` and `to_badge_palette(variant)` give a color scale's palette, and `XStyle::builder().build(ui)` the uncolored one.
 
 | Component | 0.5 | 0.6 |
 | --- | --- | --- |
-| button | `button::render(ui, "Save", button::Style::new_solid_md(theme), Options::default())` | `ui.add(Button::new("Save"))`; style `ButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md)` with `palette: ButtonPalette` and `metrics: ButtonMetrics`; `.icon_left`, `.icon_right`, `.width`, `.content_align`, `.loading`, `.spinner_side`, `.aria_label` |
-| icon_button | `icon_button::render(ui, icon, label, Style, Options)` | `ui.add(IconButton::new(icon, "Close"))`; `IconButtonStyle::from_theme(ui, variant, color, size)` |
+| button | `button::render(ui, "Save", button::Style::new_solid_md(theme), Options::default())` | `ui.add(Button::new("Save"))`; style `ButtonStyle::builder().variant(..).color(..).size(..).build(ui)` with `palette: ButtonPalette` and `metrics: ButtonMetrics`; `.icon_left`, `.icon_right`, `.width`, `.content_align`, `.loading`, `.spinner_side`, `.aria_label` |
+| icon_button | `icon_button::render(ui, icon, label, Style, Options)` | `ui.add(IconButton::new(icon, "Close"))`; `IconButtonStyle::builder().variant(..).color(..).size(..).build(ui)` |
 | icon_menu_button | `icon_menu_button::render(...)` | `IconMenuButton::new(icons).show(ui)` returns the index clicked; items are `IconWithTooltip::new(icon, tooltip)` |
 | menu_button | `menu_button::render(...)` | `MenuButton::new(&button_response).show(\|ui\| ..)`, attached to any response; `MenuStyle` is shared with the other menus |
-| badge | `badge::render(ui, text, badge::Style::new_solid(theme), Options)` | `ui.add(Badge::new("New"))`; `BadgeStyle::from_theme(ui, BadgeVariant::Solid, None)`; `.icon_left`, `.icon_right`, `.loading`, `.sense` |
-| segmented_control | `segmented_control::render(ui, &mut v, &[(A, "A")], Style, Options)` | `ui.add(SegmentedControl::new(&mut v, [(A, "A"), (B, "B")]))`; `SegmentedControlStyle { selected, unselected: ButtonStyle, track_*, gap, animation }` |
+| badge | `badge::render(ui, text, badge::Style::new_solid(theme), Options)` | `ui.add(Badge::new("New"))`; `BadgeStyle::builder().variant(BadgeVariant::Solid).build(ui)`; `.icon_left`, `.icon_right`, `.loading`, `.sense` |
+| segmented_control | `segmented_control::render(ui, &mut v, &[(A, "A")], Style, Options)` | `ui.add(SegmentedControl::new(&mut v, [(A, "A"), (B, "B")]))`; `SegmentedControlStyle { selected, unselected: ButtonStyle, track_*, item_spacing, animation }` |
 | checkbox | `checkbox::render(ui, &mut on, Style, options.label("Remember"))` | `ui.add(Checkbox::new(&mut on, "Remember"))`, or `Checkbox::without_text(&mut on)` |
 | switch | `switch::render(...)` | `ui.add(Switch::new(&mut on))`; `SwitchStyle { on_fill, off_fill, knob_color, .. }` |
 | slider | `slider::render(...)` | `ui.add(Slider::new(&mut v, 0.0..=1.0).step(..))`; `SliderStyle { track_fill, fill, thumb_fill, thumb_stroke, width, .. }` |
 | progress | `progress::render(...)` | `ui.add(Progress::new(Some(0.4)))`, `None` for indeterminate; `ProgressStyle { track_fill, fill, .. }` |
-| text | `text::render(ui, text, Style, Options)` | `ui.add(Text::new("Hi").style(TextStyle::from_theme(ui, TextVariant::Heading)))`; `truncate` is a `TextStyle` field |
-| text_edit | `text_edit::render(ui, &mut s, Style, options.multiline(4))` | `ui.add(TextEdit::singleline(&mut s))` / `TextEdit::multiline(&mut s).rows(4)`; `.placeholder`, `.password`; `TextEditStyle::from_theme(ui, variant, color, size)`, `max_rows` in the style |
-| select | `select::render(...)`, `select::render_item(...)` | `Select::new(id, selected_text).show(ui, \|ui\| { ui.add(SelectItem::new("A", sel == A)) })`; items take the select's style |
-| link | `link::render(ui, text, href, Style, Options)` | `ui.add(Link::new("Docs", href).open(Some(Target::NewTab)))`; `LinkStyle::from_theme(ui, LinkVariant)`; `.button(ButtonStyle)` for a button-looking link; new `.icon_left` |
+| text | `text::render(ui, text, Style, Options)` | `ui.add(Text::new("Hi").style(TextStyle::builder().variant(TextVariant::Heading).build(ui)))`; `truncate` is a `TextStyle` field |
+| text_edit | `text_edit::render(ui, &mut s, Style, options.multiline(4))` | `ui.add(TextEdit::singleline(&mut s))` / `TextEdit::multiline(&mut s).desired_rows(4)`; `.hint_text`, `.password`; `TextEditStyle::builder().variant(..).color(..).size(..).build(ui)`, `max_rows` in the style |
+| select | `select::render(...)`, `select::render_item(...)` | `Select::new(id, selected_text).hint_text(..).show(ui, \|ui\| { ui.add(SelectItem::new("A", sel == A)) })`; items take the select's style |
+| link | `link::render(ui, text, href, Style, Options)` | `ui.add(Link::new("Docs", href).open(Some(Target::NewTab)))`; `LinkStyle::builder().variant(LinkVariant::Subtle).build(ui)`; `.button(ButtonStyle)` for a button-looking link; new `.icon_left` |
 | icon | `icon::render(...)` | `ui.add(Icon::new(lucide::HEART))` |
-| avatar | `avatar::render(...)` | `ui.add(Avatar::new("Ada Lovelace"))`; `AvatarStyle::from_theme(ui, AvatarSize)`, `fill` for the background |
+| avatar | `avatar::render(...)` | `ui.add(Avatar::new("Ada Lovelace"))`; `AvatarStyle::builder().size(AvatarSize::Lg).build(ui)`, `fill` for the background |
 | separator / divider | `separator::render`, `divider::render` | `ui.add(Separator::new())`, `Divider::new().show(ui, \|ui\| ..)` |
-| code | `code::render(ui, &mut code, lang, Style, Options)` | `ui.add(Code::new(&mut code, "rust").rows(3))` |
+| code | `code::render(ui, &mut code, lang, Style, Options)` | `ui.add(Code::new(&mut code, "rust").desired_rows(3))` |
 | color_picker | `color_picker::render(...)` | `ui.add(ColorPicker::new(&mut color))` |
 | calendar / date_picker | `calendar::render(...)`, `date_picker::render(...)` | `ui.add(Calendar::new(&mut selection, &mut month))`, `ui.add(DatePicker::new(&mut selection, &mut month))` |
-| card | `card::render(ui, Style, \|ui\| ..)` | `Card::new().show(ui, \|ui\| ..)`; `CardStyle::from_theme(ui, CardSize)` |
+| card | `card::render(ui, Style, \|ui\| ..)` | `Card::new().show(ui, \|ui\| ..)`; `CardStyle::builder().size(CardSize::Lg).build(ui)` |
 | accordion | `accordion::render(...)` | `Accordion::new("Title").open(&mut open).show(ui, \|ui\| ..)`; its id comes from the title |
 | field | `field::render(...)` | `Field::new("Email").show(ui, \|ui\| ..)` |
 | tooltip | `tooltip::render(...)` | `Tooltip::new(&response).show(\|ui\| ..)`, attached to any response |
 | navigation | `navigation::render(...)`, `navigation::group(...)` | `Navigation::new("Main").show(ui, \|ui\| ..)` holding `ui.add(NavigationItem::new("Home").current(is_home))`; style fields renamed (see ECML) |
-| scroll_area | `scroll_area::render(ui, Style, Options, \|ui\| ..)` | `ScrollArea::vertical()` / `horizontal()` / `both()` with `.id_salt`, `.max_height`, `.min_height`, `.auto_shrink`, `.scroll_offset`, `.stick_to_bottom`, then `.show(ui, \|ui\| ..)`; `ScrollAreaStyle::from_theme(ui, framed)` |
+| scroll_area | `scroll_area::render(ui, Style, Options, \|ui\| ..)` | `ScrollArea::vertical()` / `horizontal()` / `both()` with `.id_salt`, `.max_height`, `.min_height`, `.auto_shrink`, `.scroll_offset`, `.stick_to_bottom`, then `.show(ui, \|ui\| ..)`; `ScrollAreaStyle::builder().framed(true).build(ui)` |
 | virtual_list | `virtual_list::render(...)` | `VirtualList::new(id).show(ui, rows, key, \|ui, row\| ..)` |
 | dialog / drawer | `dialog::render(...)`, `drawer::render(...)`, `modal::render_header` | `Dialog::new(id)` / `Drawer::new(id).side(..)` with `.open(&mut open)`, `.title`, `.header`, `.footer`, `.close_on_escape`, `.close_on_backdrop`, `.width`, then `.show(ctx, \|ui\| ..)` returning `Option<ModalResponse { inner, response, close_reason }>` |
 | window | `window::render(...)` | `Window::new("Title").open(&mut open).show(ctx, \|ui\| ..)` |
 | toast | `toast::info(ctx, msg)` and its siblings, `toast::custom`, `toast::renderer(ui, theme)` | `Toast::new(ToastKind::Info, msg).duration(..).content(..).show(ctx)` returns its id; draw them with `toast::draw(ctx)` |
-| markdown | `markdown::render(ui, id, &doc, Style::new(theme), Options::default(), map)` | `Markdown::new(id, &doc).style(MarkdownStyle::from_theme(ui)).options(Options { .. }).map(\|ui, el, children\| ..).show(ui)` |
+| markdown | `markdown::render(ui, id, &doc, Style::new(theme), Options::default(), map)` | `Markdown::new(id, &doc).style(MarkdownStyle::builder().build(ui)).options(Options { .. }).map(\|ui, el, children\| ..).show(ui)` |
+
+Style fields renamed after egui, in Rust and as ECML style attributes:
+
+| Struct | 0.5 | 0.6 |
+| --- | --- | --- |
+| `ButtonMetrics`, `BadgeStyle`, `SelectStyle`, `TextEditStyle`, `NavigationItemStyle` | `height`, `padding_x: f32` | `min_height`, `inner_margin: Margin` |
+| `ButtonMetrics`, `BadgeStyle`, `SelectStyle`, `LinkStyle`, `CheckboxStyle` | `gap` | `icon_spacing` |
+| `SegmentedControlStyle`, `ModalHeaderStyle`, `IconMenuButtonStyle`, `ComposerStyle`, `MessageStyle` | `gap` | `item_spacing` |
+| `SegmentedControlStyle` | `track_padding: f32` | `track_inner_margin: Margin` |
+| `CheckboxStyle` | `box_size`, `border_color: Color32` | `icon_width`, `stroke: Stroke` |
+| `InputPalette` | `placeholder_color`, `border_stroke` | `hint_text_color`, `stroke` |
+| `CalendarStyle` | `padding: i8`, `row_gap`, `month_gap`, `header_gap`, `border_stroke` | `inner_margin: Margin`, `row_spacing`, `month_spacing`, `header_spacing`, `stroke` |
+| `ColorPickerStyle` | `border_stroke` | `stroke` |
+| `MarkdownStyle` | `block_gap`, `item_gap`, `code_bg`, `code_block_padding: f32` | `block_spacing`, `item_spacing`, `code_fill`, `code_block_inner_margin: Margin` |
+| `ComposerStyle`, `BubbleStyle` | `padding` | `inner_margin` |
+| `ComposerStyle` | `placeholder_color` | `hint_text_color` |
+| `MessageStyle` | `footer_gap` | `footer_spacing` |
+
+Fields that hold an `egui::Vec2` keep egui's own `_padding` name (`code_padding`, `table_cell_padding`, as egui's `button_padding`), and so does `AccordionStyle::header_padding_y`, which sets egui's `button_padding.y`. Popups keep egui's `gap` (`TooltipStyle::gap`, `MenuStyle::gap`, `SelectStyle::popup_gap`). The theme JSON format is unchanged.
 
 - ECML: `View::show(&mut self, ui, &mut state)` no longer takes a theme, and `Cx::theme()` is removed; call `egui_component::theme::current(ui)` in a Rust widget. `Builder::markdown_options` takes `markdown::Options`. Templates keep their syntax and tags, but style attributes follow the new style structs:
-  - `button`: `height`, `padding_x`, `text_size`, `icon_size`, `corner_radius` and `gap` become `metrics.height` and so on; colors are `palette.fill`, `palette.hover_fill`, `palette.active_fill`, `palette.text_color` and `palette.stroke`; `font_weight` and `content_align` stay.
+  - `button`: `height`, `padding_x`, `text_size`, `icon_size`, `corner_radius` and `gap` become `metrics.min_height`, `metrics.inner_margin` (with `.left`, `.right`, `.top` and `.bottom`), `metrics.text_size`, `metrics.icon_size`, `metrics.corner_radius` and `metrics.icon_spacing`; colors are `palette.fill`, `palette.hover_fill`, `palette.active_fill`, `palette.text_color` and `palette.stroke`; `font_weight` and `content_align` stay.
   - `badge` and `icon_button` colors are `palette.*`; `segmented_control` styles each state as `selected.*` and `unselected.*`, as a button.
-  - Renamed: `avatar` `bg_color` → `fill`; `switch` `on_bg`/`off_bg` → `on_fill`/`off_fill`; `progress` and `slider` `track_color`/`fill_color`/`thumb_color` → `track_fill`/`fill`/`thumb_fill`; `checkbox` `checked_bg` → `checked_fill`; `navigation` `padding`/`radius`/`selected_background`/`hover_background`/`selected_hover_background`/`selected_color` → `padding_x`/`corner_radius`/`selected_fill`/`hover_fill`/`selected_hover_fill`/`selected_text_color`; `select` `item_hover_fill` and `item_corner_radius` style its options.
+  - Renamed: `avatar` `bg_color` → `fill`; `switch` `on_bg`/`off_bg` → `on_fill`/`off_fill`; `progress` and `slider` `track_color`/`fill_color`/`thumb_color` → `track_fill`/`fill`/`thumb_fill`; `checkbox` `checked_bg` → `checked_fill`; `navigation` `padding`/`radius`/`selected_background`/`hover_background`/`selected_hover_background`/`selected_color` → `inner_margin`/`corner_radius`/`selected_fill`/`hover_fill`/`selected_hover_fill`/`selected_text_color`; `select` `item_hover_fill` and `item_corner_radius` style its options.
+  - The style fields in the table above take their new names as attributes, such as `inner_margin.left` on `select` or `icon_width` on `checkbox`.
+  - Tag attributes follow the Rust builders: `placeholder` → `hint_text` on `select` and `text_edit`; `is_invalid` → `invalid`; `rows` → `desired_rows`; `input_type="password"` → the flag `password`; `scroll_area`'s `with_frame` → `framed`; `avatar`'s `url` → `image`.
   - A template with an old name fails to load with "unknown attribute", naming it.
-- `egcpkg_dnd`: `draggable::render`, `droppable::render` and `sortable::render` become `Draggable::new(id, payload).group(..).show(ui, ..)`, `Droppable::new().show(ui, ..)` and `Sortable::new(id).show(ui, ..)`, with `DraggableStyle`, `DroppableStyle` and `SortableStyle::from_theme(ui, framed)`; their responses are `DraggableResponse`, `DroppableResponse` and `SortableResponse`. `draggable::handle` is unchanged.
-- `egcpkg_message_scroll`: `bubble`, `message`, `message_scroll` and `composer` become `Bubble::new(id)`, `Message::new(id)`, `MessageScroll::new(id)` and `Composer::new(id, &mut text)`, each with `.style(..)` and `.show(ui, ..)`, and `BubbleStyle`, `MessageStyle`, `MessageScrollStyle` and `ComposerStyle::from_theme(ui)`.
+- `egcpkg_dnd`: `draggable::render`, `droppable::render` and `sortable::render` become `Draggable::new(id, payload).group(..).show(ui, ..)`, `Droppable::new().show(ui, ..)` and `Sortable::new(id).show(ui, ..)`, with `DraggableStyle`, `DroppableStyle` and `SortableStyle::builder().framed(true).build(ui)`; their responses are `DraggableResponse`, `DroppableResponse` and `SortableResponse`. `draggable::handle` is unchanged.
+- `egcpkg_message_scroll`: `bubble`, `message`, `message_scroll` and `composer` become `Bubble::new(id)`, `Message::new(id)`, `MessageScroll::new(id)` and `Composer::new(id, &mut text)`, each with `.style(..)` and `.show(ui, ..)`, and `BubbleStyle`, `MessageStyle`, `MessageScrollStyle` and `ComposerStyle::builder().build(ui)`. `Composer::placeholder` is `hint_text`. In ECML, `<message_composer>`'s `placeholder` prop is `hint_text`, and `<message_scroll>`'s `padding_x` and `padding_y` are `inner_margin_x` and `inner_margin_y`.
 - `components::request` and `components::utils` are now private to the crate.
 
 ### New features

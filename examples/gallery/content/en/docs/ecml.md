@@ -7,7 +7,7 @@ ECML, the egui_component Markup Language, describes a UI in a template, with thi
 
 ```ecml
 <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
-    <text_edit id="name" e-model="name" placeholder="Your name" />
+    <text_edit id="name" e-model="name" hint_text="Your name" />
     <button :disabled="!can_save" @click="save">Save</button>
 </layout>
 ```

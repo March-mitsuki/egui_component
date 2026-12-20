@@ -40,7 +40,7 @@ pub fn independent(ui: &mut egui::Ui) {
     // Without `open`, egui remembers each item's state by its ID.
     let style = AccordionStyle {
         show_body_guide: true,
-        ..AccordionStyle::from_theme(ui)
+        ..AccordionStyle::builder().build(ui)
     };
     Accordion::new("Shipping")
         .description("Times and costs")

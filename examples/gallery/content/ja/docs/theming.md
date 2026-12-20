@@ -38,8 +38,8 @@ egui_component::set_theme(&cc.egui_ctx, ui_theme);
 
 ```rust
 let red = theme::current(ui).colors.red;
-let save = ButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md);
-let delete = ButtonStyle::from_theme(ui, ButtonVariant::Solid, Some(red), ButtonSize::Md);
+let save = ButtonStyle::builder().build(ui);
+let delete = ButtonStyle::builder().color(red).build(ui);
 ```
 
 ## 自分のテーマを作る

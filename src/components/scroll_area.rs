@@ -12,13 +12,17 @@ pub struct ScrollAreaStyle {
     /// scrollbar or shrink the scrollable surface.
     pub inner_frame: Frame,
 }
-impl ScrollAreaStyle {
+style_builder! {
     /// A plain viewport, or with `framed` one inside the theme's card frame with a
     /// little padding.
-    pub fn from_theme(ui: &Ui, framed: bool) -> Self {
-        crate::theme::with_current(ui, |theme| Self::of(theme, framed))
+    ScrollAreaStyle => ScrollAreaStyleBuilder {
+        /// Inside the theme's card frame with a little padding; a plain viewport unless set.
+        framed: bool = false,
     }
+    |theme, b| ScrollAreaStyle::of(theme, b.framed)
+}
 
+impl ScrollAreaStyle {
     pub(crate) fn of(theme: &Theme, framed: bool) -> Self {
         if framed {
             Self {
@@ -150,7 +154,7 @@ struct ScrollToBottom(u8);
 /// Scrolls the scroll area whose `Response` has `id` to the bottom, the next time it is
 /// drawn. Use the `Response` that [`ScrollArea::show`] returned (or [`ScrollArea::id`]),
 /// or `View::response` for an ECML
-/// `<scroll_area>`. See [`request`](super::request) for how requests are kept.
+/// `<scroll_area>`.
 ///
 /// Content that changes height as it is drawn there, such as a `virtual_list` measuring
 /// rows for the first time, moves the bottom; the area tries again for a few passes

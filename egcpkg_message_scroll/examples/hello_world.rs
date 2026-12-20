@@ -50,7 +50,7 @@ fn show(ui: &mut Ui, state: &mut State) {
         }
         message_scroll::Part::Footer => {
             let r = Composer::new("composer", &mut state.draft)
-                .placeholder("Message")
+                .hint_text("Message")
                 .show(ui, |_| {});
             if r.sent {
                 let message = std::mem::take(&mut state.draft);

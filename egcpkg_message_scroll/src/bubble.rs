@@ -25,7 +25,7 @@ pub struct BubbleStyle {
     pub mine_fill: Color32,
     pub mine_stroke: Stroke,
     pub corner_radius: CornerRadius,
-    pub padding: Margin,
+    pub inner_margin: Margin,
     /// The widest it gets, as a share of the room it is given.
     pub max_width: f32,
     /// How far the reactions reach up over the frame's bottom edge.
@@ -34,16 +34,28 @@ pub struct BubbleStyle {
     pub reaction_inset: f32,
 }
 impl BubbleStyle {
-    /// From the theme `ui` draws with.
-    pub fn from_theme(ui: &Ui) -> Self {
+    /// Starts a [`BubbleStyleBuilder`]; its `build(ui)` gives the theme's `BubbleStyle`, light or dark as `ui` is.
+    pub fn builder() -> BubbleStyleBuilder {
+        BubbleStyleBuilder::default()
+    }
+}
+
+/// From the theme `ui` draws with.
+#[derive(Clone, Copy, Debug, Default)]
+#[must_use]
+pub struct BubbleStyleBuilder {}
+
+impl BubbleStyleBuilder {
+    /// The `BubbleStyle` from the theme set with `egui_component::set_theme`, light or dark as `ui` is.
+    pub fn build(self, ui: &Ui) -> BubbleStyle {
         let theme = egui_component::theme::current(ui);
-        Self {
+        BubbleStyle {
             fill: theme.colors.bg.subtle,
             stroke: Stroke::new(1.0, theme.colors.bg.accent),
             mine_fill: theme.colors.bg.accent,
             mine_stroke: Stroke::NONE,
             corner_radius: CornerRadius::same((theme.corner_radius.xl * 1.25) as u8),
-            padding: Margin::symmetric(16, 10),
+            inner_margin: Margin::symmetric(16, 10),
             max_width: 0.8,
             reaction_overlap: 6.0,
             reaction_inset: 12.0,
@@ -86,19 +98,22 @@ impl Bubble {
     /// Draws the bubble at the top left of `ui`; `draw` is called for each [`Part`].
     pub fn show(self, ui: &mut Ui, mut draw: impl FnMut(&mut Ui, Part)) -> egui::Response {
         let id = ui.make_persistent_id(self.id_salt);
-        let style = self.style.unwrap_or_else(|| BubbleStyle::from_theme(ui));
+        let style = self
+            .style
+            .unwrap_or_else(|| BubbleStyle::builder().build(ui));
         let (fill, stroke) = if self.mine {
             (style.mine_fill, style.mine_stroke)
         } else {
             (style.fill, style.stroke)
         };
         let room = ui.available_width();
-        let inner = (room * style.max_width - style.padding.sum().x - 2.0 * stroke.width).max(0.0);
+        let inner =
+            (room * style.max_width - style.inner_margin.sum().x - 2.0 * stroke.width).max(0.0);
         let frame = Frame::new()
             .fill(fill)
             .stroke(stroke)
             .corner_radius(style.corner_radius)
-            .inner_margin(style.padding)
+            .inner_margin(style.inner_margin)
             .show(ui, |ui| {
                 ui.set_max_width(inner);
                 draw(ui, Part::Content);

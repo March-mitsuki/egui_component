@@ -40,7 +40,7 @@ The sun and moon button at the top of this site is an `IconButton`:
 ```rust
 let dark = ui.visuals().dark_mode;
 let icon = if dark { lucide::SUN } else { lucide::MOON };
-let ghost = IconButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Md);
+let ghost = IconButtonStyle::builder().variant(ButtonVariant::Ghost).build(ui);
 if ui.add(IconButton::new(icon, "Toggle dark mode").style(ghost)).clicked() {
     ui.ctx().set_theme(if dark { egui::Theme::Light } else { egui::Theme::Dark });
 }

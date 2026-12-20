@@ -34,11 +34,11 @@ pub fn colors(ui: &mut egui::Ui) {
     let colors = egui_component::theme::current(ui).colors;
     let choices = [(0, "List"), (1, "Board"), (2, "Calendar")];
     with_state(ui, 1, |ui, view: &mut i32| {
-        let style = SegmentedControlStyle::from_theme(ui, Some(colors.gray));
+        let style = SegmentedControlStyle::builder().color(colors.gray).build(ui);
         ui.add(SegmentedControl::new(view, choices).style(style));
     });
     with_state(ui, 0, |ui, view: &mut i32| {
-        let style = SegmentedControlStyle::from_theme(ui, Some(colors.green));
+        let style = SegmentedControlStyle::builder().color(colors.green).build(ui);
         ui.add(SegmentedControl::new(view, choices).style(style));
     });
 }

@@ -41,7 +41,7 @@ use egui_component::{
         window::Window,
     },
     icon::lucide,
-    theme::{BadgeVariant, ButtonSize, ButtonVariant, CardSize},
+    theme::{BadgeVariant, ButtonVariant},
     toast::{Toast, ToastKind},
 };
 
@@ -58,7 +58,10 @@ pub fn avatar(ui: &mut Ui) {
 
 pub fn badge(ui: &mut Ui) {
     let green = egui_component::theme::current(ui).colors.green;
-    let style = BadgeStyle::from_theme(ui, BadgeVariant::Solid, Some(green));
+    let style = BadgeStyle::builder()
+        .variant(BadgeVariant::Solid)
+        .color(green)
+        .build(ui);
     ui.add(Badge::new("Active").style(style));
 }
 
@@ -74,7 +77,7 @@ pub fn calendar(ui: &mut Ui, selection: &mut Selection, month: &mut YearMonth) {
 
 pub fn card(ui: &mut Ui) {
     Card::new()
-        .style(CardStyle::from_theme(ui, CardSize::Md))
+        .style(CardStyle::builder().build(ui))
         .show(ui, |ui| ui.label("Inside a card"));
 }
 
@@ -84,7 +87,7 @@ pub fn checkbox(ui: &mut Ui, agreed: &mut bool) {
 
 pub fn code(ui: &mut Ui, source: &mut String) {
     // A `String` is edited; pass `&mut "..."` for code that only shows.
-    ui.add(Code::new(source, "rust").rows(6));
+    ui.add(Code::new(source, "rust").desired_rows(6));
 }
 
 pub fn color_picker(ui: &mut Ui, color: &mut Color32) {
@@ -95,7 +98,7 @@ pub fn date_picker(ui: &mut Ui, selection: &mut Selection, month: &mut YearMonth
     ui.add(
         DatePicker::new(selection, month)
             .id_salt("due")
-            .placeholder("Pick a date"),
+            .hint_text("Pick a date"),
     );
 }
 
@@ -151,7 +154,9 @@ pub fn link(ui: &mut Ui) {
 }
 
 pub fn menu_button(ui: &mut Ui) {
-    let style = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+    let style = ButtonStyle::builder()
+        .variant(ButtonVariant::Outline)
+        .build(ui);
     let response = ui.add(Button::new("Actions").style(style));
     MenuButton::new(&response).show(|ui| {
         ui.label("Menu items");
@@ -216,7 +221,7 @@ pub fn text(ui: &mut Ui) {
 }
 
 pub fn text_edit(ui: &mut Ui, email: &mut String) {
-    ui.add(TextEdit::singleline(email).placeholder("you@example.com"));
+    ui.add(TextEdit::singleline(email).hint_text("you@example.com"));
 }
 
 pub fn toast(ui: &mut Ui) {

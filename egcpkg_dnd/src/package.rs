@@ -72,7 +72,9 @@ pub fn package<S: 'static>() -> Package<S> {
                 .prop::<bool>("frame")
                 .slots(["default"])
                 .show(|ui, cx| {
-                    let style = sortable::SortableStyle::from_theme(ui, cx.prop::<bool>("frame"));
+                    let style = sortable::SortableStyle::builder()
+                        .framed(cx.prop::<bool>("frame"))
+                        .build(ui);
                     let r = sortable::Sortable::new(cx.id())
                         .group(cx.prop::<String>("group"))
                         .style(style)

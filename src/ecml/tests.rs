@@ -2105,7 +2105,7 @@ fn read_only_and_password_text_edits() {
         r#"<layout>
             <text_edit id="name" e-model="name" :read_only="!enabled" autofocus="true"
                        color="$theme.colors.red" @blur="blur" @submit="save" />
-            <text_edit id="secret" e-model="name" input_type="password"
+            <text_edit id="secret" e-model="name" password
                        password_toggle_aria_label="Show {{ name }}" />
         </layout>"#,
     );
@@ -2168,7 +2168,7 @@ fn new_attribute_errors_have_source_locations() {
         ("<text font_weight=\"heavy\" />", "must be one of"),
         ("<text size=\"huge\" />", "must be one of"),
         (
-            "<text_edit e-model=\"name\" input_type=\"email\" />",
+            "<text_edit e-model=\"name\" password=\"maybe\" />",
             "must be one of",
         ),
         (
@@ -2366,7 +2366,7 @@ fn badges_take_variants_colors_icons_loading_and_style_fields() {
             <badge id="version" variant="outline">v0.4.0</badge>
             <badge id="red" variant="surface" color="$theme.colors.red" :icon_left="on">Deleting</badge>
             <badge id="busy" variant="surface" :loading="liked" spinner_side="end" :icon_right="on">Generating</badge>
-            <badge id="tall" height="24.0" palette.fill="$theme.colors.blue.l6">Tall</badge>
+            <badge id="tall" min_height="24.0" palette.fill="$theme.colors.blue.l6">Tall</badge>
         </layout>"#,
     )
     .unwrap();
@@ -2883,7 +2883,7 @@ fn text_attributes_take_quoted_text_bindings_and_conditions() {
         r#"<layout>
             <button :aria_label="compact ? 'Short {{ name }}' : 'It\'s {{ name }}'">x</button>
             <switch e-model="compact" :aria_label="hint" />
-            <text_edit e-model="draft" :placeholder="compact ? '$5 off' : '{{ name }}?'" />
+            <text_edit e-model="draft" :hint_text="compact ? '$5 off' : '{{ name }}?'" />
         </layout>"#,
     );
     let mut state = Metrics {
@@ -2923,11 +2923,11 @@ fn text_attributes_take_quoted_text_bindings_and_conditions() {
     assert!(texts.iter().any(|t| t == "$5 off"), "{texts:?}");
     for (source, message) in [
         (
-            r#"<text_edit e-model="name" :placeholder="$theme.colors.red" />"#,
+            r#"<text_edit e-model="name" :hint_text="$theme.colors.red" />"#,
             "is not text",
         ),
         (
-            r#"<text_edit e-model="name" :placeholder="'{{ nope }}'" />"#,
+            r#"<text_edit e-model="name" :hint_text="'{{ nope }}'" />"#,
             "unknown binding 'nope'",
         ),
         (r#"<button :aria_label="4">x</button>"#, "is not text"),
@@ -3319,7 +3319,7 @@ fn avatars_draw_the_first_letter_name_themselves_and_click_when_handled() {
     let mut v = board_view(
         r#"<layout main_dir="left_to_right">
             <avatar id="ann" name="ann {{ total }}" size="lg" />
-            <avatar id="bob" :name="dark ? 'Bob' : 'Bea'" :url="none" fill="$theme.colors.primary.l3" @click="toggle" />
+            <avatar id="bob" :name="dark ? 'Bob' : 'Bea'" :image="none" fill="$theme.colors.primary.l3" @click="toggle" />
         </layout>"#,
     )
     .unwrap();
@@ -4707,7 +4707,7 @@ fn only_bool_attributes_take_the_shorthand() {
         assert!(error.message.contains(expected), "{template}: {error}");
     };
     let needs = "needs a value; only bool attributes";
-    fails(r#"<text_edit e-model="name" placeholder />"#, needs);
+    fails(r#"<text_edit e-model="name" hint_text />"#, needs);
     fails(r#"<layout width />"#, needs);
     fails(r#"<button variant>x</button>"#, needs);
     fails(
@@ -4744,7 +4744,7 @@ fn scroll_areas_clip_their_content_and_keep_the_position_with_the_element() {
         format!(
             r#"<layout>{above}
                 <scroll_area id="list" max_height="100.0">{items}</scroll_area>
-                <scroll_area id="framed" with_frame :max_height="none" inner_frame.inner_margin.left="12">
+                <scroll_area id="framed" framed :max_height="none" inner_frame.inner_margin.left="12">
                     <text>Framed</text>
                 </scroll_area>
             </layout>"#
@@ -4843,8 +4843,8 @@ fn scroll_area_attributes_are_checked() {
         "'scroll_axes' must be one of vertical, horizontal, both",
     );
     fails(
-        r#"<scroll_area :with_frame="enabled" />"#,
-        "unknown attribute ':with_frame'",
+        r#"<scroll_area :framed="enabled" />"#,
+        "unknown attribute ':framed'",
     );
     fails(r#"<scroll_area max_height="10" />"#, "is an integer");
     fails(
@@ -4951,7 +4951,7 @@ fn select_writes_the_chosen_value_and_shows_its_label() {
                     <choice e-if="item.active" :value="item.id">{{ item.name }}</choice>
                 </template>
             </select>
-            <select id="maybe" e-model="maybe" placeholder="Pick one" is_invalid>
+            <select id="maybe" e-model="maybe" hint_text="Pick one" invalid>
                 <choice e-for="item in items" :value="item.name">{{ item.name }}</choice>
             </select>
         </layout>"#,
@@ -4999,7 +4999,7 @@ fn navigation_marks_the_model_item_current_and_writes_the_clicked_one() {
     ctx.enable_accesskit();
     let mut v = picks(
         r#"<layout main_dir="left_to_right">
-            <navigation id="nav" e-model="choice" aria_label="Pages" text.font_weight="bold" height="40.0">
+            <navigation id="nav" e-model="choice" aria_label="Pages" text.font_weight="bold" min_height="40.0">
                 <nav_item value="none">Home</nav_item>
                 <template e-for="item in items">
                     <nav_item e-if="item.active" :value="item.id">{{ item.name }}</nav_item>
@@ -5187,13 +5187,13 @@ fn multiline_text_edit_inserts_newlines_grows_to_max_rows_and_cancels_on_escape(
     let ctx = light_ctx();
     let mut v = inputs(
         r#"<layout>
-            <text_edit id="note" e-model="note" multiline rows="2" @cancel="cancel" @blur="blur" />
+            <text_edit id="note" e-model="note" multiline desired_rows="2" @cancel="cancel" @blur="blur" />
             <text id="after_note">a</text>
-            <text_edit e-model="other" multiline rows="2" max_rows="3" />
+            <text_edit e-model="other" multiline desired_rows="2" max_rows="3" />
             <text id="after_three">b</text>
-            <text_edit e-model="other" multiline rows="2" :max_rows="none_rows" />
+            <text_edit e-model="other" multiline desired_rows="2" :max_rows="none_rows" />
             <text id="after_none">c</text>
-            <text_edit e-model="other" multiline :rows="rows" />
+            <text_edit e-model="other" multiline :desired_rows="rows" />
             <text id="after_bound">d</text>
         </layout>"#,
     )
@@ -5254,7 +5254,7 @@ fn aria_label_names_select_slider_and_text_edits() {
     let mut v = inputs(
         r#"<layout>
             <slider e-model="volume" min="0.0" max="1.0" aria_label="Volume" />
-            <text_edit e-model="note" placeholder="Type to search" aria_label="Search" />
+            <text_edit e-model="note" hint_text="Type to search" aria_label="Search" />
             <text_edit e-model="other" multiline :aria_label="'Notes'" />
         </layout>"#,
     )
@@ -5319,23 +5319,23 @@ fn slider_and_multiline_attributes_are_checked() {
         "this one is required",
     );
     fails(
-        r#"<text_edit e-model="note" rows="3" />"#,
-        "'rows' needs a multiline <text_edit>; add 'multiline'",
+        r#"<text_edit e-model="note" desired_rows="3" />"#,
+        "'desired_rows' needs a multiline <text_edit>; add 'multiline'",
     );
     fails(
         r#"<text_edit e-model="note" :max_rows="rows" />"#,
         "':max_rows' needs a multiline",
     );
     fails(
-        r#"<text_edit e-model="note" multiline rows="0" />"#,
-        "'rows' must be at least 1",
+        r#"<text_edit e-model="note" multiline desired_rows="0" />"#,
+        "'desired_rows' must be at least 1",
     );
     fails(
-        r#"<text_edit e-model="note" multiline rows="4" max_rows="3" />"#,
-        "'max_rows' is 3, but must be at least 'rows' (4)",
+        r#"<text_edit e-model="note" multiline desired_rows="4" max_rows="3" />"#,
+        "'max_rows' is 3, but must be at least 'desired_rows' (4)",
     );
     fails(
-        r#"<text_edit e-model="note" multiline input_type="password" />"#,
+        r#"<text_edit e-model="note" multiline password />"#,
         "passwords are single-line",
     );
     fails(
@@ -5840,12 +5840,12 @@ fn style_fields_apply_over_the_preset_in_schema_order() {
     let ctx = light_ctx();
     let mut v = view(
         r#"<layout>
-            <button id="button" metrics.height="40.0"
+            <button id="button" metrics.min_height="40.0"
                     :palette.fill="enabled ? $theme.colors.red.l6 : $theme.colors.green.l6">Save</button>
             <switch id="switch" e-model="enabled" width="60.0" height="30.0" />
-            <checkbox id="checkbox" e-model="enabled" box_size="30.0" />
-            <text_edit id="edit" e-model="name" height="50.0" palette.fill="$theme.colors.blue.l2" />
-            <select id="select" e-model="name" height="44.0" palette.focus_stroke.width="3.0">
+            <checkbox id="checkbox" e-model="enabled" icon_width="30.0" />
+            <text_edit id="edit" e-model="name" min_height="50.0" palette.fill="$theme.colors.blue.l2" />
+            <select id="select" e-model="name" min_height="44.0" palette.focus_stroke.width="3.0">
                 <choice value="a">A</choice>
             </select>
             <frame id="frame" corner_radius.nw="2" corner_radius="8" fill="$theme.colors.yellow.l3">
@@ -5917,7 +5917,10 @@ fn style_fields_apply_over_the_preset_in_schema_order() {
 #[test]
 fn style_field_attributes_are_checked() {
     for (template, expected) in [
-        (r#"<button metrics.height="40">A</button>"#, "is an integer"),
+        (
+            r#"<button metrics.min_height="40">A</button>"#,
+            "is an integer",
+        ),
         (r#"<button palette.fill="red">A</button>"#, "is not a color"),
         (
             r#"<button content_align="left">A</button>"#,
@@ -5932,8 +5935,8 @@ fn style_field_attributes_are_checked() {
             "unknown attribute 'focus_ring.width'",
         ),
         (
-            r#"<button metrics.height="1.0" :metrics.height="count">A</button>"#,
-            "cannot combine metrics.height and :metrics.height",
+            r#"<button metrics.min_height="1.0" :metrics.min_height="count">A</button>"#,
+            "cannot combine metrics.min_height and :metrics.min_height",
         ),
         (r#"<card frame.corner_radius="2.0" />"#, "is a float"),
         (
@@ -5957,7 +5960,7 @@ fn style_field_attributes_are_checked() {
 fn style_attributes_list_each_tags_fields() {
     let button = style_attributes("button");
     for name in [
-        "metrics.height",
+        "metrics.min_height",
         "metrics.corner_radius",
         "metrics.corner_radius.nw",
         "palette.stroke.width",
@@ -5977,7 +5980,7 @@ fn style_attributes_list_each_tags_fields() {
 #[test]
 fn text_edit_is_invalid_draws_the_invalid_border() {
     let ctx = light_ctx();
-    let mut v = view(r#"<text_edit e-model="name" :is_invalid="enabled" />"#);
+    let mut v = view(r#"<text_edit e-model="name" :invalid="enabled" />"#);
     let red = theme().colors.red.normal();
     let mut state = State::default();
     for enabled in [true, false] {

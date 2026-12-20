@@ -33,13 +33,34 @@ pub struct SortableStyle {
     pub auto_scroll_speed: f32,
 }
 impl SortableStyle {
-    /// From the theme `ui` draws with. `framed`: a framed list, outlined like a
-    /// [`droppable`](crate::droppable) so the user sees where an item can go; without, a
-    /// list with no frame or outline, such as a row of columns that are framed themselves.
-    pub fn from_theme(ui: &Ui, framed: bool) -> Self {
+    /// Starts a [`SortableStyleBuilder`]; its `build(ui)` gives the theme's `SortableStyle`, light or dark as `ui` is.
+    pub fn builder() -> SortableStyleBuilder {
+        SortableStyleBuilder::default()
+    }
+}
+
+/// From the theme `ui` draws with. `framed`: a framed list, outlined like a
+/// [`droppable`](crate::droppable) so the user sees where an item can go; without, a
+/// list with no frame or outline, such as a row of columns that are framed themselves.
+#[derive(Clone, Copy, Debug, Default)]
+#[must_use]
+pub struct SortableStyleBuilder {
+    framed: bool,
+}
+
+impl SortableStyleBuilder {
+    /// With a frame around the list; plain unless set.
+    pub fn framed(mut self, framed: bool) -> Self {
+        self.framed = framed;
+        self
+    }
+
+    /// The `SortableStyle` from the theme set with `egui_component::set_theme`, light or dark as `ui` is.
+    pub fn build(self, ui: &Ui) -> SortableStyle {
+        let framed = self.framed;
         let theme = egui_component::theme::current(ui);
         let accent = theme.colors.primary.normal();
-        let framed_style = Self {
+        let framed_style = SortableStyle {
             animation_time: 0.15,
             inner_margin: Margin::same(8),
             corner_radius: CornerRadius::same(theme.corner_radius.md as u8),
@@ -53,7 +74,7 @@ impl SortableStyle {
         if framed {
             framed_style
         } else {
-            Self {
+            SortableStyle {
                 inner_margin: Margin::ZERO,
                 corner_radius: CornerRadius::ZERO,
                 fill: Color32::TRANSPARENT,
@@ -159,7 +180,7 @@ impl Sortable {
     {
         let style = self
             .style
-            .unwrap_or_else(|| SortableStyle::from_theme(ui, true));
+            .unwrap_or_else(|| SortableStyle::builder().framed(true).build(ui));
         let options = Options {
             group: &self.group,
             disabled: !ui.is_enabled(),

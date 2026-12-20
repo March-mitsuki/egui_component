@@ -5,7 +5,7 @@ use egui_component::{
         separator::Separator,
         text::{Text, TextStyle, TextVariant},
     },
-    theme::{ButtonSize, ButtonVariant, UiTheme},
+    theme::{ButtonVariant, UiTheme},
 };
 use egui_component_router::{HistoryMode, PathPattern, Route, Router, SearchParams};
 
@@ -79,9 +79,11 @@ impl eframe::App for App {
             std::process::exit(0);
         }
 
-        let heading = |ui: &egui::Ui| TextStyle::from_theme(ui, TextVariant::Heading);
+        let heading = |ui: &egui::Ui| TextStyle::builder().variant(TextVariant::Heading).build(ui);
         let outline = |ui: &egui::Ui| {
-            ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md)
+            ButtonStyle::builder()
+                .variant(ButtonVariant::Outline)
+                .build(ui)
         };
         egui::CentralPanel::default().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -100,7 +102,7 @@ impl eframe::App for App {
                     } else {
                         ButtonVariant::Ghost
                     };
-                    let style = ButtonStyle::from_theme(ui, variant, None, ButtonSize::Md);
+                    let style = ButtonStyle::builder().variant(variant).build(ui);
                     if ui.add(Button::new(label).style(style)).clicked() {
                         self.error = self.router.navigate(page).err().map(|e| e.to_string());
                     }

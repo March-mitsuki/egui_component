@@ -81,14 +81,17 @@ impl ButtonPalette {
 /// The sizes of a [`Button`](crate::components::button::Button).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ButtonMetrics {
-    pub height: f32,
-    /// Space between the edge and the content, left and right.
-    pub padding_x: f32,
+    /// Height of the button, or more when the content and `inner_margin` need it.
+    pub min_height: f32,
+    /// Space between the edge and the content. Left and right space the content from
+    /// the sides; top and bottom count only when they make the button taller than
+    /// `min_height`.
+    pub inner_margin: egui::Margin,
     pub text_size: f32,
     pub icon_size: f32,
     pub corner_radius: egui::CornerRadius,
     /// Space between an icon and the text.
-    pub gap: f32,
+    pub icon_spacing: f32,
 }
 
 impl ButtonMetrics {
@@ -101,12 +104,12 @@ impl ButtonMetrics {
             ButtonSize::Lg => (theme.button.lg, theme.corner_radius.lg),
         };
         Self {
-            height: style.size,
-            padding_x: style.padding,
+            min_height: style.size,
+            inner_margin: egui::Margin::symmetric(style.padding.round() as i8, 0),
             text_size: style.text_size,
             icon_size: style.icon_size,
             corner_radius: egui::CornerRadius::same(radius as u8),
-            gap: style.gap,
+            icon_spacing: style.gap,
         }
     }
 }
@@ -175,8 +178,8 @@ pub struct InputPalette {
     pub hover_fill: Color32,
     pub focus_fill: Color32,
     pub text_color: Color32,
-    pub placeholder_color: Color32,
-    pub border_stroke: Stroke,
+    pub hint_text_color: Color32,
+    pub stroke: Stroke,
     pub hover_stroke: Stroke,
     pub focus_stroke: Stroke,
     /// Border while the value is invalid, e.g. after failed validation; the
@@ -191,7 +194,7 @@ impl InputPalette {
         if invalid {
             return self.invalid_stroke;
         }
-        let (a, b) = (self.border_stroke, self.hover_stroke);
+        let (a, b) = (self.stroke, self.hover_stroke);
         Stroke::new(
             egui::lerp(a.width..=b.width, hover),
             Color32::from(
@@ -459,7 +462,7 @@ pub(crate) fn store(ctx: &egui::Context, theme: UiTheme) {
 
 /// The theme `ui` draws with: the one set with [`set_theme`](crate::set_theme), dark when
 /// `ui`'s visuals are. For a style of your own built from the theme, as this crate's
-/// `XStyle::from_theme` are.
+/// `XStyle::builder()` are.
 pub fn current(ui: &Ui) -> Theme {
     with_current(ui, Theme::clone)
 }

@@ -19,21 +19,21 @@ pub const EXAMPLES: &[(&str, Draw)] = &[
 pub fn preview(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.add(Badge::new("Badge"));
-        let surface = BadgeStyle::from_theme(ui, BadgeVariant::Surface, None);
+        let surface = BadgeStyle::builder().build(ui);
         ui.add(Badge::new("Secondary").style(surface));
         let red = egui_component::theme::current(ui).colors.red;
-        let destructive = BadgeStyle::from_theme(ui, BadgeVariant::Surface, Some(red));
+        let destructive = BadgeStyle::builder().color(red).build(ui);
         ui.add(Badge::new("Destructive").style(destructive));
-        let outline = BadgeStyle::from_theme(ui, BadgeVariant::Outline, None);
+        let outline = BadgeStyle::builder().variant(BadgeVariant::Outline).build(ui);
         ui.add(Badge::new("Outline").style(outline));
     });
 }
 
 pub fn icons(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        let surface = BadgeStyle::from_theme(ui, BadgeVariant::Surface, None);
+        let surface = BadgeStyle::builder().build(ui);
         ui.add(Badge::new("Verified").style(surface).icon_left(lucide::BADGE_CHECK));
-        let outline = BadgeStyle::from_theme(ui, BadgeVariant::Outline, None);
+        let outline = BadgeStyle::builder().variant(BadgeVariant::Outline).build(ui);
         ui.add(Badge::new("Bookmark").style(outline).icon_right(lucide::BOOKMARK));
     });
 }
@@ -42,9 +42,9 @@ pub fn loading(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         // The spinner takes the place of the icon on its side.
         let red = egui_component::theme::current(ui).colors.red;
-        let style = BadgeStyle::from_theme(ui, BadgeVariant::Surface, Some(red));
+        let style = BadgeStyle::builder().color(red).build(ui);
         ui.add(Badge::new("Deleting").style(style).loading(true));
-        let surface = BadgeStyle::from_theme(ui, BadgeVariant::Surface, None);
+        let surface = BadgeStyle::builder().build(ui);
         let generating = Badge::new("Generating").style(surface).loading(true);
         ui.add(generating.spinner_side(Side::End));
     });
@@ -54,7 +54,7 @@ pub fn colors(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         let colors = egui_component::theme::current(ui).colors;
         for (name, color) in [("Blue", colors.blue), ("Green", colors.green), ("Red", colors.red)] {
-            let style = BadgeStyle::from_theme(ui, BadgeVariant::Surface, Some(color));
+            let style = BadgeStyle::builder().color(color).build(ui);
             ui.add(Badge::new(name).style(style));
         }
     });

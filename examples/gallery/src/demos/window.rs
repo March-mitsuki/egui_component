@@ -5,13 +5,13 @@ use egui_component::{
         button::{Button, ButtonStyle},
         window::Window,
     },
-    theme::{ButtonSize, ButtonVariant},
+    theme::ButtonVariant,
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview)];
 
 pub fn preview(ui: &mut egui::Ui) {
-    let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+    let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
     with_state(ui, false, |ui, open: &mut bool| {
         if ui.add(Button::new("Open window").style(outline)).clicked() {
             *open = true;

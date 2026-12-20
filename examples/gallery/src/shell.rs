@@ -16,7 +16,7 @@ use egui_component::{
         menu_button::{MenuButton, MenuStyle},
         navigation::{Current, Navigation, NavigationItem, NavigationItemStyle},
         scroll_area::ScrollArea,
-        text::{Text, TextStyle, TextVariant},
+        text::{Text, TextStyle},
     },
     font::weight::FontWeight,
     icon::lucide,
@@ -60,7 +60,7 @@ pub fn header(
                                 .style(TextStyle {
                                     size: 16.0,
                                     font_weight: FontWeight::SemiBold,
-                                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                                    ..TextStyle::builder().build(ui)
                                 })
                                 .selectable(false),
                         );
@@ -103,8 +103,9 @@ pub fn header(
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     let icon = if dark { lucide::SUN } else { lucide::MOON };
-                    let ghost =
-                        IconButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Md);
+                    let ghost = IconButtonStyle::builder()
+                        .variant(ButtonVariant::Ghost)
+                        .build(ui);
                     let toggle =
                         IconButton::new(icon, locale.text("common:toggleDark")).style(ghost);
                     if ui.add(toggle).clicked() {
@@ -117,7 +118,7 @@ pub fn header(
                     let style = LinkStyle {
                         font_weight: FontWeight::Medium,
                         underline: Underline::Never,
-                        ..LinkStyle::from_theme(ui, LinkVariant::Subtle)
+                        ..LinkStyle::builder().variant(LinkVariant::Subtle).build(ui)
                     };
                     let github = Link::new("GitHub", GITHUB)
                         .style(style)
@@ -138,7 +139,9 @@ pub fn header(
 }
 
 fn version_pill(ui: &mut egui::Ui) {
-    let outline = BadgeStyle::from_theme(ui, BadgeVariant::Outline, None);
+    let outline = BadgeStyle::builder()
+        .variant(BadgeVariant::Outline)
+        .build(ui);
     let version = format!("v{}", crate::versions::VERSIONS.component);
     ui.add(Badge::new(version).style(outline));
 }
@@ -162,7 +165,7 @@ fn nav_link(
         color,
         hover_color: theme.colors.primary.l6,
         underline: Underline::Never,
-        ..LinkStyle::from_theme(ui, LinkVariant::Text)
+        ..LinkStyle::builder().build(ui)
     };
     ui.add(Link::new(label, href).style(style).open(None))
 }
@@ -171,12 +174,14 @@ fn nav_link(
 /// filled. Returns the one picked.
 fn language_menu(ui: &mut egui::Ui, locale: Locale) -> Option<Locale> {
     let mut chosen = None;
-    let ghost = IconButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Md);
+    let ghost = IconButtonStyle::builder()
+        .variant(ButtonVariant::Ghost)
+        .build(ui);
     let trigger =
         ui.add(IconButton::new(lucide::LANGUAGES, locale.text("common:language")).style(ghost));
     let style = MenuStyle {
         align: egui::RectAlign::BOTTOM_END,
-        ..MenuStyle::from_theme(ui)
+        ..MenuStyle::builder().build(ui)
     };
     MenuButton::new(&trigger).style(style).show(|ui| {
         ui.set_width(140.0);
@@ -190,7 +195,10 @@ fn language_menu(ui: &mut egui::Ui, locale: Locale) -> Option<Locale> {
             };
             let style = ButtonStyle {
                 font_weight: FontWeight::Regular,
-                ..ButtonStyle::from_theme(ui, variant, None, ButtonSize::Sm)
+                ..ButtonStyle::builder()
+                    .variant(variant)
+                    .size(ButtonSize::Sm)
+                    .build(ui)
             };
             let button = Button::new(option.native_name())
                 .style(style)
@@ -235,7 +243,7 @@ pub fn eyebrow(ui: &mut egui::Ui, theme: &Theme, label: &str) {
                 size: 12.0,
                 font_weight: FontWeight::SemiBold,
                 color: theme.colors.fg.subtle,
-                ..TextStyle::from_theme(ui, TextVariant::Body)
+                ..TextStyle::builder().build(ui)
             })
             .selectable(false),
     );
@@ -264,7 +272,7 @@ pub fn sidebar(
                             size: theme.text_size.md + 2.0,
                             font_weight: FontWeight::SemiBold,
                             color: theme.colors.fg.subtle,
-                            ..TextStyle::from_theme(ui, TextVariant::Body)
+                            ..TextStyle::builder().build(ui)
                         })
                         .selectable(false),
                 );
@@ -296,9 +304,9 @@ pub fn outline(
     let mut clicked = None;
     eyebrow(ui, theme, locale.text("common:onThisPage"));
     ui.add_space(8.0);
-    let mut style = NavigationItemStyle::from_theme(ui);
+    let mut style = NavigationItemStyle::builder().build(ui);
     style.text.size = 13.0;
-    style.height = 28.0;
+    style.min_height = 28.0;
     Navigation::new(locale.text("common:onThisPage")).show(ui, |ui| {
         let top = [(String::new(), locale.text("common:overview").to_owned())];
         for (slug, title) in top.iter().chain(headings) {
@@ -322,7 +330,10 @@ pub fn copy_button(ui: &mut egui::Ui, locale: Locale, text: &str, id: egui::Id) 
         } else {
             (lucide::COPY, locale.text("common:copy"))
         };
-        let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+        let ghost = ButtonStyle::builder()
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .build(ui);
         ui.add(Button::new(label).style(ghost).icon_left(icon))
     })
 }
@@ -340,7 +351,10 @@ pub fn copy_icon_button(
         } else {
             (lucide::COPY, locale.text("common:copy"))
         };
-        let ghost = IconButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+        let ghost = IconButtonStyle::builder()
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .build(ui);
         ui.add(IconButton::new(icon, label).style(ghost))
     })
 }
@@ -385,7 +399,7 @@ pub fn code_body(ui: &mut egui::Ui, lang: &str, source: &str, id: egui::Id) {
             ui.set_min_width(ui.available_width());
             let style = CodeStyle {
                 size: 13.5,
-                ..CodeStyle::from_theme(ui)
+                ..CodeStyle::builder().build(ui)
             };
             ScrollArea::horizontal()
                 .id_salt(id.with("code"))
@@ -427,7 +441,7 @@ pub fn code_card(
                                 .style(TextStyle {
                                     size: 12.0,
                                     color: theme.colors.fg.subtle,
-                                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                                    ..TextStyle::builder().build(ui)
                                 })
                                 .selectable(false),
                         );

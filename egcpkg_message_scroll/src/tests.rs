@@ -237,12 +237,12 @@ fn a_message_is_mirrored_for_mine_and_keeps_the_avatar_column_when_continued() {
     let ctx = Context::default();
     let style = message::MessageStyle {
         avatar_width: 40.0,
-        gap: 8.0,
-        footer_gap: 4.0,
+        item_spacing: 8.0,
+        footer_spacing: 4.0,
         space: 16.0,
         continued_space: 4.0,
     };
-    let column = style.avatar_width + style.gap;
+    let column = style.avatar_width + style.item_spacing;
     let mut content = [Rect::NOTHING; 3];
     let mut avatars = 0;
     let mut area = Rect::NOTHING;

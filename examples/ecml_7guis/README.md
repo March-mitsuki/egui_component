@@ -23,7 +23,7 @@ file while the app runs; the state survives the reload.
    fields are plain models whose setters rewrite the other field when the text
    is a number, so the data flows both ways without a loop. Text that is not a
    number keeps the other field as it is and is marked with
-   `:is_invalid="celsius_invalid"`.
+   `:invalid="celsius_invalid"`.
 3. **Flight Booker** ([flight_booker.ecml](flight_booker.ecml)): a `<form>` with
    `@submit="book"` and `@reset`. A `select` picks one-way or return; the return
    date is `:disabled` for a one-way flight. Each date is a
@@ -31,7 +31,7 @@ file while the app runs; the state survives the reload.
    `.validator(name, |s| -> Result<(), String>)`, checks `dd.mm.yyyy` and that the
    return is not before departure. A field shows its error below it after losing
    focus or after a booking attempt; 7GUIs also wants a bad date red while it is
-   typed, which `:is_invalid` does at once, OR-ed with the form's own state.
+   typed, which `:invalid` does at once, OR-ed with the form's own state.
    Book is `@click="$submit"` and disabled while a date is wrong; Enter in a
    field submits as well. The booking is confirmed in a `<dialog>`.
 4. **Timer** ([timer.ecml](timer.ecml)): the host advances the elapsed time in

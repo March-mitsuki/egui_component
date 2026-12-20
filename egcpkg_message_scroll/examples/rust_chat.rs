@@ -20,7 +20,7 @@ use egui_component::{
         button::{Button, ButtonStyle},
         icon_button::{IconButton, IconButtonStyle},
         separator::Separator,
-        text::{Text, TextStyle, TextVariant},
+        text::{Text, TextStyle},
         virtual_list::VirtualList,
     },
     icon::lucide,
@@ -48,7 +48,7 @@ fn show(ui: &mut Ui, state: &mut State, docs: &Docs) {
                     let r = ui
                         .add_enabled_ui(!streaming, |ui| {
                             Composer::new("composer", &mut state.draft)
-                                .placeholder("Send a message...")
+                                .hint_text("Send a message...")
                                 .show(ui, |ui| {
                                     ui.add(
                                         IconButton::new(lucide::PLUS, "Attach").style(round(ui)),
@@ -60,7 +60,7 @@ fn show(ui: &mut Ui, state: &mut State, docs: &Docs) {
                 });
             }
             message_scroll::Part::Jump(id) => {
-                let style = ButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Sm);
+                let style = ButtonStyle::builder().size(ButtonSize::Sm).build(ui);
                 let latest = Button::new("Latest")
                     .style(style)
                     .icon_right(lucide::ARROW_DOWN);
@@ -79,7 +79,9 @@ fn show(ui: &mut Ui, state: &mut State, docs: &Docs) {
 
 /// A round outline icon button.
 fn round(ui: &Ui) -> IconButtonStyle {
-    let mut style = IconButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+    let mut style = IconButtonStyle::builder()
+        .variant(ButtonVariant::Outline)
+        .build(ui);
     style.corner_radius = egui::CornerRadius::same(u8::MAX);
     style
 }
@@ -91,12 +93,12 @@ fn header(ui: &mut Ui, state: &mut State) {
             ui.vertical(|ui| {
                 let title = TextStyle {
                     size: 16.0,
-                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                    ..TextStyle::builder().build(ui)
                 };
                 ui.add(Text::new("New Chat").style(title));
                 let subtitle = TextStyle {
                     color: muted,
-                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                    ..TextStyle::builder().build(ui)
                 };
                 ui.add(Text::new("How can I help you today?").style(subtitle));
             });
@@ -107,7 +109,10 @@ fn header(ui: &mut Ui, state: &mut State) {
                 {
                     state.clear();
                 }
-                let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+                let ghost = ButtonStyle::builder()
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .build(ui);
                 if state.empty()
                     && ui
                         .add(Button::new("10,000 messages").style(ghost))
@@ -127,7 +132,7 @@ fn messages(ui: &mut Ui, state: &State, docs: &Docs) {
         ui.vertical_centered(|ui| {
             let style = TextStyle {
                 size: 20.0,
-                ..TextStyle::from_theme(ui, TextVariant::Body)
+                ..TextStyle::builder().build(ui)
             };
             ui.add(Text::new("Good morning!").style(style));
         });
@@ -190,7 +195,7 @@ fn my_bubble(ui: &mut Ui, message: &str) {
             ui.set_max_width(width);
             let style = TextStyle {
                 color: theme.colors.primary.foreground,
-                ..TextStyle::from_theme(ui, TextVariant::Body)
+                ..TextStyle::builder().build(ui)
             };
             ui.add(Text::new(message).style(style));
         });

@@ -13,13 +13,17 @@ pub struct AvatarStyle {
     pub text_color: Color32,
     pub focus_ring: FocusRing,
 }
-impl AvatarStyle {
+style_builder! {
     /// The theme's avatar at `size`: a muted circle with the initial, like shadcn/ui's
     /// avatar fallback.
-    pub fn from_theme(ui: &Ui, size: AvatarSize) -> Self {
-        crate::theme::with_current(ui, |theme| Self::of(theme, size))
+    AvatarStyle => AvatarStyleBuilder {
+        /// Which size; `AvatarSize::Md` unless set.
+        size: AvatarSize = AvatarSize::Md,
     }
+    |theme, b| AvatarStyle::of(theme, b.size)
+}
 
+impl AvatarStyle {
     pub(crate) fn of(theme: &Theme, size: AvatarSize) -> Self {
         let size = match size {
             AvatarSize::Sm => theme.avatar.sm.size,
@@ -68,7 +72,7 @@ impl<'a> Avatar<'a> {
         self
     }
 
-    /// Defaults to [`AvatarStyle::from_theme`] at [`AvatarSize::Md`].
+    /// Defaults to `AvatarStyle::builder().build(ui)` at [`AvatarSize::Md`].
     pub fn style(mut self, style: AvatarStyle) -> Self {
         self.style = Some(style);
         self
@@ -85,7 +89,7 @@ impl Widget for Avatar<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
-            .unwrap_or_else(|| AvatarStyle::from_theme(ui, AvatarSize::Md));
+            .unwrap_or_else(|| AvatarStyle::builder().build(ui));
         draw(ui, self, &style)
     }
 }

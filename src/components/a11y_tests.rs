@@ -238,14 +238,13 @@ fn menu_button_popup_is_keyboard_operable() {
                 ..Default::default()
             },
             |ui| {
-                let r = ui.add(button::Button::new("Actions").style(
-                    crate::components::button::ButtonStyle::from_theme(
-                        ui,
-                        crate::theme::ButtonVariant::Outline,
-                        None,
-                        crate::theme::ButtonSize::Md,
+                let r = ui.add(
+                    button::Button::new("Actions").style(
+                        crate::components::button::ButtonStyle::builder()
+                            .variant(crate::theme::ButtonVariant::Outline)
+                            .build(ui),
                     ),
-                ));
+                );
                 if focus_trigger {
                     r.request_focus();
                 }
@@ -255,14 +254,14 @@ fn menu_button_popup_is_keyboard_operable() {
                     .style(menu_button::MenuStyle::of(&theme))
                     .show(|ui| {
                         for item in ["New", "Archive"] {
-                            let r = ui.add(button::Button::new(item).style(
-                                crate::components::button::ButtonStyle::from_theme(
-                                    ui,
-                                    crate::theme::ButtonVariant::Ghost,
-                                    None,
-                                    crate::theme::ButtonSize::Sm,
+                            let r = ui.add(
+                                button::Button::new(item).style(
+                                    crate::components::button::ButtonStyle::builder()
+                                        .variant(crate::theme::ButtonVariant::Ghost)
+                                        .size(crate::theme::ButtonSize::Sm)
+                                        .build(ui),
                                 ),
-                            ));
+                            );
                             if r.clicked() {
                                 activated.push(item);
                             }
@@ -734,12 +733,12 @@ fn aria_label_names_inputs_without_a_visible_label() {
             .show(ui, |_| {});
         ui.add(
             text_edit::TextEdit::singleline(&mut query)
-                .placeholder("Type to search")
+                .hint_text("Type to search")
                 .aria_label("Search"),
         );
         ui.add(
             text_edit::TextEdit::multiline(&mut note)
-                .rows(3)
+                .desired_rows(3)
                 .aria_label("Notes"),
         );
     });
@@ -779,7 +778,7 @@ fn is_invalid_marks_inputs_invalid() {
         ui.add(text_edit::TextEdit::singleline(&mut single).invalid(true));
         ui.add(
             text_edit::TextEdit::multiline(&mut multi)
-                .rows(3)
+                .desired_rows(3)
                 .invalid(true),
         );
         select::Select::new("project", "")

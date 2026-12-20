@@ -19,7 +19,7 @@ pub fn preview(ui: &mut egui::Ui) {
             icon_size: 20.0,
             box_size: 20.0,
             color: red,
-            ..IconStyle::from_theme(ui)
+            ..IconStyle::builder().build(ui)
         };
         ui.add(Icon::new(lucide::HEART).style(style).aria_label("Favorite"));
     });

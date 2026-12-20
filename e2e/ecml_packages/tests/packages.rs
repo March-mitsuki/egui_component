@@ -170,7 +170,7 @@ fn a_package_input_is_checked_by_the_apps_validator() {
             r#"import TextField from "ecml_packages_e2e/text_field.ecml"
 <layout>
     <form @submit="save">
-        <TextField label="Name" :value="name" :rule="required" placeholder="Your name" />
+        <TextField label="Name" :value="name" :rule="required" hint_text="Your name" />
         <button @click="$submit">Save</button>
     </form>
     <TextField label="Note" :value="note" />

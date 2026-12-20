@@ -11,7 +11,7 @@
 //!     // save
 //! }
 //! // Another variant and size of the same theme.
-//! let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Sm);
+//! let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).size(ButtonSize::Sm).build(ui);
 //! ui.add(
 //!     Button::new("Save draft")
 //!         .style(outline)
@@ -29,9 +29,7 @@ use super::focus;
 use crate::{
     consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     font::weight::FontWeight,
-    theme::{
-        self, ButtonMetrics, ButtonPalette, ButtonSize, ButtonVariant, Color, FocusRing, Theme,
-    },
+    theme::{ButtonMetrics, ButtonPalette, ButtonSize, ButtonVariant, Color, FocusRing, Theme},
 };
 
 /// Everything about how a button looks: its colors, sizes, focus ring and text
@@ -45,19 +43,22 @@ pub struct ButtonStyle {
     pub font_weight: FontWeight,
 }
 
-impl ButtonStyle {
+style_builder! {
     /// A `variant` button of `size` in `color` (the foreground color for `None`), from
     /// the theme set with [`set_theme`](crate::set_theme), light or dark as `ui` is.
-    pub fn from_theme(
-        ui: &Ui,
-        variant: ButtonVariant,
-        color: Option<Color>,
-        size: ButtonSize,
-    ) -> Self {
-        theme::with_current(ui, |theme| Self::of(theme, variant, color, size))
+    ButtonStyle => ButtonStyleBuilder {
+        /// Which variant; `ButtonVariant::Solid` unless set.
+        variant: ButtonVariant = ButtonVariant::Solid,
+        /// Which size; `ButtonSize::Md` unless set.
+        size: ButtonSize = ButtonSize::Md,
+        ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
+        color: Color,
     }
+    |theme, b| ButtonStyle::of(theme, b.variant, b.color, b.size)
+}
 
-    /// [`from_theme`](Self::from_theme) for an explicit `theme`.
+impl ButtonStyle {
+    /// [`ButtonStyle::builder`] for an explicit `theme`.
     pub(crate) fn of(
         theme: &Theme,
         variant: ButtonVariant,
@@ -113,7 +114,7 @@ impl<'a> Button<'a> {
     }
 
     /// How it looks, such as
-    /// `ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Sm)`; a
+    /// `ButtonStyle::builder().variant(ButtonVariant::Outline).size(ButtonSize::Sm).build(ui)`; a
     /// solid, medium button in the foreground color by default.
     #[inline]
     pub fn style(mut self, style: ButtonStyle) -> Self {
@@ -191,9 +192,9 @@ impl<'a> Button<'a> {
 
 impl Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let style = self.style.unwrap_or_else(|| {
-            ButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md)
-        });
+        let style = self
+            .style
+            .unwrap_or_else(|| ButtonStyle::builder().build(ui));
         draw(ui, &self, &style)
     }
 }
@@ -224,14 +225,14 @@ fn draw(ui: &mut Ui, button: &Button<'_>, style: &ButtonStyle) -> Response {
             look.icon_right.as_ref(),
         ),
         icon_size: metrics.icon_size,
-        gap: metrics.gap,
+        gap: metrics.icon_spacing,
     };
     let icon_width = row.extra_width(has_text);
 
     // 固定宽度模式下限制文字可用宽度，否则不限制（自动撑开）
     let max_text_width = look
         .width
-        .map(|w| (w - metrics.padding_x * 2.0 - icon_width).max(0.0))
+        .map(|w| (w - metrics.inner_margin.sum().x - icon_width).max(0.0))
         .unwrap_or(f32::INFINITY);
 
     let text_color = palette.text_color;
@@ -284,8 +285,12 @@ fn draw(ui: &mut Ui, button: &Button<'_>, style: &ButtonStyle) -> Response {
 
     let total_width = look
         .width
-        .unwrap_or(content_width + metrics.padding_x * 2.0);
-    let size = egui::vec2(total_width, metrics.height);
+        .unwrap_or(content_width + metrics.inner_margin.sum().x);
+    let content_height = galley.size().y.max(metrics.icon_size);
+    let height = metrics
+        .min_height
+        .max(content_height + metrics.inner_margin.sum().y);
+    let size = egui::vec2(total_width, height);
 
     let sense = if !enabled {
         egui::Sense::hover()
@@ -339,9 +344,9 @@ fn draw(ui: &mut Ui, button: &Button<'_>, style: &ButtonStyle) -> Response {
     );
 
     let cursor_x = match look.content_align {
-        Align::Min => rect.left() + metrics.padding_x,
+        Align::Min => rect.left() + f32::from(metrics.inner_margin.left),
         Align::Center => rect.center().x - content_width / 2.0,
-        Align::Max => rect.right() - metrics.padding_x - content_width,
+        Align::Max => rect.right() - f32::from(metrics.inner_margin.right) - content_width,
     };
 
     row.paint(

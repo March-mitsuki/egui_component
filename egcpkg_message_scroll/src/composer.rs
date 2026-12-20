@@ -15,7 +15,6 @@ use egui::{
 use egui_component::{
     components::icon_button::{IconButton, IconButtonStyle},
     consts::FONT_MANAGER,
-    theme::{ButtonSize, ButtonVariant},
 };
 
 /// How a [`Composer`] looks.
@@ -26,35 +25,47 @@ pub struct ComposerStyle {
     /// The stroke while the text field has focus.
     pub focus_stroke: Stroke,
     pub corner_radius: CornerRadius,
-    pub padding: Margin,
+    pub inner_margin: Margin,
     pub text_size: f32,
     pub text_color: Color32,
-    pub placeholder_color: Color32,
+    pub hint_text_color: Color32,
     /// It grows up to this many rows, then scrolls.
     pub max_rows: usize,
     /// Between the text and the row of actions.
-    pub gap: f32,
+    pub item_spacing: f32,
     pub send: IconButtonStyle,
     pub send_icon: egui::ImageSource<'static>,
 }
 impl ComposerStyle {
-    /// From the theme `ui` draws with: a round solid send button.
-    pub fn from_theme(ui: &Ui) -> Self {
+    /// Starts a [`ComposerStyleBuilder`]; its `build(ui)` gives the theme's `ComposerStyle`, light or dark as `ui` is.
+    pub fn builder() -> ComposerStyleBuilder {
+        ComposerStyleBuilder::default()
+    }
+}
+
+/// From the theme `ui` draws with: a round solid send button.
+#[derive(Clone, Copy, Debug, Default)]
+#[must_use]
+pub struct ComposerStyleBuilder {}
+
+impl ComposerStyleBuilder {
+    /// The `ComposerStyle` from the theme set with `egui_component::set_theme`, light or dark as `ui` is.
+    pub fn build(self, ui: &Ui) -> ComposerStyle {
         let theme = egui_component::theme::current(ui);
-        let mut send = IconButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md);
+        let mut send = IconButtonStyle::builder().build(ui);
         send.corner_radius = CornerRadius::same(u8::MAX);
         send.icon_size = 16.0;
-        Self {
+        ComposerStyle {
             fill: theme.colors.bg.subtle,
             stroke: Stroke::new(1.0, theme.colors.bg.accent),
             focus_stroke: Stroke::new(1.0, theme.colors.gray.l2),
             corner_radius: CornerRadius::same((theme.corner_radius.xl * 1.5) as u8),
-            padding: Margin::same(12),
+            inner_margin: Margin::same(12),
             text_size: theme.text_size.md,
             text_color: theme.colors.fg.base,
-            placeholder_color: theme.colors.gray.l5,
+            hint_text_color: theme.colors.gray.l5,
             max_rows: 6,
-            gap: 8.0,
+            item_spacing: 8.0,
             send,
             send_icon: egui::include_image!("../assets/arrow_up.svg"),
         }
@@ -73,7 +84,7 @@ pub struct ComposerResponse {
 ///
 /// ```ignore
 /// let r = Composer::new("composer", &mut draft)
-///     .placeholder("Message")
+///     .hint_text("Message")
 ///     .show(ui, |ui| { ui.add(IconButton::new(attach_icon, "Attach")); });
 /// if r.sent {
 ///     send(std::mem::take(&mut draft));
@@ -102,8 +113,8 @@ impl<'a> Composer<'a> {
         self
     }
     /// Shown while the text is empty.
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
-        self.placeholder = placeholder.into();
+    pub fn hint_text(mut self, hint_text: impl Into<String>) -> Self {
+        self.placeholder = hint_text.into();
         self
     }
     /// The send button's accessible name; `Send` by default.
@@ -122,7 +133,7 @@ impl<'a> Composer<'a> {
             placeholder,
             send_label,
         } = self;
-        let style = style.unwrap_or_else(|| ComposerStyle::from_theme(ui));
+        let style = style.unwrap_or_else(|| ComposerStyle::builder().build(ui));
         let id = ui.make_persistent_id(id_salt);
         let editor_id = id.with("editor");
         let enabled = ui.is_enabled();
@@ -151,15 +162,15 @@ impl<'a> Composer<'a> {
                 style.stroke
             })
             .corner_radius(style.corner_radius)
-            .inner_margin(style.padding)
+            .inner_margin(style.inner_margin)
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = style.gap;
+                ui.spacing_mut().item_spacing.y = style.item_spacing;
                 let editor = ui
                     .add_enabled_ui(enabled, |ui| {
                         let visuals = ui.visuals_mut();
                         visuals.text_cursor.stroke = Stroke::new(2.0, style.text_color);
-                        visuals.weak_text_color = Some(style.placeholder_color);
+                        visuals.weak_text_color = Some(style.hint_text_color);
                         egui::ScrollArea::vertical()
                             .id_salt(id.with("scroll"))
                             .max_height(row_height * style.max_rows.max(1) as f32)
@@ -174,7 +185,7 @@ impl<'a> Composer<'a> {
                                         .hint_text(
                                             egui::RichText::new(placeholder)
                                                 .font(font.clone())
-                                                .color(style.placeholder_color),
+                                                .color(style.hint_text_color),
                                         )
                                         .desired_rows(1)
                                         .desired_width(ui.available_width())

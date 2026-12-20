@@ -53,7 +53,7 @@ CJK コレクションの各フェイスは同じ文字を収録しています�
 ```rust
 let style = TextStyle {
     font_family: "cjk".into(),
-    ..TextStyle::from_theme(ui, TextVariant::Body)
+    ..TextStyle::builder().build(ui)
 };
 ui.add(Text::new("你好").style(style));
 ```

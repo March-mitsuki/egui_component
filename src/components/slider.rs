@@ -19,13 +19,15 @@ pub struct SliderStyle {
     pub thumb_stroke: egui::Stroke,
     pub focus_ring: FocusRing,
 }
-impl SliderStyle {
+style_builder! {
     /// The theme's slider: a light knob ringed in the primary color, like shadcn/ui's,
     /// on a track as thin as a progress bar's.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    SliderStyle => SliderStyleBuilder {
     }
+    |theme, b| SliderStyle::of(theme)
+}
 
+impl SliderStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             width: 160.0,
@@ -67,7 +69,7 @@ impl<'a> Slider<'a> {
         }
     }
 
-    /// Defaults to [`SliderStyle::from_theme`].
+    /// Defaults to `SliderStyle::builder().build(ui)`.
     pub fn style(mut self, style: SliderStyle) -> Self {
         self.style = Some(style);
         self
@@ -88,7 +90,9 @@ impl<'a> Slider<'a> {
 }
 impl Widget for Slider<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let style = self.style.unwrap_or_else(|| SliderStyle::from_theme(ui));
+        let style = self
+            .style
+            .unwrap_or_else(|| SliderStyle::builder().build(ui));
         draw(ui, self, &style)
     }
 }

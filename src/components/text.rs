@@ -5,7 +5,7 @@
 //! use egui_component::components::text::{Text, TextStyle, TextVariant};
 //!
 //! ui.add(Text::new("Hello"));
-//! ui.add(Text::new("Settings").style(TextStyle::from_theme(ui, TextVariant::Heading)));
+//! ui.add(Text::new("Settings").style(TextStyle::builder().variant(TextVariant::Heading).build(ui)));
 //! # }
 //! ```
 use std::sync::Arc;
@@ -17,7 +17,7 @@ use egui::{
 use crate::{
     consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     font::weight::FontWeight,
-    theme::{self, Theme},
+    theme::Theme,
 };
 
 /// The kinds of text a theme draws.
@@ -46,14 +46,18 @@ pub struct TextStyle {
     pub truncate: bool,
 }
 
-impl TextStyle {
+style_builder! {
     /// `variant` text in the foreground color, from the theme set with
     /// [`set_theme`](crate::set_theme), light or dark as `ui` is.
-    pub fn from_theme(ui: &Ui, variant: TextVariant) -> Self {
-        theme::with_current(ui, |theme| Self::of(theme, variant))
+    TextStyle => TextStyleBuilder {
+        /// Which variant; `TextVariant::Body` unless set.
+        variant: TextVariant = TextVariant::Body,
     }
+    |theme, b| TextStyle::of(theme, b.variant)
+}
 
-    /// [`from_theme`](Self::from_theme) for an explicit `theme`.
+impl TextStyle {
+    /// [`TextStyle::builder`] for an explicit `theme`.
     pub(crate) fn of(theme: &Theme, variant: TextVariant) -> Self {
         let (size, font_weight) = match variant {
             TextVariant::Body => (theme.text_size.md, FontWeight::Regular),
@@ -121,7 +125,7 @@ impl Widget for Text {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = match self.style {
             Some(style) => style,
-            None => TextStyle::from_theme(ui, TextVariant::Body),
+            None => TextStyle::builder().build(ui),
         };
         let mut label = Label::new(rich_text(ui, &self.text, &style)).selectable(self.selectable);
         // Hover is egui's own default; leaving it unset keeps egui's screen reader focus.

@@ -18,7 +18,7 @@ pub fn step(ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let style = SliderStyle {
                 width: 200.0,
-                ..SliderStyle::from_theme(ui)
+                ..SliderStyle::builder().build(ui)
             };
             let slider = Slider::new(rating, 0.0..=5.0).style(style).step(1.0).aria_label("Rating");
             ui.add(slider);

@@ -18,7 +18,7 @@ use egui_component::{
         code::{Code, CodeStyle},
         scroll_area::ScrollArea,
         separator::Separator,
-        text::{Text, TextStyle, TextVariant},
+        text::{Text, TextStyle},
     },
     font::weight::FontWeight,
     markdown::{self, Alert, Children, Element},
@@ -100,16 +100,14 @@ fn code_block(ui: &mut Ui, lang: Option<&str>, source: &str) {
                         let label = TextStyle {
                             size: theme.text_size.sm,
                             color: theme.colors.fg.subtle,
-                            ..TextStyle::from_theme(ui, TextVariant::Body)
+                            ..TextStyle::builder().build(ui)
                         };
                         ui.add(Text::new(lang.unwrap_or("text")).style(label));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let copy = ButtonStyle::from_theme(
-                                ui,
-                                ButtonVariant::Ghost,
-                                None,
-                                ButtonSize::Sm,
-                            );
+                            let copy = ButtonStyle::builder()
+                                .variant(ButtonVariant::Ghost)
+                                .size(ButtonSize::Sm)
+                                .build(ui);
                             if ui.add(Button::new("Copy").style(copy)).clicked() {
                                 ui.ctx().copy_text(source.to_owned());
                             }
@@ -121,7 +119,7 @@ fn code_block(ui: &mut Ui, lang: Option<&str>, source: &str) {
                 ScrollArea::horizontal().id_salt(source).show(ui, |ui| {
                     let style = CodeStyle {
                         size: theme.text_size.sm,
-                        ..CodeStyle::from_theme(ui)
+                        ..CodeStyle::builder().build(ui)
                     };
                     ui.add(Code::new(&mut &*source, lang.unwrap_or("")).style(style));
                 });
@@ -142,7 +140,7 @@ fn callout(ui: &mut Ui, children: &mut Children<'_>) {
             let title = TextStyle {
                 font_weight: FontWeight::Bold,
                 color: theme.colors.yellow.l8,
-                ..TextStyle::from_theme(ui, TextVariant::Body)
+                ..TextStyle::builder().build(ui)
             };
             ui.add(Text::new("Heads up").style(title));
             children.show(ui);
@@ -152,7 +150,10 @@ fn callout(ui: &mut Ui, children: &mut Children<'_>) {
 /// `<counter />`: a tag of the page's own, drawn as a button.
 fn counter(ui: &mut Ui, clicks: &Cell<u32>) {
     let label = format!("Clicked {} times", clicks.get());
-    let style = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Sm);
+    let style = ButtonStyle::builder()
+        .variant(ButtonVariant::Outline)
+        .size(ButtonSize::Sm)
+        .build(ui);
     if ui.add(Button::new(label).style(style)).clicked() {
         clicks.set(clicks.get() + 1);
     }

@@ -271,7 +271,73 @@ fn parse(source: &str, macros: &HashMap<String, Vec<(String, String)>>) -> Items
         }
         i += 1;
     }
+    style_builders(source, &mut items);
     items
+}
+
+/// What each `style_builder!` writes: `XStyle::builder()`, and the builder's setters
+/// and `build`.
+fn style_builders(source: &str, items: &mut Items) {
+    let mut lines = source.lines().map(str::trim).peekable();
+    while let Some(line) = lines.next() {
+        if line != "style_builder! {" {
+            continue;
+        }
+        let mut style = String::new();
+        let mut builder = String::new();
+        let mut methods = vec![];
+        let mut optional = false;
+        for line in lines.by_ref() {
+            if let Some((left, right)) = line.split_once(" => ") {
+                style = left.trim().to_owned();
+                builder = ident(right.trim());
+            } else if line.starts_with('?') {
+                optional = true;
+            } else if line.starts_with("///") || line.is_empty() {
+            } else if line == "}" {
+                break;
+            } else if let Some((name, rest)) = line.split_once(':')
+                && !builder.is_empty()
+            {
+                let name = name.trim();
+                let ty = rest
+                    .split(" = ")
+                    .next()
+                    .unwrap()
+                    .trim()
+                    .trim_end_matches(',');
+                let ty = if optional {
+                    format!("impl Into<Option<{ty}>>")
+                } else {
+                    ty.to_owned()
+                };
+                methods.push((
+                    name.to_owned(),
+                    format!("pub fn {name}(mut self, {name}: {ty}) -> Self"),
+                ));
+                optional = false;
+            }
+        }
+        methods.push((
+            "build".to_owned(),
+            format!("pub fn build(self, ui: &Ui) -> {style}"),
+        ));
+        items.impls.push((
+            style.clone(),
+            vec![(
+                "builder".to_owned(),
+                format!("pub fn builder() -> {builder}"),
+            )],
+        ));
+        items.structs.push(StructItem {
+            name: builder.clone(),
+            fields: vec![],
+        });
+        items
+            .impl_headers
+            .push((builder.clone(), format!("impl {builder}")));
+        items.impls.push((builder, methods));
+    }
 }
 
 /// The name at the start of `text`.

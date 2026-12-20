@@ -28,7 +28,7 @@ use parse::Block;
 pub use render::{Children, Markdown, scroll_to_heading};
 #[allow(unused_imports)]
 pub(crate) use render::{Map, Outline, render_content, render_with_id};
-pub use style::{AlertColors, MarkdownStyle};
+pub use style::{AlertColors, MarkdownStyle, MarkdownStyleBuilder};
 
 /// A document, parsed once and drawn every frame with [`Markdown`].
 #[derive(Clone, Debug, PartialEq)]

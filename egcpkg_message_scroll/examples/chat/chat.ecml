@@ -39,7 +39,7 @@ import MessageComposer from "egcpkg_message_scroll/message_composer.ecml"
 
         <template #footer>
             <frame inner_margin="16" inner_margin.top="0">
-                <MessageComposer :model="draft" :on_send="send" placeholder="Send a message..." :disabled="streaming">
+                <MessageComposer :model="draft" :on_send="send" hint_text="Send a message..." :disabled="streaming">
                     <template #actions>
                         <icon_button :icon="plus" variant="outline" corner_radius="255" aria_label="Attach" @click="attach" />
                     </template>

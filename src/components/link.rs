@@ -10,10 +10,10 @@
 //! // Opened in a new browser tab on the Web.
 //! ui.add(Link::new("GitHub", "https://github.com").open(Some(Target::NewTab)));
 //! // A quieter link, for navigation and footers.
-//! let subtle = LinkStyle::from_theme(ui, LinkVariant::Subtle);
+//! let subtle = LinkStyle::builder().variant(LinkVariant::Subtle).build(ui);
 //! ui.add(Link::new("Privacy", "https://example.com/privacy").style(subtle));
 //! // A link that looks like a button.
-//! let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Md);
+//! let ghost = ButtonStyle::builder().variant(ButtonVariant::Ghost).build(ui);
 //! ui.add(Link::new("Changelog", "https://example.com/changelog").button(ghost));
 //! // Not opened: route it yourself from the response.
 //! if ui.add(Link::new("Settings", "/settings").open(None)).clicked() {
@@ -33,7 +33,7 @@ use super::{
 use crate::{
     consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     font::weight::FontWeight,
-    theme::{self, FocusRing, Theme},
+    theme::{FocusRing, Theme},
 };
 
 /// Where a clicked link opens, as HTML's `target`.
@@ -82,18 +82,22 @@ pub struct LinkStyle {
     pub font_weight: FontWeight,
     pub underline: Underline,
     /// Space between the text and an icon after it.
-    pub gap: f32,
+    pub icon_spacing: f32,
     pub focus_ring: FocusRing,
 }
 
-impl LinkStyle {
+style_builder! {
     /// A `variant` link from the theme set with [`set_theme`](crate::set_theme), light
     /// or dark as `ui` is.
-    pub fn from_theme(ui: &Ui, variant: LinkVariant) -> Self {
-        theme::with_current(ui, |theme| Self::of(theme, variant))
+    LinkStyle => LinkStyleBuilder {
+        /// Which variant; `LinkVariant::Text` unless set.
+        variant: LinkVariant = LinkVariant::Text,
     }
+    |theme, b| LinkStyle::of(theme, b.variant)
+}
 
-    /// [`from_theme`](Self::from_theme) for an explicit `theme`.
+impl LinkStyle {
+    /// [`LinkStyle::builder`] for an explicit `theme`.
     pub(crate) fn of(theme: &Theme, variant: LinkVariant) -> Self {
         let (color, hover_color, underline) = match variant {
             LinkVariant::Text => (
@@ -114,7 +118,7 @@ impl LinkStyle {
             font_family: DEFAULT_FONT_FAMILY_ALIAS.to_string(),
             font_weight: FontWeight::Regular,
             underline,
-            gap: 4.0,
+            icon_spacing: 4.0,
             focus_ring: theme.focus_ring,
         }
     }
@@ -219,7 +223,7 @@ impl Widget for Link<'_> {
             None => {
                 let style = match &self.style {
                     Some(style) => style.clone(),
-                    None => LinkStyle::from_theme(ui, LinkVariant::Text),
+                    None => LinkStyle::builder().build(ui),
                 };
                 text_link(ui, &self, &style)
             }
@@ -256,7 +260,7 @@ fn text_link(ui: &mut Ui, link: &Link<'_>, style: &LinkStyle) -> Response {
     let galley = layout(ui, style.color, style.underline == Underline::Always);
     let icon_size = style.size;
     let icon_width = if link.icon_right.is_some() {
-        style.gap + icon_size
+        style.icon_spacing + icon_size
     } else {
         0.0
     };
@@ -285,7 +289,7 @@ fn text_link(ui: &mut Ui, link: &Link<'_>, style: &LinkStyle) -> Response {
         if let Some(icon) = &link.icon_right {
             let icon_rect = egui::Rect::from_center_size(
                 egui::pos2(
-                    text_pos.x + galley.size().x + style.gap + icon_size / 2.0,
+                    text_pos.x + galley.size().x + style.icon_spacing + icon_size / 2.0,
                     rect.center().y,
                 ),
                 egui::vec2(icon_size, icon_size),

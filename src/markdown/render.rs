@@ -80,7 +80,9 @@ impl<'a> Markdown<'a> {
 
     pub fn show(self, ui: &mut Ui) -> Response {
         let id = ui.make_persistent_id(self.id_salt);
-        let style = self.style.unwrap_or_else(|| MarkdownStyle::from_theme(ui));
+        let style = self
+            .style
+            .unwrap_or_else(|| MarkdownStyle::builder().build(ui));
         let default_map = |_: &mut Ui, _: &Element<'_>, _: &mut Children<'_>| false;
         let map: &Map<'_> = match &self.map {
             Some(map) => map.as_ref(),
@@ -118,7 +120,7 @@ pub(crate) fn render_with_id(
         color: style.text.color,
     };
     let inner = ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = style.block_gap;
+        ui.spacing_mut().item_spacing.y = style.block_spacing;
         renderer.blocks(ui, &doc.blocks, cx);
     });
     if renderer.scroll_to.is_some() {
@@ -173,7 +175,7 @@ pub(crate) fn render_content(
     };
     let response = ui
         .vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = style.block_gap;
+            ui.spacing_mut().item_spacing.y = style.block_spacing;
             children.show(ui)
         })
         .inner;
@@ -347,7 +349,7 @@ impl Children<'_> {
                 start,
             } => {
                 ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = style.item_gap;
+                    ui.spacing_mut().item_spacing.y = style.item_spacing;
                     for (i, item) in items.iter().enumerate() {
                         let marker = if ordered {
                             format!("{}.", start + i as u64)
@@ -605,7 +607,7 @@ impl<'a> Renderer<'a> {
         egui::Frame::new()
             .fill(style.code_block_fill)
             .corner_radius(style.code_block_corner_radius)
-            .inner_margin(style.code_block_padding)
+            .inner_margin(style.code_block_inner_margin)
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 scroll_area::ScrollArea::horizontal()
@@ -938,7 +940,7 @@ impl<'a> Renderer<'a> {
                 ui.painter().rect_filled(
                     code_rect.translate(pos.to_vec2()),
                     style.code_corner_radius,
-                    style.code_bg,
+                    style.code_fill,
                 );
             }
             if self.options.selectable {

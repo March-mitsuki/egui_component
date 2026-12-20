@@ -7,7 +7,7 @@ description: 从紧凑的选项组中选择一项。
 
 ## 颜色
 
-`SegmentedControlStyle::from_theme(ui, Some(colors.green))` 可以使用主题中的任意色阶。它的 `selected` 和 `unselected` 字段是完整的 `ButtonStyle`，也就是选项在两种状态下的外观。
+`SegmentedControlStyle::builder().color(colors.green).build(ui)` 可以使用主题中的任意色阶。它的 `selected` 和 `unselected` 字段是完整的 `ButtonStyle`，也就是选项在两种状态下的外观。
 
 <x-demo of="Component::SegmentedControl" example="colors" />
 

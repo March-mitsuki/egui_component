@@ -25,7 +25,7 @@ pub fn preview(ui: &mut egui::Ui) {
             ("Outline", ButtonVariant::Outline),
             ("Ghost", ButtonVariant::Ghost),
         ] {
-            let style = ButtonStyle::from_theme(ui, variant, None, ButtonSize::Md);
+            let style = ButtonStyle::builder().variant(variant).build(ui);
             ui.add(Button::new(text).style(style));
         }
     });
@@ -41,7 +41,7 @@ pub fn sizes(ui: &mut egui::Ui) {
             ("Medium", ButtonSize::Md),
             ("Large", ButtonSize::Lg),
         ] {
-            let style = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, size);
+            let style = ButtonStyle::builder().variant(ButtonVariant::Outline).size(size).build(ui);
             ui.add(Button::new(text).style(style));
         }
     });
@@ -49,7 +49,7 @@ pub fn sizes(ui: &mut egui::Ui) {
 
 pub fn icons(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+        let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
         ui.add(Button::new("New branch").style(outline).icon_left(lucide::GIT_BRANCH));
         ui.add(Button::new("Continue").icon_right(lucide::ARROW_RIGHT));
     });
@@ -57,7 +57,7 @@ pub fn icons(ui: &mut egui::Ui) {
 
 pub fn states(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+        let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
         ui.add_enabled(false, Button::new("Disabled").style(outline));
         ui.add(Button::new("Saving").loading(true));
         // The spinner can go at the end instead, in place of the icon there.
@@ -73,19 +73,19 @@ pub fn states(ui: &mut egui::Ui) {
 pub fn custom(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         // A style from the theme, then the fields this button changes.
-        let mut pill = ButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md);
+        let mut pill = ButtonStyle::builder().build(ui);
         pill.metrics.corner_radius = egui::CornerRadius::same(255);
-        pill.metrics.padding_x = 20.0;
+        pill.metrics.inner_margin = egui::Margin::symmetric(20, 0);
         ui.add(Button::new("Rounded").style(pill));
         // The same variant in another of the theme's color scales.
         let colors = egui_component::theme::current(ui).colors;
         let danger =
-            ButtonStyle::from_theme(ui, ButtonVariant::Surface, Some(colors.red), ButtonSize::Md);
+            ButtonStyle::builder().variant(ButtonVariant::Surface).color(colors.red).build(ui);
         ui.add(Button::new("Delete").style(danger));
         // A palette from a scale, set on any style.
         let done = ButtonStyle {
             palette: colors.green.to_button_palette(ButtonVariant::Outline),
-            ..ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Md)
+            ..ButtonStyle::builder().variant(ButtonVariant::Ghost).build(ui)
         };
         ui.add(Button::new("Done").style(done));
     });

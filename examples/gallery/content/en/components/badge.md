@@ -19,7 +19,7 @@ A loading badge shows a spinner in place of the icon on its side, at the start b
 
 ## Colors
 
-`BadgeStyle::from_theme(ui, BadgeVariant::Surface, Some(colors.blue))` takes a color scale from the theme.
+`BadgeStyle::builder().color(colors.blue).build(ui)` takes a color scale from the theme.
 
 <x-demo of="Component::Badge" example="colors" />
 

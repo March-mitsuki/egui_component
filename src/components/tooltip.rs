@@ -3,7 +3,7 @@ use egui::{InnerResponse, Response, Ui};
 
 use crate::theme::Theme;
 
-/// How a [`Tooltip`] looks and where it sits. Start from [`TooltipStyle::from_theme`].
+/// How a [`Tooltip`] looks and where it sits. Start from [`TooltipStyle::builder`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TooltipStyle {
     pub align: egui::RectAlign,
@@ -11,12 +11,14 @@ pub struct TooltipStyle {
     pub frame: egui::Frame,
 }
 
-impl TooltipStyle {
+style_builder! {
     /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    TooltipStyle => TooltipStyleBuilder {
     }
+    |theme, b| TooltipStyle::of(theme)
+}
 
+impl TooltipStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             align: egui::RectAlign::BOTTOM,

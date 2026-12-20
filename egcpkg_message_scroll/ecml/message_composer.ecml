@@ -5,13 +5,13 @@
 define Props {
     model: &mut String,
     on_send: fn(),
-    placeholder: String = "",
+    hint_text: String = "",
     send_label: String = "Send",
     disabled: bool = false,
 }
 define Slots {
     actions,
 }
-<x-message_composer :model="model" :on_send="on_send" :placeholder="placeholder" :send_label="send_label" :disabled="disabled">
+<x-message_composer :model="model" :on_send="on_send" :hint_text="hint_text" :send_label="send_label" :disabled="disabled">
     <template #actions><slot name="actions" /></template>
 </x-message_composer>

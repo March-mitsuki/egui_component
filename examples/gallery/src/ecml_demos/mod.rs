@@ -14,7 +14,7 @@ use egui_component::{
         button::{Button, ButtonStyle},
         code::{Code, CodeStyle},
         scroll_area::ScrollArea,
-        text::{Text, TextStyle, TextVariant},
+        text::{Text, TextStyle},
     },
     ecml,
     icon::lucide,
@@ -206,7 +206,7 @@ fn editor(
                                 .style(TextStyle {
                                     size: 12.0,
                                     color: theme.colors.fg.subtle,
-                                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                                    ..TextStyle::builder().build(ui)
                                 })
                                 .selectable(false),
                         );
@@ -215,19 +215,17 @@ fn editor(
                                 .style(TextStyle {
                                     size: 12.0,
                                     color: theme.colors.primary.l6,
-                                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                                    ..TextStyle::builder().build(ui)
                                 })
                                 .selectable(false),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             shell::copy_button(ui, locale, &playground.text, id.with("copy"));
                             let edited = playground.text != original;
-                            let ghost = ButtonStyle::from_theme(
-                                ui,
-                                ButtonVariant::Ghost,
-                                None,
-                                ButtonSize::Sm,
-                            );
+                            let ghost = ButtonStyle::builder()
+                                .variant(ButtonVariant::Ghost)
+                                .size(ButtonSize::Sm)
+                                .build(ui);
                             let button = Button::new(locale.text("ecml:reset"))
                                 .style(ghost)
                                 .icon_left(lucide::ROTATE_CCW);
@@ -249,7 +247,7 @@ fn editor(
                     let mut changed = false;
                     let style = CodeStyle {
                         size: 13.5,
-                        ..CodeStyle::from_theme(ui)
+                        ..CodeStyle::builder().build(ui)
                     };
                     ScrollArea::horizontal()
                         .id_salt(id.with("code"))
@@ -274,13 +272,13 @@ fn editor(
                         ui.add(Text::new(error).style(TextStyle {
                             size: 12.5,
                             color: theme.colors.red.l6,
-                            ..TextStyle::from_theme(ui, TextVariant::Body)
+                            ..TextStyle::builder().build(ui)
                         }));
                         ui.add(
                             Text::new(locale.text("ecml:keptLastValid")).style(TextStyle {
                                 size: 12.5,
                                 color: theme.colors.fg.subtle,
-                                ..TextStyle::from_theme(ui, TextVariant::Body)
+                                ..TextStyle::builder().build(ui)
                             }),
                         );
                     }

@@ -230,7 +230,7 @@ pub(in crate::ecml) enum Kind {
     },
     /// A scrolled viewport around children, like the Rust `scroll_area` component.
     ScrollArea {
-        /// `ScrollAreaStyle::from_theme(ui, true)`: inside the theme's card frame.
+        /// `ScrollAreaStyle::builder().framed(true).build(ui)`: inside the theme's card frame.
         with_frame: bool,
         /// `vertical`, `horizontal` or `both`.
         scroll_axes: &'static str,
@@ -417,7 +417,8 @@ pub(in crate::ecml) enum Kind {
         disabled: BoolExpr,
         read_only: BoolExpr,
         is_invalid: BoolExpr,
-        input_type: Expr<InputType>,
+        /// `password`: hides the text behind a show/hide toggle.
+        password: BoolExpr,
         password_toggle_aria_label: Option<OptText>,
         aria_label: Option<OptText>,
         /// `Some` draws a multiline input with these rows. Boxed: most inputs are

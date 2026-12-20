@@ -42,7 +42,7 @@ cargo run -p egcpkg_message_scroll --example hello_world --no-default-features
 The parts follow `egui_component`'s convention: a builder, `X::new(id_salt)`, with
 settings as methods and `.show(ui, ..)` last. Each one's look is a plain-data
 `XStyle`, built from the theme set with `egui_component::set_theme` by
-`XStyle::from_theme(ui)` and passed whole with `.style(..)`; without it, the theme's
+`XStyle::builder().build(ui)` and passed whole with `.style(..)`; without it, the theme's
 look is used. A part with several places to draw into calls `draw(ui, part)` once for
 each, so a single closure can borrow your state for all of them.
 
@@ -68,7 +68,7 @@ let r = MessageScroll::new("chat").show(ui, |ui, part| match part {
     }
     message_scroll::Part::Footer => {
         let r = Composer::new("composer", &mut state.draft)
-            .placeholder("Message")
+            .hint_text("Message")
             .show(ui, |ui| { /* your actions, left of the send button */ });
         if r.sent { send = true; }
     }
@@ -127,17 +127,17 @@ import MessageComposer from "egcpkg_message_scroll/message_composer.ecml"
         <Bubble :mine="m.mine"><text>{{ m.text }}</text></Bubble>
     </Message>
     <template #footer>
-        <MessageComposer :model="draft" :on_send="send" placeholder="Message" />
+        <MessageComposer :model="draft" :on_send="send" hint_text="Message" />
     </template>
 </MessageScroll>
 ```
 
 | Component | Props | Slots |
 |---|---|---|
-| `<MessageScroll>` | `on_reach_top: Option<fn()>`, `jump_label: String`, `padding_x: i32 = 20`, `padding_y: i32 = 16` | default (the messages), `#header`, `#footer`, `#jump` |
+| `<MessageScroll>` | `on_reach_top: Option<fn()>`, `jump_label: String`, `inner_margin_x: i32 = 20`, `inner_margin_y: i32 = 16` | default (the messages), `#header`, `#footer`, `#jump` |
 | `<Message>` | `mine: bool = false`, `continued: bool = false` | default (the content), `#avatar`, `#aside`, `#footer` |
 | `<Bubble>` | `mine: bool = false` | default, `#reaction` |
-| `<MessageComposer>` | `model: &mut String`, `on_send: fn()`, `placeholder: String`, `send_label: String`, `disabled: bool = false` | `#actions` |
+| `<MessageComposer>` | `model: &mut String`, `on_send: fn()`, `hint_text: String`, `send_label: String`, `disabled: bool = false` | `#actions` |
 
 - `MessageScroll` puts its default slot in a `<virtual_list>`: write the messages with
   `e-for` directly in it, not inside another element, or every message is drawn.
@@ -146,7 +146,7 @@ import MessageComposer from "egcpkg_message_scroll/message_composer.ecml"
   the list is not at the bottom. Its `@click` handler runs in Rust: there, call
   `message_scroll::scroll_to_bottom(ctx, view.response("chat").unwrap().id)`.
   `message_scroll::at_bottom` takes the same id.
-- `#avatar` takes the built-in `<avatar :url="m.avatar" name="{{ m.sender }}" />`, or
+- `#avatar` takes the built-in `<avatar :image="m.avatar" name="{{ m.sender }}" />`, or
   anything else. Left out, or drawing nothing for a message, as under
   `<avatar e-if="!m.mine" ... />`, it keeps no avatar column.
 

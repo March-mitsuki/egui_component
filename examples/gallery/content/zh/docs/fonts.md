@@ -53,7 +53,7 @@ CJK 字体集合里的各个字体覆盖相同的字符，但按各地区的写�
 ```rust
 let style = TextStyle {
     font_family: "cjk".into(),
-    ..TextStyle::from_theme(ui, TextVariant::Body)
+    ..TextStyle::builder().build(ui)
 };
 ui.add(Text::new("你好").style(style));
 ```

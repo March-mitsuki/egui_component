@@ -8,7 +8,7 @@ use egui_component::{
 
 const TEMPLATE: &str = r#"
 <layout>
-    <text_edit id="draft" e-model="draft" placeholder="Your name" />
+    <text_edit id="draft" e-model="draft" hint_text="Your name" />
     <switch id="enabled" e-model="enabled" aria_label="Enabled" />
     <button id="submit" @click="submit">Submit</button>
 </layout>
@@ -52,7 +52,7 @@ struct Targets {
 
 fn draw_rust(ui: &mut Ui, state: &mut State) -> Targets {
     ui.with_layout(Layout::top_down(Align::Min), |ui| {
-        let draft = ui.add(TextEdit::singleline(&mut state.draft).placeholder("Your name"));
+        let draft = ui.add(TextEdit::singleline(&mut state.draft).hint_text("Your name"));
         let enabled = ui.add(Switch::new(&mut state.enabled).aria_label("Enabled"));
         let submit = ui.add(Button::new("Submit"));
         if submit.clicked() {

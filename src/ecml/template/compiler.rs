@@ -162,12 +162,13 @@ pub(super) fn bool_attrs(tag: &str) -> &'static [&'static str] {
         "text_edit" => &[
             "disabled",
             "read_only",
-            "is_invalid",
+            "invalid",
+            "password",
             "autofocus",
             "multiline",
         ],
         "switch" | "segmented_control" | "slider" => &["disabled"],
-        "select" => &["disabled", "is_invalid"],
+        "select" => &["disabled", "invalid"],
         "checkbox" => &[
             "disabled",
             "indeterminate",
@@ -183,7 +184,7 @@ pub(super) fn bool_attrs(tag: &str) -> &'static [&'static str] {
         "form" => &["submit_on_enter"],
         "virtual_list" => &["anchor"],
         "scroll_area" => &[
-            "with_frame",
+            "framed",
             "auto_shrink",
             "auto_shrink.x",
             "auto_shrink.y",

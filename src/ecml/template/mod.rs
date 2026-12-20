@@ -20,14 +20,6 @@ use egui::Color32;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-/// `<text_edit type>`: `password` hides the text behind a show/hide toggle.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(in crate::ecml) enum InputType {
-    #[default]
-    Text,
-    Password,
-}
-
 mod attrs;
 mod compiler;
 mod components;

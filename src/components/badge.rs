@@ -15,36 +15,45 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BadgeStyle {
     pub palette: BadgePalette,
-    pub height: f32,
-    pub padding_x: f32,
+    /// Height of the badge, or more when the content and `inner_margin` need it.
+    pub min_height: f32,
+    /// Space between the edge and the content; top and bottom count only when they
+    /// make the badge taller than `min_height`.
+    pub inner_margin: egui::Margin,
     pub text_size: f32,
     /// The text's weight; `Medium` by default.
     pub font_weight: FontWeight,
     pub icon_size: f32,
     /// Space between the icons, the spinner and the text.
-    pub gap: f32,
+    pub icon_spacing: f32,
     /// Fully rounded (255) by default.
     pub corner_radius: CornerRadius,
     /// Drawn only when [`Badge::sense`] makes the badge focusable.
     pub focus_ring: FocusRing,
 }
-impl BadgeStyle {
+style_builder! {
     /// The theme's badge. With `color: None` it uses the theme's foreground and grays,
     /// like a button without a color; a color scale's palette is like a button's of the
     /// same variant.
-    pub fn from_theme(ui: &Ui, variant: BadgeVariant, color: Option<Color>) -> Self {
-        crate::theme::with_current(ui, |theme| Self::of(theme, variant, color))
+    BadgeStyle => BadgeStyleBuilder {
+        /// Which variant; `BadgeVariant::Surface` unless set.
+        variant: BadgeVariant = BadgeVariant::Surface,
+        ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
+        color: Color,
     }
+    |theme, b| BadgeStyle::of(theme, b.variant, b.color)
+}
 
+impl BadgeStyle {
     pub(crate) fn of(theme: &Theme, variant: BadgeVariant, color: Option<Color>) -> Self {
         Self {
             palette: palette(theme, color, variant),
-            height: 20.0,
-            padding_x: 8.0,
+            min_height: 20.0,
+            inner_margin: egui::Margin::symmetric(8, 0),
             text_size: 12.0,
             font_weight: FontWeight::Medium,
             icon_size: 12.0,
-            gap: 4.0,
+            icon_spacing: 4.0,
             corner_radius: CornerRadius::same(255),
             focus_ring: theme.focus_ring,
         }
@@ -80,7 +89,7 @@ fn palette(theme: &Theme, color: Option<Color>, variant: BadgeVariant) -> BadgeP
 /// button when [`Badge::sense`] makes it clickable, and as busy while loading.
 ///
 /// ```ignore
-/// ui.add(Badge::new("v0.6.0").style(BadgeStyle::from_theme(ui, BadgeVariant::Outline, None)));
+/// ui.add(Badge::new("v0.6.0").style(BadgeStyle::builder().variant(BadgeVariant::Outline).build(ui)));
 /// ```
 #[must_use = "add it with `ui.add(..)`"]
 pub struct Badge<'a> {
@@ -107,7 +116,7 @@ impl<'a> Badge<'a> {
         }
     }
 
-    /// Defaults to [`BadgeStyle::from_theme`] with `Surface` and no color.
+    /// Defaults to `BadgeStyle::builder().build(ui)` with `Surface` and no color.
     pub fn style(mut self, style: BadgeStyle) -> Self {
         self.style = Some(style);
         self
@@ -152,7 +161,7 @@ impl Widget for Badge<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
-            .unwrap_or_else(|| BadgeStyle::from_theme(ui, BadgeVariant::Surface, None));
+            .unwrap_or_else(|| BadgeStyle::builder().build(ui));
         draw(ui, &self, &style)
     }
 }
@@ -174,7 +183,7 @@ fn draw(ui: &mut Ui, badge: &Badge<'_>, style: &BadgeStyle) -> Response {
             badge.icon_right.as_ref(),
         ),
         icon_size: style.icon_size,
-        gap: style.gap,
+        gap: style.icon_spacing,
     };
     let text_color = style.palette.text_color;
     let font_family = FONT_MANAGER.get_egui_font_family(
@@ -189,7 +198,13 @@ fn draw(ui: &mut Ui, badge: &Badge<'_>, style: &BadgeStyle) -> Response {
         text_color,
     );
     let content_width = row.width(has_text.then(|| galley.size().x));
-    let size = egui::vec2(content_width + style.padding_x * 2.0, style.height);
+    let content_height = galley.size().y.max(style.icon_size);
+    let size = egui::vec2(
+        content_width + style.inner_margin.sum().x,
+        style
+            .min_height
+            .max(content_height + style.inner_margin.sum().y),
+    );
     let (rect, response) = ui.allocate_exact_size(size, badge.sense);
 
     let role = if badge.sense.is_focusable() {
@@ -314,7 +329,7 @@ mod tests {
         let metrics = crate::theme::ButtonMetrics::of(&theme, crate::theme::ButtonSize::Md);
         assert_eq!(
             loading.rect.width(),
-            idle.rect.width() + metrics.icon_size + metrics.gap,
+            idle.rect.width() + metrics.icon_size + metrics.icon_spacing,
             "with no icon to replace, the spinner adds its own room"
         );
         assert!(spinner_x(&shapes).unwrap() < loading.rect.center().x);

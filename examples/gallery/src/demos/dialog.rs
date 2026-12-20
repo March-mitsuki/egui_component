@@ -4,18 +4,18 @@ use egui_component::{
     components::{
         button::{Button, ButtonStyle},
         dialog::Dialog,
-        text::{Text, TextStyle, TextVariant},
+        text::{Text, TextStyle},
     },
-    theme::{ButtonSize, ButtonVariant},
+    theme::ButtonVariant,
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview)];
 
 pub fn preview(ui: &mut egui::Ui) {
-    let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+    let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
     let muted = TextStyle {
         color: egui_component::theme::current(ui).colors.gray.l6,
-        ..TextStyle::from_theme(ui, TextVariant::Body)
+        ..TextStyle::builder().build(ui)
     };
     with_state(ui, false, |ui, open: &mut bool| {
         if ui.add(Button::new("Edit profile").style(outline)).clicked() {

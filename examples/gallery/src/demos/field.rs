@@ -1,13 +1,10 @@
 use super::{Draw, with_state};
 use eframe::egui;
-use egui_component::{
-    components::{
+use egui_component::components::{
         field::{Field, FieldDirection, FieldStyle},
         switch::Switch,
         text_edit::{TextEdit, TextEditStyle},
-    },
-    theme::{TextEditSize, TextEditVariant},
-};
+    };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview), ("horizontal", horizontal)];
 
@@ -15,15 +12,15 @@ pub fn preview(ui: &mut egui::Ui) {
     ui.set_width(320.0);
     let vertical = FieldStyle {
         direction: FieldDirection::Vertical,
-        ..FieldStyle::from_theme(ui)
+        ..FieldStyle::builder().build(ui)
     };
     with_state(ui, String::new(), |ui, email: &mut String| {
         Field::new("Email").style(vertical).show(ui, |ui| {
             let style = TextEditStyle {
                 width: Some(ui.available_width()),
-                ..TextEditStyle::from_theme(ui, TextEditVariant::Outline, None, TextEditSize::Md)
+                ..TextEditStyle::builder().build(ui)
             };
-            ui.add(TextEdit::singleline(email).style(style).placeholder("you@example.com"))
+            ui.add(TextEdit::singleline(email).style(style).hint_text("you@example.com"))
         });
     });
 }

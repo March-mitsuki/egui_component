@@ -238,8 +238,8 @@ static INPUT_PALETTE: LazyLock<Schema<InputPalette>> = LazyLock::new(|| {
         .color("hover_fill", |p| &mut p.hover_fill)
         .color("focus_fill", |p| &mut p.focus_fill)
         .color("text_color", |p| &mut p.text_color)
-        .color("placeholder_color", |p| &mut p.placeholder_color)
-        .nested("border_stroke", |p| &mut p.border_stroke, &STROKE)
+        .color("hint_text_color", |p| &mut p.hint_text_color)
+        .nested("stroke", |p| &mut p.stroke, &STROKE)
         .nested("hover_stroke", |p| &mut p.hover_stroke, &STROKE)
         .nested("focus_stroke", |p| &mut p.focus_stroke, &STROKE)
         .nested("invalid_stroke", |p| &mut p.invalid_stroke, &STROKE)
@@ -263,12 +263,12 @@ pub(super) static SCROLL_AREA: LazyLock<Schema<scroll_area::ScrollAreaStyle>> =
     });
 static BUTTON_METRICS: LazyLock<Schema<ButtonMetrics>> = LazyLock::new(|| {
     Schema::<ButtonMetrics>::new()
-        .length("height", |m| &mut m.height)
-        .length("padding_x", |m| &mut m.padding_x)
+        .length("min_height", |m| &mut m.min_height)
+        .nested("inner_margin", |m| &mut m.inner_margin, &MARGIN)
         .length("text_size", |m| &mut m.text_size)
         .length("icon_size", |m| &mut m.icon_size)
         .nested("corner_radius", |m| &mut m.corner_radius, &CORNER_RADIUS)
-        .length("gap", |m| &mut m.gap)
+        .length("icon_spacing", |m| &mut m.icon_spacing)
 });
 static BUTTON_STYLE: LazyLock<Schema<ButtonStyle>> = LazyLock::new(|| {
     Schema::<ButtonStyle>::new()
@@ -298,12 +298,12 @@ static BADGE_PALETTE: LazyLock<Schema<BadgePalette>> = LazyLock::new(|| {
 });
 pub(super) static BADGE: LazyLock<Schema<badge::BadgeStyle>> = LazyLock::new(|| {
     Schema::<badge::BadgeStyle>::new()
-        .length("height", |s| &mut s.height)
-        .length("padding_x", |s| &mut s.padding_x)
+        .length("min_height", |s| &mut s.min_height)
+        .nested("inner_margin", |s| &mut s.inner_margin, &MARGIN)
         .length("text_size", |s| &mut s.text_size)
         .font_weight("font_weight", |s| &mut s.font_weight)
         .length("icon_size", |s| &mut s.icon_size)
-        .length("gap", |s| &mut s.gap)
+        .length("icon_spacing", |s| &mut s.icon_spacing)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
         .nested("palette", |s| &mut s.palette, &BADGE_PALETTE)
 });
@@ -328,13 +328,13 @@ pub(super) static SEGMENTED_CONTROL: LazyLock<Schema<SegmentedControlStyle>> =
                 |s| &mut s.track_corner_radius,
                 &CORNER_RADIUS,
             )
-            .length("track_padding", |s| &mut s.track_padding)
-            .length("gap", |s| &mut s.gap)
+            .nested("track_inner_margin", |s| &mut s.track_inner_margin, &MARGIN)
+            .length("item_spacing", |s| &mut s.item_spacing)
     });
 pub(super) static TEXT_EDIT: LazyLock<Schema<text_edit::TextEditStyle>> = LazyLock::new(|| {
     Schema::<text_edit::TextEditStyle>::new()
-        .length("padding_x", |s| &mut s.padding_x)
-        .length("height", |s| &mut s.height)
+        .nested("inner_margin", |s| &mut s.inner_margin, &MARGIN)
+        .length("min_height", |s| &mut s.min_height)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
         .length("text_size", |s| &mut s.text_size)
         .nested("palette", |s| &mut s.palette, &INPUT_PALETTE)
@@ -346,12 +346,12 @@ pub(super) static TEXT_EDIT: LazyLock<Schema<text_edit::TextEditStyle>> = LazyLo
 });
 pub(super) static SELECT: LazyLock<Schema<select::SelectStyle>> = LazyLock::new(|| {
     Schema::<select::SelectStyle>::new()
-        .length("height", |s| &mut s.height)
-        .length("padding_x", |s| &mut s.padding_x)
+        .length("min_height", |s| &mut s.min_height)
+        .nested("inner_margin", |s| &mut s.inner_margin, &MARGIN)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
         .length("text_size", |s| &mut s.text_size)
         .length("icon_size", |s| &mut s.icon_size)
-        .length("gap", |s| &mut s.gap)
+        .length("icon_spacing", |s| &mut s.icon_spacing)
         .nested("palette", |s| &mut s.palette, &INPUT_PALETTE)
         .length("arrow_icon_size", |s| &mut s.arrow_icon_size)
         .color("arrow_icon_color", |s| &mut s.arrow_icon_color)
@@ -372,8 +372,8 @@ pub(super) static AVATAR: LazyLock<Schema<avatar::AvatarStyle>> = LazyLock::new(
 pub(super) static NAVIGATION: LazyLock<Schema<navigation::NavigationItemStyle>> =
     LazyLock::new(|| {
         Schema::<navigation::NavigationItemStyle>::new()
-            .length("height", |s| &mut s.height)
-            .length("padding_x", |s| &mut s.padding_x)
+            .length("min_height", |s| &mut s.min_height)
+            .nested("inner_margin", |s| &mut s.inner_margin, &MARGIN)
             .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
             .color("selected_fill", |s| &mut s.selected_fill)
             .color("hover_fill", |s| &mut s.hover_fill)
@@ -405,12 +405,12 @@ pub(super) static SWITCH: LazyLock<Schema<switch::SwitchStyle>> = LazyLock::new(
 });
 pub(super) static CHECKBOX: LazyLock<Schema<checkbox::CheckboxStyle>> = LazyLock::new(|| {
     Schema::<checkbox::CheckboxStyle>::new()
-        .length("box_size", |s| &mut s.box_size)
+        .length("icon_width", |s| &mut s.icon_width)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
         .color("checked_fill", |s| &mut s.checked_fill)
-        .color("border_color", |s| &mut s.border_color)
+        .nested("stroke", |s| &mut s.stroke, &STROKE)
         .color("check_color", |s| &mut s.check_color)
-        .length("gap", |s| &mut s.gap)
+        .length("icon_spacing", |s| &mut s.icon_spacing)
 });
 
 /// The schema of a built-in tag, if its component exposes `Style` fields.

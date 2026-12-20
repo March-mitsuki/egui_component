@@ -12,13 +12,13 @@ pub fn preview(ui: &mut egui::Ui) {
     with_state(ui, None, |ui, picked: &mut Option<usize>| {
         let style = SelectStyle {
             width: Some(200.0),
-            ..SelectStyle::from_theme(ui, None, SelectSize::Md)
+            ..SelectStyle::builder().build(ui)
         };
         let text = picked.map_or("", |i| fruits[i]);
         // Clicking an item closes the popup.
         Select::new("fruit", text)
             .style(style)
-            .placeholder("Select a fruit")
+            .hint_text("Select a fruit")
             .show(ui, |ui| {
                 for (index, fruit) in fruits.into_iter().enumerate() {
                     if ui.add(SelectItem::new(fruit, *picked == Some(index))).clicked() {
@@ -41,7 +41,7 @@ pub fn sizes(ui: &mut egui::Ui) {
         ] {
             let style = SelectStyle {
                 width: Some(128.0),
-                ..SelectStyle::from_theme(ui, None, size)
+                ..SelectStyle::builder().size(size).build(ui)
             };
             Select::new(label, label).style(style).show(ui, |_| {});
         }

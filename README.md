@@ -159,7 +159,7 @@ fn my_page(ui: &mut egui::Ui) {
             ("Outline", ButtonVariant::Outline),
             ("Ghost", ButtonVariant::Ghost),
         ] {
-            let style = ButtonStyle::from_theme(ui, variant, None, ButtonSize::Md);
+            let style = ButtonStyle::builder().variant(variant).build(ui);
             ui.add(Button::new(text).style(style));
         }
     });

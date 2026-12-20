@@ -5,13 +5,13 @@ description: コンポーネントのスタイルをテーマから作り、高�
 
 ## テーマから作る
 
-どのコンポーネントにも `ButtonStyle` のようなスタイルの構造体があり、`from_theme` でテーマから作ります。スタイルを設定しなければコンポーネントは既定の見た目になります。たとえばボタンはソリッドの中サイズです。`from_theme` はバリアント、サイズ、省略できるカラースケールなど見た目を決める引数を取り、テーマとカラーモードは `ui` から読みます：
+どのコンポーネントにも `ButtonStyle` のようなスタイルの構造体があり、その builder でテーマから作ります。スタイルを設定しなければコンポーネントは既定の見た目になります。たとえばボタンはソリッドの中サイズです。`ButtonStyle::builder()` は `.variant(..)`、`.size(..)`、`.color(..)` など見た目を決める選択肢を取り、どれにも既定値があります。`.build(ui)` がテーマとカラーモードを `ui` から読みます：
 
 ```rust
 use egui_component::components::button::{Button, ButtonStyle};
 use egui_component::theme::{ButtonSize, ButtonVariant};
 
-let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+let ghost = ButtonStyle::builder().variant(ButtonVariant::Ghost).size(ButtonSize::Sm).build(ui);
 ui.add(Button::new("Cancel").style(ghost));
 ```
 
@@ -26,8 +26,8 @@ ui.add(Button::new("Cancel").style(ghost));
 ボタンの色は `palette` に、サイズは `metrics` に入っているので、どちらかを丸ごと差し替えることもできます：
 
 ```rust
-let mut style = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
-style.metrics.height = 40.0;
+let mut style = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
+style.metrics.min_height = 40.0;
 style.font_weight = FontWeight::SemiBold;
 ```
 
@@ -39,7 +39,7 @@ style.font_weight = FontWeight::SemiBold;
 fn toolbar_button(ui: &egui::Ui) -> ButtonStyle {
     ButtonStyle {
         font_weight: FontWeight::Regular,
-        ..ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm)
+        ..ButtonStyle::builder().variant(ButtonVariant::Ghost).size(ButtonSize::Sm).build(ui)
     }
 }
 ```

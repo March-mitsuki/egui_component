@@ -112,7 +112,7 @@ markdown::Markdown::new("doc", &doc).show(ui);
   working while the application routes the rest, such as relative links to its other pages. `markdown::scroll_to_heading(ctx, response.id, slug)` scrolls
   the same way from Rust, for an outline; the document must be in a scroll area.
 - Text is selectable, like `text`'s default.
-- `MarkdownStyle::from_theme(ui)` builds every size and color from the theme set in
+- `MarkdownStyle::builder().build(ui)` builds every size and color from the theme set in
   the context; fields are public like other components' styles. `Markdown::style`
   takes it whole, and `Markdown::options` takes the plain `Options` struct.
 

@@ -10,7 +10,7 @@ pub enum Side {
     Right,
 }
 
-/// How a [`Drawer`] looks. Start from [`DrawerStyle::from_theme`].
+/// How a [`Drawer`] looks. Start from [`DrawerStyle::builder`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct DrawerStyle {
     pub frame: egui::Frame,
@@ -21,12 +21,14 @@ pub struct DrawerStyle {
     pub header: ModalHeaderStyle,
 }
 
-impl DrawerStyle {
+style_builder! {
     /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    DrawerStyle => DrawerStyleBuilder {
     }
+    |theme, b| DrawerStyle::of(theme)
+}
 
+impl DrawerStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             frame: egui::Frame::new()

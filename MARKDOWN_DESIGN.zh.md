@@ -64,7 +64,7 @@ markdown::Markdown::new("doc", &doc).show(ui);
 
 - 链接：被点击的链接目标写入 `Response::clicked_link`。另有两个默认开启的开关：`Options::open_anchors` 让 `#slug` 链接滚动到对应标题，`Options::open_urls`（`Option<link::Target>`）让其他链接在当前或新标签页打开，与 `link` 组件的 `Link::open` 相同。只把 `open_urls` 设为 `None` 时页内跳转照常工作，其余链接（比如指向应用其他页面的相对链接）由应用自己处理。`markdown::scroll_to_heading(ctx, response.id, slug)` 可以从 Rust 以同样方式滚动（用于目录）；文档需要放在滚动区域里。
 - 文字可选中，与 `text` 的默认行为一致。
-- `MarkdownStyle::from_theme(ui)` 从 context 里的主题生成所有尺寸和颜色；字段与其他组件的样式一样是公开的。`Markdown::style` 整体接收它，`Markdown::options` 接收普通的 `Options` 结构体。
+- `MarkdownStyle::builder().build(ui)` 从 context 里的主题生成所有尺寸和颜色；字段与其他组件的样式一样是公开的。`Markdown::style` 整体接收它，`Markdown::options` 接收普通的 `Options` 结构体。
 
 ### 组件映射
 

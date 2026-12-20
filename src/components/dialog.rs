@@ -4,7 +4,7 @@ use egui::{Context, Ui};
 use super::modal::{ModalHeaderStyle, ModalResponse, Parts, Slot, modal_methods};
 use crate::theme::Theme;
 
-/// How a [`Dialog`] looks. Start from [`DialogStyle::from_theme`].
+/// How a [`Dialog`] looks. Start from [`DialogStyle::builder`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct DialogStyle {
     pub frame: egui::Frame,
@@ -13,12 +13,14 @@ pub struct DialogStyle {
     pub header: ModalHeaderStyle,
 }
 
-impl DialogStyle {
+style_builder! {
     /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    DialogStyle => DialogStyleBuilder {
     }
+    |theme, b| DialogStyle::of(theme)
+}
 
+impl DialogStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         // A card with a soft shadow over a light scrim, like shadcn/ui's dialog.
         let card_frame = super::utils::card_frame(theme, crate::theme::CardSize::Md);

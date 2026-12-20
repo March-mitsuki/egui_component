@@ -13,13 +13,15 @@ pub struct FieldStyle {
     /// Drawn around the label and the control; `Frame::NONE` by default.
     pub frame: Frame,
 }
-impl FieldStyle {
+style_builder! {
     /// The theme's field: a 120 px label column beside the control, with the label in
     /// medium weight like shadcn/ui's.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    FieldStyle => FieldStyleBuilder {
     }
+    |theme, b| FieldStyle::of(theme)
+}
 
+impl FieldStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             direction: FieldDirection::Horizontal,
@@ -60,7 +62,7 @@ impl Field {
         }
     }
 
-    /// Defaults to [`FieldStyle::from_theme`].
+    /// Defaults to `FieldStyle::builder().build(ui)`.
     pub fn style(mut self, style: FieldStyle) -> Self {
         self.style = Some(style);
         self
@@ -73,7 +75,9 @@ impl Field {
         ui: &mut Ui,
         add_control: impl FnOnce(&mut Ui) -> Response,
     ) -> InnerResponse<Response> {
-        let style = self.style.unwrap_or_else(|| FieldStyle::from_theme(ui));
+        let style = self
+            .style
+            .unwrap_or_else(|| FieldStyle::builder().build(ui));
         let frame = style.frame;
         let inner = frame.show(ui, |ui| draw(ui, &self.label, add_control, style));
         InnerResponse::new(

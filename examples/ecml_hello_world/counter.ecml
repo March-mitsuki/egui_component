@@ -15,7 +15,7 @@
                     </layout>
                 </layout>
                 <text size="sm" color="$theme.colors.fg.subtle">Edit and save counter.ecml while the app runs.</text>
-                <text_edit id="name" e-model="name" placeholder="Your name" />
+                <text_edit id="name" e-model="name" hint_text="Your name" />
                 <text>Hello, {{ name }}</text>
                 <separator />
                 <text size="sm" color="$theme.colors.fg.subtle">Count</text>

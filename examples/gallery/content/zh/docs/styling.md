@@ -5,13 +5,13 @@ description: 从主题生成组件的样式，再改其中任何字段，从高�
 
 ## 来自主题
 
-每个组件都有一个样式结构体，比如 `ButtonStyle`，用 `from_theme` 从主题生成。不设置样式时组件用默认的外观，比如按钮是实色、中号。`from_theme` 接收决定外观的参数，比如变体、尺寸和可选的色阶，并从 `ui` 读取主题和颜色模式：
+每个组件都有一个样式结构体，比如 `ButtonStyle`，用它的 builder 从主题生成。不设置样式时组件用默认的外观，比如按钮是实色、中号。`ButtonStyle::builder()` 接收决定外观的选项，比如 `.variant(..)`、`.size(..)` 和 `.color(..)`，每项都有默认值，`.build(ui)` 从 `ui` 读取主题和颜色模式：
 
 ```rust
 use egui_component::components::button::{Button, ButtonStyle};
 use egui_component::theme::{ButtonSize, ButtonVariant};
 
-let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+let ghost = ButtonStyle::builder().variant(ButtonVariant::Ghost).size(ButtonSize::Sm).build(ui);
 ui.add(Button::new("Cancel").style(ghost));
 ```
 
@@ -26,8 +26,8 @@ ui.add(Button::new("Cancel").style(ghost));
 按钮的颜色在 `palette` 里，尺寸在 `metrics` 里，所以也可以整个替换其中一个：
 
 ```rust
-let mut style = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
-style.metrics.height = 40.0;
+let mut style = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
+style.metrics.min_height = 40.0;
 style.font_weight = FontWeight::SemiBold;
 ```
 
@@ -39,7 +39,7 @@ style.font_weight = FontWeight::SemiBold;
 fn toolbar_button(ui: &egui::Ui) -> ButtonStyle {
     ButtonStyle {
         font_weight: FontWeight::Regular,
-        ..ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm)
+        ..ButtonStyle::builder().variant(ButtonVariant::Ghost).size(ButtonSize::Sm).build(ui)
     }
 }
 ```

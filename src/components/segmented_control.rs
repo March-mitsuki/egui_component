@@ -17,9 +17,9 @@
 use crate::{
     animation::Spring,
     components::button::{Button, ButtonStyle},
-    theme::{self, ButtonPalette, ButtonSize, ButtonVariant, Color, Theme},
+    theme::{ButtonPalette, ButtonSize, ButtonVariant, Color, Theme},
 };
-use egui::{Color32, CornerRadius, Response, Sense, Stroke, StrokeKind, Ui, Widget};
+use egui::{Color32, CornerRadius, Margin, Response, Sense, Stroke, StrokeKind, Ui, Widget};
 
 /// How a segmented control looks: a button look for the selected choice and one for
 /// the others, on a track.
@@ -34,29 +34,33 @@ pub struct SegmentedControlStyle {
     pub track_stroke: Stroke,
     pub track_corner_radius: CornerRadius,
     /// Space between the track's edge and the choices.
-    pub track_padding: f32,
+    pub track_inner_margin: Margin,
     /// Space between two choices.
-    pub gap: f32,
+    pub item_spacing: f32,
     /// How the indicator slides to a new choice; `None` moves it at once. It stays on
     /// the track when the spring overshoots.
     pub animation: Option<Spring>,
 }
-impl SegmentedControlStyle {
+style_builder! {
     /// Choices on a muted track, the selected one on a sliding pill in `color` (the
     /// primary color for `None`), from the theme set with
     /// [`set_theme`](crate::set_theme).
-    pub fn from_theme(ui: &Ui, color: Option<Color>) -> Self {
-        theme::with_current(ui, |theme| Self::of(theme, color))
+    SegmentedControlStyle => SegmentedControlStyleBuilder {
+        ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
+        color: Color,
     }
+    |theme, b| SegmentedControlStyle::of(theme, b.color)
+}
 
-    /// [`from_theme`](Self::from_theme) for an explicit `theme`.
+impl SegmentedControlStyle {
+    /// [`SegmentedControlStyle::builder`] for an explicit `theme`.
     pub(crate) fn of(theme: &Theme, color: Option<Color>) -> Self {
         let color = color.unwrap_or(theme.colors.primary);
         let padding = 3.0;
         let height = (theme.button.md.size - padding * 2.0).max(theme.button.xs.size);
         let item = |variant, color| {
             let mut style = ButtonStyle::of(theme, variant, color, ButtonSize::Sm);
-            style.metrics.height = height;
+            style.metrics.min_height = height;
             style.metrics.text_size = theme.button.md.text_size;
             style.metrics.icon_size = theme.button.md.icon_size;
             style.metrics.corner_radius = CornerRadius::same(theme.corner_radius.md as u8);
@@ -72,8 +76,8 @@ impl SegmentedControlStyle {
             track_fill: theme.colors.gray.l0,
             track_stroke: Stroke::NONE,
             track_corner_radius: CornerRadius::same(theme.corner_radius.lg as u8),
-            track_padding: padding,
-            gap: 2.0,
+            track_inner_margin: Margin::same(padding.round() as i8),
+            item_spacing: 2.0,
             animation: Some(Spring::SNAPPY),
         }
     }
@@ -152,7 +156,7 @@ impl<'a, T: Copy + PartialEq> SegmentedControl<'a, T> {
         }
     }
 
-    /// How it looks; [`SegmentedControlStyle::from_theme`] in the primary color by
+    /// How it looks; [`SegmentedControlStyle::builder`] in the primary color by
     /// default.
     #[inline]
     pub fn style(mut self, style: SegmentedControlStyle) -> Self {
@@ -164,7 +168,7 @@ impl<T: Copy + PartialEq> Widget for SegmentedControl<'_, T> {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
-            .unwrap_or_else(|| SegmentedControlStyle::from_theme(ui, None));
+            .unwrap_or_else(|| SegmentedControlStyle::builder().build(ui));
         group(ui, self.value, &self.choices, &style)
     }
 }
@@ -183,7 +187,7 @@ fn group<T: Copy + PartialEq>(
     let group = ui
         .scope(|ui| {
             let body = |ui: &mut egui::Ui| {
-                ui.spacing_mut().item_spacing.x = style.gap;
+                ui.spacing_mut().item_spacing.x = style.item_spacing;
                 // Painted once the selected choice's place is known, under the choices.
                 let indicator = ui.painter().add(egui::Shape::Noop);
                 let mut selected_rect = None;
@@ -230,7 +234,7 @@ fn group<T: Copy + PartialEq>(
                     }
                     // An icon-only choice is a square that shows the icon alone.
                     if choice.icon_only {
-                        button = button.width(look.metrics.height);
+                        button = button.width(look.metrics.min_height);
                     }
                     let response = ui.add(button);
                     let end = ui
@@ -401,7 +405,7 @@ fn group<T: Copy + PartialEq>(
                 .fill(style.track_fill)
                 .stroke(style.track_stroke)
                 .corner_radius(style.track_corner_radius)
-                .inner_margin(egui::Margin::same(style.track_padding.round() as i8));
+                .inner_margin(style.track_inner_margin);
             let body = |ui: &mut egui::Ui| {
                 let fill = if ui.is_enabled() {
                     style.track_fill
@@ -899,10 +903,10 @@ mod tests {
             output.textures_delta.clear();
             shapes = output.shapes;
         }
-        let side = style.selected.metrics.height;
-        let padding = style.track_padding;
+        let side = style.selected.metrics.min_height;
+        let padding = f32::from(style.track_inner_margin.left);
         assert!(
-            (rect.width() - (2.0 * side + style.gap + 2.0 * padding)).abs() < 0.5,
+            (rect.width() - (2.0 * side + style.item_spacing + 2.0 * padding)).abs() < 0.5,
             "{rect:?}"
         );
         let tinted: Vec<_> = shapes

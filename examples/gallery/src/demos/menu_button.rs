@@ -15,10 +15,10 @@ use egui_component::{
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview), ("icon", icon)];
 
 pub fn preview(ui: &mut egui::Ui) {
-    let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+    let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
     let item = ButtonStyle {
         font_weight: FontWeight::Regular,
-        ..ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm)
+        ..ButtonStyle::builder().variant(ButtonVariant::Ghost).size(ButtonSize::Sm).build(ui)
     };
     let actions = ui.add(Button::new("Actions").style(outline).icon_right(lucide::CHEVRON_DOWN));
     MenuButton::new(&actions).show(|ui| {
@@ -37,8 +37,8 @@ pub fn preview(ui: &mut egui::Ui) {
 }
 
 pub fn icon(ui: &mut egui::Ui) {
-    let outline = IconButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
-    let item = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+    let outline = IconButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
+    let item = ButtonStyle::builder().variant(ButtonVariant::Ghost).size(ButtonSize::Sm).build(ui);
     let more = ui.add(IconButton::new(lucide::ELLIPSIS, "More options").style(outline));
     MenuButton::new(&more).show(|ui| {
         ui.set_width(160.0);

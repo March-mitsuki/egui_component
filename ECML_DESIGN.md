@@ -84,8 +84,8 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
   public Row/Column components solely to support markup, or accept `row`/`column`
   as aliases.
 - An adapter maps styling attributes (`size`, `variant`, `color`, ...) to the
-  component's `XStyle`, built with `XStyle::from_theme`, and every other attribute
-  (`placeholder`, `aria_label`, `loading`) to its builder methods; `disabled` adds
+  component's `XStyle`, built with `XStyle::builder()`, and every other attribute
+  (`hint_text`, `aria_label`, `loading`) to its builder methods; `disabled` adds
   it with `ui.add_enabled`. This follows the component API conventions
   in [CONTRIBUTING.md](CONTRIBUTING.md#component-api-conventions).
 - Preserve egui field names and snake_case. Structured properties use dotted
@@ -94,7 +94,7 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
   as `palette.hover_fill` or `popup_frame.stroke.width` (see Style fields). A nested
   `TextStyle` is the exception: `label_style.size` and `:label_style.color` on
   field and checkbox take `<text>`'s attributes, with the same values. Written
-  fields apply over the style `from_theme` built for the tag; the others keep it.
+  fields apply over the style the component's builder built for the tag; the others keep it.
 - The parser retains the complete attribute name. The schema explicitly defines
   each supported path, value type, default, and mapping. Dotted UI properties do
   not imply nested application-state binding or automatic Rust reflection.
@@ -135,7 +135,7 @@ text interpolation errors currently point to the containing element.
 
 ```html
 <button disabled>Save</button>
-<scroll_area with_frame max_height="240.0">...</scroll_area>
+<scroll_area framed max_height="240.0">...</scroll_area>
 ```
 
 - As in HTML and Vue, a bool attribute written by name alone means
@@ -709,7 +709,7 @@ define Props {
     placeholder: Option<String>,
 }
 <field :label="label" validate="rule">
-    <text_edit e-model="value" :placeholder="placeholder" />
+    <text_edit e-model="value" :hint_text="placeholder" />
 </field>
 ```
 - Scope: a frame (the root file, or one instance) sees its own props, then the
@@ -957,9 +957,9 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     spinner goes, in place of the icon on that side);
   - badge `variant` (`solid`, `surface`, `outline`, default `solid`), `color`,
     `loading`, `spinner_side`, as on button; a badge has one size;
-  - text_edit `size`, `variant`, `color`, `disabled`, `read_only`, `is_invalid`,
-    `input_type` (`text`, `password`), and on a multiline one `rows`, `max_rows`;
-  - select `size`, `color`, `disabled`, `is_invalid`; slider `disabled`;
+  - text_edit `size`, `variant`, `color`, `disabled`, `read_only`, `invalid`,
+    `password`, and on a multiline one `desired_rows`, `max_rows`;
+  - select `size`, `color`, `disabled`, `invalid`; slider `disabled`;
   - icon_button `size`, `variant`, `color`;
   - switch `size`, `color`, `disabled`; checkbox `size`, `color`, `disabled`,
     `indeterminate`, and `label_style.` with text's `size`, `font_weight`, `color`,
@@ -981,14 +981,14 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     text_edit `width`; separator `ratio`; progress `value`, `width`, `height`;
     icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider
     `min`, `max`, `step`, `width`;
-  - the text attributes `placeholder`, `aria_label`, tooltip's `text`,
-    `password_toggle_aria_label`, field's `label`, avatar's `name` and `url`, link's `href`,
+  - the text attributes `hint_text`, `aria_label`, tooltip's `text`,
+    `password_toggle_aria_label`, field's `label`, avatar's `name` and `image`, link's `href`,
     and text's `font_family`
     (also `label_style.font_family`);
   - every style field attribute (see Style fields).
 
   `color` on button, badge, icon_button, text_edit, switch and checkbox is a color scale, passed to
-  the component's `XStyle::from_theme` as `Some(scale)`. A `label_style.size` of `heading` sets the
+  the component's `XStyle::builder()` as `Some(scale)`. A `label_style.size` of `heading` sets the
   heading preset's size and weight, as on text. Text lines are 1 point wide in the text
   color, mapping to `TextStyle::underline`/`strikethrough`. `main_dir`,
   `main_align` and `cross_align` stay constant. In a text attribute a static value is text as
@@ -1012,7 +1012,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
 ## Style fields
 
 ```html
-<button metrics.height="40.0" metrics.corner_radius="20" palette.fill="$theme.colors.red.l6"
+<button metrics.min_height="40.0" metrics.corner_radius="20" palette.fill="$theme.colors.red.l6"
         :palette.text_color="busy ? $theme.colors.gray.l6 : $theme.colors.red.foreground">Delete</button>
 <select e-model="project" popup_frame.fill="$theme.colors.bg.accent" palette.focus_stroke.width="2.0">...</select>
 <card frame.inner_margin="24" frame.inner_margin.top="8">...</card>
@@ -1020,7 +1020,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
 
 - Each built-in tag whose component has a style struct takes that struct's fields
   as attributes named by their Rust field path, joined with dots. The component's
-  `from_theme` (with `size`, `variant`, `color`, `with_frame`) builds the style first, then
+  the style's builder (with `size`, `variant`, `color`, `framed`) builds the style first, then
   the tag's other attributes, then the written fields replace theirs; unwritten
   fields keep the theme's. Every field also takes `:` with an expression.
 - egui value types expand the same way everywhere: a `Stroke` is `.width` and
@@ -1042,28 +1042,28 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
   - frame: all of `Frame`, over `Frame::new()`; card, field, dialog and drawer:
     `frame.*`; scroll_area: `outer_frame.*` and `inner_frame.*` (the content
     margin is `inner_frame.inner_margin`);
-  - button: `metrics.*` (`ButtonMetrics`: `height`, `padding_x`, `text_size`,
-    `icon_size`, `corner_radius`, `gap`), `palette.*` (`ButtonPalette`: `fill`,
+  - button: `metrics.*` (`ButtonMetrics`: `min_height`, `inner_margin`, `text_size`,
+    `icon_size`, `corner_radius`, `icon_spacing`), `palette.*` (`ButtonPalette`: `fill`,
     `hover_fill`, `active_fill`, `text_color`, `stroke`), `font_weight` and
-    `content_align`; badge: `height`, `padding_x`, `text_size`,
-    `icon_size`, `gap`, `corner_radius` and `palette.*` (`fill`, `text_color`,
+    `content_align`; badge: `min_height`, `inner_margin`, `text_size`,
+    `icon_size`, `icon_spacing`, `corner_radius` and `palette.*` (`fill`, `text_color`,
     `stroke`); icon_button: `width`, `height`, `icon_size`,
     `corner_radius`, `palette.*`; segmented_control: `selected.*` and
     `unselected.*`, each a button's, `track_fill`, `track_stroke`,
-    `track_corner_radius`, `track_padding` and `gap`, where a button's is
+    `track_corner_radius`, `track_inner_margin` and `item_spacing`, where a button's is
     `metrics.*`, `palette.*` and `font_weight`;
-  - text_edit: `padding_x`, `height`, `corner_radius`, `text_size`, `palette.*`
+  - text_edit: `inner_margin`, `min_height`, `corner_radius`, `text_size`, `palette.*`
     (`InputPalette`: `fill`, `hover_fill`, `focus_fill`, `text_color`,
-    `placeholder_color`, `border_stroke`, `hover_stroke`, `focus_stroke`,
+    `hint_text_color`, `stroke`, `hover_stroke`, `focus_stroke`,
     `invalid_stroke`) and `password_toggle_style.*`, an icon_button's; select:
-    `height`, `padding_x`, `corner_radius`, `text_size`, `icon_size`, `gap`,
+    `min_height`, `inner_margin`, `corner_radius`, `text_size`, `icon_size`, `icon_spacing`,
     `palette.*` (an `InputPalette`, where focus is the open popup),
     `arrow_icon_size`, `arrow_icon_color`, `popup_gap`, `popup_frame.*`,
     `item_hover_fill` and `item_corner_radius`;
   - avatar: `fill`, `text_color`; progress: `track_fill`, `fill`; slider: `height`, `track_height`,
     `thumb_radius`, `track_fill`, `fill`, `thumb_fill`, `thumb_stroke`; switch: `height`,
-    `width`, `on_fill`, `off_fill`, `knob_color`; checkbox: `box_size`,
-    `corner_radius`, `checked_fill`, `border_color`, `check_color`, `gap`.
+    `width`, `on_fill`, `off_fill`, `knob_color`; checkbox: `icon_width`,
+    `corner_radius`, `checked_fill`, `stroke`, `check_color`, `icon_spacing`.
 - Style fields are not a style sheet: they style one element. Reuse them through
   a component (see Dynamic styling), and set app-wide defaults in the `Theme`.
 
@@ -1075,7 +1075,7 @@ Rust code would:
 | Type | Attributes |
 | --- | --- |
 | `i8` (`egui::Margin`) | every margin among the Style fields and its sides, such as frame `inner_margin` or card `frame.outer_margin.top` |
-| `u8` | every `corner_radius` among the Style fields and its corners (`egui::CornerRadius`); multiline text_edit `rows`, `max_rows` |
+| `u8` | every `corner_radius` among the Style fields and its corners (`egui::CornerRadius`); multiline text_edit `desired_rows`, `max_rows` |
 | `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider `min`, `max`, `step`, `width`; field `label_width`; dialog `width`, `height`; drawer `width`, `animation_duration`; every length among the Style fields, such as `height`, `gap` or a `stroke.width` |
 
 - Literals are Rust decimal literals: `4`, `-4`, `1_000`, `8.0`, `8.`, `1.5e2`.
@@ -1145,7 +1145,7 @@ Rust code would:
 ## Multiline text_edit
 
 ```html
-<text_edit e-model="note" multiline rows="3" max_rows="8" placeholder="Notes" @blur="save" />
+<text_edit e-model="note" multiline desired_rows="3" max_rows="8" hint_text="Notes" @blur="save" />
 <text_edit e-model="log" multiline :max_rows="none" read_only />
 ```
 
@@ -1153,16 +1153,16 @@ Rust code would:
   `TextEdit::singleline`. It is an attribute rather than a separate tag because
   Rust draws both with one `TextEdit` and one `TextEditStyle`, as egui does. It takes only a constant (the shorthand or `"true"`),
   since it decides which other attributes are valid.
-- `rows` maps to `TextEdit::rows`, the rows shown at least; it defaults to 4,
+- `desired_rows` maps to `TextEdit::desired_rows`, the rows shown at least; it defaults to 4,
   egui's `desired_rows` default, and must be at least 1. `max_rows` maps to
   `TextEditStyle::max_rows`: left out it keeps the style's default (5), and `none` lets
   the field grow with its text without a limit. Past the limit the text scrolls
   inside the frame. Both are `u8`, since ECML has no `usize`; when both are
-  constants, `max_rows` below `rows` is a load error (Rust silently uses the
+  constants, `max_rows` below `desired_rows` is a load error (Rust silently uses the
   larger one).
-- `input_type`, `password_toggle_aria_label` and `@submit` are rejected on a
+- `password`, `password_toggle_aria_label` and `@submit` are rejected on a
   multiline text_edit (passwords are single-line in Rust; Enter starts a new
-  line), and `rows` and `max_rows` on a single-line one. Every other attribute,
+  line), and `desired_rows` and `max_rows` on a single-line one. Every other attribute,
   including `autofocus` and the other events, works in both modes.
 
 ## Pointer state and visibility
@@ -1295,20 +1295,20 @@ View::<State>::builder()
   argument of `IconButton::new`, which is why it is required there: the name screen readers announce, replacing the visible
   text, like HTML `aria-label`. It is never drawn. Use it when the visible text
   alone is unclear (many rows' "Delete") or missing (a checkbox without content, a
-  switch, an input without a visible label). A text_edit's `placeholder` is not a
+  switch, an input without a visible label). A text_edit's `hint_text` is not a
   name: it is exposed as the placeholder and disappears once there is text. A
   select's name is read with its selected text, which stays its value.
-- Like `placeholder` it interpolates, and `:aria_label` picks between texts with a
+- Like `hint_text` it interpolates, and `:aria_label` picks between texts with a
   condition (see Dynamic styling).
 - An icon without `aria_label` is decorative and skipped by screen readers; with
   one it is read as an image. A progress bar's name is read with its percentage.
 - An avatar names itself with its required `name`, which maps to the `name`
   argument of `Avatar::new`: read as an image, or as a button when `@click`
-  handles it. Its first letter is drawn until the optional `url`, any image URI
+  handles it. Its first letter is drawn until the optional `image`, any image URI
   egui's loaders take, loads, or in place of an image that does not:
 
   ```html
-  <avatar :url="m.avatar" name="{{ m.sender }}" size="sm" @click="m.open_profile" />
+  <avatar :image="m.avatar" name="{{ m.sender }}" size="sm" @click="m.open_profile" />
   ```
 - A badge is read as its text, or as `aria_label`, which is required when it shows
   only an icon, as on a button. It is text unless `@click` handles it; then, as an
@@ -1342,7 +1342,7 @@ View::<State>::builder()
 
 - `<tooltip>` wraps exactly one element and draws it in its place. It then calls
   `Tooltip::new` with that element's response and shows `text` in it, drawn with
-  the theme's default text style and `TooltipStyle::from_theme`. It shows while the element
+  the theme's default text style and `TooltipStyle::builder()`. It shows while the element
   is hovered or has keyboard focus, and Escape hides it, as the Rust component
   does. The element keeps its id, events and accessible name.
 - It is a wrapper rather than an attribute so that any element can have a
@@ -1368,7 +1368,7 @@ View::<State>::builder()
 
 - `<badge>` maps to `Badge`. Its text content, with interpolation, is the
   text; `variant` (`solid`, the default, `surface` or `outline`) and `color`, a color
-  scale, build `BadgeStyle::from_theme`, as on a button. `:icon_left` and `:icon_right`
+  scale, build `BadgeStyle::builder()`, as on a button. `:icon_left` and `:icon_right`
   take icons as on a button, and a badge with only an icon needs `aria_label`.
 - `loading` and `spinner_side` (`start`, the default, or `end`) map to the
   `Badge` methods of the same names. Badges come in one size, so there is no `size`; the style fields
@@ -1402,7 +1402,7 @@ View::<State>::builder()
   not a form option, and is valid only in a navigation.
 - Section headings are not items: write a `<text>` heading and one `<navigation>`
   per section, all on the same model.
-- Style fields are `height`, `padding_x`, `corner_radius`, `selected_fill`,
+- Style fields are `min_height`, `inner_margin`, `corner_radius`, `selected_fill`,
   `hover_fill`, `selected_hover_fill` and `selected_text_color`; the item
   text takes `<text>`'s attributes under `text.` (`text.size`, `text.font_weight`,
   `text.color`, `text.font_family`), as `label_style.` does on field.
@@ -1430,14 +1430,14 @@ View::<State>::builder()
   shown as text. A choice with text is named by its text and takes no
   `aria_label`. Icon, icon-and-text and text choices mix in one group.
 - `color` takes the indicator's color scale
-  (`SegmentedControlStyle::from_theme`; default primary), and `animation` sets
+  (`SegmentedControlStyle::builder()`; default primary), and `animation` sets
   `SegmentedControlStyle::animation`: `smooth`, `snappy` (the
   default), `bouncy` or `none`. Both also take a colon expression.
 
 ## Choices
 
 ```html
-<select e-model="project" placeholder="Pick a project">
+<select e-model="project" hint_text="Pick a project">
     <choice value="">All projects</choice>
     <choice e-for="p in projects" :value="p.id">{{ p.name }}</choice>
     <template e-for="m in members">
@@ -1471,7 +1471,7 @@ segmented_control and select share these rules for their choices:
 ## Select
 
 ```html
-<select e-model="priority" size="sm" width="200.0" placeholder="Choose a priority" :is_invalid="missing_priority">
+<select e-model="priority" size="sm" width="200.0" hint_text="Choose a priority" :invalid="missing_priority">
     <choice value="low">Low</choice>
     <choice value="high">High</choice>
 </select>
@@ -1485,11 +1485,11 @@ segmented_control and select share these rules for their choices:
   `Option<String>`) and closes the popup. select never writes `None` itself;
   clear it from a handler or another control.
 - `size` (`xs`, `sm`, `md`, `lg`, mapping to `SelectSize`) and `color` (a color
-  scale) go to `SelectStyle::from_theme`. `width` maps to `SelectStyle::width` and is
+  scale) go to `SelectStyle::builder()`. `width` maps to `SelectStyle::width` and is
   an optional attribute that takes `none`; `popup_max_height` is an f32 that maps
   to `SelectStyle::popup_max_height`.
-- `placeholder` (text with interpolation, defaulting to Rust's "Select..."),
-  `disabled` (through `ui.add_enabled`) and `is_invalid` (`Select::invalid`) take
+- `hint_text` (text with interpolation, defaulting to Rust's "Select..."),
+  `disabled` (through `ui.add_enabled`) and `invalid` (`Select::invalid`) take
   `:` expressions; the bool ones take the shorthand. `popup_close_behavior`
   is not exposed yet: choosing always closes the popup.
 - The popup id derives from the element's ECML identity, so several selects,
@@ -1579,7 +1579,7 @@ segmented_control and select share these rules for their choices:
   the same pass. The key is the field's ECML identity, so each row of a loop
   validates on its own. While the field shows its error, the message is drawn below
   it, and its text_edit or select is drawn invalid, OR-ed with the template's
-  `is_invalid`; a Rust widget learns it from `cx.invalid()`. Fields hidden by `e-if`
+  `invalid`; a Rust widget learns it from `cx.invalid()`. Fields hidden by `e-if`
   take no part.
 - `$submit` and `$reset` are built-in handlers used like `$close`. Written directly
   on an `@` attribute, the bare form must be inside a `<form>` and acts on it. The
@@ -1660,12 +1660,11 @@ segmented_control and select share these rules for their choices:
         <text>{{ todo.title }}</text>
     </layout>
 </scroll_area>
-<scroll_area with_frame scroll_axes="both" :max_height="compact ? 160.0 : none">...</scroll_area>
+<scroll_area framed scroll_axes="both" :max_height="compact ? 160.0 : none">...</scroll_area>
 ```
 
-- It maps to `ScrollArea`. By default it uses `ScrollAreaStyle::from_theme(ui,
-  false)`, with no frame or padding; `with_frame` uses `from_theme(ui, true)`, the
-  card frame with 4 points of padding. `with_frame` takes only a constant, since it
+- It maps to `ScrollArea`. By default it uses `ScrollAreaStyle::builder().build(ui)`, with no frame or padding; `framed` uses `builder().framed(true).build(ui)`, the
+  card frame with 4 points of padding. `framed` takes only a constant, since it
   picks the constructor.
 - `scroll_axes` maps to `ScrollAxes`: `vertical` (default), `horizontal` or
   `both`. Like `main_dir`, it takes only a constant.
@@ -1680,7 +1679,7 @@ segmented_control and select share these rules for their choices:
   outer one draws the border and background, and `inner_frame.inner_margin` is
   the margin around the content, as `ScrollAreaStyle::inner_frame` in Rust. Fields not
   written keep the theme's (no margin without a frame, 4 with
-  `with_frame`).
+  `framed`).
 - Children are drawn in the scrolled content, top-down as egui lays them out by
   default; write a `<layout>` inside for another direction.
 - Identity: egui memory keeps the scroll position, and the `id_salt` is the
@@ -1768,7 +1767,7 @@ View::<State>::builder()
 
 - Optionality belongs to the target, not to a new kind of value. Attributes that
   are `Option` in Rust (such as button's `icon_left`, `icon_right` and `width`,
-  tooltip's `text`, the controls' `aria_label`, and text_edit's `placeholder`) and Rust
+  tooltip's `text`, the controls' `aria_label`, and text_edit's `hint_text`) and Rust
   widget props declared as `Option<T>` are optional targets. The exact list is
   the schema's, and each attribute's description says so.
 - `none` is a reserved word valid only in the value position of an expression.
@@ -2048,7 +2047,7 @@ View::<State>::builder()
 - The document is one root file: its ECML elements, previews and imported
   components use the builder's names and share one id space, so two elements
   anywhere in it may not take the same `id`. The document itself is drawn by
-  `markdown`, with its `MarkdownStyle::from_theme(ui)`.
+  `markdown`, with its `MarkdownStyle::builder().build(ui)`.
 - ECML elements are found by a scan before Markdown parses the file. Each is
   replaced by a comment of the same lines, so Markdown's lines and ECML's line and
   column stay those of the file; errors from either point into it.
@@ -2073,7 +2072,7 @@ View::<State>::builder()
 ### The markdown element
 
 `<markdown>` draws Markdown written in a template, with `markdown`'s
-`MarkdownStyle::from_theme(ui)`:
+`MarkdownStyle::builder().build(ui)`:
 
 ```html
 <markdown>{{ m.text }}</markdown>

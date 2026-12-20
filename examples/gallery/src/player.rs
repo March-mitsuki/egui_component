@@ -14,7 +14,7 @@ use egui_component::{
         scroll_area::ScrollArea,
         segmented_control::{Choice, SegmentedControl},
         slider::{Slider, SliderStyle},
-        text::{Text, TextStyle, TextVariant},
+        text::{Text, TextStyle},
     },
     ecml,
     font::weight::FontWeight,
@@ -250,7 +250,7 @@ impl Player {
         if !features.markdown {
             self.page = Page::Player;
         }
-        let mut style = CardStyle::from_theme(ui, CardSize::Lg);
+        let mut style = CardStyle::builder().size(CardSize::Lg).build(ui);
         style.frame = style
             .frame
             .fill(theme.colors.bg.base)
@@ -335,7 +335,7 @@ impl Player {
                     box_size: 18.0,
                     icon_size: 18.0,
                     color: theme.colors.primary.l6,
-                    ..IconStyle::from_theme(ui)
+                    ..IconStyle::builder().build(ui)
                 };
                 ui.add(Icon::new(lucide::AUDIO_WAVEFORM).style(style));
             }
@@ -343,7 +343,7 @@ impl Player {
                 Text::new("Live preview")
                     .style(TextStyle {
                         font_weight: FontWeight::SemiBold,
-                        ..TextStyle::from_theme(ui, TextVariant::Body)
+                        ..TextStyle::builder().build(ui)
                     })
                     .selectable(false),
             );
@@ -456,7 +456,7 @@ impl Player {
                     size: theme.text_size.lg,
                     font_weight: FontWeight::Bold,
                     truncate: true,
-                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                    ..TextStyle::builder().build(ui)
                 }));
                 ui.add(
                     Text::new(format!(
@@ -467,7 +467,7 @@ impl Player {
                     .style(TextStyle {
                         size: 13.0,
                         color: theme.colors.fg.subtle,
-                        ..TextStyle::from_theme(ui, TextVariant::Body)
+                        ..TextStyle::builder().build(ui)
                     }),
                 );
             });
@@ -486,7 +486,7 @@ impl Player {
                         play_next = state.play_next;
                     }
                 } else if let Some(doc) = &track.doc {
-                    let mut style = MarkdownStyle::from_theme(ui);
+                    let mut style = MarkdownStyle::builder().build(ui);
                     style.text.size = 14.0;
                     Markdown::new(("player-notes-doc", current), doc)
                         .style(style)
@@ -519,13 +519,13 @@ impl Player {
                             size: theme.text_size.xl,
                             font_weight: FontWeight::Bold,
                             truncate: true,
-                            ..TextStyle::from_theme(ui, TextVariant::Body)
+                            ..TextStyle::builder().build(ui)
                         }));
                         ui.add(Text::new(format!("Chiyo Sounds · {}", track.genre)).style(
                             TextStyle {
                                 size: theme.text_size.sm,
                                 color: theme.colors.fg.subtle,
-                                ..TextStyle::from_theme(ui, TextVariant::Body)
+                                ..TextStyle::builder().build(ui)
                             },
                         ));
                     }
@@ -536,18 +536,18 @@ impl Player {
                 let label = if liked { "Saved" } else { "Save" };
                 let clicked = if features.icons {
                     let color = liked.then_some(theme.colors.red);
-                    let mut style = IconButtonStyle::from_theme(
-                        ui,
-                        ButtonVariant::Ghost,
-                        color,
-                        ButtonSize::Md,
-                    );
+                    let mut style = IconButtonStyle::builder()
+                        .variant(ButtonVariant::Ghost)
+                        .color(color)
+                        .build(ui);
                     style.icon_size = 20.0;
                     ui.add(IconButton::new(lucide::HEART, label).style(style))
                         .clicked()
                 } else {
-                    let ghost =
-                        ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+                    let ghost = ButtonStyle::builder()
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Sm)
+                        .build(ui);
                     ui.add(Button::new(label).style(ghost)).clicked()
                 };
                 if clicked {
@@ -562,7 +562,7 @@ impl Player {
         let length = self.track().length;
         let style = SliderStyle {
             width: ui.available_width(),
-            ..SliderStyle::from_theme(ui)
+            ..SliderStyle::builder().build(ui)
         };
         let slider = Slider::new(&mut self.position, 0.0..=length)
             .style(style)
@@ -573,7 +573,7 @@ impl Player {
             let time = TextStyle {
                 size: 13.0,
                 color: theme.colors.fg.subtle,
-                ..TextStyle::from_theme(ui, TextVariant::Body)
+                ..TextStyle::builder().build(ui)
             };
             ui.add(
                 Text::new(clock(self.position))
@@ -590,21 +590,32 @@ impl Player {
     fn controls(&mut self, ui: &mut egui::Ui, theme: &Theme, features: Features) {
         let play = if self.playing { "Pause" } else { "Play" };
         let primary = theme.colors.primary;
-        let ghost = IconButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Md);
-        let surface =
-            IconButtonStyle::from_theme(ui, ButtonVariant::Surface, Some(primary), ButtonSize::Md);
+        let ghost = IconButtonStyle::builder()
+            .variant(ButtonVariant::Ghost)
+            .build(ui);
+        let surface = IconButtonStyle::builder()
+            .variant(ButtonVariant::Surface)
+            .color(primary)
+            .build(ui);
         let toggled = |on: bool| if on { surface } else { ghost };
-        let mut play_style =
-            IconButtonStyle::from_theme(ui, ButtonVariant::Solid, Some(primary), ButtonSize::Lg);
+        let mut play_style = IconButtonStyle::builder()
+            .color(primary)
+            .size(ButtonSize::Lg)
+            .build(ui);
         play_style.width = 56.0;
         play_style.height = 56.0;
         play_style.icon_size = 24.0;
         play_style.corner_radius = CornerRadius::same(255);
-        let text_ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
-        let text_on =
-            ButtonStyle::from_theme(ui, ButtonVariant::Surface, Some(primary), ButtonSize::Sm);
-        let mut text_play =
-            ButtonStyle::from_theme(ui, ButtonVariant::Solid, Some(primary), ButtonSize::Md);
+        let text_ghost = ButtonStyle::builder()
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .build(ui);
+        let text_on = ButtonStyle::builder()
+            .variant(ButtonVariant::Surface)
+            .color(primary)
+            .size(ButtonSize::Sm)
+            .build(ui);
+        let mut text_play = ButtonStyle::builder().color(primary).build(ui);
         let big = 56.0;
         // The play button is the tallest; the others are centered on it.
         let (main, other) = if features.icons {
@@ -612,7 +623,7 @@ impl Player {
         } else {
             (big - 16.0, theme.button.sm.size)
         };
-        text_play.metrics.height = main;
+        text_play.metrics.min_height = main;
         ui.columns(5, |columns| {
             let mut pressed = [false; 5];
             for (i, ui) in columns.iter_mut().enumerate() {
@@ -713,7 +724,7 @@ impl Player {
                                 .style(TextStyle {
                                     size: 12.0,
                                     color: theme.colors.fg.subtle,
-                                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                                    ..TextStyle::builder().build(ui)
                                 })
                                 .selectable(false),
                         );
@@ -731,7 +742,7 @@ impl Player {
                 let mut changed = false;
                 let style = CodeStyle {
                     size: 13.0,
-                    ..CodeStyle::from_theme(ui)
+                    ..CodeStyle::builder().build(ui)
                 };
                 ScrollArea::horizontal()
                     .id_salt(("player-code", tab as u8))
@@ -756,7 +767,7 @@ impl Player {
                     ui.add(Text::new(error).style(TextStyle {
                         size: 12.0,
                         color: theme.colors.red.l6,
-                        ..TextStyle::from_theme(ui, TextVariant::Body)
+                        ..TextStyle::builder().build(ui)
                     }));
                 }
             });
@@ -772,7 +783,10 @@ impl Player {
         let now = ui.input(|i| i.time);
         let copied = self.copied_at.is_some_and(|at| now - at < 1.5);
         let label = if copied { "Copied" } else { "Copy" };
-        let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+        let ghost = ButtonStyle::builder()
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .build(ui);
         let mut button = Button::new(label).style(ghost);
         if features.icons {
             let glyph = if copied { lucide::CHECK } else { lucide::COPY };
@@ -812,7 +826,7 @@ pub fn accent_card(
     accents: &[theme::Color],
 ) -> Option<usize> {
     let mut picked = None;
-    let mut style = CardStyle::from_theme(ui, CardSize::Lg);
+    let mut style = CardStyle::builder().size(CardSize::Lg).build(ui);
     style.frame = style
         .frame
         .fill(theme.colors.bg.base)
@@ -833,7 +847,7 @@ pub fn accent_card(
                 box_size: 18.0,
                 icon_size: 18.0,
                 color: theme.colors.fg.subtle,
-                ..IconStyle::from_theme(ui)
+                ..IconStyle::builder().build(ui)
             };
             ui.add(Icon::new(lucide::PALETTE).style(style));
             ui.add(
@@ -841,19 +855,17 @@ pub fn accent_card(
                     .style(TextStyle {
                         size: 14.0,
                         font_weight: FontWeight::Medium,
-                        ..TextStyle::from_theme(ui, TextVariant::Body)
+                        ..TextStyle::builder().build(ui)
                     })
                     .selectable(false),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 for (i, scale) in accents.iter().enumerate().rev() {
-                    let mut style = IconButtonStyle::from_theme(
-                        ui,
-                        ButtonVariant::Solid,
-                        Some(*scale),
-                        ButtonSize::Xs,
-                    );
+                    let mut style = IconButtonStyle::builder()
+                        .color(*scale)
+                        .size(ButtonSize::Xs)
+                        .build(ui);
                     style.width = 24.0;
                     style.height = 24.0;
                     style.icon_size = 14.0;

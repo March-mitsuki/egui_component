@@ -1,6 +1,6 @@
 use eframe::egui;
 use egui_component::components::button::{Button, ButtonStyle};
-use egui_component::theme::{ButtonSize, ButtonVariant, UiTheme};
+use egui_component::theme::{ButtonVariant, UiTheme};
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -76,7 +76,7 @@ impl eframe::App for MyApp {
                         ("Outline", ButtonVariant::Outline),
                         ("Ghost", ButtonVariant::Ghost),
                     ] {
-                        let style = ButtonStyle::from_theme(ui, variant, None, ButtonSize::Md);
+                        let style = ButtonStyle::builder().variant(variant).build(ui);
                         ui.add(Button::new(text).style(style).width(button_width));
                     }
                 });

@@ -13,12 +13,14 @@ pub struct IconStyle {
     pub color: egui::Color32,
     pub focus_ring: FocusRing,
 }
-impl IconStyle {
+style_builder! {
     /// The theme's icon: body text size, base text color.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    IconStyle => IconStyleBuilder {
     }
+    |theme, b| IconStyle::of(theme)
+}
 
+impl IconStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             box_size: theme.text_size.md,
@@ -52,7 +54,7 @@ impl<'a> Icon<'a> {
         }
     }
 
-    /// Defaults to [`IconStyle::from_theme`].
+    /// Defaults to `IconStyle::builder().build(ui)`.
     pub fn style(mut self, style: IconStyle) -> Self {
         self.style = Some(style);
         self
@@ -77,7 +79,7 @@ impl<'a> Icon<'a> {
 }
 impl Widget for Icon<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let style = self.style.unwrap_or_else(|| IconStyle::from_theme(ui));
+        let style = self.style.unwrap_or_else(|| IconStyle::builder().build(ui));
         draw(ui, self, &style)
     }
 }

@@ -307,11 +307,11 @@ pub struct CalendarStyle {
     pub nav_button: icon_button::IconButtonStyle,
     /// Minimum date-cell side length. Cells grow uniformly when the header needs more width.
     pub day_size: f32,
-    pub row_gap: f32,
-    pub month_gap: f32,
+    pub row_spacing: f32,
+    pub month_spacing: f32,
     /// Spacing between header controls, including navigation and the caption.
-    pub header_gap: f32,
-    pub padding: i8,
+    pub header_spacing: f32,
+    pub inner_margin: egui::Margin,
     pub text_size: f32,
     pub corner_radius: egui::CornerRadius,
     pub fill: Color32,
@@ -325,15 +325,17 @@ pub struct CalendarStyle {
     pub selected_text_color: Color32,
     pub range_fill: Color32,
     pub today_stroke: Stroke,
-    pub border_stroke: Stroke,
+    pub stroke: Stroke,
     pub focus_ring: FocusRing,
 }
-impl CalendarStyle {
+style_builder! {
     /// The theme's calendar.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    CalendarStyle => CalendarStyleBuilder {
     }
+    |theme, b| CalendarStyle::of(theme)
+}
 
+impl CalendarStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         let text_size = 14.0;
         let mut nav_button =
@@ -355,10 +357,10 @@ impl CalendarStyle {
             },
             nav_button,
             day_size: 32.0,
-            row_gap: 0.0,
-            month_gap: 24.0,
-            header_gap: 4.0,
-            padding: 12,
+            row_spacing: 0.0,
+            month_spacing: 24.0,
+            header_spacing: 4.0,
+            inner_margin: egui::Margin::same(12),
             text_size,
             corner_radius: egui::CornerRadius::same(theme.corner_radius.md as u8),
             fill: theme.colors.bg.base,
@@ -372,7 +374,7 @@ impl CalendarStyle {
             selected_text_color: theme.colors.bg.base,
             range_fill: theme.colors.gray.l1,
             today_stroke: Stroke::new(1.0, super::utils::control_border(theme)),
-            border_stroke: Stroke::new(1.0, super::utils::surface_border(theme)),
+            stroke: Stroke::new(1.0, super::utils::surface_border(theme)),
             focus_ring: theme.focus_ring,
         }
     }
@@ -406,7 +408,7 @@ impl<'a> Calendar<'a> {
         self
     }
 
-    /// Defaults to [`CalendarStyle::from_theme`].
+    /// Defaults to `CalendarStyle::builder().build(ui)`.
     pub fn style(mut self, style: CalendarStyle) -> Self {
         self.style = Some(style);
         self
@@ -416,7 +418,9 @@ impl<'a> Calendar<'a> {
 }
 impl Widget for Calendar<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let style = self.style.unwrap_or_else(|| CalendarStyle::from_theme(ui));
+        let style = self
+            .style
+            .unwrap_or_else(|| CalendarStyle::builder().build(ui));
         let id = ui.make_persistent_id(self.id_salt);
         let mut state = State::new(*self.month);
         let output = render(ui, id, self.selection, &mut state, style, self.config);
@@ -483,12 +487,12 @@ pub(crate) fn render(
             ui.scope(|ui| {
                 egui::Frame::new()
                     .fill(style.fill)
-                    .stroke(style.border_stroke)
+                    .stroke(style.stroke)
                     .corner_radius(style.corner_radius)
-                    .inner_margin(style.padding)
+                    .inner_margin(style.inner_margin)
                     .show(ui, |ui| {
                         ui.horizontal_top(|ui| {
-                            ui.spacing_mut().item_spacing.x = style.month_gap;
+                            ui.spacing_mut().item_spacing.x = style.month_spacing;
                             let count = options.number_of_months.clamp(1, 12);
                             let first = state.visible_month;
                             let last = first
@@ -505,9 +509,9 @@ pub(crate) fn render(
                                                 style.month_select_width
                                                     + style.year_select_width
                                                     + 48.0
-                                                    + 3.0 * style.header_gap
+                                                    + 3.0 * style.header_spacing
                                             } else {
-                                                48.0 + 2.0 * style.header_gap
+                                                48.0 + 2.0 * style.header_spacing
                                             },
                                         );
                                         let cell_size = width / 7.0;
@@ -577,9 +581,9 @@ pub(crate) fn render(
                                             if options.caption_layout == CaptionLayout::Dropdowns {
                                                 style.month_select_width
                                                     + style.year_select_width
-                                                    + style.header_gap
+                                                    + style.header_spacing
                                             } else {
-                                                width - 48.0 - 2.0 * style.header_gap
+                                                width - 48.0 - 2.0 * style.header_spacing
                                             };
                                         let caption_rect = Rect::from_center_size(
                                             header.center(),
@@ -598,7 +602,8 @@ pub(crate) fn render(
                                                 .max_rect(caption_rect)
                                                 .layout(layout),
                                             |ui| {
-                                                ui.spacing_mut().item_spacing.x = style.header_gap;
+                                                ui.spacing_mut().item_spacing.x =
+                                                    style.header_spacing;
                                                 caption(ui, month, index, state, &style, &options);
                                             },
                                         );
@@ -617,7 +622,7 @@ pub(crate) fn render(
                                             Vec2::new(
                                                 width,
                                                 cell_size
-                                                    + rows as f32 * (cell_size + style.row_gap),
+                                                    + rows as f32 * (cell_size + style.row_spacing),
                                             ),
                                             Sense::hover(),
                                         );
@@ -658,7 +663,7 @@ pub(crate) fn render(
                                                     (cell % 7) as f32 * cell_size,
                                                     cell_size
                                                         + (cell / 7) as f32
-                                                            * (cell_size + style.row_gap),
+                                                            * (cell_size + style.row_spacing),
                                                 );
                                             let cell_rect =
                                                 Rect::from_min_size(min, Vec2::splat(cell_size));

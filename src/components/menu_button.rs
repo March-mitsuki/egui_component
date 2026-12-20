@@ -3,7 +3,7 @@ use egui::{InnerResponse, Popup, Response, Ui};
 
 use crate::theme::Theme;
 
-/// How a menu's popup looks and where it sits. Start from [`MenuStyle::from_theme`].
+/// How a menu's popup looks and where it sits. Start from [`MenuStyle::builder`].
 /// Also used by [`IconMenuButton`](super::icon_menu_button::IconMenuButton).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MenuStyle {
@@ -12,12 +12,14 @@ pub struct MenuStyle {
     pub frame: egui::Frame,
 }
 
-impl MenuStyle {
+style_builder! {
     /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    MenuStyle => MenuStyleBuilder {
     }
+    |theme, b| MenuStyle::of(theme)
+}
 
+impl MenuStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             align: egui::RectAlign::BOTTOM_START,

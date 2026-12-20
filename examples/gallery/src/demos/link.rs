@@ -7,7 +7,7 @@ use egui_component::{
         text::Text,
     },
     icon::lucide,
-    theme::{ButtonSize, ButtonVariant},
+    theme::ButtonVariant,
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview), ("buttons", buttons)];
@@ -19,7 +19,7 @@ pub fn preview(ui: &mut egui::Ui) {
         ui.add(Text::new("Built with"));
         ui.add(Link::new("egui", "https://github.com/emilk/egui").open(new_tab));
     });
-    let subtle = LinkStyle::from_theme(ui, LinkVariant::Subtle);
+    let subtle = LinkStyle::builder().variant(LinkVariant::Subtle).build(ui);
     let docs = Link::new("Read the docs", "https://docs.rs/egui")
         .style(subtle)
         .icon_right(lucide::ARROW_RIGHT)
@@ -31,8 +31,8 @@ pub fn buttons(ui: &mut egui::Ui) {
     // A link that looks like a button is still announced as a link.
     let new_tab = Some(Target::NewTab);
     ui.horizontal(|ui| {
-        let solid = ButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md);
-        let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+        let solid = ButtonStyle::builder().build(ui);
+        let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
         let start = Link::new("Get started", "https://docs.rs/egui_component");
         ui.add(start.button(solid).open(new_tab));
         let github = Link::new("GitHub", "https://github.com/March-mitsuki/egui_component");

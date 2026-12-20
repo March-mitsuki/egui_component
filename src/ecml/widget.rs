@@ -225,7 +225,7 @@ pub(super) trait Backend<S> {
 }
 /// Passed to a widget's drawing function: state, props and slots. The theme is the
 /// `ui`'s, from [`theme::current`](crate::theme::current) or a component's
-/// `XStyle::from_theme`.
+/// `XStyle::builder()`.
 pub struct Cx<'c, S> {
     pub(super) inner: &'c mut dyn Backend<S>,
 }

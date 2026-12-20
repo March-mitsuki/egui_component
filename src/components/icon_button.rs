@@ -10,7 +10,7 @@
 //! if ui.add(IconButton::new(lucide::TRASH, "Delete")).clicked() {
 //!     // delete
 //! }
-//! let ghost = IconButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+//! let ghost = IconButtonStyle::builder().variant(ButtonVariant::Ghost).size(ButtonSize::Sm).build(ui);
 //! ui.add(IconButton::new(lucide::X, "Close").style(ghost));
 //! # }
 //! ```
@@ -19,7 +19,7 @@ use egui::{
     vec2,
 };
 
-use crate::theme::{self, ButtonPalette, ButtonSize, ButtonVariant, Color, FocusRing, Theme};
+use crate::theme::{ButtonPalette, ButtonSize, ButtonVariant, Color, FocusRing, Theme};
 
 use super::focus;
 
@@ -34,19 +34,22 @@ pub struct IconButtonStyle {
     pub focus_ring: FocusRing,
 }
 
-impl IconButtonStyle {
+style_builder! {
     /// A `variant` icon button of `size` in `color` (the foreground color for `None`),
     /// from the theme set with [`set_theme`](crate::set_theme), light or dark as `ui` is.
-    pub fn from_theme(
-        ui: &Ui,
-        variant: ButtonVariant,
-        color: Option<Color>,
-        size: ButtonSize,
-    ) -> Self {
-        theme::with_current(ui, |theme| Self::of(theme, variant, color, size))
+    IconButtonStyle => IconButtonStyleBuilder {
+        /// Which variant; `ButtonVariant::Solid` unless set.
+        variant: ButtonVariant = ButtonVariant::Solid,
+        /// Which size; `ButtonSize::Md` unless set.
+        size: ButtonSize = ButtonSize::Md,
+        ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
+        color: Color,
     }
+    |theme, b| IconButtonStyle::of(theme, b.variant, b.color, b.size)
+}
 
-    /// [`from_theme`](Self::from_theme) for an explicit `theme`.
+impl IconButtonStyle {
+    /// [`IconButtonStyle::builder`] for an explicit `theme`.
     pub(crate) fn of(
         theme: &Theme,
         variant: ButtonVariant,
@@ -99,9 +102,9 @@ impl<'a> IconButton<'a> {
 
 impl Widget for IconButton<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let style = self.style.unwrap_or_else(|| {
-            IconButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md)
-        });
+        let style = self
+            .style
+            .unwrap_or_else(|| IconButtonStyle::builder().build(ui));
         let Self {
             icon, aria_label, ..
         } = self;

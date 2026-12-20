@@ -16,26 +16,32 @@ use crate::theme::{CheckboxSize, Color, FocusRing, Theme};
 #[derive(Clone, Debug, PartialEq)]
 pub struct CheckboxStyle {
     /// Side length of the box.
-    pub box_size: f32,
+    pub icon_width: f32,
     pub corner_radius: CornerRadius,
     /// Fill of a checked or indeterminate box.
     pub checked_fill: Color32,
     /// Border of an unchecked box.
-    pub border_color: Color32,
+    pub stroke: Stroke,
     /// Check mark and indeterminate dash.
     pub check_color: Color32,
     pub label_style: text::TextStyle,
     /// Space between the box and its label.
-    pub gap: f32,
+    pub icon_spacing: f32,
     pub focus_ring: FocusRing,
 }
-impl CheckboxStyle {
+style_builder! {
     /// The theme's checkbox at `size`, filled with `color` when checked; `None` is the
     /// primary color.
-    pub fn from_theme(ui: &Ui, size: CheckboxSize, color: Option<Color>) -> Self {
-        crate::theme::with_current(ui, |theme| Self::of(theme, size, color))
+    CheckboxStyle => CheckboxStyleBuilder {
+        /// Which size; `CheckboxSize::Md` unless set.
+        size: CheckboxSize = CheckboxSize::Md,
+        ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
+        color: Color,
     }
+    |theme, b| CheckboxStyle::of(theme, b.size, b.color)
+}
 
+impl CheckboxStyle {
     pub(crate) fn of(theme: &Theme, size: CheckboxSize, color: Option<Color>) -> Self {
         let color = color.unwrap_or(theme.colors.primary);
         let (box_size, radius, text_size) = match size {
@@ -44,17 +50,17 @@ impl CheckboxStyle {
             CheckboxSize::Lg => (20.0, 5, theme.text_size.lg),
         };
         Self {
-            box_size,
+            icon_width: box_size,
             corner_radius: CornerRadius::same(radius),
             checked_fill: color.l6,
             // Strong enough to show an unchecked box (3:1 on the background).
-            border_color: theme.colors.gray.l4,
+            stroke: Stroke::new(1.0, theme.colors.gray.l4),
             check_color: color.foreground,
             label_style: text::TextStyle {
                 size: text_size,
                 ..text::TextStyle::of(theme, text::TextVariant::Body)
             },
-            gap: 8.0,
+            icon_spacing: 8.0,
             focus_ring: theme.focus_ring,
         }
     }
@@ -96,7 +102,7 @@ impl<'a> Checkbox<'a> {
         }
     }
 
-    /// Defaults to [`CheckboxStyle::from_theme`] at [`CheckboxSize::Md`] in the primary
+    /// Defaults to `CheckboxStyle::builder().build(ui)` at [`CheckboxSize::Md`] in the primary
     /// color.
     pub fn style(mut self, style: CheckboxStyle) -> Self {
         self.style = Some(style);
@@ -123,7 +129,7 @@ impl Widget for Checkbox<'_> {
         let style = self
             .style
             .clone()
-            .unwrap_or_else(|| CheckboxStyle::from_theme(ui, CheckboxSize::Md, None));
+            .unwrap_or_else(|| CheckboxStyle::builder().build(ui));
         draw(ui, self, &style)
     }
 }
@@ -142,8 +148,11 @@ fn draw(ui: &mut Ui, options: Checkbox<'_>, style: &CheckboxStyle) -> Response {
         )
     });
     let text_size = galley.as_ref().map_or(egui::Vec2::ZERO, |g| g.size());
-    let width = style.box_size + galley.as_ref().map_or(0.0, |_| style.gap + text_size.x);
-    let height = style.box_size.max(text_size.y);
+    let width = style.icon_width
+        + galley
+            .as_ref()
+            .map_or(0.0, |_| style.icon_spacing + text_size.x);
+    let height = style.icon_width.max(text_size.y);
     let sense = if disabled {
         Sense::hover()
     } else {
@@ -170,8 +179,8 @@ fn draw(ui: &mut Ui, options: Checkbox<'_>, style: &CheckboxStyle) -> Response {
     });
 
     let box_rect = Rect::from_min_size(
-        pos2(rect.left(), rect.center().y - style.box_size / 2.0),
-        vec2(style.box_size, style.box_size),
+        pos2(rect.left(), rect.center().y - style.icon_width / 2.0),
+        vec2(style.icon_width, style.icon_width),
     );
     paint_box(
         ui,
@@ -184,7 +193,7 @@ fn draw(ui: &mut Ui, options: Checkbox<'_>, style: &CheckboxStyle) -> Response {
     );
     if let Some(galley) = galley {
         let pos = pos2(
-            box_rect.right() + style.gap,
+            box_rect.right() + style.icon_spacing,
             rect.center().y - galley.size().y / 2.0,
         );
         ui.painter().galley(pos, galley, style.label_style.color);
@@ -221,7 +230,7 @@ fn paint_box(
     let painter = ui.painter();
 
     let fill = style.checked_fill.gamma_multiply(t * alpha);
-    let mut border = style.border_color;
+    let mut border = style.stroke.color;
     if response.hovered() && !disabled {
         border = style.checked_fill;
     }
@@ -230,7 +239,7 @@ fn paint_box(
         rect,
         radius,
         fill,
-        Stroke::new(1.0, border),
+        Stroke::new(style.stroke.width, border),
         StrokeKind::Inside,
     );
 
@@ -238,7 +247,7 @@ fn paint_box(
         return;
     }
     let mark = Stroke::new(
-        (style.box_size / 8.0).max(1.5),
+        (style.icon_width / 8.0).max(1.5),
         style.check_color.gamma_multiply(t * alpha),
     );
     let at = |x: f32, y: f32| -> Pos2 { rect.min + vec2(x, y) * rect.width() };

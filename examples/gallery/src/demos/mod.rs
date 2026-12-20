@@ -219,9 +219,14 @@ fn code_panel(
             if long && open {
                 ui.vertical_centered(|ui| {
                     if ui
-                        .add(Button::new(locale.text("demo:hideCode")).style(
-                            ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm),
-                        ))
+                        .add(
+                            Button::new(locale.text("demo:hideCode")).style(
+                                ButtonStyle::builder()
+                                    .variant(ButtonVariant::Ghost)
+                                    .size(ButtonSize::Sm)
+                                    .build(ui),
+                            ),
+                        )
                         .clicked()
                     {
                         open = false;
@@ -258,9 +263,14 @@ fn code_panel(
                     .max_rect(at)
                     .layout(egui::Layout::top_down(egui::Align::Center)),
                 |ui| {
-                    ui.add(Button::new(locale.text("demo:viewCode")).style(
-                        ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Sm),
-                    ))
+                    ui.add(
+                        Button::new(locale.text("demo:viewCode")).style(
+                            ButtonStyle::builder()
+                                .variant(ButtonVariant::Outline)
+                                .size(ButtonSize::Sm)
+                                .build(ui),
+                        ),
+                    )
                     .clicked()
                 },
             )

@@ -47,9 +47,9 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 12.0;
-            let heading = TextStyle::from_theme(ui, TextVariant::Heading);
+            let heading = TextStyle::builder().variant(TextVariant::Heading).build(ui);
             ui.add(Text::new("Create an account").style(heading));
-            ui.add(TextEdit::singleline(&mut self.name).placeholder("Your name"));
+            ui.add(TextEdit::singleline(&mut self.name).hint_text("Your name"));
             ui.add(Checkbox::new(&mut self.agreed, "I agree"));
             if ui.add(Button::new("Continue")).clicked() {
                 println!("Hello, {}", self.name);

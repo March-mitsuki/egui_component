@@ -32,13 +32,15 @@ impl Current {
     }
 }
 
-/// How a [`NavigationItem`] looks. Start from [`NavigationItemStyle::from_theme`].
+/// How a [`NavigationItem`] looks. Start from [`NavigationItemStyle::builder`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct NavigationItemStyle {
     pub focus_ring: crate::theme::FocusRing,
-    pub height: f32,
-    /// Space on each side of the label.
-    pub padding_x: f32,
+    /// Height of the item, or more when the label and `inner_margin` need it.
+    pub min_height: f32,
+    /// Space between the item's edge and its label; top and bottom count only when they
+    /// make it taller than `min_height`.
+    pub inner_margin: egui::Margin,
     pub corner_radius: CornerRadius,
     pub text: text::TextStyle,
     pub selected_fill: Color32,
@@ -49,17 +51,19 @@ pub struct NavigationItemStyle {
     pub selected_text_color: Color32,
 }
 
-impl NavigationItemStyle {
+style_builder! {
     /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    NavigationItemStyle => NavigationItemStyleBuilder {
     }
+    |theme, b| NavigationItemStyle::of(theme)
+}
 
+impl NavigationItemStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             focus_ring: theme.focus_ring,
-            height: 32.0,
-            padding_x: 10.0,
+            min_height: 32.0,
+            inner_margin: egui::Margin::symmetric(10, 0),
             corner_radius: CornerRadius::same(theme.corner_radius.md as u8),
             text: text::TextStyle::of(theme, text::TextVariant::Body),
             // Neutral, like shadcn/ui's sidebar: a muted fill marks the current item.
@@ -147,12 +151,16 @@ impl Widget for NavigationItem {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
-            .unwrap_or_else(|| NavigationItemStyle::from_theme(ui));
+            .unwrap_or_else(|| NavigationItemStyle::builder().build(ui));
         let (label, current) = (self.label.as_str(), self.current);
-        let (rect, response) = ui.allocate_exact_size(
-            Vec2::new(ui.available_width(), style.height),
-            Sense::click(),
-        );
+        let row_height = ui
+            .ctx()
+            .fonts_mut(|f| f.row_height(&egui::FontId::proportional(style.text.size)));
+        let height = style
+            .min_height
+            .max(row_height + style.inner_margin.sum().y);
+        let (rect, response) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::click());
         response.widget_info(|| WidgetInfo::labeled(Role::Link, ui.is_enabled(), label));
         if current {
             let kind = self.current_kind.accesskit();
@@ -180,7 +188,7 @@ impl Widget for NavigationItem {
         }
         ui.scope_builder(
             egui::UiBuilder::new()
-                .max_rect(rect.shrink2(Vec2::new(style.padding_x, 0.0)))
+                .max_rect(rect - style.inner_margin)
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
                 let style = text::TextStyle {

@@ -27,16 +27,18 @@ pub struct DatePickerStyle {
     pub trigger: select::SelectStyle,
     pub calendar: calendar::CalendarStyle,
 }
-impl DatePickerStyle {
+style_builder! {
     /// The theme's date picker.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    DatePickerStyle => DatePickerStyleBuilder {
     }
+    |theme, b| DatePickerStyle::of(theme)
+}
 
+impl DatePickerStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         let mut calendar = calendar::CalendarStyle::of(theme);
         // The popup frame owns the outer border.
-        calendar.border_stroke = egui::Stroke::NONE;
+        calendar.stroke = egui::Stroke::NONE;
         Self {
             trigger: select::SelectStyle {
                 width: Some(280.0),
@@ -81,15 +83,15 @@ impl<'a> DatePicker<'a> {
         self
     }
 
-    /// Defaults to [`DatePickerStyle::from_theme`].
+    /// Defaults to `DatePickerStyle::builder().build(ui)`.
     pub fn style(mut self, style: DatePickerStyle) -> Self {
         self.style = Some(style);
         self
     }
 
     /// Shown while nothing is selected. Defaults to "Select date".
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
-        self.placeholder = placeholder.into();
+    pub fn hint_text(mut self, hint_text: impl Into<String>) -> Self {
+        self.placeholder = hint_text.into();
         self
     }
 
@@ -160,7 +162,7 @@ fn show(picker: DatePicker<'_>, ui: &mut Ui) -> DatePickerResponse {
         close_on_selection,
         config,
     } = picker;
-    let style = style.unwrap_or_else(|| DatePickerStyle::from_theme(ui));
+    let style = style.unwrap_or_else(|| DatePickerStyle::builder().build(ui));
     let id = ui.make_persistent_id(id_salt);
     let before = *selection;
     let was_open = ui

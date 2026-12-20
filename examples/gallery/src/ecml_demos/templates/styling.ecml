@@ -31,7 +31,7 @@
     <!-- Style fields: any field of the component's Rust Style, by its field path, over the
          preset. A part such as corner_radius.ne wins over the whole corner_radius. -->
     <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
-        <button metrics.height="40.0" metrics.padding_x="20.0" metrics.corner_radius="20" metrics.corner_radius.ne="4"
+        <button metrics.min_height="40.0" metrics.inner_margin.left="20" metrics.inner_margin.right="20" metrics.corner_radius="20" metrics.corner_radius.ne="4"
                 palette.fill="$theme.colors.orange.l5"
                 :palette.hover_fill="enabled ? $theme.colors.orange.l6 : $theme.colors.gray.l6"
                 palette.text_color="$theme.colors.orange.foreground">Pill button</button>
@@ -42,5 +42,5 @@
     </layout>
     <!-- Text attributes take quoted text in an expression; it may interpolate with {{ }}. -->
     <text_edit e-model="name" width="260.0" :disabled="!enabled"
-               :placeholder="enabled ? 'Type your name' : 'Turn the switch on to type'" />
+               :hint_text="enabled ? 'Type your name' : 'Turn the switch on to type'" />
 </layout>

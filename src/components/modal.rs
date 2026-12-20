@@ -24,15 +24,17 @@ pub struct ModalHeaderStyle {
     pub title: super::text::TextStyle,
     pub close_button: super::icon_button::IconButtonStyle,
     /// Space between the header and the body.
-    pub gap: f32,
+    pub item_spacing: f32,
+}
+
+style_builder! {
+    /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
+    ModalHeaderStyle => ModalHeaderStyleBuilder {
+    }
+    |theme, b| ModalHeaderStyle::of(theme)
 }
 
 impl ModalHeaderStyle {
-    /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
-    }
-
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             title: super::text::TextStyle::of(theme, super::text::TextVariant::Heading),
@@ -42,7 +44,7 @@ impl ModalHeaderStyle {
                 None,
                 crate::theme::ButtonSize::Sm,
             ),
-            gap: 8.0,
+            item_spacing: 8.0,
         }
     }
 }
@@ -191,7 +193,7 @@ fn header(ui: &mut Ui, style: &ModalHeaderStyle, title: &str, close_aria_label: 
     if clicked {
         super::modal_focus::mark_close_button(ui.ctx());
     }
-    ui.add_space(style.gap);
+    ui.add_space(style.item_spacing);
 }
 
 /// The close request of a shown modal, in priority order.

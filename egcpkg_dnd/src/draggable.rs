@@ -29,10 +29,22 @@ pub struct DraggableStyle {
     pub landing_time: f32,
 }
 impl DraggableStyle {
-    /// From the theme `ui` draws with: the shadow's corners are the theme's medium ones.
-    pub fn from_theme(ui: &Ui) -> Self {
+    /// Starts a [`DraggableStyleBuilder`]; its `build(ui)` gives the theme's `DraggableStyle`, light or dark as `ui` is.
+    pub fn builder() -> DraggableStyleBuilder {
+        DraggableStyleBuilder::default()
+    }
+}
+
+/// From the theme `ui` draws with: the shadow's corners are the theme's medium ones.
+#[derive(Clone, Copy, Debug, Default)]
+#[must_use]
+pub struct DraggableStyleBuilder {}
+
+impl DraggableStyleBuilder {
+    /// The `DraggableStyle` from the theme set with `egui_component::set_theme`, light or dark as `ui` is.
+    pub fn build(self, ui: &Ui) -> DraggableStyle {
         let theme = egui_component::theme::current(ui);
-        Self {
+        DraggableStyle {
             lift_scale: 1.03,
             shadow: Shadow {
                 offset: [0, 6],
@@ -113,7 +125,9 @@ impl<P: Send + Sync + 'static> Draggable<P> {
         ui: &mut Ui,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> DraggableResponse<R> {
-        let style = self.style.unwrap_or_else(|| DraggableStyle::from_theme(ui));
+        let style = self
+            .style
+            .unwrap_or_else(|| DraggableStyle::builder().build(ui));
         let options = Options {
             group: &self.group,
             disabled: !ui.is_enabled(),

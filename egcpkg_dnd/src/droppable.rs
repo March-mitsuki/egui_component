@@ -15,12 +15,24 @@ pub struct DroppableStyle {
     pub hover_stroke: Stroke,
 }
 impl DroppableStyle {
-    /// From the theme `ui` draws with: outlined in the primary color while something it
-    /// accepts is dragged.
-    pub fn from_theme(ui: &Ui) -> Self {
+    /// Starts a [`DroppableStyleBuilder`]; its `build(ui)` gives the theme's `DroppableStyle`, light or dark as `ui` is.
+    pub fn builder() -> DroppableStyleBuilder {
+        DroppableStyleBuilder::default()
+    }
+}
+
+/// From the theme `ui` draws with: outlined in the primary color while something it
+/// accepts is dragged.
+#[derive(Clone, Copy, Debug, Default)]
+#[must_use]
+pub struct DroppableStyleBuilder {}
+
+impl DroppableStyleBuilder {
+    /// The `DroppableStyle` from the theme set with `egui_component::set_theme`, light or dark as `ui` is.
+    pub fn build(self, ui: &Ui) -> DroppableStyle {
         let theme = egui_component::theme::current(ui);
         let accent = theme.colors.primary.normal();
-        Self {
+        DroppableStyle {
             inner_margin: Margin::same(8),
             corner_radius: CornerRadius::same(theme.corner_radius.md as u8),
             stroke: Stroke::new(1.0, theme.colors.gray.border()),
@@ -85,7 +97,9 @@ impl Droppable {
     where
         P: Send + Sync + 'static,
     {
-        let style = self.style.unwrap_or_else(|| DroppableStyle::from_theme(ui));
+        let style = self
+            .style
+            .unwrap_or_else(|| DroppableStyle::builder().build(ui));
         let options = Options {
             group: &self.group,
             disabled: !ui.is_enabled(),

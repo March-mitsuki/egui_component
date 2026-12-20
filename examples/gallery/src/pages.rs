@@ -12,14 +12,14 @@ use eframe::egui::{self, vec2};
 use egui_component::{
     components::{
         button::{Button, ButtonStyle},
-        text::{Text, TextStyle, TextVariant},
+        text::{Text, TextStyle},
     },
     consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     ecml::{self, Package, Sources, View},
     font::weight::FontWeight,
     icon::lucide,
     markdown::{self, ElementKind},
-    theme::{ButtonSize, ButtonVariant},
+    theme::ButtonVariant,
 };
 use std::{collections::HashMap, sync::LazyLock};
 
@@ -456,7 +456,7 @@ fn builder() -> Result<ecml::Builder<DocState>, ecml::Error> {
                             } else {
                                 ButtonVariant::Outline
                             };
-                            let style = ButtonStyle::from_theme(ui, variant, None, ButtonSize::Md);
+                            let style = ButtonStyle::builder().variant(variant).build(ui);
                             let mut button = Button::new(label).style(style);
                             if primary {
                                 button = button.icon_right(lucide::ARROW_RIGHT);
@@ -557,7 +557,7 @@ fn package() -> Package<DocState> {
                         .style(TextStyle {
                             font_weight: FontWeight::SemiBold,
                             color,
-                            ..TextStyle::from_theme(ui, TextVariant::Body)
+                            ..TextStyle::builder().build(ui)
                         })
                         .selectable(false),
                 )

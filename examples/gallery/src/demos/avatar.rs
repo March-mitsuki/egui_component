@@ -13,10 +13,10 @@ pub fn preview(ui: &mut egui::Ui) {
     ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 40.0), row, |ui| {
         ui.spacing_mut().item_spacing.x = 12.0;
         // With no image, or until it loads, the avatar shows the name's initial.
-        let sm = AvatarStyle::from_theme(ui, AvatarSize::Sm);
+        let sm = AvatarStyle::builder().size(AvatarSize::Sm).build(ui);
         ui.add(Avatar::new("Ada Lovelace").style(sm));
         ui.add(Avatar::new("Grace Hopper"));
-        let lg = AvatarStyle::from_theme(ui, AvatarSize::Lg);
+        let lg = AvatarStyle::builder().size(AvatarSize::Lg).build(ui);
         ui.add(Avatar::new("Katherine Johnson").style(lg));
         let primary = egui_component::theme::current(ui).colors.primary;
         let style = AvatarStyle {

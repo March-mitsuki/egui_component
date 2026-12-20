@@ -53,7 +53,7 @@ Create `ui/counter.ecml` relative to your application's `Cargo.toml`:
 ```html
 <layout item_spacing.y="12.0">
     <text size="heading">Counter</text>
-    <text_edit id="name" e-model="name" placeholder="Your name" width="280.0" />
+    <text_edit id="name" e-model="name" hint_text="Your name" width="280.0" />
     <text>Hello, {{ name }}</text>
     <text>Count: {{ count }}</text>
     <layout main_dir="left_to_right" item_spacing.x="8.0">

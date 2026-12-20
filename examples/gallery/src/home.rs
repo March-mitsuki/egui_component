@@ -16,7 +16,7 @@ use egui_component::{
         button::{Button, ButtonStyle},
         icon::{Icon, IconStyle},
         segmented_control::SegmentedControl,
-        text::{Text, TextStyle, TextVariant},
+        text::{Text, TextStyle},
     },
     consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     font::weight::FontWeight,
@@ -177,7 +177,7 @@ impl Home {
         ui.add(Text::new(locale.text("home:lead")).style(TextStyle {
             size: 18.0,
             color: theme.colors.fg.subtle,
-            ..TextStyle::from_theme(ui, TextVariant::Body)
+            ..TextStyle::builder().build(ui)
         }));
         ui.add_space(32.0);
         ui.spacing_mut().item_spacing.y = 4.0;
@@ -205,16 +205,19 @@ impl Home {
                 box_size: 32.0,
                 icon_size: 28.0,
                 color: theme.colors.primary.l6,
-                ..IconStyle::from_theme(ui)
+                ..IconStyle::builder().build(ui)
             };
             ui.add(Icon::new(lucide::EQUAL).style(style));
             ui.add(Text::new("egui_component").style(TextStyle {
                 size: 36.0,
                 font_weight: FontWeight::Bold,
-                ..TextStyle::from_theme(ui, TextVariant::Body)
+                ..TextStyle::builder().build(ui)
             }));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Sm);
+                let ghost = ButtonStyle::builder()
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .build(ui);
                 let reset = Button::new(locale.text("home:reset"))
                     .style(ghost)
                     .icon_left(lucide::ROTATE_CCW);
@@ -229,7 +232,7 @@ impl Home {
         ui.add_space(20.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
-            let solid = ButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Lg);
+            let solid = ButtonStyle::builder().size(ButtonSize::Lg).build(ui);
             let start = Button::new(locale.text("home:getStarted"))
                 .style(solid)
                 .icon_right(lucide::ARROW_RIGHT);
@@ -242,7 +245,10 @@ impl Home {
             } else {
                 "home:selectAll"
             };
-            let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Lg);
+            let ghost = ButtonStyle::builder()
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Lg)
+                .build(ui);
             if ui
                 .add(Button::new(locale.text(label)).style(ghost))
                 .clicked()
@@ -369,14 +375,14 @@ impl Home {
                 ui.add(Text::new(locale.text("home:quickStart")).style(TextStyle {
                     size: 34.0,
                     font_weight: FontWeight::Bold,
-                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                    ..TextStyle::builder().build(ui)
                 }));
                 ui.add_space(14.0);
                 ui.spacing_mut().item_spacing.y = 12.0;
                 let body = TextStyle {
                     size: 16.0,
                     color: theme.colors.fg.subtle,
-                    ..TextStyle::from_theme(ui, TextVariant::Body)
+                    ..TextStyle::builder().build(ui)
                 };
                 ui.add(
                     Text::new(locale.format(
@@ -387,8 +393,10 @@ impl Home {
                 );
                 ui.add(Text::new(locale.text("home:quickStartNote")).style(body));
                 ui.add_space(12.0);
-                let outline =
-                    ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Lg);
+                let outline = ButtonStyle::builder()
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Lg)
+                    .build(ui);
                 let read = Button::new(locale.text("home:readGuide"))
                     .style(outline)
                     .icon_right(lucide::ARROW_RIGHT);
@@ -587,7 +595,7 @@ fn formula_row(
     let box_style = IconStyle {
         box_size: 32.0,
         icon_size: 18.0,
-        ..IconStyle::from_theme(ui)
+        ..IconStyle::builder().build(ui)
     };
     let box_corner = CornerRadius::same(theme.corner_radius.lg as u8);
     let (fill, stroke, glyph, color) = match term {
@@ -650,7 +658,9 @@ fn formula_row(
         FontWeight::Medium
     };
     child.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let outline = BadgeStyle::from_theme(ui, BadgeVariant::Outline, None);
+        let outline = BadgeStyle::builder()
+            .variant(BadgeVariant::Outline)
+            .build(ui);
         ui.add(Badge::new(tag).style(outline));
         ui.add_space(8.0);
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -661,7 +671,7 @@ fn formula_row(
                         font_weight: weight,
                         color,
                         truncate: true,
-                        ..TextStyle::from_theme(ui, TextVariant::Body)
+                        ..TextStyle::builder().build(ui)
                     })
                     .selectable(false),
             );
@@ -698,7 +708,7 @@ fn install_box(ui: &mut egui::Ui, theme: &Theme, locale: Locale, wrapped: &str, 
                             box_size: 16.0,
                             icon_size: 16.0,
                             color: theme.colors.fg.subtle,
-                            ..IconStyle::from_theme(ui)
+                            ..IconStyle::builder().build(ui)
                         };
                         ui.add(Icon::new(lucide::TERMINAL).style(style));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -747,7 +757,7 @@ fn footer(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
             ui.add(Text::new(locale.text("home:footer")).style(TextStyle {
                 size: 14.0,
                 color: theme.colors.fg.subtle,
-                ..TextStyle::from_theme(ui, TextVariant::Body)
+                ..TextStyle::builder().build(ui)
             }));
         });
 }

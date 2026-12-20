@@ -25,13 +25,13 @@ A disabled button is added with `ui.add_enabled(false, ..)`, and `.loading(true)
 
 ## Variants
 
-`ButtonStyle::from_theme` takes a variant, a size and an optional color scale. The variants are neutral grays by default, and a scale from the theme, such as `colors.red`, colors them:
+`ButtonStyle::builder()` takes a variant, a size and an optional color scale. The variants are neutral grays by default, and a scale from the theme, such as `colors.red`, colors them:
 
 ```rust
-let solid = ButtonStyle::from_theme(ui, ButtonVariant::Solid, None, ButtonSize::Md);
-let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+let solid = ButtonStyle::builder().build(ui);
+let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
 let red = theme::current(ui).colors.red;
-let danger = ButtonStyle::from_theme(ui, ButtonVariant::Solid, Some(red), ButtonSize::Md);
+let danger = ButtonStyle::builder().color(red).build(ui);
 ```
 
 > [!TIP]

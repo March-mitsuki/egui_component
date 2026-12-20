@@ -10,7 +10,7 @@ use egui_component::{
         virtual_list::VirtualList,
     },
     ecml::{Source, View},
-    theme::{ButtonSize, ButtonVariant},
+    theme::ButtonVariant,
 };
 
 const TEMPLATE: &str = r#"
@@ -104,7 +104,9 @@ fn draw_row<const SCOPED: bool>(
             ui.add(Text::new(&todo.title));
         });
         node_scope::<SCOPED>(ui, row_id.with("delete"), |ui| {
-            let ghost = ButtonStyle::from_theme(ui, ButtonVariant::Ghost, None, ButtonSize::Md);
+            let ghost = ButtonStyle::builder()
+                .variant(ButtonVariant::Ghost)
+                .build(ui);
             if ui.add(Button::new("Delete").style(ghost)).clicked() {
                 *remove = Some(todo.id);
             }

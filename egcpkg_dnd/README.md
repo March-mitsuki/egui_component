@@ -30,7 +30,7 @@ without mixing them up.
 
 The components follow `egui_component`'s convention: a builder with settings as
 methods and `.show(ui, contents)` last. Each one's look is a plain-data `XStyle`,
-built from the theme set with `egui_component::set_theme` by `XStyle::from_theme(ui)`
+built from the theme set with `egui_component::set_theme` by `XStyle::builder().build(ui)`
 and passed whole with `.style(..)`; without it, the theme's look is used. To disable
 one, draw it in `ui.add_enabled_ui(false, ..)`.
 
@@ -68,7 +68,7 @@ if let Some(card) = trash.dropped { state.delete(*card); }
 - `Sortable::show` returns `hovered` and `moved`. It sorts along the `Ui`'s main
   direction, so put it in a horizontal layout to sort sideways. By default it is
   framed and outlined like a droppable: thin while an item it accepts is dragged,
-  strong while one is over it. `SortableStyle::from_theme(ui, false)` leaves it bare,
+  strong while one is over it. `SortableStyle::builder().build(ui)` leaves it bare,
   for a list whose items are framed themselves, such as a row of columns. Running top
   down it is as wide as the space available, so an emptied list stays easy to hit;
   give it a minimum height as well. In a scroll area, an item held near the edge of

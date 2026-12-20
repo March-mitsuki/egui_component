@@ -9,7 +9,7 @@ use egui::{
     CollapsingResponse, Color32, RichText, Shape, Stroke, TextStyle, TextWrapMode, Ui, WidgetText,
 };
 
-/// How an [`Accordion`] looks. Start from [`AccordionStyle::from_theme`] and change fields.
+/// How an [`Accordion`] looks. Start from [`AccordionStyle::builder`] and change fields.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AccordionStyle {
     pub focus_ring: crate::theme::FocusRing,
@@ -25,12 +25,14 @@ pub struct AccordionStyle {
     /// Draws a vertical guide beside the expanded body.
     pub show_body_guide: bool,
 }
-impl AccordionStyle {
+style_builder! {
     /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    AccordionStyle => AccordionStyleBuilder {
     }
+    |theme, b| AccordionStyle::of(theme)
+}
 
+impl AccordionStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             focus_ring: theme.focus_ring,
@@ -110,7 +112,9 @@ impl<'a> Accordion<'a> {
     }
 
     pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> CollapsingResponse<R> {
-        let style = self.style.unwrap_or_else(|| AccordionStyle::from_theme(ui));
+        let style = self
+            .style
+            .unwrap_or_else(|| AccordionStyle::builder().build(ui));
         render(
             ui,
             self.id_salt,

@@ -15,12 +15,14 @@ pub struct CodeStyle {
     /// The syntax palette; `None` (default) follows the UI's color mode.
     pub syntax_theme: Option<CodeTheme>,
 }
-impl CodeStyle {
+style_builder! {
     /// The theme's body text size, with the syntax palette following the color mode.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    CodeStyle => CodeStyleBuilder {
     }
+    |theme, b| CodeStyle::of(theme)
+}
 
+impl CodeStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             size: theme.text_size.md,
@@ -65,7 +67,7 @@ impl<'t> Code<'t> {
         }
     }
 
-    /// Defaults to [`CodeStyle::from_theme`].
+    /// Defaults to `CodeStyle::builder().build(ui)`.
     pub fn style(mut self, style: CodeStyle) -> Self {
         self.style = Some(style);
         self
@@ -79,8 +81,8 @@ impl<'t> Code<'t> {
     }
 
     /// Editable code only: rows shown while the code has fewer lines. Defaults to 1.
-    pub fn rows(mut self, rows: usize) -> Self {
-        self.rows = rows;
+    pub fn desired_rows(mut self, desired_rows: usize) -> Self {
+        self.rows = desired_rows;
         self
     }
 
@@ -96,7 +98,7 @@ impl Widget for Code<'_> {
         let style = self
             .style
             .clone()
-            .unwrap_or_else(|| CodeStyle::from_theme(ui));
+            .unwrap_or_else(|| CodeStyle::builder().build(ui));
         draw(ui, self, style)
     }
 }

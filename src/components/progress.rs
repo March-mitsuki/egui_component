@@ -14,12 +14,14 @@ pub struct ProgressStyle {
     /// The filled part.
     pub fill: Color32,
 }
-impl ProgressStyle {
+style_builder! {
     /// The theme's bar: as thin as a slider's track, so the two line up.
-    pub fn from_theme(ui: &Ui) -> Self {
-        crate::theme::with_current(ui, Self::of)
+    ProgressStyle => ProgressStyleBuilder {
     }
+    |theme, b| ProgressStyle::of(theme)
+}
 
+impl ProgressStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             width: f32::INFINITY,
@@ -52,7 +54,7 @@ impl Progress {
         }
     }
 
-    /// Defaults to [`ProgressStyle::from_theme`].
+    /// Defaults to `ProgressStyle::builder().build(ui)`.
     pub fn style(mut self, style: ProgressStyle) -> Self {
         self.style = Some(style);
         self
@@ -67,7 +69,9 @@ impl Progress {
 }
 impl Widget for Progress {
     fn ui(self, ui: &mut Ui) -> Response {
-        let style = self.style.unwrap_or_else(|| ProgressStyle::from_theme(ui));
+        let style = self
+            .style
+            .unwrap_or_else(|| ProgressStyle::builder().build(ui));
         draw(ui, self, &style)
     }
 }

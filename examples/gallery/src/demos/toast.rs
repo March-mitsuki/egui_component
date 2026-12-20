@@ -2,14 +2,14 @@ use super::Draw;
 use eframe::egui;
 use egui_component::{
     components::button::{Button, ButtonStyle},
-    theme::{ButtonSize, ButtonVariant},
+    theme::ButtonVariant,
     toast::{Toast, ToastKind},
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview)];
 
 pub fn preview(ui: &mut egui::Ui) {
-    let outline = ButtonStyle::from_theme(ui, ButtonVariant::Outline, None, ButtonSize::Md);
+    let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
     ui.horizontal_wrapped(|ui| {
         for (label, kind, message) in [
             ("Info", ToastKind::Info, "Event has been created"),

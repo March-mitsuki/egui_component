@@ -21,13 +21,19 @@ pub struct SwitchStyle {
     pub knob_color: Color32,
     pub focus_ring: FocusRing,
 }
-impl SwitchStyle {
+style_builder! {
     /// The theme's switch at `size`, filled with `color` while on; `None` is the
     /// primary color.
-    pub fn from_theme(ui: &Ui, size: SwitchSize, color: Option<Color>) -> Self {
-        crate::theme::with_current(ui, |theme| Self::of(theme, size, color))
+    SwitchStyle => SwitchStyleBuilder {
+        /// Which size; `SwitchSize::Md` unless set.
+        size: SwitchSize = SwitchSize::Md,
+        ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
+        color: Color,
     }
+    |theme, b| SwitchStyle::of(theme, b.size, b.color)
+}
 
+impl SwitchStyle {
     pub(crate) fn of(theme: &Theme, size: SwitchSize, color: Option<Color>) -> Self {
         let color = color.unwrap_or(theme.colors.primary);
         let (width, height) = match size {
@@ -68,7 +74,7 @@ impl<'a> Switch<'a> {
         }
     }
 
-    /// Defaults to [`SwitchStyle::from_theme`] at [`SwitchSize::Md`] in the primary
+    /// Defaults to `SwitchStyle::builder().build(ui)` at [`SwitchSize::Md`] in the primary
     /// color.
     pub fn style(mut self, style: SwitchStyle) -> Self {
         self.style = Some(style);
@@ -85,7 +91,7 @@ impl Widget for Switch<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
-            .unwrap_or_else(|| SwitchStyle::from_theme(ui, SwitchSize::Md, None));
+            .unwrap_or_else(|| SwitchStyle::builder().build(ui));
         draw(ui, self, &style)
     }
 }
