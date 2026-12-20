@@ -6,7 +6,7 @@ use egui_component::{
         icon_button::{IconButton, IconButtonStyle},
         menu_button::MenuButton,
     },
-    font::weight::FontWeight,
+    font::FontWeight,
     icon::lucide,
     theme::{ButtonSize, ButtonVariant},
     toast::{Toast, ToastKind},

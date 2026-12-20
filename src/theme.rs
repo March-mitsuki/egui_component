@@ -104,12 +104,12 @@ impl ButtonMetrics {
             ButtonSize::Lg => (theme.button.lg, theme.corner_radius.lg),
         };
         Self {
-            min_height: style.size,
-            inner_margin: egui::Margin::symmetric(style.padding.round() as i8, 0),
+            min_height: style.min_height,
+            inner_margin: style.inner_margin,
             text_size: style.text_size,
             icon_size: style.icon_size,
             corner_radius: egui::CornerRadius::same(radius as u8),
-            icon_spacing: style.gap,
+            icon_spacing: style.icon_spacing,
         }
     }
 }
@@ -351,38 +351,39 @@ pub struct TextSize {
     pub xl: f32,
 }
 
+/// The theme's sizes for a button of one size, which [`ButtonMetrics`] and the
+/// controls as tall as a button (select, text edit, icon button) start from.
 #[derive(Clone, Copy, Deserialize, Serialize)]
-pub struct ButtonStyle {
-    /// 在 button 中是 height
-    /// 在 icon_button 中是默认宽度和高度
-    pub size: f32,
-    /// 在 button 中是 padding_x
-    /// 在 icon_button 中是 padding
-    pub padding: f32,
-
+pub struct ButtonToken {
+    /// A button's height; an icon button's width and height.
+    pub min_height: f32,
+    /// Space between a button's edge and its content.
+    pub inner_margin: egui::Margin,
     pub text_size: f32,
     pub icon_size: f32,
-    pub gap: f32,
+    /// Space between an icon and the text.
+    pub icon_spacing: f32,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
-pub struct ButtonStyles {
-    pub xs: ButtonStyle,
-    pub sm: ButtonStyle,
-    pub md: ButtonStyle,
-    pub lg: ButtonStyle,
+pub struct ButtonTokens {
+    pub xs: ButtonToken,
+    pub sm: ButtonToken,
+    pub md: ButtonToken,
+    pub lg: ButtonToken,
 }
 
+/// The theme's size for an avatar of one size.
 #[derive(Clone, Copy, Deserialize, Serialize)]
-pub struct AvatarStyle {
+pub struct AvatarToken {
     pub size: f32,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
-pub struct AvatarStyles {
-    pub sm: AvatarStyle,
-    pub md: AvatarStyle,
-    pub lg: AvatarStyle,
+pub struct AvatarTokens {
+    pub sm: AvatarToken,
+    pub md: AvatarToken,
+    pub lg: AvatarToken,
 }
 
 /// The keyboard focus indicator shared by all components.
@@ -417,8 +418,8 @@ pub struct Theme {
     pub focus_ring: FocusRing,
     pub corner_radius: CornerRadius,
     pub text_size: TextSize,
-    pub avatar: AvatarStyles,
-    pub button: ButtonStyles,
+    pub avatar: AvatarTokens,
+    pub button: ButtonTokens,
 }
 
 #[derive(Clone, Deserialize, Serialize)]

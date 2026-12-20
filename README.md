@@ -187,7 +187,7 @@ Applications can use egui's default fonts or load embedded fonts and dynamically
 Call `FONT_MANAGER.apply(ctx)` during each egui UI pass, before rendering any components. Font lookup methods should also be called within a UI pass.
 
 ```rust,ignore
-use egui_component::consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
+use egui_component::font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
 use egui_component::font::{manager::FontManager, weight::FontWeight};
 use std::sync::Arc;
 

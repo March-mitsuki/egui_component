@@ -282,16 +282,20 @@ fn ecml_block(tag: &str, read: &dyn Fn(&str) -> Result<String, String>) -> Resul
     Ok(format!("```ecml\n{}\n```", template.trim_end()))
 }
 
-/// The two buttons of one `<x-actions ... />` tag, as links on one line.
+/// The buttons of one `<x-actions ... />` tag, as links on one line; the second is
+/// optional.
 fn actions_links(tag: &str) -> Result<String, String> {
     let link = |label: &str, href: &str| -> Result<String, String> {
         let label = attribute(tag, label).ok_or(format!("`{tag}` has no `{label}`"))?;
         let href = attribute(tag, href).ok_or(format!("`{tag}` has no `{href}`"))?;
         Ok(format!("[{label}]({href})"))
     };
+    let primary = link("primary", "primary_href")?;
+    if attribute(tag, "secondary").is_none() {
+        return Ok(primary);
+    }
     Ok(format!(
-        "{} · {}",
-        link("primary", "primary_href")?,
+        "{primary} · {}",
         link("secondary", "secondary_href")?
     ))
 }

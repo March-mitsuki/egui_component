@@ -11,7 +11,7 @@ use egui_component::{
         text_edit::TextEdit,
     },
     ecml::{Source, View},
-    font::weight::FontWeight,
+    font::FontWeight,
     theme::{ButtonSize, ButtonVariant, CardSize, SwitchSize},
 };
 

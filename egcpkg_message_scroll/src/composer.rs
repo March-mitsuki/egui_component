@@ -14,7 +14,7 @@ use egui::{
 };
 use egui_component::{
     components::icon_button::{IconButton, IconButtonStyle},
-    consts::FONT_MANAGER,
+    font::FONT_MANAGER,
 };
 
 /// How a [`Composer`] looks.

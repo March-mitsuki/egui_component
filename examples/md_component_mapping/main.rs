@@ -20,7 +20,7 @@ use egui_component::{
         separator::Separator,
         text::{Text, TextStyle},
     },
-    font::weight::FontWeight,
+    font::FontWeight,
     markdown::{self, Alert, Children, Element},
     theme::{ButtonSize, ButtonVariant, UiTheme},
 };

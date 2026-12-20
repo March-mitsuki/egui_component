@@ -18,7 +18,7 @@ use egui_component::{
         text::{Text, TextStyle, TextVariant},
         text_edit::{TextEdit, TextEditStyle},
     },
-    font::weight::FontWeight,
+    font::FontWeight,
     icon::lucide,
     theme::{ButtonSize, ButtonVariant, TextEditSize, Theme, UiTheme},
     theme_gen::{self, NeutralTone, Options},

@@ -31,7 +31,7 @@ egui_component::set_theme(&cc.egui_ctx, ui_theme);
 | `focus_ring` | キーボードフォーカスリングの色と太さ |
 | `corner_radius` | `xxs` から `xl` までの角丸 |
 | `text_size` | `xxs` から `xl` までの文字サイズ |
-| `button` | ボタンの各サイズ（`xs` から `lg`）の高さ、余白、文字とアイコンのサイズ |
+| `button` | ボタンの各サイズ（`xs` から `lg`）の `min_height`、`inner_margin`、`text_size`、`icon_size`、`icon_spacing` |
 | `avatar` | アバターの各サイズの大きさ |
 
 カラースケールは `l0`（ライトモードで最も淡い色）から `l9` までの 10 段階と、`l5` から `l7` の塗りの上に描く文字用の `foreground` を持ちます。スタイルはどのスケールでも同じ段階を使うので、`red` のコンポーネントは `primary` の同じコンポーネントと同じ見た目になります：

@@ -17,7 +17,7 @@ use egui_component::{
         text::{Text, TextStyle},
         text_edit::{TextEdit, TextEditStyle},
     },
-    font::weight::FontWeight,
+    font::FontWeight,
     markdown,
     theme::{TextEditSize, UiTheme},
 };

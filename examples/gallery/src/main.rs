@@ -3,7 +3,7 @@
 //! sidebar, outline), the home page and the live demos.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use egui_component::{consts::FONT_MANAGER, theme::UiTheme};
+use egui_component::{font::FONT_MANAGER, theme::UiTheme};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod logging;

@@ -15,8 +15,8 @@ use egui::{
 };
 
 use crate::{
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    font::weight::FontWeight,
+    font::FontWeight,
+    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     theme::Theme,
 };
 

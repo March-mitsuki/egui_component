@@ -31,6 +31,7 @@ macro_rules! demos {
 
 demos! {
     Accordion => accordion,
+    Animation => animation,
     Avatar => avatar,
     Badge => badge,
     Button => button,
@@ -44,6 +45,8 @@ demos! {
     Divider => divider,
     Drawer => drawer,
     Field => field,
+    Font => font,
+    Form => form,
     Icon => icon,
     IconButton => icon_button,
     IconMenuButton => icon_menu_button,
@@ -255,7 +258,7 @@ fn code_panel(
         ui.painter().rect_filled(solid, bottom_corners, fill);
         let at = egui::Rect::from_center_size(
             egui::pos2(rect.center().x, rect.bottom() - 32.0),
-            egui::vec2(rect.width(), theme.button.sm.size),
+            egui::vec2(rect.width(), theme.button.sm.min_height),
         );
         let clicked = ui
             .scope_builder(
@@ -281,7 +284,10 @@ fn code_panel(
     }
     let corner = egui::Rect::from_min_max(
         egui::pos2(rect.left(), rect.top() + 8.0),
-        egui::pos2(rect.right() - 8.0, rect.top() + 8.0 + theme.button.sm.size),
+        egui::pos2(
+            rect.right() - 8.0,
+            rect.top() + 8.0 + theme.button.sm.min_height,
+        ),
     );
     ui.scope_builder(
         egui::UiBuilder::new()

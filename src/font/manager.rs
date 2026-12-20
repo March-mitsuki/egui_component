@@ -10,7 +10,7 @@ use std::{fs::File, io::Read, path};
 
 use parking_lot::RwLock;
 
-use crate::{consts::DEFAULT_FONT_FAMILY_ALIAS, font::weight::FontWeight};
+use crate::font::{DEFAULT_FONT_FAMILY_ALIAS, FontWeight};
 
 const MAX_FONT_FILE_SIZE: usize = 50 * 1024 * 1024;
 static NEXT_MANAGER_ID: AtomicUsize = AtomicUsize::new(1);

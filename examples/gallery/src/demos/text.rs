@@ -2,7 +2,7 @@ use super::Draw;
 use eframe::egui;
 use egui_component::{
     components::text::{Text, TextStyle, TextVariant},
-    font::weight::FontWeight,
+    font::FontWeight,
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview), ("sizes", sizes)];

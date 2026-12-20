@@ -3,7 +3,7 @@ use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui, Widget};
 
 use crate::{
     components::icon_button,
-    consts::FONT_MANAGER,
+    font::FONT_MANAGER,
     theme::{Color, InputPalette, TextEditSize, TextEditVariant, Theme},
 };
 

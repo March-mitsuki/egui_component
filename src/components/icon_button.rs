@@ -64,8 +64,8 @@ impl IconButtonStyle {
         };
         Self {
             palette: ButtonPalette::of(theme, variant, color),
-            width: button.size,
-            height: button.size,
+            width: button.min_height,
+            height: button.min_height,
             icon_size: button.icon_size,
             corner_radius: CornerRadius::same(radius as u8),
             focus_ring: theme.focus_ring,

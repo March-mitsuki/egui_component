@@ -17,7 +17,7 @@ use egui_component::{
         text::{Text, TextStyle},
     },
     ecml,
-    font::weight::FontWeight,
+    font::FontWeight,
     icon::lucide,
     markdown::{self, Markdown, MarkdownStyle},
     theme::{self, ButtonSize, ButtonVariant, CardSize, Theme},
@@ -619,9 +619,9 @@ impl Player {
         let big = 56.0;
         // The play button is the tallest; the others are centered on it.
         let (main, other) = if features.icons {
-            (big, theme.button.md.size)
+            (big, theme.button.md.min_height)
         } else {
-            (big - 16.0, theme.button.sm.size)
+            (big - 16.0, theme.button.sm.min_height)
         };
         text_play.metrics.min_height = main;
         ui.columns(5, |columns| {
@@ -710,7 +710,7 @@ impl Player {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 10.0;
                 ui.horizontal(|ui| {
-                    ui.set_min_height(theme.button.md.size);
+                    ui.set_min_height(theme.button.md.min_height);
                     if features.ecml && features.markdown {
                         let choices = [(Tab::Ecml, "ecml"), (Tab::Markdown, "md")];
                         ui.add(SegmentedControl::new(&mut self.tab, choices));

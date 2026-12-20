@@ -18,7 +18,7 @@ use egui_component::{
         scroll_area::ScrollArea,
         text::{Text, TextStyle},
     },
-    font::weight::FontWeight,
+    font::FontWeight,
     icon::lucide,
     theme::{BadgeVariant, ButtonSize, ButtonVariant, Theme},
 };
@@ -435,7 +435,7 @@ pub fn code_card(
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         // As tall as the Copy button, so the language centers on it.
-                        ui.set_min_height(theme.button.sm.size);
+                        ui.set_min_height(theme.button.sm.min_height);
                         ui.add(
                             Text::new(lang.unwrap_or("text"))
                                 .style(TextStyle {

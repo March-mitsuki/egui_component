@@ -1,9 +1,9 @@
 //! 7GUIs (https://eugenkiss.github.io/7guis/), tasks 1 to 6, in ECML: the acceptance
 //! example for forms, validators, dialogs and Rust widgets. Cells (task 7) is left out.
 use egui_component::{
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     ecml,
-    font::manager::FontManager,
+    font::FontManager,
+    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     theme::UiTheme,
 };
 

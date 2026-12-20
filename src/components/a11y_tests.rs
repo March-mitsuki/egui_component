@@ -347,27 +347,23 @@ fn field_label_names_its_control_and_form_errors_describe_it() {
     let theme = theme();
     let mut email = String::new();
     let mut run = |ui: &mut egui::Ui| {
-        crate::form::Form::new("signup").show_with_data(ui, &mut email, |form, ui, email| {
-            form.field(
-                ui,
-                "email",
-                email,
-                |ui, value, _| {
+        crate::form::Form::new("signup").show(ui, |form, ui| {
+            form.field("email", &mut email)
+                .validate(|value| {
+                    if value.is_empty() {
+                        Err("Email is required".into())
+                    } else {
+                        Ok(())
+                    }
+                })
+                .show(ui, |ui, value, _| {
                     super::field::Field::new("Email")
                         .style(super::field::FieldStyle::of(&theme))
                         .show(ui, |ui| {
                             ui.add(super::text_edit::TextEdit::singleline(value))
                         })
                         .inner
-                },
-                |value| {
-                    if value.is_empty() {
-                        Err("Email is required".into())
-                    } else {
-                        Ok(())
-                    }
-                },
-            );
+                });
             form.request_submit();
         });
     };

@@ -8,7 +8,7 @@ description: 使用 egui 默认字体，或加载自己的字体：支持全部�
 组件会请求一个字体族和字重，比如 Regular 或 SemiBold，由 `FONT_MANAGER` 找到要绘制的字形。没有加载字体时使用 egui 的默认字体。每帧在绘制组件前调用一次 `apply`，让上一帧之后加载的字体生效：
 
 ```rust
-use egui_component::consts::FONT_MANAGER;
+use egui_component::font::FONT_MANAGER;
 
 fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
     FONT_MANAGER.apply(ui.ctx());
@@ -21,7 +21,7 @@ fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
 字体文件由你自己读取，可以来自磁盘、程序本身或网络，然后把字节交给管理器。字节是共享的，不会复制：
 
 ```rust
-use egui_component::consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
+use egui_component::font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
 use std::sync::Arc;
 
 FONT_MANAGER.replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[

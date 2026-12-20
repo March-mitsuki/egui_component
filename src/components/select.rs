@@ -66,12 +66,12 @@ impl SelectStyle {
 
         Self {
             focus_ring: theme.focus_ring,
-            min_height: button.size,
-            inner_margin: egui::Margin::symmetric(button.padding.round() as i8, 0),
+            min_height: button.min_height,
+            inner_margin: button.inner_margin,
             corner_radius: CornerRadius::same(radius as u8),
             text_size: button.text_size,
             icon_size: button.icon_size,
-            icon_spacing: button.gap,
+            icon_spacing: button.icon_spacing,
             width: None,
 
             // Like an outline text_edit: the page's background in a quiet border.
@@ -349,7 +349,7 @@ pub(crate) fn render_trigger(
     };
 
     // Layout text
-    let font_family = crate::consts::FONT_MANAGER.default_egui_font_family(ui.ctx());
+    let font_family = crate::font::FONT_MANAGER.default_egui_font_family(ui.ctx());
     let font_id = egui::FontId::new(style.text_size, font_family);
     let text_width =
         (rect.width() - style.inner_margin.sum().x - style.arrow_icon_size - style.icon_spacing)
@@ -468,7 +468,7 @@ fn draw_item(ui: &mut Ui, text: &str, selected: bool, style: &SelectStyle) -> Re
     }
 
     let text_color = style.palette.text_color;
-    let font_family = crate::consts::FONT_MANAGER.default_egui_font_family(ui.ctx());
+    let font_family = crate::font::FONT_MANAGER.default_egui_font_family(ui.ctx());
     let font_id = egui::FontId::new(style.text_size, font_family);
     let galley = ui
         .painter()
@@ -525,11 +525,11 @@ mod tests {
             (SelectSize::Lg, theme.button.lg),
         ] {
             let style = SelectStyle::of(&theme, None, size);
-            assert_eq!(style.min_height, button.size);
-            assert_eq!(f32::from(style.inner_margin.left), button.padding);
+            assert_eq!(style.min_height, button.min_height);
+            assert_eq!(style.inner_margin, button.inner_margin);
             assert_eq!(style.text_size, button.text_size);
             assert_eq!(style.arrow_icon_size, button.icon_size);
-            assert_eq!(style.icon_spacing, button.gap);
+            assert_eq!(style.icon_spacing, button.icon_spacing);
         }
     }
 }

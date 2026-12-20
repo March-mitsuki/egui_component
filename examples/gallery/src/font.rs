@@ -6,8 +6,8 @@ use crate::i18n::Locale;
 use eframe::egui;
 use egui_component::{
     components::progress::{Progress, ProgressStyle},
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    font::manager::Blob,
+    font::Blob,
+    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     toast::{self, Toast, ToastKind},
 };
 use std::{
@@ -268,7 +268,7 @@ mod tests {
             let family = FONT_MANAGER.get_egui_font_family(
                 &ctx,
                 FAMILY,
-                egui_component::font::weight::FontWeight::Regular,
+                egui_component::font::FontWeight::Regular,
                 false,
             );
             let index = ctx.fonts(|fonts| {

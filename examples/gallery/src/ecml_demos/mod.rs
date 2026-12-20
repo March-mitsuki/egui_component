@@ -199,7 +199,7 @@ fn editor(
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         // As tall as the buttons, so the name centers on them.
-                        ui.set_min_height(theme.button.sm.size);
+                        ui.set_min_height(theme.button.sm.min_height);
                         ui.spacing_mut().item_spacing.x = 6.0;
                         ui.add(
                             Text::new(format!("{name}.ecml"))

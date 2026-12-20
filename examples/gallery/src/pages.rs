@@ -14,9 +14,9 @@ use egui_component::{
         button::{Button, ButtonStyle},
         text::{Text, TextStyle},
     },
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     ecml::{self, Package, Sources, View},
-    font::weight::FontWeight,
+    font::FontWeight,
+    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     icon::lucide,
     markdown::{self, ElementKind},
     theme::ButtonVariant,
@@ -32,6 +32,7 @@ static CONTENT: LazyLock<Sources> = LazyLock::new(|| ecml::sources!("content"));
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, ecml::Enum)]
 pub enum Component {
     Accordion,
+    Animation,
     Avatar,
     Badge,
     Button,
@@ -45,6 +46,8 @@ pub enum Component {
     Divider,
     Drawer,
     Field,
+    Font,
+    Form,
     Icon,
     IconButton,
     IconMenuButton,
@@ -68,6 +71,7 @@ pub enum Component {
 impl Component {
     pub const ALL: &'static [Self] = &[
         Self::Accordion,
+        Self::Animation,
         Self::Avatar,
         Self::Badge,
         Self::Button,
@@ -81,6 +85,8 @@ impl Component {
         Self::Divider,
         Self::Drawer,
         Self::Field,
+        Self::Font,
+        Self::Form,
         Self::Icon,
         Self::IconButton,
         Self::IconMenuButton,
@@ -104,6 +110,7 @@ impl Component {
     pub fn slug(self) -> &'static str {
         match self {
             Self::Accordion => "accordion",
+            Self::Animation => "animation",
             Self::Avatar => "avatar",
             Self::Badge => "badge",
             Self::Button => "button",
@@ -117,6 +124,8 @@ impl Component {
             Self::Divider => "divider",
             Self::Drawer => "drawer",
             Self::Field => "field",
+            Self::Font => "font",
+            Self::Form => "form",
             Self::Icon => "icon",
             Self::IconButton => "icon-button",
             Self::IconMenuButton => "icon-menu-button",
@@ -165,9 +174,8 @@ impl Component {
             Self::Avatar | Self::Badge | Self::Code | Self::Icon | Self::Progress | Self::Text => {
                 Group::Content
             }
-            Self::Dialog | Self::Drawer | Self::Toast | Self::Tooltip | Self::Window => {
-                Group::Overlays
-            }
+            Self::Dialog | Self::Drawer | Self::Tooltip | Self::Window => Group::Overlays,
+            Self::Animation | Self::Font | Self::Form | Self::Toast => Group::System,
         }
     }
 }
@@ -180,6 +188,7 @@ pub enum Group {
     Layout,
     Content,
     Overlays,
+    System,
 }
 impl Group {
     pub const ALL: &'static [Self] = &[
@@ -188,6 +197,7 @@ impl Group {
         Self::Layout,
         Self::Content,
         Self::Overlays,
+        Self::System,
     ];
     /// The key of its label.
     pub fn key(self) -> &'static str {
@@ -197,6 +207,7 @@ impl Group {
             Self::Layout => "group:layout",
             Self::Content => "group:content",
             Self::Overlays => "group:overlays",
+            Self::System => "group:system",
         }
     }
 }
@@ -429,25 +440,24 @@ fn builder() -> Result<ecml::Builder<DocState>, ecml::Error> {
                 crate::ecml_demos::show(ui, &theme, locale, &of, cx.id())
             })
         })
-        // Two buttons that go to other pages, as `[label](href)` links do.
+        // One or two buttons that go to other pages, as `[label](href)` links do.
         .widget("actions", |w| {
             w.prop::<String>("primary")
                 .prop::<String>("primary_href")
-                .prop::<String>("secondary")
-                .prop::<String>("secondary_href")
+                .prop::<Option<String>>("secondary")
+                .prop::<Option<String>>("secondary_href")
                 .show(|ui, cx| {
-                    let buttons = [
-                        (
-                            cx.prop::<String>("primary"),
-                            cx.prop::<String>("primary_href"),
-                            true,
-                        ),
-                        (
-                            cx.prop::<String>("secondary"),
-                            cx.prop::<String>("secondary_href"),
-                            false,
-                        ),
-                    ];
+                    let mut buttons = vec![(
+                        cx.prop::<String>("primary"),
+                        cx.prop::<String>("primary_href"),
+                        true,
+                    )];
+                    if let (Some(label), Some(href)) = (
+                        cx.prop::<Option<String>>("secondary"),
+                        cx.prop::<Option<String>>("secondary_href"),
+                    ) {
+                        buttons.push((label, href, false));
+                    }
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         for (label, href, primary) in buttons {

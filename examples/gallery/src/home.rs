@@ -18,8 +18,8 @@ use egui_component::{
         segmented_control::SegmentedControl,
         text::{Text, TextStyle},
     },
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    font::weight::FontWeight,
+    font::FontWeight,
+    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     icon::lucide,
     theme::{self, BadgeVariant, ButtonSize, ButtonVariant, Theme},
 };
@@ -703,7 +703,7 @@ fn install_box(ui: &mut egui::Ui, theme: &Theme, locale: Locale, wrapped: &str, 
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         // As tall as the button, so the icon centers on it.
-                        ui.set_min_height(theme.button.sm.size);
+                        ui.set_min_height(theme.button.sm.min_height);
                         let style = IconStyle {
                             box_size: 16.0,
                             icon_size: 16.0,

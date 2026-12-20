@@ -14,7 +14,7 @@ use crate::theme::{
 };
 use crate::{
     components::{drawer::Side, field::FieldDirection},
-    font::weight::FontWeight,
+    font::FontWeight,
 };
 use egui::Color32;
 use std::collections::{HashMap, HashSet};

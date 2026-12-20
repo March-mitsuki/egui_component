@@ -8,7 +8,7 @@ description: egui の既定フォントを使うか、自分のフォントを�
 コンポーネントは Regular や SemiBold のようにファミリーと太さを指定し、`FONT_MANAGER` が描画するフェイスを選びます。何も読み込まなければ egui の既定フォントが使われます。前のフレーム以降に読み込んだフォントを反映させるため、コンポーネントを描く前に毎フレーム一度 `apply` を呼びます：
 
 ```rust
-use egui_component::consts::FONT_MANAGER;
+use egui_component::font::FONT_MANAGER;
 
 fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
     FONT_MANAGER.apply(ui.ctx());
@@ -21,7 +21,7 @@ fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
 フォントファイルはディスク、バイナリ、ネットワークなどから自分で読み、バイト列を渡します。バイト列はコピーされず共有されます：
 
 ```rust
-use egui_component::consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
+use egui_component::font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
 use std::sync::Arc;
 
 FONT_MANAGER.replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[

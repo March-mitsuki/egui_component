@@ -345,7 +345,7 @@ define Slots {
 - prop 写成 `name: Type`，可以跟 `= 字面量` 作为默认值；没有默认值的 prop 是必填的。类型必须显式写出，和 Rust 一样：`String`、`bool`、`i8`、`u8`、`i32`、`i64`、`u64`、`f32`、`icon`、`Color`（`$theme.colors.<scale>` 色阶，和 button 的 `color` 一样，对应 Rust 的 `theme::Color`）、`Color32`（一个 `$theme` 颜色）、`&mut T`（供 `e-model` 写入的值）、`fn()`（handler）、`Validator`（校验函数，供 `<field validate>` 使用）、`Row<list>` 和 `List<list>`（已注册列表的一行或整个列表；子列表写成 `Row<projects.tasks>`），以及 `Option<T>`（见下文）。默认值只能是标量和颜色类型的字面量。`:` 留给类型使用，以后加可选的类型标注不需要新语法。
 - 调用方用 `name="..."` 传常量（文本支持插值），其他值用 `:name="..."`。`:` 的值只能是一个名字（包括 `unwrap_or`）或字面量：`bool` 和 `Option<bool>` prop 可以接收条件，其他计算放在 Rust 的 bind 里。实例上写 `@` 属性会报错，handler 通过 `fn()` prop 传入。
 - prop 是编译期解析的别名，而不是副本。`&mut` prop 就是调用方的可写路径，`fn()` prop 是调用方的 handler，`Row` prop 是调用方的循环行（它的 `Ref::Row` 深度），`bool` prop 是调用方的条件。可写路径可以传给 `T` prop，就像 `&mut` 可以当 `&` 用；传给 `&mut T` 的必须是可写路径。类型在传入处（按调用方的注册）和使用处（按声明的类型）都严格检查。`Row`/`List` 类型按注册的列表比较，所以 `projects.tasks` 的行不是 `Row<todos>`。
-- `Validator` prop 是调用方的校验函数：注册的校验函数、行校验函数（`:rule="todo.title_ok"`，按调用方的行校验），或者另一个 `Validator` prop，总是用 `:rule="..."` 传名字。组件里只能用在 `<field validate="rule">` 上，或者继续往下传。它的签名是固定的，和 `.validator`、`FormUi::field` 一样是 `Result<(), String>`，所以类型写成一个名字，而不是作者可以随意改写的函数类型。
+- `Validator` prop 是调用方的校验函数：注册的校验函数、行校验函数（`:rule="todo.title_ok"`，按调用方的行校验），或者另一个 `Validator` prop，总是用 `:rule="..."` 传名字。组件里只能用在 `<field validate="rule">` 上，或者继续往下传。它的签名是固定的，和 `.validator`、`FormField::validate` 一样是 `Result<(), String>`，所以类型写成一个名字，而不是作者可以随意改写的函数类型。
 - `Option<T>` prop 沿用“可选值与 none”：对调用方它是可选目标，在组件里它是 `Option` 值。`T` 可以是 `String`、`bool`、数字类型、`icon`、`fn()` 或 `Validator`；颜色（用默认值）、`&mut`、`Row` 和 `List` 会报错。
   - 调用方可以不写，也可以写 `:name="none"`；它不能写 `= 默认值`，因为不写就是 none。传 `T` 的值、字面量或 binding 时自动包成 `Some`，`Option<T>` 的 binding 原样传入。`Option<bool>` 接受条件，只写名字（`<Item task />`）表示 `Some(true)`。
   - 组件里，它只能用在 `Option` binding 能用的地方：可选属性、Rust 控件的 `Option<T>` prop 和其他 `Option` prop。`Option<fn()>` 用在事件上（`@click="on_click"`，none 时没有 handler），`Option<Validator>` 用在 `validate` 上（none 时字段不校验，所以也不必放在 `<form>` 里）。插值、条件、必填属性、Rust 控件的 handler 和 `Validator` prop 都不直接接受它：要和 `none` 或某个值比较，或者用 `unwrap_or` 给它一个值（见“比较与 unwrap_or”）。`Option<bool>` 是 none、true、false 三个值，所以它本身不是条件：写 `task == true` 或 `task.unwrap_or(false)`。
@@ -781,9 +781,9 @@ segmented_control 和 select 的选项使用同一套规则：
 <button @click="$submit.signup">Sign up</button>
 ```
 
-- 映射到 `crate::form`，相当于 `Form::show_with_data`：状态本身就是草稿，控件照常通过 `e-model` 写入，View 不另存一份草稿。重置后恢复草稿是 Rust 的事，所以 `@reset` 交给应用处理。`FormState` 存在 egui memory 里，key 是表单的 ECML 身份（循环里再加上行 key）加上 `"ecml_form"`。`FormUi` 持有自己的 `FormState`，所以运行时在遍历期间把正在绘制的表单放在一个栈上。
+- 映射到 `crate::form`，相当于 `Form::show`：状态本身就是草稿，控件照常通过 `e-model` 写入，View 不另存一份草稿。重置后恢复草稿是 Rust 的事，所以 `@reset` 交给应用处理。`FormState` 存在 egui memory 里，key 是表单的 ECML 身份（循环里再加上行 key）加上 `"ecml_form"`。`FormUi` 持有自己的 `FormState`，所以运行时在遍历期间把正在绘制的表单放在一个栈上。
 - 校验函数用 `.validator(name, |s| -> Result<(), String>)` 注册，行的校验函数用 `RowBuilder::validator(name, |s, row| ...)` 注册。它们有自己的命名空间，只有 `validate` 会用到，通过 `Validator` prop 传给组件。和 getter 一样，校验函数每个 pass 都会执行，不应有副作用。
-- `<field validate="...">` 必须写在 `<form>` 里（组件展开和 slot 内容都算），否则加载报错。字段按 `FormUi::field_with_error` 处理：先画出控件，再在同一个 pass 校验状态。key 是 field 的 ECML 身份，所以循环里的每一行各自校验。field 显示错误时，错误文字画在 field 下方；字段里的 text_edit 或 select 会和模板里写的 `invalid` 取「或」后标红，Rust 控件则通过 `cx.invalid()` 得知。被 `e-if` 隐藏的字段不参与校验。
+- `<field validate="...">` 必须写在 `<form>` 里（组件展开和 slot 内容都算），否则加载报错。字段按带 `validate` 和 `error_ui` 的 `FormUi::field` 处理：先画出控件，再在同一个 pass 校验状态。key 是 field 的 ECML 身份，所以循环里的每一行各自校验。field 显示错误时，错误文字画在 field 下方；字段里的 text_edit 或 select 会和模板里写的 `invalid` 取「或」后标红，Rust 控件则通过 `cx.invalid()` 得知。被 `e-if` 隐藏的字段不参与校验。
 - `$submit` 和 `$reset` 是内置处理函数，用法与 `$close` 相同。直接写在 `@` 属性上时，不带 id 的写法必须在 `<form>` 里，作用于所在的表单；带 id 的写法 `$submit.<id>` 和 `$reset.<id>` 可以写在任何地方，但 id 必须指向同一帧（同一文件）里的 `<form>`，规则与 `$contains_pointer.<id>` 相同，循环里只能指向同一行。处理函数在遍历时执行：如果目标表单正在绘制（按钮在表单里），这一 pass 就生效；否则写入 memory 中的 `FormState`，等表单下一次显示时生效。
 - 只有帧的第一个 pass 会把 `FormState` 写回 memory，`@submit` 和 `@reset` 也只在第一个 pass 排队。这样，第一个 pass 末尾才发出的请求会留到下一帧的第一个 pass 处理，不会被不执行 handler 的后续 pass 消耗掉。`submit_on_enter` 映射到 `Form::submit_on_enter`，默认 `true`。表单不能嵌套。
 
@@ -963,7 +963,7 @@ View::<State>::builder()
   - `has_handler(name) -> bool`：标签是否传了 handler；`fn()` 总是 true。控件可以据此省掉只有 handler 才需要的工作。
   - `slot(name, ui) -> egui::Response`：在 `ui` 中绘制调用方填入的内容；没有填写时什么都不画，返回一个空的 Response。
   - `has_slot(name) -> bool`：调用方是否填了这个 slot，控件可以据此省掉空 slot 周围的空间。组件把自己的 `<slot>` 转交给控件时，只有组件自己的调用方填了，才算填了；`e-if` 下的内容，只有按当前的值选中的分支画了东西时才算填了。名字未声明时和 `slot` 一样 panic。
-  - `invalid() -> bool`：控件是 `<field validate="...">` 的控件，且该字段正在显示错误时为 true，相当于 `FormUi::field` 传给闭包的 `invalid`；其他情况为 false。slot 里的控件不会继承它。
+  - `invalid() -> bool`：控件是 `<field validate="...">` 的控件，且该字段正在显示错误时为 true，相当于 `FormField::show` 传给闭包的 `invalid`；其他情况为 false。slot 里的控件不会继承它。
   - `id() -> egui::Id`：这个标签的 id，每帧相同，在 View 内唯一，`e-for` 里每行各不相同，用于控件自己保存的 egui 状态（拖动源、弹出层等）。它由元素的 ECML 身份派生，但和绘制控件所用 `Ui` 的 id 不同。
 - 行控件的绘制函数收到 `RowCx<S, T, K>`，它可以当作 `Cx<S>` 使用，另外提供 `row() -> &T`（这一行的数据）和 `key() -> &K`（与行的 `.on()` 收到的 key 路径相同）。
 - `state()` 返回的借用与 `slot()` 不能同时存在，由借用检查器保证。

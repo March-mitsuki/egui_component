@@ -3,8 +3,8 @@
 //! instead of downloading it as the Web gallery does, and the tests lay out text as
 //! the running app does.
 use egui_component::{
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    font::manager::FontManager,
+    font::FontManager,
+    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
 };
 use std::sync::Once;
 

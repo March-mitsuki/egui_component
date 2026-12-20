@@ -28,8 +28,8 @@ style_builder! {
 impl ColorPickerStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
-            width: theme.button.md.size,
-            height: theme.button.md.size,
+            width: theme.button.md.min_height,
+            height: theme.button.md.min_height,
             stroke: Stroke::new(1.0_f32, super::utils::control_border(theme)),
             corner_radius: theme.corner_radius.lg.into(),
             focus_ring: theme.focus_ring,

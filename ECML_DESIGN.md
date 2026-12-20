@@ -678,7 +678,7 @@ define Slots {
   (`:rule="todo.title_ok"`, checked against the caller's row) or another
   `Validator` prop, always passed by name with `:rule="..."`. The component uses
   it only in `<field validate="rule">` or passes it on. Its signature is fixed,
-  `Result<(), String>` as `.validator` and `FormUi::field` take, so the type is a
+  `Result<(), String>` as `.validator` and `FormField::validate` take, so the type is a
   name rather than a function type the author could vary.
 - `Option<T>` props follow "Optional values and none": the prop is an optional
   target for its caller and an `Option` value inside the component. `T` is
@@ -1562,7 +1562,7 @@ segmented_control and select share these rules for their choices:
 <button @click="$submit.signup">Sign up</button>
 ```
 
-- It maps to `crate::form` as `Form::show_with_data` would: the state is the draft.
+- It maps to `crate::form` as `Form::show` does: the state is the draft.
   Controls write it through `e-model` as usual, and the View keeps no copy of it.
   Restoring the draft on reset is Rust's job, so `@reset` hands it to the
   application. `FormState` lives in egui memory, keyed by the form's ECML identity
@@ -1575,7 +1575,7 @@ segmented_control and select share these rules for their choices:
   props. Like getters, they run every pass and must not have side effects.
 - `<field validate="...">` must be inside a `<form>` (component expansions and slot
   contents count), or loading fails. The field goes through
-  `FormUi::field_with_error`: the control is drawn, then the state is validated on
+  `FormUi::field` with `validate` and `error_ui`: the control is drawn, then the state is validated on
   the same pass. The key is the field's ECML identity, so each row of a loop
   validates on its own. While the field shows its error, the message is drawn below
   it, and its text_edit or select is drawn invalid, OR-ed with the template's
@@ -1910,7 +1910,7 @@ View::<State>::builder()
     something. Undeclared names panic, as in `slot`.
   - `invalid() -> bool`: true while the widget is the control of a
     `<field validate="...">` that shows its error, like the `invalid` that
-    `FormUi::field` passes to its closure; false otherwise. Controls in its slots
+    `FormField::show` passes to its closure; false otherwise. Controls in its slots
     do not inherit it.
   - `id() -> egui::Id`: an id for the tag, the same every frame, unique within
     the View and per row inside `e-for`, for egui state the widget keeps (a drag

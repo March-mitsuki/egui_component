@@ -16,7 +16,7 @@ use crate::components::{
     scroll_area, select, slider, switch, text_edit,
 };
 use crate::components::{button::ButtonStyle, segmented_control::SegmentedControlStyle};
-use crate::font::weight::FontWeight;
+use crate::font::FontWeight;
 use crate::theme::{BadgePalette, ButtonMetrics, ButtonPalette, InputPalette};
 
 /// The value type of a field, which decides how its attribute is written.

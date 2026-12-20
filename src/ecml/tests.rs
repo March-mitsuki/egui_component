@@ -1,5 +1,5 @@
 use super::*;
-use crate::font::weight::FontWeight;
+use crate::font::FontWeight;
 use crate::theme::{Theme, UiTheme};
 use egui::{Event, PointerButton, Pos2, RawInput};
 use std::collections::HashMap;
@@ -1487,7 +1487,7 @@ fn styling_attributes_take_constants_and_conditional_expressions() {
     assert_eq!(off["Go"].color, t.colors.red.l6);
     assert_eq!(
         view.response("sized").unwrap().rect.height(),
-        t.button.xs.size
+        t.button.xs.min_height
     );
 
     state.enabled = true;
@@ -1504,7 +1504,7 @@ fn styling_attributes_take_constants_and_conditional_expressions() {
     assert_eq!(on["Go"].color, t.colors.red.foreground);
     assert_eq!(
         view.response("sized").unwrap().rect.height(),
-        t.button.lg.size
+        t.button.lg.min_height
     );
     assert!(view.last_error().is_none());
 }
@@ -2020,9 +2020,9 @@ fn text_takes_theme_sizes_weight_truncate_and_selectable() {
     assert_eq!(font("Small").size, t.text_size.sm);
     assert_eq!(font("Toggled").size, t.text_size.xs);
     let family = |weight| {
-        crate::consts::FONT_MANAGER.get_egui_font_family(
+        crate::font::FONT_MANAGER.get_egui_font_family(
             &ctx,
-            crate::consts::DEFAULT_FONT_FAMILY_ALIAS,
+            crate::font::DEFAULT_FONT_FAMILY_ALIAS,
             weight,
             false,
         )
@@ -3293,7 +3293,7 @@ fn icon_buttons_take_icon_bindings_name_themselves_and_click() {
     let size = v.response("theme").unwrap().rect.size();
     assert_eq!(
         size,
-        egui::vec2(theme().button.sm.size, theme().button.sm.size)
+        egui::vec2(theme().button.sm.min_height, theme().button.sm.min_height)
     );
     let named = access_nodes(&out)
         .iter()
@@ -3386,7 +3386,7 @@ fn links_open_their_href_and_run_click_handlers() {
         .collect();
     links.sort();
     assert_eq!(links, ["Docs", "Example site", "Settings"]);
-    let sm = theme().button.sm.size;
+    let sm = theme().button.sm.min_height;
     assert_eq!(
         v.response("route").unwrap().rect.height(),
         sm,
@@ -5492,9 +5492,9 @@ fn field_direction_label_width_and_label_style() {
     assert_eq!(font("Above").size, t.text_size.sm);
     assert_eq!(
         font("Above").family,
-        crate::consts::FONT_MANAGER.get_egui_font_family(
+        crate::font::FONT_MANAGER.get_egui_font_family(
             &ctx,
-            crate::consts::DEFAULT_FONT_FAMILY_ALIAS,
+            crate::font::DEFAULT_FONT_FAMILY_ALIAS,
             FontWeight::Bold,
             false,
         )

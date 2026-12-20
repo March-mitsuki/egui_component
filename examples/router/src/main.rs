@@ -64,7 +64,7 @@ impl App {
         let theme = UiTheme::from_json_bytes(include_bytes!("../../theme.json"))?;
         egui_component::set_theme(&ctx, theme);
         ctx.set_theme(egui::Theme::Dark);
-        egui_component::consts::FONT_MANAGER.apply(&ctx);
+        egui_component::font::FONT_MANAGER.apply(&ctx);
         Ok(Self {
             router: Router::new(Page::Home, move || ctx.request_repaint())?,
             error: None,

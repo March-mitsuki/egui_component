@@ -31,7 +31,7 @@ egui_component::set_theme(&cc.egui_ctx, ui_theme);
 | `focus_ring` | 键盘焦点环的颜色和宽度 |
 | `corner_radius` | 从 `xxs` 到 `xl` 的圆角大小 |
 | `text_size` | 从 `xxs` 到 `xl` 的字号 |
-| `button` | 每种按钮尺寸（`xs` 到 `lg`）的高度、内边距、字号和图标大小 |
+| `button` | 每种按钮尺寸（`xs` 到 `lg`）的 `min_height`、`inner_margin`、`text_size`、`icon_size` 和 `icon_spacing` |
 | `avatar` | 每种头像尺寸的大小 |
 
 一个色阶有十级，从 `l0`（亮色模式下最浅的色调）到 `l9`，另外还有 `foreground`，用于画在实色 `l5` 到 `l7` 上的文字。样式在每个色阶里使用相同的级别，所以 `red` 的组件和 `primary` 的同一个组件看起来一致：

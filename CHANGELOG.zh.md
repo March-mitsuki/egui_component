@@ -67,7 +67,7 @@
 | `ComposerStyle` | `placeholder_color` | `hint_text_color` |
 | `MessageStyle` | `footer_gap` | `footer_spacing` |
 
-类型为 `egui::Vec2` 的字段沿用 egui 自己的 `_padding` 命名（`code_padding`、`table_cell_padding`，与 egui 的 `button_padding` 一样）；`AccordionStyle::header_padding_y` 设置的是 egui 的 `button_padding.y`，也保留原名。`Divider::content_padding` 改为 `item_spacing`。弹层沿用 egui 的 `gap`（`TooltipStyle::gap`、`MenuStyle::gap`、`SelectStyle::popup_gap`）。主题 JSON 格式不变。
+类型为 `egui::Vec2` 的字段沿用 egui 自己的 `_padding` 命名（`code_padding`、`table_cell_padding`，与 egui 的 `button_padding` 一样）；`AccordionStyle::header_padding_y` 设置的是 egui 的 `button_padding.y`，也保留原名。`Divider::content_padding` 改为 `item_spacing`。弹层沿用 egui 的 `gap`（`TooltipStyle::gap`、`MenuStyle::gap`、`SelectStyle::popup_gap`）。
 
 - ECML：`View::show(&mut self, ui, &mut state)` 不再接收主题，`Cx::theme()` 已删除；在 Rust 组件里调用 `egui_component::theme::current(ui)`。`Builder::markdown_options` 接收 `markdown::Options`。模板语法和标签不变，但样式属性改为跟随新的样式结构体：
   - `button`：`height`、`padding_x`、`text_size`、`icon_size`、`corner_radius` 和 `gap` 改为 `metrics.min_height`、`metrics.inner_margin`（可写 `.left`、`.right`、`.top`、`.bottom`）、`metrics.text_size`、`metrics.icon_size`、`metrics.corner_radius` 和 `metrics.icon_spacing`；颜色为 `palette.fill`、`palette.hover_fill`、`palette.active_fill`、`palette.text_color` 和 `palette.stroke`；`font_weight` 和 `content_align` 不变。
@@ -79,11 +79,15 @@
 - `egcpkg_dnd`：`draggable::render`、`droppable::render` 和 `sortable::render` 改为 `Draggable::new(id, payload).group(..).show(ui, ..)`、`Droppable::new().show(ui, ..)` 和 `Sortable::new(id).show(ui, ..)`，样式为 `DraggableStyle`、`DroppableStyle` 和 `SortableStyle::builder().framed(true).build(ui)`；返回值为 `DraggableResponse`、`DroppableResponse` 和 `SortableResponse`。`draggable::handle` 不变。
 - `egcpkg_message_scroll`：`bubble`、`message`、`message_scroll` 和 `composer` 改为 `Bubble::new(id)`、`Message::new(id)`、`MessageScroll::new(id)` 和 `Composer::new(id, &mut text)`，各自带 `.style(..)` 和 `.show(ui, ..)`，样式为 `BubbleStyle`、`MessageStyle`、`MessageScrollStyle` 和 `ComposerStyle::builder().build(ui)`。`Composer::placeholder` 改为 `hint_text`。ECML 里 `<message_composer>` 的 `placeholder` prop 改为 `hint_text`，`<message_scroll>` 的 `padding_x` 和 `padding_y` 改为 `inner_margin_x` 和 `inner_margin_y`。
 - `components::request` 和 `components::utils` 改为 crate 内部私有。
+- 主题 JSON：`button` 下每种尺寸的 `size` 改为 `min_height`，`padding` 改为 `inner_margin`，并改成 margin 对象（旧的 `8.0` 写成 `{ "left": 8, "right": 8, "top": 0, "bottom": 0 }`），`gap` 改为 `icon_spacing`，与 `ButtonMetrics` 一致。Rust 的 `theme::ButtonStyle` 和 `ButtonStyles` 改为 `ButtonToken` 和 `ButtonTokens`，`AvatarStyle` 和 `AvatarStyles` 改为 `AvatarToken` 和 `AvatarTokens`，不再和组件的样式同名。旧格式的主题文件会加载失败；请在两种模式里改这三个键。
+- `form`：`Form::show` 只接收内容闭包 `|form, ui| ..`，和 `egui::Frame::show` 一样，数据留在你自己的代码里，由闭包捕获。托管草稿（`show::<D>`、`remove::<D>` 和 `FormResponse::data`）、`show_with_data` 和 `show_with_state` 已删除；要自己保存状态，用 `.state(&mut form_state)` 传入。字段改为 builder：`form.field(ui, key, value, render, validate)` 改为 `form.field(key, value).validate(validate).show(ui, render)`，`field_with_error` 改为同一个 builder 上的 `.error_ui(..)`。默认的错误信息是主题红色的小字。`submit_button` 和 `reset_button` 已删除；在任意 `Button` 里调用 `form.request_submit()` 或 `form.request_reset()`。`Form::request_submit_id` 和 `request_reset_id` 改为 `Form::request_submit` 和 `Form::request_reset`。
+- `font`：`consts::FONT_MANAGER` 和 `consts::DEFAULT_FONT_FAMILY_ALIAS` 移到 `font::FONT_MANAGER` 和 `font::DEFAULT_FONT_FAMILY_ALIAS`，`consts` 模块已删除。`font::manager::FontManager`、`FontFace`、`FamilyKey`、`Blob` 和 `font::weight::FontWeight` 改为 `font::FontManager` 等；子模块改为私有。
 
 ### 新功能
 
 - `Link::icon_left` 在链接文字前放一个图标，与放在文字后的 `icon_right` 对应。
 - gallery 的 API 参考列出每个组件的 builder 方法和样式结构体字段。
+- gallery 的 Docs 新增 System 分类，包含字体、toast、表单和动画四个页面；Components 页面也在 System 下列出这四项，各有演示和指向详细页面的链接。Toast 从 Overlays 移到了这里。
 
 ## 0.5.1
 

@@ -27,7 +27,7 @@ impl FieldStyle {
             direction: FieldDirection::Horizontal,
             label_width: 120.0,
             label_style: text::TextStyle {
-                font_weight: crate::font::weight::FontWeight::Medium,
+                font_weight: crate::font::FontWeight::Medium,
                 ..text::TextStyle::of(theme, text::TextVariant::Body)
             },
             frame: Frame::NONE,

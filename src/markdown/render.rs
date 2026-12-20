@@ -15,8 +15,8 @@ use super::{
 };
 use crate::{
     components::{checkbox, link, request, scroll_area, separator},
-    consts::FONT_MANAGER,
-    font::weight::FontWeight,
+    font::FONT_MANAGER,
+    font::FontWeight,
 };
 
 #[derive(Clone)]

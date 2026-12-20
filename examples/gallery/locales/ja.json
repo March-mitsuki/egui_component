@@ -39,6 +39,8 @@
   "generator:changesSaved": "保存しました",
   "generator:checkContrast": "コントラストを検査",
   "generator:checkContrastHint": "貼り付けた JSON のライト・ダーク両モードを検査します。エディターは変更しません。",
+  "generator:colorScales": "カラースケール",
+  "generator:colorScalesHint": "シードカラーを選ぶと、ブランドのシードから primary を作るのと同じように、ライトとダークのスケールが作られます。",
   "generator:compare": "比較",
   "generator:contrast": "コントラストチェック",
   "generator:cool": "寒色",
@@ -98,6 +100,7 @@
   "group:inputs": "入力",
   "group:layout": "レイアウト",
   "group:overlays": "オーバーレイ",
+  "group:system": "システム",
   "group:tags": "タグ",
   "home:coreOnly": "基本のみ",
   "home:featureCore": "丁寧に設計されたモダンな UI コンポーネント",
@@ -120,7 +123,5 @@
   "nav:docs": "ドキュメント",
   "nav:ecml": "ECML",
   "nav:home": "ホーム",
-  "nav:themeGenerator": "テーマ生成",
-  "generator:colorScales": "カラースケール",
-  "generator:colorScalesHint": "シードカラーを選ぶと、ブランドのシードから primary を作るのと同じように、ライトとダークのスケールが作られます。"
+  "nav:themeGenerator": "テーマ生成"
 }

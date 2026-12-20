@@ -322,7 +322,7 @@ pub fn validate(theme: &UiTheme) -> Result<(), &'static str> {
             return Err("Theme values must be finite and between 0 and 4096");
         }
         for size in [t.button.xs, t.button.sm, t.button.md, t.button.lg] {
-            if size.size <= 0.0 || size.text_size <= 0.0 {
+            if size.min_height <= 0.0 || size.text_size <= 0.0 {
                 return Err("Button and text sizes must be positive");
             }
         }

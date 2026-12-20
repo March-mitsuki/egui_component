@@ -187,7 +187,7 @@ cargo run -p egui-component-gallery
 在每次 egui UI pass 中，请先调用 `FONT_MANAGER.apply(ctx)`，再渲染组件。字体查询方法也应在 UI pass 中调用。
 
 ```rust,ignore
-use egui_component::consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
+use egui_component::font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
 use egui_component::font::{manager::FontManager, weight::FontWeight};
 use std::sync::Arc;
 

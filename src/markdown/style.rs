@@ -2,7 +2,7 @@ use egui::{Color32, CornerRadius, Stroke, Vec2};
 
 use crate::{
     components::{checkbox, link, scroll_area, text},
-    font::weight::FontWeight,
+    font::FontWeight,
     theme::Theme,
 };
 

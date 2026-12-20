@@ -27,8 +27,8 @@ use egui::{Align, Color32, ImageSource, Response, StrokeKind, Ui, Widget};
 use super::content::{Row, Side, Slot};
 use super::focus;
 use crate::{
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    font::weight::FontWeight,
+    font::FontWeight,
+    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     theme::{ButtonMetrics, ButtonPalette, ButtonSize, ButtonVariant, Color, FocusRing, Theme},
 };
 

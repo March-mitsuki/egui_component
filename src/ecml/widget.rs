@@ -332,9 +332,8 @@ impl<S: 'static> Cx<'_, S> {
         self.inner.has_slot(name)
     }
     /// Whether the widget is the control of a `<field validate="...">` that shows its
-    /// error, like the `invalid` that [`FormUi::field`](crate::form::FormUi::field)
-    /// passes to its closure: draw the control invalid, as `text_edit` does with
-    /// `Options::is_invalid`. Always `false` outside such a field.
+    /// error, like the `invalid` that [`FormField::show`](crate::form::FormField::show)
+    /// passes to its closure: draw the control invalid, as `TextEdit::invalid` does. Always `false` outside such a field.
     pub fn invalid(&self) -> bool {
         self.inner.invalid()
     }

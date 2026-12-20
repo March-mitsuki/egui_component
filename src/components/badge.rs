@@ -6,8 +6,8 @@ use super::focus;
 use egui::{Color32, CornerRadius, ImageSource, Response, Sense, Stroke, StrokeKind, Ui, Widget};
 
 use crate::{
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    font::weight::FontWeight,
+    font::FontWeight,
+    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     theme::{BadgePalette, BadgeVariant, Color, FocusRing, Theme},
 };
 

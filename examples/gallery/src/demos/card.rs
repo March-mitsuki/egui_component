@@ -8,7 +8,7 @@ use egui_component::{
         text::{Text, TextStyle},
         text_edit::TextEdit,
     },
-    font::weight::FontWeight,
+    font::FontWeight,
     theme::{ButtonVariant, CardSize},
 };
 

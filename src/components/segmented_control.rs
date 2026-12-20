@@ -56,8 +56,8 @@ impl SegmentedControlStyle {
     /// [`SegmentedControlStyle::builder`] for an explicit `theme`.
     pub(crate) fn of(theme: &Theme, color: Option<Color>) -> Self {
         let color = color.unwrap_or(theme.colors.primary);
-        let padding = 3.0;
-        let height = (theme.button.md.size - padding * 2.0).max(theme.button.xs.size);
+        let padding = 3.0_f32;
+        let height = (theme.button.md.min_height - padding * 2.0).max(theme.button.xs.min_height);
         let item = |variant, color| {
             let mut style = ButtonStyle::of(theme, variant, color, ButtonSize::Sm);
             style.metrics.min_height = height;
@@ -643,7 +643,7 @@ mod tests {
                     ui.label("left");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label("link");
-                        let height = theme.button.md.size;
+                        let height = theme.button.md.min_height;
                         button = ui
                             .allocate_exact_size(egui::vec2(height, height), Sense::click())
                             .0;

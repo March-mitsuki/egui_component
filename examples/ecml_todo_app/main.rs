@@ -1,8 +1,8 @@
 //! A TodoMVC-style application: the acceptance example for ECML lists (`e-for`).
 use egui_component::{
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     ecml,
-    font::manager::FontManager,
+    font::FontManager,
+    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     theme::UiTheme,
 };
 

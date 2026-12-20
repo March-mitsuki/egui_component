@@ -16,7 +16,7 @@
 //! glyphs are unchanged, so every width stays on the font's columns.
 use crate::i18n::Locale;
 use eframe::egui;
-use egui_component::consts::FONT_MANAGER;
+use egui_component::font::FONT_MANAGER;
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
