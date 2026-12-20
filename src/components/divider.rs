@@ -10,13 +10,13 @@ use egui::{Response, Ui};
 #[must_use = "show it with `.show(ui, |ui| ..)`"]
 pub struct Divider {
     ratio: f32,
-    content_padding: f32,
+    item_spacing: f32,
 }
 impl Default for Divider {
     fn default() -> Self {
         Self {
             ratio: 1.0,
-            content_padding: 8.0,
+            item_spacing: 8.0,
         }
     }
 }
@@ -32,8 +32,8 @@ impl Divider {
     }
 
     /// The gap between the line and the content. Defaults to `8.0`.
-    pub fn content_padding(mut self, padding: f32) -> Self {
-        self.content_padding = padding;
+    pub fn item_spacing(mut self, spacing: f32) -> Self {
+        self.item_spacing = spacing;
         self
     }
 
@@ -72,7 +72,7 @@ impl Divider {
             let x_end = inner_ui_rect.right();
             let y = text_rect.center().y;
 
-            let left_line_end = text_rect.left() - style.content_padding;
+            let left_line_end = text_rect.left() - style.item_spacing;
             if x_start < left_line_end {
                 ui.painter().line_segment(
                     [egui::pos2(x_start, y), egui::pos2(left_line_end, y)],
@@ -80,7 +80,7 @@ impl Divider {
                 );
             }
 
-            let right_line_start = text_rect.right() + style.content_padding;
+            let right_line_start = text_rect.right() + style.item_spacing;
             if right_line_start < x_end {
                 ui.painter().line_segment(
                     [egui::pos2(right_line_start, y), egui::pos2(x_end, y)],
@@ -113,7 +113,7 @@ impl Divider {
             let y_end = inner_ui_rect.bottom();
             let x = text_rect.center().x;
 
-            let top_line_end = text_rect.top() - style.content_padding;
+            let top_line_end = text_rect.top() - style.item_spacing;
             if y_start < top_line_end {
                 ui.painter().line_segment(
                     [egui::pos2(x, y_start), egui::pos2(x, top_line_end)],
@@ -121,7 +121,7 @@ impl Divider {
                 );
             }
 
-            let bottom_line_start = text_rect.bottom() + style.content_padding;
+            let bottom_line_start = text_rect.bottom() + style.item_spacing;
             if bottom_line_start < y_end {
                 ui.painter().line_segment(
                     [egui::pos2(x, bottom_line_start), egui::pos2(x, y_end)],

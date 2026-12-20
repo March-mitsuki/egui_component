@@ -67,7 +67,7 @@ Style fields renamed after egui, in Rust and as ECML style attributes:
 | `ComposerStyle` | `placeholder_color` | `hint_text_color` |
 | `MessageStyle` | `footer_gap` | `footer_spacing` |
 
-Fields that hold an `egui::Vec2` keep egui's own `_padding` name (`code_padding`, `table_cell_padding`, as egui's `button_padding`), and so does `AccordionStyle::header_padding_y`, which sets egui's `button_padding.y`. Popups keep egui's `gap` (`TooltipStyle::gap`, `MenuStyle::gap`, `SelectStyle::popup_gap`). The theme JSON format is unchanged.
+Fields that hold an `egui::Vec2` keep egui's own `_padding` name (`code_padding`, `table_cell_padding`, as egui's `button_padding`), and so does `AccordionStyle::header_padding_y`, which sets egui's `button_padding.y`. `Divider::content_padding` is `item_spacing`. Popups keep egui's `gap` (`TooltipStyle::gap`, `MenuStyle::gap`, `SelectStyle::popup_gap`). The theme JSON format is unchanged.
 
 - ECML: `View::show(&mut self, ui, &mut state)` no longer takes a theme, and `Cx::theme()` is removed; call `egui_component::theme::current(ui)` in a Rust widget. `Builder::markdown_options` takes `markdown::Options`. Templates keep their syntax and tags, but style attributes follow the new style structs:
   - `button`: `height`, `padding_x`, `text_size`, `icon_size`, `corner_radius` and `gap` become `metrics.min_height`, `metrics.inner_margin` (with `.left`, `.right`, `.top` and `.bottom`), `metrics.text_size`, `metrics.icon_size`, `metrics.corner_radius` and `metrics.icon_spacing`; colors are `palette.fill`, `palette.hover_fill`, `palette.active_fill`, `palette.text_color` and `palette.stroke`; `font_weight` and `content_align` stay.
