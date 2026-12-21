@@ -7,7 +7,6 @@ use egui::{Color32, CornerRadius, ImageSource, Response, Sense, Stroke, StrokeKi
 
 use crate::{
     font::FontWeight,
-    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     theme::{BadgePalette, BadgeVariant, Color, FocusRing, Theme},
 };
 
@@ -186,12 +185,7 @@ fn draw(ui: &mut Ui, badge: &Badge<'_>, style: &BadgeStyle) -> Response {
         gap: style.icon_spacing,
     };
     let text_color = style.palette.text_color;
-    let font_family = FONT_MANAGER.get_egui_font_family(
-        ui.ctx(),
-        DEFAULT_FONT_FAMILY_ALIAS,
-        style.font_weight,
-        false,
-    );
+    let font_family = crate::font::egui_family(ui.ctx(), None, style.font_weight, false);
     let galley = ui.painter().layout_no_wrap(
         text.to_string(),
         egui::FontId::new(style.text_size, font_family),

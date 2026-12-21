@@ -1,10 +1,6 @@
 //! A themed, keyboard-accessible disclosure with optional controlled open state.
 use super::focus;
-use crate::{
-    font::FontWeight,
-    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    theme::Theme,
-};
+use crate::{font::FontWeight, theme::Theme};
 use egui::{
     CollapsingResponse, Color32, RichText, Shape, Stroke, TextStyle, TextWrapMode, Ui, WidgetText,
 };
@@ -140,7 +136,7 @@ fn render<R>(
     default_open: bool,
 ) -> CollapsingResponse<R> {
     ui.scope(|ui| {
-        let family = FONT_MANAGER.default_egui_font_family(ui.ctx());
+        let family = crate::font::egui_family(ui.ctx(), None, FontWeight::Regular, false);
         for (text_style, font) in &mut ui.style_mut().text_styles {
             if *text_style != egui::TextStyle::Monospace {
                 font.family = family.clone();
@@ -168,12 +164,7 @@ fn render<R>(
         header_spacing.button_padding.y = f32::from(style.header_padding_y.max(0));
         let (title, underline_color) = match title {
             WidgetText::Text(text) => {
-                let family = FONT_MANAGER.get_egui_font_family(
-                    ui.ctx(),
-                    DEFAULT_FONT_FAMILY_ALIAS,
-                    FontWeight::Medium,
-                    false,
-                );
+                let family = crate::font::egui_family(ui.ctx(), None, FontWeight::Medium, false);
                 (RichText::new(text).family(family).into(), style.text_color)
             }
             WidgetText::RichText(ref text) => {

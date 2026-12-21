@@ -55,7 +55,7 @@ height = Height.
 width = Width.
 text_size = Text size.
 font_weight = Weight of the text.
-font_family = Font family registered with `FontManager`.
+font_family = Font name, as `font::set_default` takes; `None` for the default fonts.
 icon_size = Size of the icons.
 icon_spacing = Space between the icon and the text.
 inner_margin = Space between the edge and the content; top and bottom count only when they make it taller than `min_height`.
@@ -632,7 +632,7 @@ color = `$theme` color | the text color | Text color.
 underline = `bool` | `false` | Line under the text.
 strikethrough = `bool` | `false` | Line through the text.
 truncate = `bool` | `false` | Keeps it on one line and ends it with an ellipsis.
-font_family = family registered with `FontManager` | the default | Font family.
+font_family = font name, as `font::set_default` takes | the default fonts | Font family.
 selectable = `bool` | `true` | Can be selected and copied; text with an event never is.
 @double_click = It is double-clicked, after `@click` for the second click.
 
@@ -699,7 +699,7 @@ current_kind = `page`, `location`, `step` | `page` | How screen readers announce
 text.size = text sizes, as on `text` | `md` | Text size of the items.
 text.font_weight = `thin` to `black` | the size's | Weight of the items' text.
 text.color = `$theme` color | the text color | Color of the items' text.
-text.font_family = family registered with `FontManager` | the default | Font of the items.
+text.font_family = font name, as `font::set_default` takes | the default fonts | Font of the items.
 
 [ecml nav_item]
 value = text | required | What the model takes when the item is clicked.
@@ -750,7 +750,7 @@ label_style.font_weight = `thin` to `black` | the size's | Weight of the label.
 label_style.color = `$theme` color | the text color | Color of the label.
 label_style.underline = `bool` | `false` | Line under the label.
 label_style.strikethrough = `bool` | `false` | Line through the label.
-label_style.font_family = family registered with `FontManager` | the default | Font of the label.
+label_style.font_family = font name, as `font::set_default` takes | the default fonts | Font of the label.
 
 [ecml form]
 submit_on_enter = `bool` | `true` | Enter in a single-line field submits.
@@ -768,7 +768,7 @@ label_style.color = `$theme` color | the text color | Color of the label.
 label_style.underline = `bool` | `false` | Line under the label.
 label_style.strikethrough = `bool` | `false` | Line through the label.
 label_style.truncate = `bool` | `false` | Ends a long label with an ellipsis.
-label_style.font_family = family registered with `FontManager` | the default | Font of the label.
+label_style.font_family = font name, as `font::set_default` takes | the default fonts | Font of the label.
 
 [ecml tooltip]
 text = text, interpolated | required | Shown while the wrapped element is hovered or focused.

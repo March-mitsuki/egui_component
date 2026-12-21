@@ -139,7 +139,7 @@ struct App {
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        cjk_font::apply(ui.ctx());
+        cjk_font::install(ui.ctx());
         // The panel takes the theme's background so the two never disagree.
         let page = egui_component::theme::current(ui).colors.bg.base;
         ui.ctx()
@@ -185,7 +185,7 @@ mod tests {
         events: Vec<Event>,
     ) -> Vec<(String, egui::Rect)> {
         egui_component::set_theme(ctx, theme());
-        cjk_font::apply(ctx);
+        cjk_font::install(ctx);
         let output = ctx.run_ui(
             RawInput {
                 events,

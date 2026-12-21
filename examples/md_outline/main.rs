@@ -97,7 +97,7 @@ impl App {
     }
 
     fn show(&mut self, ui: &mut Ui) {
-        cjk_font::apply(ui.ctx());
+        cjk_font::install(ui.ctx());
         egui::Panel::left("outline")
             .exact_size(220.0)
             .resizable(false)

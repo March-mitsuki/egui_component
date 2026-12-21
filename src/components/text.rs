@@ -14,11 +14,7 @@ use egui::{
     Color32, FontSelection, Label, Response, RichText, Sense, Stroke, Ui, Widget, WidgetText,
 };
 
-use crate::{
-    font::FontWeight,
-    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    theme::Theme,
-};
+use crate::{font, font::FontWeight, theme::Theme};
 
 /// The kinds of text a theme draws.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -35,7 +31,7 @@ pub enum TextVariant {
 pub struct TextStyle {
     pub color: Color32,
     pub size: f32,
-    pub font_family: String,
+    pub font_family: Option<String>,
     pub font_weight: FontWeight,
     /// A line under the text, as in egui's `TextFormat`. `Stroke::NONE` draws none.
     pub underline: Stroke,
@@ -66,7 +62,7 @@ impl TextStyle {
         Self {
             color: theme.colors.fg.base,
             size,
-            font_family: DEFAULT_FONT_FAMILY_ALIAS.to_string(),
+            font_family: None,
             font_weight,
             underline: Stroke::NONE,
             strikethrough: Stroke::NONE,
@@ -144,9 +140,9 @@ impl Widget for Text {
 /// text is built as a `LayoutJob`.
 pub(crate) fn rich_text(ui: &Ui, text: &str, style: &TextStyle) -> WidgetText {
     let rich = RichText::new(text)
-        .family(FONT_MANAGER.get_egui_font_family(
+        .family(font::egui_family(
             ui.ctx(),
-            &style.font_family,
+            style.font_family.as_deref(),
             style.font_weight,
             false,
         ))

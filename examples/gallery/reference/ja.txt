@@ -55,7 +55,7 @@ height = 高さ。
 width = 幅。
 text_size = 文字サイズ。
 font_weight = 文字の太さ。
-font_family = `FontManager` に登録したフォントファミリー。
+font_family = `font::set_default` と同じフォント名。`None` は既定のフォント。
 icon_size = アイコンのサイズ。
 icon_spacing = アイコンと文字の間隔。
 inner_margin = 端と中身の間の余白。上下は `min_height` より高くなるときだけ効く。
@@ -632,7 +632,7 @@ color = `$theme` の色 | 文字色 | 文字色。
 underline = `bool` | `false` | 文字の下線。
 strikethrough = `bool` | `false` | 文字の取り消し線。
 truncate = `bool` | `false` | 1 行に収め、末尾を省略記号にする。
-font_family = `FontManager` に登録したファミリー | 既定のフォント | フォントファミリー。
+font_family = `font::set_default` と同じフォント名 | 既定のフォント | フォントファミリー。
 selectable = `bool` | `true` | 選択してコピーできる。イベントのある文字は選択できない。
 @double_click = ダブルクリックされたとき。2 回目のクリックの `@click` の後に発生する。
 
@@ -699,7 +699,7 @@ current_kind = `page`、`location`、`step` | `page` | スクリーンリーダ�
 text.size = `text` と同じ文字サイズ | `md` | 項目の文字サイズ。
 text.font_weight = `thin`〜`black` | サイズによる | 項目の文字の太さ。
 text.color = `$theme` の色 | 文字色 | 項目の文字色。
-text.font_family = `FontManager` に登録したファミリー | 既定のフォント | 項目のフォント。
+text.font_family = `font::set_default` と同じフォント名 | 既定のフォント | 項目のフォント。
 
 [ecml nav_item]
 value = 文字 | 必須 | クリックされたときにモデルが取る値。
@@ -750,7 +750,7 @@ label_style.font_weight = `thin`〜`black` | サイズによる | ラベルの�
 label_style.color = `$theme` の色 | 文字色 | ラベルの色。
 label_style.underline = `bool` | `false` | ラベルの下線。
 label_style.strikethrough = `bool` | `false` | ラベルの取り消し線。
-label_style.font_family = `FontManager` に登録したファミリー | 既定のフォント | ラベルのフォント。
+label_style.font_family = `font::set_default` と同じフォント名 | 既定のフォント | ラベルのフォント。
 
 [ecml form]
 submit_on_enter = `bool` | `true` | 1 行の入力欄で Enter を押すと送信する。
@@ -768,7 +768,7 @@ label_style.color = `$theme` の色 | 文字色 | ラベルの色。
 label_style.underline = `bool` | `false` | ラベルの下線。
 label_style.strikethrough = `bool` | `false` | ラベルの取り消し線。
 label_style.truncate = `bool` | `false` | 長いラベルの末尾を省略記号にする。
-label_style.font_family = `FontManager` に登録したファミリー | 既定のフォント | ラベルのフォント。
+label_style.font_family = `font::set_default` と同じフォント名 | 既定のフォント | ラベルのフォント。
 
 [ecml tooltip]
 text = 文字、補間可 | 必須 | 包んだ要素にホバーまたはフォーカスしている間表示する。

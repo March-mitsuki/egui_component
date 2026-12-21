@@ -64,7 +64,7 @@ impl eframe::App for App {
 }
 
 fn show(ui: &mut Ui, editor: &mut Editor) {
-    cjk_font::apply(ui.ctx());
+    cjk_font::install(ui.ctx());
     egui::Panel::left("source")
         .resizable(true)
         .default_size(ui.available_width() / 2.0)

@@ -3,8 +3,8 @@
 use std::{cell::RefCell, ops::Range, sync::Arc};
 
 use egui::{
-    Align, Color32, Context, FontFamily, FontId, Galley, Id, Pos2, Response as EguiResponse, Sense,
-    Stroke, Ui, Vec2,
+    Align, Color32, Context, FontId, Galley, Id, Pos2, Response as EguiResponse, Sense, Stroke, Ui,
+    Vec2,
     text::{CCursor, LayoutJob, TextFormat},
     text_selection::LabelSelectionState,
 };
@@ -15,7 +15,6 @@ use super::{
 };
 use crate::{
     components::{checkbox, link, request, scroll_area, separator},
-    font::FONT_MANAGER,
     font::FontWeight,
 };
 
@@ -532,7 +531,7 @@ impl<'a> Renderer<'a> {
             Element::Item { task } => self.item(ui, task, marker, children),
             Element::Html { source } => {
                 let text = egui::RichText::new(source)
-                    .family(FontFamily::Monospace)
+                    .family(crate::font::code_family(ui.ctx()))
                     .size(style.code_size)
                     .color(style.html_color);
                 ui.add(egui::Label::new(text).selectable(self.options.selectable));
@@ -585,9 +584,9 @@ impl<'a> Renderer<'a> {
                         let text = egui::RichText::new(marker)
                             .size(style.text.size)
                             .color(style.marker_color)
-                            .family(FONT_MANAGER.get_egui_font_family(
+                            .family(crate::font::egui_family(
                                 ui.ctx(),
-                                &style.text.font_family,
+                                style.text.font_family.as_deref(),
                                 style.text.font_weight,
                                 false,
                             ));
@@ -631,7 +630,7 @@ impl<'a> Renderer<'a> {
                         {
                             let _ = lang;
                             let text = egui::RichText::new(code)
-                                .family(FontFamily::Monospace)
+                                .family(crate::font::code_family(ui.ctx()))
                                 .size(style.code_size)
                                 .color(style.text.color);
                             ui.add(
@@ -828,9 +827,9 @@ impl<'a> Renderer<'a> {
             // paragraphs line up whatever they hold.
             let body = FontId::new(
                 base.size,
-                FONT_MANAGER.get_egui_font_family(
+                crate::font::egui_family(
                     &ctx,
-                    &style.text.font_family,
+                    style.text.font_family.as_deref(),
                     base.weight,
                     false,
                 ),
@@ -841,7 +840,7 @@ impl<'a> Renderer<'a> {
             for span in &inlines.spans {
                 let mut format = TextFormat::default();
                 if span.code {
-                    format.font_id = FontId::new(base.size * 0.9, FontFamily::Monospace);
+                    format.font_id = FontId::new(base.size * 0.9, crate::font::code_family(&ctx));
                     format.color = style.code_color;
                     // Centered on the line, as the text is, rather than on its bottom.
                     format.valign = Align::Center;
@@ -851,9 +850,9 @@ impl<'a> Renderer<'a> {
                     } else {
                         base.weight
                     };
-                    let family = FONT_MANAGER.get_egui_font_family(
+                    let family = crate::font::egui_family(
                         &ctx,
-                        &style.text.font_family,
+                        style.text.font_family.as_deref(),
                         weight,
                         false,
                     );

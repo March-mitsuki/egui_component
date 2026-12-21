@@ -7,7 +7,7 @@ description: Text with a size, weight, color and interpolated values.
 
 ## Usage
 
-`text` accepts `size`: a theme text `size` (xxs, `xs`, `sm`, `md`, `lg`, xl; default `md`) or heading, the large bold preset. `font_weight` takes thin, `extra_light`, light, regular, medium, `semi_bold`, bold, `extra_bold` or black, and overrides the preset's weight. `font_family` names a family registered with FontManager; an unknown one draws in the default family.
+`text` accepts `size`: a theme text `size` (xxs, `xs`, `sm`, `md`, `lg`, xl; default `md`) or heading, the large bold preset. `font_weight` takes thin, `extra_light`, light, regular, medium, `semi_bold`, bold, `extra_bold` or black, and overrides the preset's weight. `font_family` names a font, as `font::set_default` takes; an unknown one draws in the default fonts.
 
 Double-brace interpolation displays any registered model or binding. Leading and trailing whitespace is trimmed; whitespace inside the text is preserved. `color` takes a theme `color` such as `$theme.colors.gray.l6` (default: the text `color`), and underline and strikethrough draw a 1-point line in the text `color`. `truncate="true"` keeps the text on one row and ends it with an ellipsis.
 

@@ -349,7 +349,8 @@ pub(crate) fn render_trigger(
     };
 
     // Layout text
-    let font_family = crate::font::FONT_MANAGER.default_egui_font_family(ui.ctx());
+    let font_family =
+        crate::font::egui_family(ui.ctx(), None, crate::font::FontWeight::Regular, false);
     let font_id = egui::FontId::new(style.text_size, font_family);
     let text_width =
         (rect.width() - style.inner_margin.sum().x - style.arrow_icon_size - style.icon_spacing)
@@ -468,7 +469,8 @@ fn draw_item(ui: &mut Ui, text: &str, selected: bool, style: &SelectStyle) -> Re
     }
 
     let text_color = style.palette.text_color;
-    let font_family = crate::font::FONT_MANAGER.default_egui_font_family(ui.ctx());
+    let font_family =
+        crate::font::egui_family(ui.ctx(), None, crate::font::FontWeight::Regular, false);
     let font_id = egui::FontId::new(style.text_size, font_family);
     let galley = ui
         .painter()

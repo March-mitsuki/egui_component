@@ -16,7 +16,6 @@ use egui_component::{
     },
     ecml::{self, Package, Sources, View},
     font::FontWeight,
-    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     icon::lucide,
     markdown::{self, ElementKind},
     theme::ButtonVariant,
@@ -589,12 +588,7 @@ fn heading_link(
     let size = (text.height() * 0.62).clamp(14.0, 22.0);
     let font = egui::FontId::new(
         size,
-        FONT_MANAGER.get_egui_font_family(
-            ui.ctx(),
-            DEFAULT_FONT_FAMILY_ALIAS,
-            FontWeight::SemiBold,
-            false,
-        ),
+        egui_component::font::egui_family(ui.ctx(), None, FontWeight::SemiBold, false),
     );
     let hash = ui.painter().layout_no_wrap("#".into(), font, subtle);
     let (hash_rect, hash_response) = ui.allocate_exact_size(

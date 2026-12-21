@@ -118,13 +118,14 @@ fn draw(ui: &mut Ui, options: Code<'_>, style: CodeStyle) -> Response {
         .unwrap_or_else(|| CodeTheme::from_style(ui.style()))
         .with_font_size(style.size);
     if !code.is_mutable() {
-        let job = syntax_highlighting::highlight(
+        let mut job = syntax_highlighting::highlight(
             ui.ctx(),
             ui.style(),
             &syntax_theme,
             code.as_str(),
             language,
         );
+        code_fonts(ui.ctx(), &mut job);
         return ui.add(Label::new(job).selectable(selectable).extend());
     }
     let mut layouter = |ui: &Ui, text: &dyn TextBuffer, _wrap_width: f32| {
@@ -135,6 +136,7 @@ fn draw(ui: &mut Ui, options: Code<'_>, style: CodeStyle) -> Response {
             text.as_str(),
             language,
         );
+        code_fonts(ui.ctx(), &mut job);
         job.wrap.max_width = f32::INFINITY;
         ui.fonts_mut(|fonts| fonts.layout_job(job))
     };
@@ -158,6 +160,17 @@ fn draw(ui: &mut Ui, options: Code<'_>, style: CodeStyle) -> Response {
             .accesskit_node_builder(response.id, |node| node.set_label(label));
     }
     response
+}
+
+/// Draws egui's monospace text with the code family of [`crate::font`], so characters
+/// egui's monospace fonts lack, such as Chinese in a comment, come from the default fonts.
+fn code_fonts(ctx: &egui::Context, job: &mut egui::text::LayoutJob) {
+    let family = crate::font::code_family(ctx);
+    for section in &mut job.sections {
+        if section.format.font_id.family == egui::FontFamily::Monospace {
+            section.format.font_id.family = family.clone();
+        }
+    }
 }
 
 #[cfg(test)]

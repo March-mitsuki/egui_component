@@ -44,7 +44,7 @@ impl eframe::App for App {
 }
 
 fn show(ui: &mut Ui, doc: &markdown::Doc, clicks: &mut u32) {
-    cjk_font::apply(ui.ctx());
+    cjk_font::install(ui.ctx());
     // A `Cell` over the state, so the `Fn` mapping can change it.
     let clicks = Cell::from_mut(clicks);
     markdown::Markdown::new("page", doc)

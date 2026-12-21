@@ -1,10 +1,5 @@
 //! A TodoMVC-style application: the acceptance example for ECML lists (`e-for`).
-use egui_component::{
-    ecml,
-    font::FontManager,
-    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    theme::UiTheme,
-};
+use egui_component::{ecml, theme::UiTheme};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Filter {
@@ -176,7 +171,6 @@ struct App {
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        FONT_MANAGER.apply(ui.ctx());
         // The template's theme button flips `dark` in the state; the host sets egui's
         // visuals from it, and the components draw the theme's dark or light half to
         // match. The pass is drawn again so this frame already shows the new mode.
@@ -200,21 +194,18 @@ impl eframe::App for App {
 }
 /// Noto Sans CJK, a variable collection: one file draws every weight of Latin, Chinese,
 /// Japanese and Korean text. Its faces are regions' glyph shapes: 0 JP, 1 KR, 2 SC, 3 TC,
-/// 4 HK. A Japanese UI would register face 0; faces registered from one `data` share it.
-fn load_fonts() -> anyhow::Result<()> {
+/// 4 HK. A Japanese UI would add face 0.
+fn load_fonts(ctx: &egui::Context) -> anyhow::Result<()> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/examples/assets/NotoSansCJK-VF.otf.ttc"
     );
-    let data = FontManager::read_file(path)?;
-    FONT_MANAGER.load_from_bytes(DEFAULT_FONT_FAMILY_ALIAS, data, 2)?;
+    let face = egui_component::font::FontFace::from_path(path)?.index(2);
+    egui_component::font::add(ctx, "Noto Sans CJK", face)?;
     Ok(())
 }
 
 fn main() -> eframe::Result {
-    if let Err(error) = load_fonts() {
-        eprintln!("Using egui's default fonts: {error}");
-    }
     let view = builder()
         .load(ecml::source!("examples/ecml_todo_app/todos.ecml"))
         .expect("initial ECML template must be valid");
@@ -236,6 +227,9 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
             egui_component::set_theme(&cc.egui_ctx, theme);
+            if let Err(error) = load_fonts(&cc.egui_ctx) {
+                eprintln!("Using egui's default fonts: {error}");
+            }
             // The icons are SVGs from `include_image!`; egui needs a loader to decode them.
             egui_extras::install_image_loaders(&cc.egui_ctx);
             Ok(Box::new(app))

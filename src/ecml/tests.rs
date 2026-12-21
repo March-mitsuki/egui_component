@@ -2019,14 +2019,7 @@ fn text_takes_theme_sizes_weight_truncate_and_selectable() {
     let font = |text: &str| shapes[text].job.sections[0].format.font_id.clone();
     assert_eq!(font("Small").size, t.text_size.sm);
     assert_eq!(font("Toggled").size, t.text_size.xs);
-    let family = |weight| {
-        crate::font::FONT_MANAGER.get_egui_font_family(
-            &ctx,
-            crate::font::DEFAULT_FONT_FAMILY_ALIAS,
-            weight,
-            false,
-        )
-    };
+    let family = |weight| crate::font::egui_family(&ctx, None, weight, false);
     assert_eq!(font("Bold").family, family(FontWeight::Bold));
     // An explicit weight overrides the heading preset's bold, keeping its size.
     assert_eq!(font("Light heading").family, family(FontWeight::Regular));
@@ -5492,12 +5485,7 @@ fn field_direction_label_width_and_label_style() {
     assert_eq!(font("Above").size, t.text_size.sm);
     assert_eq!(
         font("Above").family,
-        crate::font::FONT_MANAGER.get_egui_font_family(
-            &ctx,
-            crate::font::DEFAULT_FONT_FAMILY_ALIAS,
-            FontWeight::Bold,
-            false,
-        )
+        crate::font::egui_family(&ctx, None, FontWeight::Bold, false,)
     );
     assert_eq!(font("Remember").size, t.text_size.lg);
     assert!(v.last_error().is_none());

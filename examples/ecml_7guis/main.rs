@@ -1,11 +1,6 @@
 //! 7GUIs (https://eugenkiss.github.io/7guis/), tasks 1 to 6, in ECML: the acceptance
 //! example for forms, validators, dialogs and Rust widgets. Cells (task 7) is left out.
-use egui_component::{
-    ecml,
-    font::FontManager,
-    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    theme::UiTheme,
-};
+use egui_component::{ecml, theme::UiTheme};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 enum Task {
@@ -583,7 +578,6 @@ struct App {
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        FONT_MANAGER.apply(ui.ctx());
         // The Timer runs whichever task is shown, as a background job would.
         let now = ui.input(|i| i.time);
         if self.state.timer.tick(now) {
@@ -610,13 +604,13 @@ impl eframe::App for App {
     }
 }
 /// Noto Sans CJK; see the todo example. Face 2 draws Simplified Chinese shapes.
-fn load_fonts() -> anyhow::Result<()> {
+fn load_fonts(ctx: &egui::Context) -> anyhow::Result<()> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/examples/assets/NotoSansCJK-VF.otf.ttc"
     );
-    let data = FontManager::read_file(path)?;
-    FONT_MANAGER.load_from_bytes(DEFAULT_FONT_FAMILY_ALIAS, data, 2)?;
+    let face = egui_component::font::FontFace::from_path(path)?.index(2);
+    egui_component::font::add(ctx, "Noto Sans CJK", face)?;
     Ok(())
 }
 
@@ -632,9 +626,6 @@ fn initial_state() -> State {
 }
 
 fn main() -> eframe::Result {
-    if let Err(error) = load_fonts() {
-        eprintln!("Using egui's default fonts: {error}");
-    }
     let view = builder()
         .load(ecml::source!("examples/ecml_7guis/guis.ecml"))
         .expect("initial ECML template must be valid");
@@ -651,6 +642,9 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
             egui_component::set_theme(&cc.egui_ctx, theme);
+            if let Err(error) = load_fonts(&cc.egui_ctx) {
+                eprintln!("Using egui's default fonts: {error}");
+            }
             egui_extras::install_image_loaders(&cc.egui_ctx);
             Ok(Box::new(app))
         }),

@@ -23,7 +23,7 @@ description: 属性には定数か、コロンを付けて描画時に評価さ�
 
 テキスト属性（`hint_text`、`aria_label`、`password_toggle_aria_label`）には引用符で囲んだテキストを書き、`text` 要素と同じように補間されます。
 
-たとえば `:placeholder="enabled ? 'Your name' : 'Typing is off'"` です。引用符の中の ' は `\'` と書きます。算術、比較、関数呼び出しはありません。計算は Rust の `bind` getter で行ってください。
+たとえば `:hint_text="enabled ? 'Your name' : 'Typing is off'"` です。引用符の中の ' は `\'` と書きます。算術、比較、関数呼び出しはありません。計算は Rust の `bind` getter で行ってください。
 
 同じ要素で定数の属性と対応する :属性 を併用することはできません。条件には `$contains_pointer.<id>` も書けます。ポインターがその要素の上にあるとき `true` になり、egui の `contains_pointer()` に対応するので、中の子ボタンの上でも `true` です。
 

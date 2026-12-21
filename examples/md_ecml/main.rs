@@ -23,7 +23,7 @@ struct App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        cjk_font::apply(ui.ctx());
+        cjk_font::install(ui.ctx());
         egui::CentralPanel::default().show(ui, |ui| {
             ScrollArea::vertical()
                 .id_salt("page")

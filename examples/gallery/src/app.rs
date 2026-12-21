@@ -15,7 +15,6 @@ use egui_component::{
         scroll_area::{ScrollArea, ScrollAreaStyle},
         text::{Text, TextStyle},
     },
-    font::FONT_MANAGER,
     font::FontWeight,
     icon::lucide,
     theme::{ButtonSize, ButtonVariant, Theme, UiTheme},
@@ -94,9 +93,8 @@ impl GalleryApp {
         }
         let route = self.router.current();
         let locale = route.locale;
-        font::use_locale(locale);
-        crate::code_font::use_locale(locale);
-        FONT_MANAGER.apply(ui.ctx());
+        font::use_locale(ui.ctx(), locale);
+        crate::code_font::use_locale(ui.ctx(), locale);
         let ui_theme = &self.accents[self.accent];
         // Components such as `Button` read the theme from the context.
         egui_component::set_theme(ui.ctx(), ui_theme.clone());

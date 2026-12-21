@@ -546,7 +546,8 @@ pub(in crate::ecml) struct TextStyle {
     pub underline: BoolExpr,
     pub strikethrough: BoolExpr,
     pub truncate: BoolExpr,
-    /// A family registered with `FontManager`; an unknown one draws in the default family.
+    /// A font name, as [`font::set_default`](crate::font::set_default) takes; an unknown one
+    /// draws in the default fonts.
     pub font_family: Option<OptText>,
 }
 /// The rows of a multiline text_edit.

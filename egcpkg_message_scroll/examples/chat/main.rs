@@ -45,7 +45,7 @@ struct App {
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        cjk_font::apply(ui.ctx());
+        cjk_font::install(ui.ctx());
         // The panel takes the theme's subtle background.
         let subtle = egui_component::theme::current(ui).colors.bg.subtle;
         ui.ctx()
@@ -97,7 +97,7 @@ mod tests {
         egui_component::set_theme(ctx, theme());
         let time = ctx.input(|i| i.time) + 1.0 / 60.0;
         state.tick(time);
-        cjk_font::apply(ctx);
+        cjk_font::install(ctx);
         ctx.run_ui(
             RawInput {
                 events,

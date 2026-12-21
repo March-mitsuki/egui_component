@@ -11,7 +11,7 @@ description: サイズ、太さ、色、埋め込み値を持つテキスト。
 
 `font_weight` は `thin`、`extra_light`、`light`、`regular`、`medium`、`semi_bold`、`bold`、`extra_bold`、`black` を受け付け、プリセットの太さを上書きします。
 
-`font_family` は `FontManager` に登録したフォントファミリー名で、未登録のものは既定のフォントで描画します。二重波括弧の補間で、登録済みの `model` や binding を表示できます。前後の空白は取り除かれ、内部の空白は保持されます。
+`font_family` は `font::set_default` と同じフォント名で、読み込まれていないものは既定のフォントで描画します。二重波括弧の補間で、登録済みの `model` や binding を表示できます。前後の空白は取り除かれ、内部の空白は保持されます。
 
 `color` は `$theme.colors.gray.l6` のようなテーマの色を受け付けます（既定はテキストの色）。`underline` と `strikethrough` はテキストの色で 1 ポイントの線を引きます。`truncate="true"` はテキストを 1 行に収め、末尾を省略記号にします。
 

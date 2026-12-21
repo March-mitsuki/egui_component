@@ -63,7 +63,7 @@ impl eframe::App for App {
 }
 
 fn show(ui: &mut Ui, doc: &markdown::Doc, demo: &mut Demo) {
-    cjk_font::apply(ui.ctx());
+    cjk_font::install(ui.ctx());
     // The mapping is a `Fn`, so the state it changes goes in cells.
     let count = Cell::from_mut(&mut demo.count);
     let name = RefCell::new(&mut demo.name);

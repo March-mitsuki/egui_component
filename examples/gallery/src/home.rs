@@ -19,7 +19,6 @@ use egui_component::{
         text::{Text, TextStyle},
     },
     font::FontWeight,
-    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     icon::lucide,
     theme::{self, BadgeVariant, ButtonSize, ButtonVariant, Theme},
 };
@@ -505,12 +504,7 @@ enum Term {
 /// The headline: two lines, with the accent words in the primary color. The size comes
 /// down until each line fits whole, so a line never breaks mid-phrase on a wide page.
 fn title(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
-    let family = FONT_MANAGER.get_egui_font_family(
-        ui.ctx(),
-        DEFAULT_FONT_FAMILY_ALIAS,
-        FontWeight::ExtraBold,
-        false,
-    );
+    let family = egui_component::font::egui_family(ui.ctx(), None, FontWeight::ExtraBold, false);
     // The accent words stand where the sentence puts `{accent}`.
     let (lead, tail) = locale
         .text("home:title")

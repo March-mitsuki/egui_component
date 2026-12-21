@@ -28,7 +28,6 @@ use super::content::{Row, Side, Slot};
 use super::focus;
 use crate::{
     font::FontWeight,
-    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     theme::{ButtonMetrics, ButtonPalette, ButtonSize, ButtonVariant, Color, FocusRing, Theme},
 };
 
@@ -238,12 +237,7 @@ fn draw(ui: &mut Ui, button: &Button<'_>, style: &ButtonStyle) -> Response {
     let text_color = palette.text_color;
 
     let galley = {
-        let font_family = FONT_MANAGER.get_egui_font_family(
-            ui.ctx(),
-            DEFAULT_FONT_FAMILY_ALIAS,
-            style.font_weight,
-            false,
-        );
+        let font_family = crate::font::egui_family(ui.ctx(), None, style.font_weight, false);
         let font_id = egui::FontId::new(metrics.text_size, font_family);
 
         let full_galley =

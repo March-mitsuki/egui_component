@@ -81,13 +81,22 @@
 - `components::request` 和 `components::utils` 改为 crate 内部私有。
 - 主题 JSON：`button` 下每种尺寸的 `size` 改为 `min_height`，`padding` 改为 `inner_margin`，并改成 margin 对象（旧的 `8.0` 写成 `{ "left": 8, "right": 8, "top": 0, "bottom": 0 }`），`gap` 改为 `icon_spacing`，与 `ButtonMetrics` 一致。Rust 的 `theme::ButtonStyle` 和 `ButtonStyles` 改为 `ButtonToken` 和 `ButtonTokens`，`AvatarStyle` 和 `AvatarStyles` 改为 `AvatarToken` 和 `AvatarTokens`，不再和组件的样式同名。旧格式的主题文件会加载失败；请在两种模式里改这三个键。
 - `form`：`Form::show` 只接收内容闭包 `|form, ui| ..`，和 `egui::Frame::show` 一样，数据留在你自己的代码里，由闭包捕获。托管草稿（`show::<D>`、`remove::<D>` 和 `FormResponse::data`）、`show_with_data` 和 `show_with_state` 已删除；要自己保存状态，用 `.state(&mut form_state)` 传入。字段改为 builder：`form.field(ui, key, value, render, validate)` 改为 `form.field(key, value).validate(validate).show(ui, render)`，`field_with_error` 改为同一个 builder 上的 `.error_ui(..)`。默认的错误信息是主题红色的小字。`submit_button` 和 `reset_button` 已删除；在任意 `Button` 里调用 `form.request_submit()` 或 `form.request_reset()`。`Form::request_submit_id` 和 `request_reset_id` 改为 `Form::request_submit` 和 `Form::request_reset`。
-- `font`：`consts::FONT_MANAGER` 和 `consts::DEFAULT_FONT_FAMILY_ALIAS` 移到 `font::FONT_MANAGER` 和 `font::DEFAULT_FONT_FAMILY_ALIAS`，`consts` 模块已删除。`font::manager::FontManager`、`FontFace`、`FamilyKey`、`Blob` 和 `font::weight::FontWeight` 改为 `font::FontManager` 等；子模块改为私有。
+- `font`：字体属于 `Context`，egui 的字体表就是唯一的字体目录。`FONT_MANAGER`、`FontManager`、`FamilyKey`、`DEFAULT_FONT_FAMILY_ALIAS` 和 `consts` 模块已删除，也不再需要每帧调用什么：`apply(ctx)` 已删除。迁移方法：
+  - `FONT_MANAGER.load_from_bytes(family, data, index)` 改为 `font::add(ctx, family, FontFace::new(data).index(index))`；`replace_family` 改为 `font::set_family(ctx, family, [FontFace::new(..), ..])`，`remove_family` 改为 `font::remove(ctx, family)`。`remove_face` 已删除。
+  - `FontManager::read_file(path)` 改为 `FontFace::from_path(path)`，`load_system_font_with_fallbacks(alias, families)` 改为 `font::set_family(ctx, alias, FontFace::system(families)?)`。`FontFace` 现在是 builder，有 `.index`、`.y_offset`、`.weight` 和 `.italic`，`new` 接受 `Vec<u8>`、`&'static [u8]` 或 `Blob`。
+  - `set_fallback_chain(&[..])` 改为 `font::set_default(ctx, [..])`，按先后列出组件使用的所有字体；默认字体族不再是别名 `"NotoSans"`。不调用时，组件按加入顺序使用所有用 `font::add` 加入的字体族。名字也可以是应用自己放进 egui 字体表的字体的 key。
+  - `set_y_offset_factor(family, factor)` 改为按字体设置的 `FontFace::y_offset(factor)`。
+  - `get_egui_font_family(ctx, family, weight, italic)` 改为 `font::egui_family(ctx, Some(family), weight, italic)`，`default_egui_font_family(ctx)` 改为 `font::egui_family(ctx, None, FontWeight::Regular, false)`。
+  - `with_base_fonts` 和 `set_base_fonts` 已删除：应用自己的字体用 `ctx.set_fonts` 或 `ctx.add_font` 放进去，在 `font::add` 之前或之后都可以。之后的 `ctx.set_fonts` 优先：用 `font::add` 加的字体如果不在新表里就没了。
+  - `TextStyle::font_family` 和 `LinkStyle::font_family` 改为 `Option<String>`，`None` 为默认字体。
+  - egui 的 `Monospace` 不再被追加默认字体。Markdown 代码和 `code` 组件改用「egui 的 `Monospace` + 默认字体」绘制，所以仍能显示中日韩文字；要改 egui 自己的字体族，请调用 `font::set_egui_family`。
 
 ### 新功能
 
 - `Link::icon_left` 在链接文字前放一个图标，与放在文字后的 `icon_right` 对应。
 - gallery 的 API 参考列出每个组件的 builder 方法和样式结构体字段。
 - gallery 的 Docs 新增 System 分类，包含字体、toast、表单和动画四个页面；Components 页面也在 System 下列出这四项，各有演示和指向详细页面的链接。Toast 从 Overlays 移到了这里。
+- `font::set_egui_family(ctx, family, fonts)` 把每个字体的常规字重放到 egui 某个字体族（如 `Proportional`）的最前面，让 egui 原生控件也用这些字体；egui 的字体留在后面。`font::families(ctx)` 列出 `set_default` 能用的名字。
 
 ## 0.5.1
 

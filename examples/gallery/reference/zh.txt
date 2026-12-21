@@ -54,7 +54,7 @@ height = 高度。
 width = 宽度。
 text_size = 文字大小。
 font_weight = 文字字重。
-font_family = 用 `FontManager` 注册的字体族。
+font_family = 字体名，同 `font::set_default`；`None` 为默认字体。
 icon_size = 图标大小。
 icon_spacing = 图标和文字之间的间距。
 inner_margin = 边缘和内容之间的空白；上下两边只在让它高于 `min_height` 时才起作用。
@@ -631,7 +631,7 @@ color = `$theme` 颜色 | 文字颜色 | 文字颜色。
 underline = `bool` | `false` | 文字下划线。
 strikethrough = `bool` | `false` | 文字删除线。
 truncate = `bool` | `false` | 保持在一行，超出部分以省略号结尾。
-font_family = 在 `FontManager` 注册的字体族 | 默认字体 | 字体族。
+font_family = 字体名，同 `font::set_default` | 默认字体 | 字体族。
 selectable = `bool` | `true` | 可以选中和复制；带事件的文字始终不可选。
 @double_click = 被双击，在第二次点击的 `@click` 之后触发。
 
@@ -698,7 +698,7 @@ current_kind = `page`、`location`、`step` | `page` | 屏幕阅读器如何读�
 text.size = 字号，同 `text` | `md` | 导航项的文字大小。
 text.font_weight = `thin` 到 `black` | 随字号 | 导航项文字的字重。
 text.color = `$theme` 颜色 | 文字颜色 | 导航项文字的颜色。
-text.font_family = 在 `FontManager` 注册的字体族 | 默认字体 | 导航项的字体。
+text.font_family = 字体名，同 `font::set_default` | 默认字体 | 导航项的字体。
 
 [ecml nav_item]
 value = 文字 | 必填 | 点击时 model 取的值。
@@ -749,7 +749,7 @@ label_style.font_weight = `thin` 到 `black` | 随字号 | 标签字重。
 label_style.color = `$theme` 颜色 | 文字颜色 | 标签颜色。
 label_style.underline = `bool` | `false` | 标签下划线。
 label_style.strikethrough = `bool` | `false` | 标签删除线。
-label_style.font_family = 在 `FontManager` 注册的字体族 | 默认字体 | 标签字体。
+label_style.font_family = 字体名，同 `font::set_default` | 默认字体 | 标签字体。
 
 [ecml form]
 submit_on_enter = `bool` | `true` | 在单行输入框里按 Enter 提交。
@@ -767,7 +767,7 @@ label_style.color = `$theme` 颜色 | 文字颜色 | 标签颜色。
 label_style.underline = `bool` | `false` | 标签下划线。
 label_style.strikethrough = `bool` | `false` | 标签删除线。
 label_style.truncate = `bool` | `false` | 标签过长时以省略号结尾。
-label_style.font_family = 在 `FontManager` 注册的字体族 | 默认字体 | 标签字体。
+label_style.font_family = 字体名，同 `font::set_default` | 默认字体 | 标签字体。
 
 [ecml tooltip]
 text = 文字，可插值 | 必填 | 包裹的元素被悬停或聚焦时显示。

@@ -993,12 +993,12 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
   color, mapping to `TextStyle::underline`/`strikethrough`. `main_dir`,
   `main_align` and `cross_align` stay constant. In a text attribute a static value is text as
   written, with `{{ }}` interpolation, so it may start with `$` or a digit; in
-  `:placeholder="busy ? 'Saving {{ name }}' : 'Name'"` each quoted value is such
+  `:hint_text="busy ? 'Saving {{ name }}' : 'Name'"` each quoted value is such
   text, and a bare name shows one binding as text. `\'` and `\\` write a quote and
   a backslash inside quotes; `&apos;` cannot, since the parser decodes entities
-  before the expression is read. `font_family` names a family registered with
-  `FontManager`; an unknown family draws in the default one, as in Rust, since fonts
-  may be registered after the template loads.
+  before the expression is read. `font_family` names a font as
+  `font::set_default` takes it; an unknown one draws in the default fonts, as in Rust,
+  since fonts may be added after the template loads.
 - ECML has no `class` or style sheet, and none is planned. To reuse styling, wrap
   the styled elements in a component and import it: props pass values, `&mut`
   props models, `fn()` props handlers and slots content, so a component covers what a

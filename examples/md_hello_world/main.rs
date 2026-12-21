@@ -21,7 +21,7 @@ impl eframe::App for App {
 
 /// Drawn in the default theme; `egui_component::set_theme` sets another.
 fn show(ui: &mut egui::Ui, doc: &markdown::Doc) {
-    cjk_font::apply(ui.ctx());
+    cjk_font::install(ui.ctx());
     egui::CentralPanel::default().show(ui, |ui| {
         ScrollArea::vertical()
             .id_salt("page")

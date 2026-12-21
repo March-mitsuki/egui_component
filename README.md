@@ -182,43 +182,34 @@ See the [examples/bevy](examples/bevy/) directory.
 
 ### Dynamic Fonts
 
-Applications can use egui's default fonts or load embedded fonts and dynamically acquired font bytes through `FONT_MANAGER`.
-
-Call `FONT_MANAGER.apply(ctx)` during each egui UI pass, before rendering any components. Font lookup methods should also be called within a UI pass.
+Fonts belong to an egui `Context`, as the theme does, and egui's own font table is the only catalog. Applications can use egui's default fonts, add embedded or downloaded font bytes with `font::add`, or put fonts in with egui's own `ctx.set_fonts` / `ctx.add_font`; `font::set_default` then picks the fonts components draw with, by name, from either. Changes take effect at the start of the next pass; there is nothing to call every frame.
 
 ```rust,ignore
-use egui_component::font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
-use egui_component::font::{manager::FontManager, weight::FontWeight};
-use std::sync::Arc;
+use egui_component::font::{self, FontFace, FontWeight};
 
-// Once your application has downloaded or read the font data,
-// pass the bytes to the font manager:
-FONT_MANAGER.replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[
-    (Arc::new(regular_bytes), 0),
-    (Arc::new(bold_bytes), 0),
-])?;
+// Once your application has downloaded or read the font data:
+font::set_family(ctx, "Inter", [FontFace::new(regular_bytes), FontFace::new(bold_bytes)])?;
 
-// Read the collection file only once. All faces share the same bytes.
-let cjk = FontManager::read_file("/path/to/NotoSansCJK-VF.otf.ttc")?; // Native only
-FONT_MANAGER.load_from_bytes("cjk", cjk.clone(), 2)?; // Face 2: Simplified Chinese
-FONT_MANAGER.set_fallback_chain(&["cjk"]);
-FONT_MANAGER.set_y_offset_factor("cjk", -0.07); // Shift CJK glyphs slightly upward.
+// Read a collection file once; its faces share the bytes. Native only.
+let cjk = FontFace::from_path("/path/to/NotoSansCJK-VF.otf.ttc")?;
+font::add(ctx, "Noto Sans SC", cjk.index(2).y_offset(-0.07))?; // Face 2: Simplified Chinese
+font::set_default(ctx, ["Inter", "Noto Sans SC"]); // Fallback order for missing glyphs
 ctx.request_repaint(); // Wake up an idle application after asynchronous loading.
 
-// During the UI pass, before rendering components:
-FONT_MANAGER.apply(ctx);
-let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Bold, false);
+// Optional: egui's own widgets too, in the regular weight.
+font::set_egui_family(ctx, egui::FontFamily::Proportional, ["Inter", "Noto Sans SC"]);
+
+// During the UI pass, for text you lay out yourself:
+let family = font::egui_family(ui.ctx(), Some("Inter"), FontWeight::Bold, false);
 ```
 
-Use `replace_family` to replace an entire font family, `load_from_bytes` to add or replace an individual font face, and `set_fallback_chain` to configure fallback fonts for missing glyphs.
+`font::add` puts one face into a family, `font::set_family` replaces a whole family, and `font::remove` takes one out. Adding the same face again changes nothing. Without `font::set_default`, components use every family added with `font::add`, in the order added. A name in `set_default` can also be the key of a font your application put in egui's table itself, such as egui's own `"Hack"`.
 
-Monospace text also supports font fallback. After egui's monospace fonts, the font manager falls back to the default font family, followed by the Regular weight of each family in the fallback chain. This allows code blocks and the `code` component to display Chinese, Japanese, and Korean (CJK) characters.
+Font bytes are shared without copying: `FontFace::new` takes a `Vec<u8>`, `include_bytes!(..)` or a shared `Blob`. To use several faces of a font collection (`.ttc`/`.otc`), clone the same face and set its `index`. Variable fonts with a `wght` axis draw every weight on the axis, so one file can be a whole family from Thin to Black.
 
-Font bytes are shared without copying. Wrap them in an `Arc` before passing them to the font manager. To register multiple faces from a font collection (`.ttc`/`.otc`) by index, simply clone the same `Arc`.
+egui's `Proportional` and `Monospace` families stay as they are unless `font::set_egui_family` changes them. Code in Markdown and the `code` component draw with egui's `Monospace` followed by the default fonts, so they show Chinese, Japanese, and Korean (CJK) characters either way.
 
-Variable fonts with a `wght` axis can render multiple font weights, allowing a single file to provide an entire family's weights from Regular to Bold.
-
-Use `remove_face` or `remove_family` to remove fonts. After asynchronous loading completes, call `ctx.request_repaint()` to display the updated fonts.
+If your application later replaces egui's table with `ctx.set_fonts`, its table wins: faces added with `font::add` that it leaves out are gone, as are changes from `set_egui_family`, while the default fonts still apply to components, picked from the new table. Call `ctx.set_fonts` when your fonts change, not every frame.
 
 In CJK font collections such as Noto Sans CJK, individual faces cover the same characters but render them using region-specific glyph variants. The face indices for Noto Sans CJK are:
 
@@ -230,17 +221,11 @@ In CJK font collections such as Noto Sans CJK, individual faces cover the same c
 | 3 | Traditional Chinese |
 | 4 | Hong Kong |
 
-Register the face that matches your UI language as the default font family or place it first in the fallback chain. Register faces for other languages under separate names and select them through the text style's `font_family` property when needed.
+Add the face that matches your UI language. Add faces for other languages under separate names and select them through the text style's `font_family` field when needed.
 
-egui vertically centers the entire line box, from ascender to descender. CJK fonts often have considerably more whitespace above Latin letters than below them, which can make the letters appear too low when placed alongside icons or other fonts.
+egui vertically centers the entire line box, from ascender to descender. CJK fonts often have considerably more whitespace above Latin letters than below them, which can make the letters appear too low when placed alongside icons or other fonts. `FontFace::y_offset(factor)` shifts a face's glyphs downward by `factor` times the font size, or upward when negative, without affecting line height or layout. For Noto Sans CJK, a value of approximately `-0.07` helps visually center uppercase Latin letters.
 
-`set_y_offset_factor(family, factor)` shifts the glyphs of a font family downward by `factor` times the font size. Negative values shift them upward. The offset applies wherever the font family is rendered, including when it is used as a fallback, without affecting line height or layout.
-
-For Noto Sans CJK, a value of approximately `-0.07` helps visually center uppercase Latin letters. Set it to `0.0` to reset the offset.
-
-Loading fonts from files or the system is supported only on native platforms. Web applications should provide font bytes directly.
-
-If your application already has its own fonts, you can supply them through `FontManager::with_base_fonts` or `set_base_fonts` and let the font manager handle subsequent updates to the egui `Context` fonts.
+Loading fonts from files or the system (`FontFace::from_path`, `FontFace::system`) is supported only on native platforms. Web applications should provide font bytes directly.
 
 The Gallery's [Font Guide](https://march-mitsuki.github.io/egui_component/docs/fonts) covers font switching, missing glyph fallback, and loading font data at runtime.
 

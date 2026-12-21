@@ -7,8 +7,8 @@
 //! its own way, as MDX's `components` do. See `MARKDOWN_DESIGN.md` in the repository.
 //!
 //! Strong text and headings use the Bold weight of [`MarkdownStyle::text`]'s font family.
-//! egui's default fonts have a single weight, so load a font with weights through
-//! [`FONT_MANAGER`](crate::font::FONT_MANAGER) for them to stand out.
+//! egui's default fonts have a single weight, so add a font with weights with
+//! [`font::add`](crate::font::add) for them to stand out.
 //!
 //! ```no_run
 //! # fn show(ui: &mut egui::Ui) {

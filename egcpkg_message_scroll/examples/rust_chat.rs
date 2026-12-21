@@ -212,7 +212,7 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         move |ui, _frame| {
-            cjk_font::apply(ui.ctx());
+            cjk_font::install(ui.ctx());
             egui_extras::install_image_loaders(ui.ctx());
             if let Some(theme) = ui_theme.take() {
                 egui_component::set_theme(ui.ctx(), theme);

@@ -6,8 +6,7 @@ use crate::i18n::Locale;
 use eframe::egui;
 use egui_component::{
     components::progress::{Progress, ProgressStyle},
-    font::Blob,
-    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
+    font::{self, Blob, FontFace},
     toast::{self, Toast, ToastKind},
 };
 use std::{
@@ -34,67 +33,47 @@ const NOTO_Y_OFFSET: f32 = -0.1;
 const MAX_BYTES: usize = 50 * 1024 * 1024;
 
 /// The collection's faces all cover CJK text, each in one region's glyph shapes.
-fn face_for(locale: Locale) -> usize {
+fn face_for(locale: Locale) -> u32 {
     match locale {
         Locale::Ja => 0,              // Japanese
         Locale::Zh | Locale::En => 2, // Simplified Chinese
     }
 }
 
-/// The downloaded collection and the face registered from it, kept so that switching the
-/// language swaps the face without downloading again.
-struct Collection {
-    /// The family it registers: the default one, or another in tests.
-    family: &'static str,
-    data: Option<Blob>,
-    registered: Option<usize>,
-    wanted: usize,
-}
-static COLLECTION: Mutex<Collection> = Mutex::new(Collection {
-    family: DEFAULT_FONT_FAMILY_ALIAS,
-    data: None,
-    registered: None,
-    wanted: 2,
-});
+/// The family the gallery draws with: the components' default font.
+pub const FAMILY: &str = "Noto Sans CJK";
 
-impl Collection {
-    fn register(&mut self) -> Result<(), String> {
-        let Some(data) = &self.data else {
-            return Ok(());
-        };
-        if self.registered != Some(self.wanted) {
-            FONT_MANAGER
-                .load_from_bytes(self.family, data.clone(), self.wanted)
-                .map_err(|error| error.to_string())?;
-            // Its ascent leaves room above the letters for ideographs, so egui, which
-            // centers the whole line, draws Latin text about 0.07 em low next to icons.
-            FONT_MANAGER.set_y_offset_factor(self.family, NOTO_Y_OFFSET);
-            self.registered = Some(self.wanted);
-        }
-        Ok(())
-    }
+/// The downloaded collection, kept so that switching the language swaps the face
+/// without downloading again.
+static DATA: Mutex<Option<Blob>> = Mutex::new(None);
+
+/// The face of `data` for `locale`, shifted as Noto Sans CJK needs.
+fn face(data: &Blob, locale: Locale) -> FontFace {
+    FontFace::new(data.clone())
+        .index(face_for(locale))
+        // Its ascent leaves room above the letters for ideographs, so egui, which
+        // centers the whole line, draws Latin text about 0.07 em low next to icons.
+        .y_offset(NOTO_Y_OFFSET)
 }
 
-/// Registers the face of the UI's language once the font has downloaded. Cheap; call
-/// every frame.
-pub fn use_locale(locale: Locale) {
-    let mut collection = COLLECTION.lock().unwrap();
-    collection.wanted = face_for(locale);
-    if let Err(error) = collection.register() {
+/// Gives `ctx` the face of the UI's language once the font has downloaded. Cheap; call
+/// every frame: the same face again changes nothing.
+pub fn use_locale(ctx: &egui::Context, locale: Locale) {
+    let mut data = DATA.lock().unwrap();
+    if let Some(bytes) = &*data
+        && let Err(error) = font::set_family(ctx, FAMILY, [face(bytes, locale)])
+    {
         // Drop the font rather than retry every frame.
-        collection.data = None;
-        tracing::warn!("Cannot register the CJK face: {error}");
+        *data = None;
+        tracing::warn!("Cannot use the CJK font: {error}");
     }
 }
 
-/// Makes `bytes` the default family, in the face of the UI's language.
+/// Keeps `bytes` for [`use_locale`] if they are a font collection.
 fn install(bytes: Vec<u8>) -> Result<(), String> {
-    let mut collection = COLLECTION.lock().unwrap();
-    collection.data = Some(Arc::new(bytes));
-    collection.registered = None;
-    collection
-        .register()
-        .inspect_err(|_| collection.data = None)
+    ttf_parser::Face::parse(&bytes, 0).map_err(|error| error.to_string())?;
+    *DATA.lock().unwrap() = Some(Arc::new(bytes));
+    Ok(())
 }
 
 #[derive(Default)]
@@ -244,8 +223,7 @@ fn download(ctx: &egui::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// Not the default family, which other tests in this process draw with.
-    const FAMILY: &str = "gallery-font-test";
+    use egui_component::font::FontWeight;
 
     #[test]
     fn switching_language_swaps_the_face_without_downloading_again() {
@@ -255,35 +233,25 @@ mod tests {
         let data: Blob = Arc::new(include_bytes!(
             "../../assets/font-fixtures/GalleryCJK-Test.ttc"
         ));
-        let mut collection = Collection {
-            family: FAMILY,
-            data: Some(data.clone()),
-            registered: None,
-            wanted: 0,
-        };
-        let face = || {
-            let ctx = egui::Context::default();
-            FONT_MANAGER.apply(&ctx);
-            ctx.begin_pass(Default::default());
-            let family = FONT_MANAGER.get_egui_font_family(
-                &ctx,
-                FAMILY,
-                egui_component::font::FontWeight::Regular,
-                false,
-            );
-            let index = ctx.fonts(|fonts| {
-                let definitions = fonts.definitions();
-                definitions.font_data[&definitions.families[&family][0]].index
-            });
-            ctx.end_pass().textures_delta.clear();
+        let ctx = egui::Context::default();
+        let index = |face: FontFace| {
+            font::set_family(&ctx, FAMILY, [face]).unwrap();
+            let mut index = None;
+            for _ in 0..2 {
+                ctx.run_ui(Default::default(), |ui| {
+                    let family = font::egui_family(ui.ctx(), None, FontWeight::Regular, false);
+                    index = ui.ctx().fonts(|fonts| {
+                        let definitions = fonts.definitions();
+                        let first = definitions.families.get(&family)?.first()?;
+                        Some(definitions.font_data[first].index)
+                    });
+                })
+                .textures_delta
+                .clear();
+            }
             index
         };
-        collection.register().unwrap();
-        assert_eq!(face(), 0);
-        collection.wanted = 1;
-        collection.register().unwrap();
-        assert_eq!(collection.registered, Some(1));
-        assert_eq!(face(), 1);
-        FONT_MANAGER.remove_family(FAMILY);
+        assert_eq!(index(face(&data, Locale::Ja)), Some(0));
+        assert_eq!(index(face(&data, Locale::Ja).index(1)), Some(1));
     }
 }

@@ -14,7 +14,7 @@ use egui::{
 };
 use egui_component::{
     components::icon_button::{IconButton, IconButtonStyle},
-    font::FONT_MANAGER,
+    font,
 };
 
 /// How a [`Composer`] looks.
@@ -140,7 +140,7 @@ impl<'a> Composer<'a> {
         let enter = enter_pressed(ui, id) && ui.memory(|m| m.has_focus(editor_id));
         let font = egui::FontId::new(
             style.text_size,
-            FONT_MANAGER.default_egui_font_family(ui.ctx()),
+            font::egui_family(ui.ctx(), None, font::FontWeight::Regular, false),
         );
         let row_height = ui.fonts_mut(|f| f.row_height(&font));
         let focused = ui.memory(|m| m.has_focus(editor_id));

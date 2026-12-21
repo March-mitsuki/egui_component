@@ -17,7 +17,7 @@ Numeric attributes such as `width`, `item_spacing.y` and `inner_margin` take a R
 
 With a colon they also take a binding of exactly that type, as in `:inner_margin.left="indent"` with indent registered as `i8`, so Rust computes a value and the template uses it. A binding outside the range egui allows, such as a negative `width`, is clamped and reported.
 
-Text attributes (`hint_text`, `aria_label`, `password_toggle_aria_label`) take quoted text, interpolated as in a text element, as in `:placeholder="enabled ? 'Your name' : 'Typing is off'"`; write `\'` for a quote inside. There is no arithmetic, comparison or function call: compute in a Rust `bind` getter. A constant and its `:attribute` cannot be combined on one element.
+Text attributes (`hint_text`, `aria_label`, `password_toggle_aria_label`) take quoted text, interpolated as in a text element, as in `:hint_text="enabled ? 'Your name' : 'Typing is off'"`; write `\'` for a quote inside. There is no arithmetic, comparison or function call: compute in a Rust `bind` getter. A constant and its `:attribute` cannot be combined on one element.
 
 Conditions may also be `$contains_pointer.<id>`: `true` while the pointer is over that element, as egui's `contains_pointer()`, so a child button still counts. It reads the element's area from the last frame, so an element may follow a later one, a frame late. The `id` must name one element here: one outside loops, or one in the same loop row.
 

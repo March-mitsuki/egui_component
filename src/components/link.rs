@@ -31,8 +31,8 @@ use super::{
     focus,
 };
 use crate::{
+    font,
     font::FontWeight,
-    font::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
     theme::{FocusRing, Theme},
 };
 
@@ -78,7 +78,7 @@ pub struct LinkStyle {
     /// The color while the pointer is over the link or it has keyboard focus.
     pub hover_color: Color32,
     pub size: f32,
-    pub font_family: String,
+    pub font_family: Option<String>,
     pub font_weight: FontWeight,
     pub underline: Underline,
     /// Space between the text and an icon after it.
@@ -115,7 +115,7 @@ impl LinkStyle {
             color,
             hover_color,
             size: theme.text_size.md,
-            font_family: DEFAULT_FONT_FAMILY_ALIAS.to_string(),
+            font_family: None,
             font_weight: FontWeight::Regular,
             underline,
             icon_spacing: 4.0,
@@ -239,8 +239,12 @@ impl Widget for Link<'_> {
 
 fn text_link(ui: &mut Ui, link: &Link<'_>, style: &LinkStyle) -> Response {
     let text = link.text.as_str();
-    let family =
-        FONT_MANAGER.get_egui_font_family(ui.ctx(), &style.font_family, style.font_weight, false);
+    let family = font::egui_family(
+        ui.ctx(),
+        style.font_family.as_deref(),
+        style.font_weight,
+        false,
+    );
     let font_id = FontId::new(style.size, family);
     let layout = |ui: &Ui, color: Color32, underline: bool| {
         let mut job = LayoutJob::default();

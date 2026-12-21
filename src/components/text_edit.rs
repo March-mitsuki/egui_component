@@ -3,7 +3,7 @@ use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui, Widget};
 
 use crate::{
     components::icon_button,
-    font::FONT_MANAGER,
+    font,
     theme::{Color, InputPalette, TextEditSize, TextEditVariant, Theme},
 };
 
@@ -232,7 +232,7 @@ fn render_singleline(
 ) -> egui::Response {
     let font_id = egui::FontId::new(
         style.text_size,
-        FONT_MANAGER.default_egui_font_family(ui.ctx()),
+        font::egui_family(ui.ctx(), None, font::FontWeight::Regular, false),
     );
     let width = style.width.unwrap_or_else(|| ui.available_width());
     let row_height = ui.ctx().fonts_mut(|f| f.row_height(&font_id));
@@ -484,7 +484,7 @@ fn render_multiline(
     ui.scope(|ui| {
         let font_id = egui::FontId::new(
             style.text_size,
-            FONT_MANAGER.default_egui_font_family(ui.ctx()),
+            font::egui_family(ui.ctx(), None, font::FontWeight::Regular, false),
         );
         // egui lays out the hint separately from the editable text.
         let hint = egui::RichText::new(options.placeholder.as_str()).font(font_id.clone());

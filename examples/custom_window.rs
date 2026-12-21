@@ -16,8 +16,6 @@ fn main() -> eframe::Result {
                 .expect("Failed to load theme.json");
             egui_component::set_theme(&cc.egui_ctx, ui_theme);
             cc.egui_ctx.set_theme(egui::Theme::Light);
-            // Set up custom fonts from our font manager
-            egui_component::font::FONT_MANAGER.apply(&cc.egui_ctx);
             egui_extras::install_image_loaders(&cc.egui_ctx);
 
             Ok(Box::new(MyApp { is_open: true }))

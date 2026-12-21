@@ -14,7 +14,7 @@ const SCREEN: egui::Vec2 = egui::Vec2::new(400.0, 300.0);
 fn frame(ctx: &Context, events: Vec<Event>, run: impl FnMut(&mut Ui)) {
     let time = ctx.input(|i| i.time) + 1.0 / 60.0;
     egui_component::set_theme(ctx, theme());
-    cjk_font::apply(ctx);
+    cjk_font::install(ctx);
     ctx.run_ui(
         RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)),
