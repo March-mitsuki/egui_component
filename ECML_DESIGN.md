@@ -985,8 +985,8 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     `password_toggle_aria_label`, field's `label`, avatar's `name` and `image`, link's `href`,
     and text's `font.family`
     (also `label_style.font.family`);
-  - every style field attribute (see Style fields). A component's `font.family` is a
-    Rust field only: style fields take numbers, colors and names, not text.
+  - every style field attribute (see Style fields), and so a component's
+    `font.family`;
 
   `color` on button, badge, icon_button, text_edit, switch and checkbox is a color scale, passed to
   the component's `XStyle::builder()` as `Some(scale)`. A `label_style.size` of `heading` sets the
@@ -1031,6 +1031,10 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
   `inner_margin`, `outer_margin`, `fill`, `stroke` and `corner_radius`, as on
   `<frame>`. Colors are `$theme` colors or `Color32` props, lengths `f32`, radii
   `u8`, margins `i8` (see Numbers), and `egui::Align` is `min`, `center` or `max`.
+  A `font::Font` is `font.family`, `font.size` and `font.weight`: the family is text,
+  interpolated as a text attribute is, naming a font as `font::set_default` does
+  (`font.family="Inter"`, `:font.family="family"`), the size a length and the weight a
+  name such as `semi_bold`. A family not loaded draws with the default fonts.
 - The fields are listed explicitly per component in `src/ecml/style.rs`, and
   `ecml::style_attributes(tag)` returns them; a new Rust field is not exposed
   until it is added there. Left out on purpose: `focus_ring`, which the theme sets
@@ -1045,19 +1049,20 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     margin is `inner_frame.inner_margin`);
   - button: `metrics.*` (`ButtonMetrics`: `min_height`, `inner_margin`,
     `icon_size`, `corner_radius`, `icon_spacing`), `palette.*` (`ButtonPalette`: `fill`,
-    `hover_fill`, `active_fill`, `text_color`, `stroke`), `font.size`, `font.weight` and
-    `content_align`; badge: `min_height`, `inner_margin`, `font.size`, `font.weight`,
+    `hover_fill`, `active_fill`, `text_color`, `stroke`), `font.*` and
+    `content_align`; badge: `min_height`, `inner_margin`, `font.*`,
     `icon_size`, `icon_spacing`, `corner_radius` and `palette.*` (`fill`, `text_color`,
     `stroke`); icon_button: `width`, `height`, `icon_size`,
     `corner_radius`, `palette.*`; segmented_control: `selected.*` and
     `unselected.*`, each a button's, `track_fill`, `track_stroke`,
     `track_corner_radius`, `track_inner_margin` and `item_spacing`, where a button's is
-    `metrics.*`, `palette.*`, `font.size` and `font.weight`;
-  - text_edit: `inner_margin`, `min_height`, `corner_radius`, `font.size`, `font.weight`, `palette.*`
+    `metrics.*`, `palette.*` and `font.*`; link: `font.*`, the text's whatever the
+    variant;
+  - text_edit: `inner_margin`, `min_height`, `corner_radius`, `font.*`, `palette.*`
     (`InputPalette`: `fill`, `hover_fill`, `focus_fill`, `text_color`,
     `hint_text_color`, `stroke`, `hover_stroke`, `focus_stroke`,
     `invalid_stroke`) and `password_toggle_style.*`, an icon_button's; select:
-    `min_height`, `inner_margin`, `corner_radius`, `font.size`, `font.weight`, `icon_size`, `icon_spacing`,
+    `min_height`, `inner_margin`, `corner_radius`, `font.*`, `icon_size`, `icon_spacing`,
     `palette.*` (an `InputPalette`, where focus is the open popup),
     `arrow_icon_size`, `arrow_icon_color`, `popup_gap`, `popup_frame.*`,
     `item_hover_fill` and `item_corner_radius`;

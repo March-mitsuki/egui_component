@@ -38,6 +38,7 @@ kind.i8 = 余白（`i8`、-128〜127）
 kind.color = `$theme` の色
 kind.align = `min`、`center`、`max`
 kind.font_weight = `medium` などのフォントウェイト
+kind.text = 文字。補間できる。フォント名など
 
 [rust]
 style = 見た目。`XStyle::builder().build(ui)` がテーマの見た目を返す。渡す前にどのフィールドも変更できる。

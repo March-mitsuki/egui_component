@@ -38,6 +38,7 @@ kind.i8 = margin (`i8`, -128 to 127)
 kind.color = `$theme` color
 kind.align = `min`, `center` or `max`
 kind.font_weight = font weight, such as `medium`
+kind.text = text, interpolated, such as a font name
 
 [rust]
 style = How it looks. `XStyle::builder().build(ui)` gives the theme's look; change any field before passing it in.

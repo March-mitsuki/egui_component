@@ -277,7 +277,9 @@ pub(super) fn link<S: 'static>(
     link = match rt.value(access, variant) {
         LinkVariant::Button(variant) => {
             let size = rt.value(access, size);
-            link.button(ButtonStyle::of(theme, variant, scale, size))
+            let mut style = ButtonStyle::of(theme, variant, scale, size);
+            style.font = rt.style(access, theme, style.font, &style::LINK, &node.style);
+            link.button(style)
         }
         text_variant => {
             let variant = if text_variant == LinkVariant::Subtle {
@@ -286,6 +288,7 @@ pub(super) fn link<S: 'static>(
                 link::LinkVariant::Text
             };
             let mut style = link::LinkStyle::of(theme, variant);
+            style.font = rt.style(access, theme, style.font, &style::LINK, &node.style);
             // A theme scale colors the link as `button` colors its text.
             if let Some(scale) = scale {
                 style.color = scale.normal();

@@ -195,6 +195,7 @@ pub(in crate::ecml) enum StyleExpr {
     Color(Expr<ThemeColor>),
     Align(Expr<egui::Align>),
     FontWeight(Expr<FontWeight>),
+    Text(OptText),
 }
 /// Written `Style` fields: the field's index in its tag's schema, in application order.
 pub(in crate::ecml) type StyleSets = Vec<(usize, StyleExpr)>;

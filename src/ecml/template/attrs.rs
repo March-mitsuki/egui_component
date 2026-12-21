@@ -470,6 +470,7 @@ impl<'r> Compiler<'r> {
                     Ty::FontWeight => self
                         .optional(e, name, &words(name, FONT_WEIGHTS))?
                         .map(StyleExpr::FontWeight),
+                    Ty::Text => self.text_attr(e, name, false)?.map(StyleExpr::Text),
                 };
                 Ok((index, expr.expect("the attribute is written")))
             })

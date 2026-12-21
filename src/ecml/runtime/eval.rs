@@ -309,6 +309,10 @@ impl<S: 'static> Runtime<'_, S> {
                 StyleExpr::FontWeight(weight) => {
                     style::Value::FontWeight(self.value(access, weight))
                 }
+                StyleExpr::Text(text) => match self.optional_text(access, Some(text)) {
+                    Some(text) => style::Value::Text(text),
+                    None => continue,
+                },
             };
             schema.fields[*index].set(&mut base, value);
         }

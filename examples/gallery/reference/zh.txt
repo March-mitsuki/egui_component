@@ -37,6 +37,7 @@ kind.i8 = 边距（`i8`，-128 到 127）
 kind.color = `$theme` 颜色
 kind.align = `min`、`center` 或 `max`
 kind.font_weight = 字重，例如 `medium`
+kind.text = 文字，支持插值，比如字体名
 
 [rust]
 style = 外观。`XStyle::builder().build(ui)` 给出主题的外观；传入前可以改任意字段。

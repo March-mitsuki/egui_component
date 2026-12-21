@@ -95,7 +95,7 @@ Fields that hold an `egui::Vec2` keep egui's own `_padding` name (`code_padding`
   - `ButtonStyle`: `metrics.text_size` and `font_weight` are `font.size` and `font.weight`; `ButtonMetrics` has no `text_size`. The theme JSON's button tokens keep `text_size`.
   - `BadgeStyle`: `text_size` and `font_weight` are `font.size` and `font.weight`. `SelectStyle`, `TextEditStyle`, `CalendarStyle` and `ComposerStyle`: `text_size` is `font.size`.
   - `AccordionStyle` gains `font`, the title's, `Medium` as before; its family is also the body's. `CalendarStyle::font` draws the weekdays and day numbers, which drew in egui's `Proportional` font and now draw with the default fonts.
-  - ECML: `font_weight` is `font.weight` and `font_family` is `font.family`, also under `text.` and `label_style.`; `text_size` and button's `metrics.text_size` are `font.size`, and `selected.font_weight` is `selected.font.weight`. A component's `font.family` is set in Rust only.
+  - ECML: `font_weight` is `font.weight` and `font_family` is `font.family`, also under `text.` and `label_style.`; `text_size` and button's `metrics.text_size` are `font.size`, and `selected.font_weight` is `selected.font.weight`. Style fields take text now, so `font.family` works on every tag with a font, such as `<button font.family="Inter">` or `:font.family="family"`; `<link>` takes `font.*` too, and `ecml::style_fields` reports the kind `"text"`.
 
 ### New features
 

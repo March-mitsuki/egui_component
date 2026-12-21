@@ -21,7 +21,7 @@ description: 属性には定数か、コロンを付けて描画時に評価さ�
 
 たとえば `:inner_margin.left="indent"` で、`indent` は `i8` として登録します。Rust で値を計算し、テンプレートはそれを使います。負の幅のように egui が許す範囲を外れた binding の値は、範囲内に収めて報告されます。
 
-テキスト属性（`hint_text`、`aria_label`、`password_toggle_aria_label`）には引用符で囲んだテキストを書き、`text` 要素と同じように補間されます。
+テキスト属性（`hint_text`、`aria_label`、`password_toggle_aria_label`、フォントを持つタグの `font.family`）には引用符で囲んだテキストを書き、`text` 要素と同じように補間されます。
 
 たとえば `:hint_text="enabled ? 'Your name' : 'Typing is off'"` です。引用符の中の ' は `\'` と書きます。算術、比較、関数呼び出しはありません。計算は Rust の `bind` getter で行ってください。
 

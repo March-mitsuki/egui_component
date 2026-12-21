@@ -7,7 +7,7 @@
 //! left out on purpose: `focus_ring` (the theme's accessibility setting), select's
 //! `popup_align`, `Frame::shadow`, and fields a tag already takes under the same name, such
 //! as button's `width`.
-use std::sync::LazyLock;
+use std::{borrow::Cow, sync::LazyLock};
 
 use egui::{Align, Color32, CornerRadius, Frame, Margin, Stroke};
 
@@ -34,10 +34,12 @@ pub(super) enum Ty {
     Align,
     /// A `FontWeight`, by name: `regular`, `medium`, `bold` and the others.
     FontWeight,
+    /// Text, with `{{ }}` interpolation, as a text attribute takes it; a font name.
+    Text,
 }
 
 /// A field's value this pass.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) enum Value {
     F32(f32),
     U8(u8),
@@ -45,6 +47,7 @@ pub(super) enum Value {
     Color(Color32),
     Align(Align),
     FontWeight(FontWeight),
+    Text(String),
 }
 impl Value {
     fn f32(self) -> f32 {
@@ -80,6 +83,12 @@ impl Value {
     fn font_weight(self) -> FontWeight {
         match self {
             Self::FontWeight(v) => v,
+            _ => unreachable!("checked when loading"),
+        }
+    }
+    fn text(self) -> String {
+        match self {
+            Self::Text(v) => v,
             _ => unreachable!("checked when loading"),
         }
     }
@@ -173,6 +182,12 @@ impl<S: 'static> Schema<S> {
     fn font_weight(self, name: &str, get: fn(&mut S) -> &mut FontWeight) -> Self {
         self.push(name, Ty::FontWeight, move |s, v| *get(s) = v.font_weight())
     }
+    /// A font name: the text written sets it.
+    fn font_family(self, name: &str, get: fn(&mut S) -> &mut Option<Cow<'static, str>>) -> Self {
+        self.push(name, Ty::Text, move |s, v| {
+            *get(s) = Some(Cow::Owned(v.text()))
+        })
+    }
     /// Every field of `inner`, under `prefix`, on the value `get` reaches.
     fn nested<T: 'static>(
         mut self,
@@ -261,12 +276,16 @@ pub(super) static SCROLL_AREA: LazyLock<Schema<scroll_area::ScrollAreaStyle>> =
             .nested("outer_frame", |s| &mut s.outer_frame, &FRAME)
             .nested("inner_frame", |s| &mut s.inner_frame, &FRAME)
     });
-/// A [`Font`]'s size and weight. Its family, a text, is not a style field.
+/// A [`Font`]: its family, a font name as `font::set_default` takes, its size and weight.
 static FONT: LazyLock<Schema<Font>> = LazyLock::new(|| {
     Schema::<Font>::new()
+        .font_family("family", |f| &mut f.family)
         .length("size", |f| &mut f.size)
         .font_weight("weight", |f| &mut f.weight)
 });
+/// A `<link>`'s font: its `LinkStyle`'s, or its `ButtonStyle`'s for a button variant.
+pub(super) static LINK: LazyLock<Schema<Font>> =
+    LazyLock::new(|| Schema::<Font>::new().nested("font", |f| f, &FONT));
 static BUTTON_METRICS: LazyLock<Schema<ButtonMetrics>> = LazyLock::new(|| {
     Schema::<ButtonMetrics>::new()
         .length("min_height", |m| &mut m.min_height)
@@ -428,6 +447,7 @@ pub(super) fn for_tag(tag: &str) -> Option<&'static dyn StyleNames> {
         "scroll_area" => &*SCROLL_AREA,
         "button" => &*BUTTON,
         "badge" => &*BADGE,
+        "link" => &*LINK,
         "icon_button" => &*ICON_BUTTON,
         "segmented_control" => &*SEGMENTED_CONTROL,
         "text_edit" => &*TEXT_EDIT,
@@ -451,7 +471,8 @@ pub fn style_attributes(tag: &str) -> Vec<&'static str> {
 /// The `Style` field attributes a built-in tag accepts, as [`style_attributes`] lists
 /// them, each with the kind of value it takes: `"length"` (an `f32`), `"u8"` (a corner
 /// radius), `"i8"` (a margin), `"color"` (a `$theme` color), `"align"` (`min`, `center`
-/// or `max`) or `"font_weight"` (a weight by name, such as `medium`).
+/// or `max`), `"font_weight"` (a weight by name, such as `medium`) or `"text"` (text with
+/// `{{ }}` interpolation, such as a font name).
 pub fn style_fields(tag: &str) -> Vec<(&'static str, &'static str)> {
     for_tag(tag).map_or_else(Vec::new, |schema| {
         schema
@@ -466,6 +487,7 @@ pub fn style_fields(tag: &str) -> Vec<(&'static str, &'static str)> {
                     Ty::Color => "color",
                     Ty::Align => "align",
                     Ty::FontWeight => "font_weight",
+                    Ty::Text => "text",
                 };
                 (name, kind)
             })

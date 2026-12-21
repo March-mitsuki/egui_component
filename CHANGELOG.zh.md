@@ -95,7 +95,7 @@
   - `ButtonStyle`：`metrics.text_size` 和 `font_weight` 改为 `font.size` 和 `font.weight`；`ButtonMetrics` 不再有 `text_size`。主题 JSON 的按钮 token 仍保留 `text_size`。
   - `BadgeStyle`：`text_size` 和 `font_weight` 改为 `font.size` 和 `font.weight`。`SelectStyle`、`TextEditStyle`、`CalendarStyle` 和 `ComposerStyle`：`text_size` 改为 `font.size`。
   - `AccordionStyle` 新增标题的 `font`，仍是 `Medium`；它的字体族也用于正文。`CalendarStyle::font` 用于星期和日期数字，这些原来用 egui 的 `Proportional` 绘制，现在改用默认字体。
-  - ECML：`font_weight` 改为 `font.weight`，`font_family` 改为 `font.family`，`text.` 和 `label_style.` 下也一样；`text_size` 和 button 的 `metrics.text_size` 改为 `font.size`，`selected.font_weight` 改为 `selected.font.weight`。组件的 `font.family` 只能在 Rust 里设置。
+  - ECML：`font_weight` 改为 `font.weight`，`font_family` 改为 `font.family`，`text.` 和 `label_style.` 下也一样；`text_size` 和 button 的 `metrics.text_size` 改为 `font.size`，`selected.font_weight` 改为 `selected.font.weight`。样式字段现在接受文字，所以所有带字体的标签都能设 `font.family`，比如 `<button font.family="Inter">` 或 `:font.family="family"`；`<link>` 也接受 `font.*`，`ecml::style_fields` 对它报告类型 `"text"`。
 
 ### 新功能
 

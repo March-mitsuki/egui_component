@@ -1998,6 +1998,47 @@ fn text_shapes(output: &egui::FullOutput) -> HashMap<String, std::sync::Arc<egui
 }
 
 #[test]
+fn components_take_a_font_family_size_and_weight() {
+    use crate::font::{self, FontFace};
+    let ctx = light_ctx();
+    let hack = egui::FontDefinitions::default().font_data["Hack"]
+        .font
+        .clone();
+    font::add(&ctx, "mono", FontFace::new(hack)).unwrap();
+    let mut v = view(
+        r#"<layout>
+            <button font.family="mono" font.size="20.0">Save</button>
+            <badge :font.family="name" font.weight="bold">New</badge>
+            <link href="https://example.com" font.family="Mono" font.weight="semi_bold">Docs</link>
+            <link href="https://example.com" variant="outline" font.family="mono">Open</link>
+            <segmented_control e-model="name" unselected.font.family="mono">
+                <choice value="">Any</choice>
+                <choice value="b">Other</choice>
+            </segmented_control>
+            <text font.family="mono">Text</text>
+        </layout>"#,
+    );
+    let mut state = State {
+        name: "mono".into(),
+        ..Default::default()
+    };
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(v.last_error().is_none(), "{:?}", v.last_error());
+    let shapes = text_shapes(&out);
+    let font = |text: &str| shapes[text].job.sections[0].format.font_id.clone();
+    let mono = |weight| font::egui_family(&ctx, Some("mono"), weight, false);
+    assert_eq!(font("Save").family, mono(FontWeight::Medium));
+    assert_eq!(font("Save").size, 20.0);
+    assert_eq!(font("New").family, mono(FontWeight::Bold));
+    assert_eq!(font("Docs").family, mono(FontWeight::SemiBold));
+    assert_eq!(font("Open").family, mono(FontWeight::Medium));
+    assert_eq!(font("Other").family, mono(FontWeight::Medium));
+    assert_eq!(font("Text").family, mono(FontWeight::Regular));
+    assert_ne!(mono(FontWeight::Medium), egui::FontFamily::Proportional);
+    assert!(style_fields("button").contains(&("font.family", "text")));
+}
+
+#[test]
 fn text_takes_theme_sizes_weight_truncate_and_selectable() {
     let ctx = light_ctx();
     let long = "word ".repeat(60);
