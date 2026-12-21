@@ -655,7 +655,7 @@ impl<S: 'static> Runtime<'_, S> {
             base.color = self.value(access, color).get(theme);
         }
         if let Some(family) = self.optional_text(access, style.font_family.as_ref()) {
-            base.font_family = Some(family);
+            base.font_family = Some(family.into());
         }
         // Lines take the text's color, as egui's RichText decorations do.
         let line = egui::Stroke::new(1.0, base.color);

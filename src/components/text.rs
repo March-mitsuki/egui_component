@@ -8,6 +8,7 @@
 //! ui.add(Text::new("Settings").style(TextStyle::builder().variant(TextVariant::Heading).build(ui)));
 //! # }
 //! ```
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use egui::{
@@ -31,7 +32,7 @@ pub enum TextVariant {
 pub struct TextStyle {
     pub color: Color32,
     pub size: f32,
-    pub font_family: Option<String>,
+    pub font_family: Option<Cow<'static, str>>,
     pub font_weight: FontWeight,
     /// A line under the text, as in egui's `TextFormat`. `Stroke::NONE` draws none.
     pub underline: Stroke,
@@ -48,8 +49,14 @@ style_builder! {
     TextStyle => TextStyleBuilder {
         /// Which variant; `TextVariant::Body` unless set.
         variant: TextVariant = TextVariant::Body,
+        ~ /// The font to draw with, as [`font::set_default`] names
+        /// one; the default fonts unless set.
+        font_family: Cow<'static, str>,
     }
-    |theme, b| TextStyle::of(theme, b.variant)
+    |theme, b| TextStyle {
+        font_family: b.font_family,
+        ..TextStyle::of(theme, b.variant)
+    }
 }
 
 impl TextStyle {

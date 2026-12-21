@@ -46,6 +46,7 @@ builder.variant = 变体。
 builder.size = 尺寸；不设置时为 `Md`。
 builder.color = 主题里的一个色阶，比如 `colors.red`，或 `None` 用默认颜色。
 builder.framed = 放进主题的卡片边框里并留一点内边距；不设置时是普通视口。
+builder.font_family = 用哪个字体，名字同 `font::set_default`；不设置时用默认字体。
 popup_id = 弹出层的 id，用于 `egui::Popup::open_id`、`close_id` 等。
 focus_ring = 获得键盘焦点时绘制的焦点环。
 aria_label = 给屏幕阅读器读的名称，类似 `aria-label`；不会绘制出来。

@@ -221,7 +221,7 @@ pub enum CardSize {
     Lg,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 pub struct Color {
     /// Text/icon color on solid surfaces (`l5`/`l6`/`l7`), e.g. solid button
     /// text and the switch knob. Keep at least 4.5:1 contrast with them.

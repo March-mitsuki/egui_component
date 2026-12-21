@@ -275,6 +275,13 @@ fn parse(source: &str, macros: &HashMap<String, Vec<(String, String)>>) -> Items
     items
 }
 
+/// How a `style_builder!` setter takes its value: `?` fields take `impl Into<Option<T>>`,
+/// `~` fields `impl Into<T>`.
+enum Kind {
+    Optional,
+    Into,
+}
+
 /// What each `style_builder!` writes: `XStyle::builder()`, and the builder's setters
 /// and `build`.
 fn style_builders(source: &str, items: &mut Items) {
@@ -286,13 +293,15 @@ fn style_builders(source: &str, items: &mut Items) {
         let mut style = String::new();
         let mut builder = String::new();
         let mut methods = vec![];
-        let mut optional = false;
+        let mut optional = None;
         for line in lines.by_ref() {
             if let Some((left, right)) = line.split_once(" => ") {
                 style = left.trim().to_owned();
                 builder = ident(right.trim());
             } else if line.starts_with('?') {
-                optional = true;
+                optional = Some(Kind::Optional);
+            } else if line.starts_with('~') {
+                optional = Some(Kind::Into);
             } else if line.starts_with("///") || line.is_empty() {
             } else if line == "}" {
                 break;
@@ -306,16 +315,16 @@ fn style_builders(source: &str, items: &mut Items) {
                     .unwrap()
                     .trim()
                     .trim_end_matches(',');
-                let ty = if optional {
-                    format!("impl Into<Option<{ty}>>")
-                } else {
-                    ty.to_owned()
+                let ty = match optional {
+                    Some(Kind::Optional) => format!("impl Into<Option<{ty}>>"),
+                    Some(Kind::Into) => format!("impl Into<{ty}>"),
+                    None => ty.to_owned(),
                 };
                 methods.push((
                     name.to_owned(),
                     format!("pub fn {name}(mut self, {name}: {ty}) -> Self"),
                 ));
-                optional = false;
+                optional = None;
             }
         }
         methods.push((

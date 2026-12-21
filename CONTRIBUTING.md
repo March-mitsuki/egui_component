@@ -230,8 +230,9 @@ Components follow egui's own widgets, so one way of writing each thing:
   `.variant(..)`, `.size(..)` and `.color(..)`, each with a default, and
   `.build(ui)` resolves it against the theme in the context, light or dark as
   `ui`'s visuals are; there is no other constructor. A style is passed whole with
-  `.style(style)`; the builder has no flat copies of its fields, and there are no
-  per-variant constructors.
+  `.style(style)`; the builder has no flat copies of its fields, apart from the
+  font name of `TextStyle` and `LinkStyle` (`.font_family("Inter")`), and there are
+  no per-variant constructors. Builders are `Clone` and `Debug`, not `Copy`.
 - Everything else is a builder method: content text (`hint_text`, `title`),
   state (`loading(bool)`, `invalid(bool)`, `indeterminate(bool)`), interaction
   (`sense`, `selectable`, `step`, close behavior) and accessible names

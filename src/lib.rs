@@ -3,13 +3,16 @@ extern crate self as egui_component;
 
 /// Declares `$style::builder()` and its builder: setters for the choices a theme's style
 /// is made from (variant, size, color and the like), each with a default, and `build(ui)`,
-/// which resolves them against the theme in `ui`'s context.
+/// which resolves them against the theme in `ui`'s context. A field after `?` is optional
+/// and its setter takes `impl Into<Option<T>>`; one after `~` is unset until given, and
+/// its setter takes `impl Into<T>`, so `.font_family("Inter")` takes a literal.
 macro_rules! style_builder {
     (
         $(#[$doc:meta])*
         $style:ident => $builder:ident {
             $( $(#[$fdoc:meta])* $field:ident : $ty:ty = $default:expr, )*
             $( ? $(#[$odoc:meta])* $ofield:ident : $oty:ty, )*
+            $( ~ $(#[$idoc:meta])* $ifield:ident : $ity:ty, )*
         }
         |$theme:ident, $b:ident| $build:expr
     ) => {
@@ -19,16 +22,18 @@ macro_rules! style_builder {
                 $builder {
                     $( $field: $default, )*
                     $( $ofield: None, )*
+                    $( $ifield: None, )*
                 }
             }
         }
 
         $(#[$doc])*
-        #[derive(Clone, Copy)]
+        #[derive(Clone, Debug)]
         #[must_use]
         pub struct $builder {
             $( $field: $ty, )*
             $( $ofield: Option<$oty>, )*
+            $( $ifield: Option<$ity>, )*
         }
 
         impl $builder {
@@ -43,6 +48,13 @@ macro_rules! style_builder {
                 $(#[$odoc])*
                 pub fn $ofield(mut self, $ofield: impl Into<Option<$oty>>) -> Self {
                     self.$ofield = $ofield.into();
+                    self
+                }
+            )*
+            $(
+                $(#[$idoc])*
+                pub fn $ifield(mut self, $ifield: impl Into<$ity>) -> Self {
+                    self.$ifield = Some($ifield.into());
                     self
                 }
             )*

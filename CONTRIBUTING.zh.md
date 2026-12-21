@@ -188,7 +188,7 @@ Zed 扩展在 `extension.toml` 中单独管理版本。维护者可以独立于 
   `XStyle::builder()` 接收决定外观的选项，比如 `.variant(..)`、`.size(..)` 和 `.color(..)`，
   每项都有默认值，`.build(ui)` 再按 context 里的主题解析，亮色或暗色跟随 `ui` 的 visuals；
   没有别的构造方式。用
-  `.style(style)` 整体传入；builder 上没有字段的扁平副本，也没有按变体区分的构造函数。
+  `.style(style)` 整体传入；builder 上没有字段的扁平副本（`TextStyle` 和 `LinkStyle` 的字体名 `.font_family("Inter")` 除外），也没有按变体区分的构造函数。builder 实现了 `Clone` 和 `Debug`，不是 `Copy`。
 - 其余都是 builder 方法：内容文字（`hint_text`、`title`）、状态（`loading(bool)`、
   `invalid(bool)`、`indeterminate(bool)`）、交互（`sense`、`selectable`、`step`、关闭方式）以及
   无障碍名称（`aria_label`）。禁用用 egui 的 `ui.add_enabled`，没有单独的选项。控件没有可见文字、

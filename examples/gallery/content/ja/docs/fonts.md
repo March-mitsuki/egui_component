@@ -46,11 +46,10 @@ CJK フォントコレクションの各フェイスは同じ文字を、地域�
 
 ## ファミリーを使う
 
-テキストスタイルでファミリーを指定できます。`None` は既定のフォントです。
+テキストスタイルでファミリーを指定できます。指定しなければ既定のフォントです。
 
 ```rust
-let mut style = TextStyle::builder().build(ui);
-style.font_family = Some("Noto Sans SC".into());
+let style = TextStyle::builder().font_family("Noto Sans SC").build(ui);
 ui.add(Text::new("你好").style(style));
 ```
 

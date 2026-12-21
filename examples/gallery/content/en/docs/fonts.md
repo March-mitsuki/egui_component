@@ -46,11 +46,10 @@ The faces of a CJK collection cover the same characters in each region's glyph s
 
 ## Using a family
 
-A text style names a family, or `None` for the default fonts:
+A text style names a family; without one it uses the default fonts:
 
 ```rust
-let mut style = TextStyle::builder().build(ui);
-style.font_family = Some("Noto Sans SC".into());
+let style = TextStyle::builder().font_family("Noto Sans SC").build(ui);
 ui.add(Text::new("你好").style(style));
 ```
 

@@ -47,6 +47,7 @@ builder.variant = バリアント。
 builder.size = サイズ。設定しなければ `Md`。
 builder.color = テーマの色スケール（`colors.red` など）。`None` で既定の色。
 builder.framed = テーマのカード枠に入れ、少し余白をとる。設定しなければ枠のないビューポート。
+builder.font_family = 描くフォント。名前は `font::set_default` と同じ。設定しなければ既定のフォント。
 popup_id = ポップアップの id。`egui::Popup::open_id` や `close_id` などに使う。
 focus_ring = キーボードフォーカスがあるときに描くリング。
 aria_label = スクリーンリーダーが読む名前。`aria-label` と同じで、描画されない。

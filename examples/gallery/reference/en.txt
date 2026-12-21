@@ -47,6 +47,7 @@ builder.variant = Which variant.
 builder.size = Which size; `Md` unless set.
 builder.color = A color scale from the theme, such as `colors.red`, or `None` for the default.
 builder.framed = Inside the theme's card frame with a little padding; a plain viewport unless set.
+builder.font_family = The font to draw with, as `font::set_default` names one; the default fonts unless set.
 popup_id = The id of its popup, for `egui::Popup::open_id`, `close_id` and the like.
 focus_ring = The ring drawn while it has keyboard focus.
 aria_label = Screen reader name, like `aria-label`; never drawn.

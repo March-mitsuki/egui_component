@@ -25,6 +25,7 @@ use egui::{
     Color32, CornerRadius, FontId, ImageSource, Response, Sense, Stroke, Ui, Widget, WidgetInfo,
     text::{LayoutJob, TextFormat},
 };
+use std::borrow::Cow;
 
 use super::{
     button::{Button, ButtonStyle},
@@ -78,7 +79,7 @@ pub struct LinkStyle {
     /// The color while the pointer is over the link or it has keyboard focus.
     pub hover_color: Color32,
     pub size: f32,
-    pub font_family: Option<String>,
+    pub font_family: Option<Cow<'static, str>>,
     pub font_weight: FontWeight,
     pub underline: Underline,
     /// Space between the text and an icon after it.
@@ -92,8 +93,14 @@ style_builder! {
     LinkStyle => LinkStyleBuilder {
         /// Which variant; `LinkVariant::Text` unless set.
         variant: LinkVariant = LinkVariant::Text,
+        ~ /// The font to draw with, as [`font::set_default`] names
+        /// one; the default fonts unless set.
+        font_family: Cow<'static, str>,
     }
-    |theme, b| LinkStyle::of(theme, b.variant)
+    |theme, b| LinkStyle {
+        font_family: b.font_family,
+        ..LinkStyle::of(theme, b.variant)
+    }
 }
 
 impl LinkStyle {

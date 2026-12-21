@@ -390,3 +390,23 @@ fn a_family_added_mid_pass_is_used_from_the_next_pass() {
         ));
     });
 }
+
+#[test]
+fn text_and_link_style_builders_take_a_font_name() {
+    use crate::components::{link::LinkStyle, text::TextStyle};
+    use std::borrow::Cow;
+    let ctx = Context::default();
+    ctx.run_ui(Default::default(), |ui| {
+        let text = TextStyle::builder().font_family("Inter").build(ui);
+        assert!(matches!(text.font_family, Some(Cow::Borrowed("Inter"))));
+        let owned = TextStyle::builder()
+            .font_family(String::from("Noto"))
+            .build(ui);
+        assert_eq!(owned.font_family.as_deref(), Some("Noto"));
+        assert_eq!(TextStyle::builder().build(ui).font_family, None);
+        let link = LinkStyle::builder().font_family("Inter").build(ui);
+        assert_eq!(link.font_family.as_deref(), Some("Inter"));
+    })
+    .textures_delta
+    .clear();
+}

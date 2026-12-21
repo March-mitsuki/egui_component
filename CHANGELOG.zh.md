@@ -10,7 +10,7 @@
 
 - 组件是一个 builder，像 egui 自己的 `Button`、`Slider` 一样用 `ui.add(...)` 加入，返回普通的 `egui::Response`：`ui.add(Button::new("Save"))`。会修改值的组件以 `&mut` 接收它，如 `Checkbox::new(&mut checked, "Remember me")`。弹出类组件沿用 egui 的 `ComboBox`，容器沿用 `Frame` 和 `Window`：`Select::new(id, text).show(ui, |ui| ..)`、`Card::new().show(ui, |ui| ..)`。
 - 主题放在 context 里。启动时调用一次 `egui_component::set_theme(ctx, ui_theme)`，主题变化时再调用；组件从那里读取，并按 `ui.visuals().dark_mode` 取 `theme.dark` 或 `theme.light`，所以切换明暗就是和任何 egui 应用一样调用 `ctx.set_theme(egui::Theme::Dark)`。不再有函数接收 `&Theme`。自定义样式时，`egui_component::theme::current(ui)` 返回该 `Ui` 使用的主题。
-- 组件外观是一个以组件命名的纯数据结构体，`ButtonStyle`、`BadgeStyle` 等，字段公开。`XStyle::builder()` 接收旧预设名字里的那些选项，每项都有默认值，`.build(ui)` 再按主题解析：`ButtonStyle::builder().variant(ButtonVariant::Outline).color(colors.red).size(ButtonSize::Sm).build(ui)`。`.color(..)` 也接受 `Option<Color>`。用 `.style(...)` 整个传入；要改某个字段就直接赋值，或者用结构体更新语法：`ButtonStyle { font_weight: FontWeight::Bold, ..ButtonStyle::builder().build(ui) }`。`_xs`/`_md`/`_color` 预设族和逐字段的样式 builder 已删除。不调用 `.style(...)` 时使用 `XStyle::builder().build(ui)`。
+- 组件外观是一个以组件命名的纯数据结构体，`ButtonStyle`、`BadgeStyle` 等，字段公开。`XStyle::builder()` 接收旧预设名字里的那些选项，每项都有默认值，`.build(ui)` 再按主题解析：`ButtonStyle::builder().variant(ButtonVariant::Outline).color(colors.red).size(ButtonSize::Sm).build(ui)`。`.color(..)` 也接受 `Option<Color>`。用 `.style(...)` 整个传入；要改某个字段就直接赋值，或者用结构体更新语法：`ButtonStyle { font_weight: FontWeight::Bold, ..ButtonStyle::builder().build(ui) }`。`_xs`/`_md`/`_color` 预设族和逐字段的样式 builder 已删除。不调用 `.style(...)` 时使用 `XStyle::builder().build(ui)`。builder 实现了 `Clone` 和 `Debug`，但不是 `Copy`，存在变量里的 builder 只能 build 一次，要 build 两次请先 clone。`theme::Color` 实现了 `Debug`。
 - 布局和行为放在 builder 上（`.width`、`.icon_left`、`.hint_text`、`.loading`），外观放在 style 里。`ButtonState`、`Options::state` 和其他禁用开关已删除：用 `ui.add_enabled(false, ...)` 禁用组件，用 `.loading(true)` 标记加载中。
 - 文本参数接收 `impl Into<String>`，图标接收 `impl Into<egui::ImageSource>`。字段和方法使用 egui 的命名：颜色为 `fill`、`hover_fill`、`active_fill`、`text_color` 和 `stroke`；边缘内的空白是 `inner_margin`（`egui::Margin`），0.5 里是 `padding_x: f32`；部件之间的间距是 `icon_spacing` 或 `item_spacing`，0.5 里是 `gap`；控件高度是 `min_height`，内容加上边距的上下两边更高时会变高；空输入框里的文字是 `hint_text`，多行输入框的行数是 `desired_rows`，与 egui 的 `TextEdit` 一致。字段改名列在表格下面。
 - 尺寸和变体枚举（`ButtonSize`、`ButtonVariant`、`BadgeVariant`、`CheckboxSize`、`SwitchSize`、`SelectSize`、`TextEditSize`、`TextEditVariant`、`CardSize`、`AvatarSize`）位于 `egui_component::theme`。
@@ -88,7 +88,7 @@
   - `set_y_offset_factor(family, factor)` 改为按字体设置的 `FontFace::y_offset(factor)`。
   - `get_egui_font_family(ctx, family, weight, italic)` 改为 `font::egui_family(ctx, Some(family), weight, italic)`，`default_egui_font_family(ctx)` 改为 `font::egui_family(ctx, None, FontWeight::Regular, false)`。
   - `with_base_fonts` 和 `set_base_fonts` 已删除：应用自己的字体用 `ctx.set_fonts` 或 `ctx.add_font` 放进去，在 `font::add` 之前或之后都可以。之后的 `ctx.set_fonts` 优先：用 `font::add` 加的字体如果不在新表里就没了。
-  - `TextStyle::font_family` 和 `LinkStyle::font_family` 改为 `Option<String>`，`None` 为默认字体。
+  - `TextStyle::font_family` 和 `LinkStyle::font_family` 改为 `Option<Cow<'static, str>>`，`None` 为默认字体；`TextStyle::builder().font_family("Inter")` 和 `LinkStyle::builder().font_family(..)` 可以设置它，传字面量时不做堆分配。
   - egui 的 `Monospace` 不再被追加默认字体。Markdown 代码和 `code` 组件改用「egui 的 `Monospace` + 默认字体」绘制，所以仍能显示中日韩文字；要改 egui 自己的字体族，请调用 `font::set_egui_family`。
 
 ### 新功能

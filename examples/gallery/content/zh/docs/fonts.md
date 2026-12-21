@@ -46,11 +46,10 @@ CJK 字体集合里的各个字体覆盖相同的字符，但按各地区的写�
 
 ## 使用字体族
 
-文字样式可以指定字体族，`None` 就是默认字体：
+文字样式可以指定字体族，不指定就用默认字体：
 
 ```rust
-let mut style = TextStyle::builder().build(ui);
-style.font_family = Some("Noto Sans SC".into());
+let style = TextStyle::builder().font_family("Noto Sans SC").build(ui);
 ui.add(Text::new("你好").style(style));
 ```
 
