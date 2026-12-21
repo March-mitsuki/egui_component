@@ -6,15 +6,27 @@ mod cjk_font;
 #[path = "chat/state.rs"]
 mod state;
 
+use egui_component::font::{Font, FontWeight};
 use std::{cell::RefCell, collections::HashMap};
 
-use egcpkg_message_scroll::{composer, message, message_scroll};
+use egcpkg_message_scroll::{
+    composer::Composer,
+    message,
+    message_scroll::{self, MessageScroll},
+};
 use egui::Ui;
 use egui_component::{
-    components::{avatar, button, icon_button, text, virtual_list},
+    components::{
+        avatar::Avatar,
+        button::{Button, ButtonStyle},
+        icon_button::{IconButton, IconButtonStyle},
+        separator::Separator,
+        text::{Text, TextStyle},
+        virtual_list::VirtualList,
+    },
     icon::lucide,
     markdown,
-    theme::{Theme, UiTheme},
+    theme::{ButtonSize, ButtonVariant, UiTheme},
 };
 use state::{Message, State};
 
@@ -23,46 +35,41 @@ use state::{Message, State};
 #[derive(Default)]
 struct Docs(RefCell<HashMap<u64, (String, Option<markdown::Doc>)>>);
 
-fn show(ui: &mut Ui, theme: &Theme, state: &mut State, docs: &Docs) {
+fn show(ui: &mut Ui, state: &mut State, docs: &Docs) {
     let mut send = false;
-    let r = message_scroll::render(
-        ui,
-        "chat",
-        message_scroll::Style::new(theme),
+    let r = MessageScroll::new("chat")
         // The caller draws the button back to the latest message, as Part::Jump.
-        message_scroll::Options::default().jump_button(false),
-        |ui, part| match part {
-            message_scroll::Part::Header => header(ui, theme, state),
-            message_scroll::Part::Body => messages(ui, theme, state, docs),
+        .jump_button(false)
+        .show(ui, |ui, part| match part {
+            message_scroll::Part::Header => header(ui, state),
+            message_scroll::Part::Body => messages(ui, state, docs),
             message_scroll::Part::Footer => {
                 egui::Frame::new().inner_margin(16).show(ui, |ui| {
                     let streaming = state.streaming();
-                    let r = composer::render(
-                        ui,
-                        "composer",
-                        &mut state.draft,
-                        composer::Style::new(theme),
-                        composer::Options::default()
-                            .placeholder("Send a message...")
-                            .disabled(streaming),
-                        |ui| {
-                            let mut plus = icon_button::Style::new_outline_md(theme);
-                            plus.corner_radius = egui::CornerRadius::same(u8::MAX);
-                            icon_button::render(ui, lucide::PLUS, "Attach", plus);
-                        },
-                    );
+                    let r = ui
+                        .add_enabled_ui(!streaming, |ui| {
+                            Composer::new("composer", &mut state.draft)
+                                .hint_text("Send a message...")
+                                .show(ui, |ui| {
+                                    ui.add(
+                                        IconButton::new(lucide::PLUS, "Attach").style(round(ui)),
+                                    );
+                                })
+                        })
+                        .inner;
                     send = r.sent;
                 });
             }
             message_scroll::Part::Jump(id) => {
-                let style = button::Style::new_solid_sm(theme)
-                    .icon_right(button::ButtonIcon::Some(lucide::ARROW_DOWN));
-                if button::render(ui, "Latest", style, Default::default()).clicked() {
+                let style = ButtonStyle::builder().size(ButtonSize::Sm).build(ui);
+                let latest = Button::new("Latest")
+                    .style(style)
+                    .icon_right(lucide::ARROW_DOWN);
+                if ui.add(latest).clicked() {
                     message_scroll::scroll_to_bottom(ui.ctx(), id);
                 }
             }
-        },
-    );
+        });
     if send {
         state.send();
     }
@@ -71,90 +78,95 @@ fn show(ui: &mut Ui, theme: &Theme, state: &mut State, docs: &Docs) {
     }
 }
 
-fn header(ui: &mut Ui, theme: &Theme, state: &mut State) {
+/// A round outline icon button.
+fn round(ui: &Ui) -> IconButtonStyle {
+    let mut style = IconButtonStyle::builder()
+        .variant(ButtonVariant::Outline)
+        .build(ui);
+    style.corner_radius = egui::CornerRadius::same(u8::MAX);
+    style
+}
+
+fn header(ui: &mut Ui, state: &mut State) {
+    let muted = egui_component::theme::current(ui).colors.gray.l5;
     egui::Frame::new().inner_margin(20).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                text::render(
-                    ui,
-                    "New Chat",
-                    text::Style::new(theme).size(16.0),
-                    Default::default(),
-                );
-                text::render(
-                    ui,
-                    "How can I help you today?",
-                    text::Style::new(theme).color(theme.colors.gray.l5),
-                    Default::default(),
-                );
+                let title = TextStyle {
+                    font: Font::new(16.0, FontWeight::Regular),
+                    ..TextStyle::builder().build(ui)
+                };
+                ui.add(Text::new("New Chat").style(title));
+                let subtitle = TextStyle {
+                    color: muted,
+                    ..TextStyle::builder().build(ui)
+                };
+                ui.add(Text::new("How can I help you today?").style(subtitle));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut style = icon_button::Style::new_outline_md(theme);
-                style.corner_radius = egui::CornerRadius::same(u8::MAX);
-                if icon_button::render(ui, lucide::ROTATE_CW, "New chat", style).clicked() {
+                if ui
+                    .add(IconButton::new(lucide::ROTATE_CW, "New chat").style(round(ui)))
+                    .clicked()
+                {
                     state.clear();
                 }
+                let ghost = ButtonStyle::builder()
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .build(ui);
                 if state.empty()
-                    && button::render(
-                        ui,
-                        "10,000 messages",
-                        button::Style::new_ghost_sm(theme),
-                        Default::default(),
-                    )
-                    .clicked()
+                    && ui
+                        .add(Button::new("10,000 messages").style(ghost))
+                        .clicked()
                 {
                     state.load_long();
                 }
             });
         });
     });
-    egui_component::components::separator::render(ui, 1.0);
+    ui.add(Separator::new());
 }
 
-fn messages(ui: &mut Ui, theme: &Theme, state: &State, docs: &Docs) {
+fn messages(ui: &mut Ui, state: &State, docs: &Docs) {
     if state.empty() {
         ui.add_space(72.0);
         ui.vertical_centered(|ui| {
-            text::render(
-                ui,
-                "Good morning!",
-                text::Style::new(theme).size(20.0),
-                Default::default(),
-            );
+            let style = TextStyle {
+                font: Font::new(20.0, FontWeight::Regular),
+                ..TextStyle::builder().build(ui)
+            };
+            ui.add(Text::new("Good morning!").style(style));
         });
         return;
     }
-    virtual_list::render(
+    VirtualList::new("messages").estimated_height(48.0).show(
         ui,
-        "messages",
-        virtual_list::Options::default().estimated_height(48.0),
         state.messages.iter(),
         |m| m.id,
         |ui, m| {
-            let options = message::Options::default()
+            message::Message::new(m.id)
                 .mine(m.mine)
                 .continued(m.continued)
-                .avatar(!m.mine);
-            message::render(ui, m.id, message::Style::new(theme), options, |ui, part| {
-                if part == message::Part::Avatar {
-                    let style = avatar::Style::new_md(theme);
-                    avatar::render(ui, "", "Assistant", style, Default::default());
-                }
-                if part != message::Part::Content {
-                    return;
-                }
-                if m.mine {
-                    my_bubble(ui, theme, &m.text);
-                } else {
-                    reply(ui, theme, docs, m);
-                }
-            });
+                .avatar(!m.mine)
+                .show(ui, |ui, part| {
+                    if part == message::Part::Avatar {
+                        ui.add(Avatar::new("Assistant"));
+                    }
+                    if part != message::Part::Content {
+                        return;
+                    }
+                    if m.mine {
+                        my_bubble(ui, &m.text);
+                    } else {
+                        reply(ui, docs, m);
+                    }
+                });
         },
     );
 }
 
 /// A reply, drawn as Markdown; text that does not parse is shown as it is.
-fn reply(ui: &mut Ui, theme: &Theme, docs: &Docs, m: &Message) {
+fn reply(ui: &mut Ui, docs: &Docs, m: &Message) {
     let mut docs = docs.0.borrow_mut();
     let (text, doc) = docs.entry(m.id).or_default();
     if doc.is_none() || *text != m.text {
@@ -163,18 +175,18 @@ fn reply(ui: &mut Ui, theme: &Theme, docs: &Docs, m: &Message) {
     }
     match doc {
         Some(doc) => {
-            let style = markdown::Style::new(theme);
-            markdown::render(ui, m.id, doc, style, Default::default(), |_, _, _| false);
+            markdown::Markdown::new(m.id, doc).show(ui);
         }
         None => {
-            text::render(ui, &m.text, text::Style::new(theme), Default::default());
+            ui.add(Text::new(&m.text));
         }
     }
 }
 
-/// A bubble of the caller's own, in place of `bubble::render`: the message lays it out
+/// A bubble of the caller's own, in place of `bubble::Bubble`: the message lays it out
 /// the same way.
-fn my_bubble(ui: &mut Ui, theme: &Theme, message: &str) {
+fn my_bubble(ui: &mut Ui, message: &str) {
+    let theme = egui_component::theme::current(ui);
     let width = ui.available_width() * 0.75;
     egui::Frame::new()
         .fill(theme.colors.primary.normal())
@@ -182,19 +194,18 @@ fn my_bubble(ui: &mut Ui, theme: &Theme, message: &str) {
         .inner_margin(egui::Margin::symmetric(14, 8))
         .show(ui, |ui| {
             ui.set_max_width(width);
-            text::render(
-                ui,
-                message,
-                text::Style::new(theme).color(theme.colors.primary.foreground),
-                Default::default(),
-            );
+            let style = TextStyle {
+                color: theme.colors.primary.foreground,
+                ..TextStyle::builder().build(ui)
+            };
+            ui.add(Text::new(message).style(style));
         });
 }
 
 fn main() -> eframe::Result {
     let mut state = State::default();
     let docs = Docs::default();
-    let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
+    let mut ui_theme = Some(UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap());
     eframe::run_ui_native(
         "egcpkg_message_scroll from Rust",
         eframe::NativeOptions {
@@ -202,19 +213,18 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         move |ui, _frame| {
-            cjk_font::apply(ui.ctx());
             egui_extras::install_image_loaders(ui.ctx());
-            let theme = if ui.visuals().dark_mode {
-                &ui_theme.dark
-            } else {
-                &ui_theme.light
-            };
+            if let Some(theme) = ui_theme.take() {
+                cjk_font::install(ui.ctx());
+                egui_component::set_theme(ui.ctx(), theme);
+            }
+            let page = egui_component::theme::current(ui).colors.bg.base;
             ui.ctx()
-                .global_style_mut(|style| style.visuals.panel_fill = theme.colors.bg.base);
+                .global_style_mut(|style| style.visuals.panel_fill = page);
             if state.tick(ui.input(|i| i.time)) {
                 ui.ctx().request_repaint();
             }
-            egui::CentralPanel::default().show(ui, |ui| show(ui, theme, &mut state, &docs));
+            egui::CentralPanel::default().show(ui, |ui| show(ui, &mut state, &docs));
         },
     )
 }

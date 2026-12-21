@@ -6,13 +6,22 @@ use crate::{
     routes::Page,
 };
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke};
+use egui_component::font::Font;
 use egui_component::{
     components::{
-        badge, button, code, icon_button, link, menu_button, navigation, scroll_area, text,
+        badge::{Badge, BadgeStyle},
+        button::{Button, ButtonStyle},
+        code::{Code, CodeStyle},
+        icon_button::{IconButton, IconButtonStyle},
+        link::{Link, LinkStyle, LinkVariant, Target, Underline},
+        menu_button::{MenuButton, MenuStyle},
+        navigation::{Current, Navigation, NavigationItem, NavigationItemStyle},
+        scroll_area::ScrollArea,
+        text::{Text, TextStyle},
     },
-    font::weight::FontWeight,
+    font::FontWeight,
     icon::lucide,
-    theme::Theme,
+    theme::{BadgeVariant, ButtonSize, ButtonVariant, Theme},
 };
 
 /// The widest a page's text runs.
@@ -47,13 +56,13 @@ pub fn header(
                 let home = ui
                     .scope(|ui| {
                         logo(ui, theme, 28.0);
-                        text::render(
-                            ui,
-                            "egui_component",
-                            text::Style::new(theme)
-                                .size(16.0)
-                                .font_weight(FontWeight::SemiBold),
-                            text::Options::default().selectable(false),
+                        ui.add(
+                            Text::new("egui_component")
+                                .style(TextStyle {
+                                    font: Font::new(16.0, FontWeight::SemiBold),
+                                    ..TextStyle::builder().build(ui)
+                                })
+                                .selectable(false),
                         );
                     })
                     .response
@@ -64,7 +73,7 @@ pub fn header(
                 {
                     action = Some(HeaderAction::Go(Page::Home));
                 }
-                version_pill(ui, theme);
+                version_pill(ui);
                 ui.add_space(20.0);
                 ui.spacing_mut().item_spacing.x = 24.0;
                 let on_home = matches!(page, Page::Home);
@@ -94,30 +103,28 @@ pub fn header(
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     let icon = if dark { lucide::SUN } else { lucide::MOON };
-                    if icon_button::render(
-                        ui,
-                        icon,
-                        locale.text("common:toggleDark"),
-                        icon_button::Style::new_ghost_md(theme),
-                    )
-                    .clicked()
-                    {
+                    let ghost = IconButtonStyle::builder()
+                        .variant(ButtonVariant::Ghost)
+                        .build(ui);
+                    let toggle =
+                        IconButton::new(icon, locale.text("common:toggleDark")).style(ghost);
+                    if ui.add(toggle).clicked() {
                         action = Some(HeaderAction::ToggleDark);
                     }
-                    if let Some(chosen) = language_menu(ui, theme, locale) {
+                    if let Some(chosen) = language_menu(ui, locale) {
                         action = Some(HeaderAction::Locale(chosen));
                     }
                     ui.add_space(12.0);
-                    link::render(
-                        ui,
-                        "GitHub",
-                        GITHUB,
-                        link::Style::new_subtle(theme)
-                            .font_weight(FontWeight::Medium)
-                            .underline(link::Underline::Never)
-                            .icon_right(lucide::SQUARE_ARROW_OUT_UP_RIGHT),
-                        link::Options::default().open(Some(link::Target::NewTab)),
-                    );
+                    let mut style = LinkStyle {
+                        underline: Underline::Never,
+                        ..LinkStyle::builder().variant(LinkVariant::Subtle).build(ui)
+                    };
+                    style.font.weight = FontWeight::Medium;
+                    let github = Link::new("GitHub", GITHUB)
+                        .style(style)
+                        .icon_right(lucide::SQUARE_ARROW_OUT_UP_RIGHT)
+                        .open(Some(Target::NewTab));
+                    ui.add(github);
                 });
             });
         });
@@ -131,13 +138,12 @@ pub fn header(
     action
 }
 
-fn version_pill(ui: &mut egui::Ui, theme: &Theme) {
-    badge::render(
-        ui,
-        &format!("v{}", crate::versions::VERSIONS.component),
-        badge::Style::new_outline(theme),
-        Default::default(),
-    );
+fn version_pill(ui: &mut egui::Ui) {
+    let outline = BadgeStyle::builder()
+        .variant(BadgeVariant::Outline)
+        .build(ui);
+    let version = format!("v{}", crate::versions::VERSIONS.component);
+    ui.add(Badge::new(version).style(outline));
 }
 
 /// A page in the header's navigation: muted, and darker when hovered or current.
@@ -153,57 +159,53 @@ fn nav_link(
     } else {
         theme.colors.fg.subtle
     };
-    link::render(
-        ui,
-        label,
-        href,
-        link::Style::new(theme)
-            .size(14.0)
-            .font_weight(FontWeight::Medium)
-            .color(color)
-            .hover_color(theme.colors.primary.l6)
-            .underline(link::Underline::Never),
-        link::Options::default().open(None),
-    )
+    let style = LinkStyle {
+        font: Font::new(14.0, FontWeight::Medium),
+        color,
+        hover_color: theme.colors.primary.l6,
+        underline: Underline::Never,
+        ..LinkStyle::builder().build(ui)
+    };
+    ui.add(Link::new(label, href).style(style).open(None))
 }
 
 /// The language menu: an icon button that lists the languages, the current one
 /// filled. Returns the one picked.
-fn language_menu(ui: &mut egui::Ui, theme: &Theme, locale: Locale) -> Option<Locale> {
+fn language_menu(ui: &mut egui::Ui, locale: Locale) -> Option<Locale> {
     let mut chosen = None;
-    menu_button::render(
-        ui,
-        ui.scope_id().with("language-menu"),
-        |ui| {
-            icon_button::render(
-                ui,
-                lucide::LANGUAGES,
-                locale.text("common:language"),
-                icon_button::Style::new_ghost_md(theme),
-            )
-        },
-        |ui| {
-            ui.set_width(140.0);
-            ui.spacing_mut().item_spacing.y = 0.0;
-            for option in Locale::ALL {
-                // The current language is filled, as a selected item.
-                let style = if option == locale {
-                    button::Style::new_surface_sm(theme)
-                } else {
-                    button::Style::new_ghost_sm(theme)
-                };
-                let style = style
-                    .width(Some(ui.available_width()))
-                    .content_align(egui::Align::Min)
-                    .font_weight(FontWeight::Regular);
-                if button::render(ui, option.native_name(), style, Default::default()).clicked() {
-                    chosen = Some(option);
-                }
+    let ghost = IconButtonStyle::builder()
+        .variant(ButtonVariant::Ghost)
+        .build(ui);
+    let trigger =
+        ui.add(IconButton::new(lucide::LANGUAGES, locale.text("common:language")).style(ghost));
+    let style = MenuStyle {
+        align: egui::RectAlign::BOTTOM_END,
+        ..MenuStyle::builder().build(ui)
+    };
+    MenuButton::new(&trigger).style(style).show(|ui| {
+        ui.set_width(140.0);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for option in Locale::ALL {
+            // The current language is filled, as a selected item.
+            let variant = if option == locale {
+                ButtonVariant::Surface
+            } else {
+                ButtonVariant::Ghost
+            };
+            let mut style = ButtonStyle::builder()
+                .variant(variant)
+                .size(ButtonSize::Sm)
+                .build(ui);
+            style.font.weight = FontWeight::Regular;
+            let button = Button::new(option.native_name())
+                .style(style)
+                .width(ui.available_width())
+                .content_align(egui::Align::Min);
+            if ui.add(button).clicked() {
+                chosen = Some(option);
             }
-        },
-        menu_button::Style::new(theme).align(egui::RectAlign::BOTTOM_END),
-        Default::default(),
-    );
+        }
+    });
     chosen.filter(|chosen| *chosen != locale)
 }
 
@@ -232,14 +234,14 @@ pub fn logo(ui: &mut egui::Ui, theme: &Theme, size: f32) -> egui::Response {
 
 /// A small, muted, uppercase-like label above a group.
 pub fn eyebrow(ui: &mut egui::Ui, theme: &Theme, label: &str) {
-    text::render(
-        ui,
-        label,
-        text::Style::new(theme)
-            .size(12.0)
-            .font_weight(FontWeight::SemiBold)
-            .color(theme.colors.fg.subtle),
-        text::Options::default().selectable(false),
+    ui.add(
+        Text::new(label)
+            .style(TextStyle {
+                font: Font::new(12.0, FontWeight::SemiBold),
+                color: theme.colors.fg.subtle,
+                ..TextStyle::builder().build(ui)
+            })
+            .selectable(false),
     );
 }
 
@@ -253,35 +255,29 @@ pub fn sidebar(
     current: Option<Doc>,
 ) -> Option<Doc> {
     let mut clicked = None;
-    let item = navigation::Style::new(theme);
     let docs = section.docs();
-    navigation::group(ui, locale.text(section.key()), |ui| {
+    Navigation::new(locale.text(section.key())).show(ui, |ui| {
         for (i, group) in section.groups().into_iter().enumerate() {
             ui.add_space(if i == 0 { 8.0 } else { 28.0 });
             // A muted heading a little larger than the items, starting where their
             // background does.
             ui.horizontal(|ui| {
-                text::render(
-                    ui,
-                    locale.text(group),
-                    text::Style::new(theme)
-                        .size(theme.text_size.md + 2.0)
-                        .font_weight(FontWeight::SemiBold)
-                        .color(theme.colors.fg.subtle),
-                    text::Options::default().selectable(false),
+                ui.add(
+                    Text::new(locale.text(group))
+                        .style(TextStyle {
+                            font: Font::new(theme.text_size.md + 2.0, FontWeight::SemiBold),
+                            color: theme.colors.fg.subtle,
+                            ..TextStyle::builder().build(ui)
+                        })
+                        .selectable(false),
                 );
             });
             ui.add_space(6.0);
             for doc in docs.iter().filter(|d| d.group() == group) {
                 let title = pages.title(locale, *doc);
-                if navigation::render(
-                    ui,
-                    &title,
-                    current == Some(*doc),
-                    item.clone(),
-                    Default::default(),
-                )
-                .clicked()
+                if ui
+                    .add(NavigationItem::new(title).current(current == Some(*doc)))
+                    .clicked()
                 {
                     clicked = Some(*doc);
                 }
@@ -303,21 +299,17 @@ pub fn outline(
     let mut clicked = None;
     eyebrow(ui, theme, locale.text("common:onThisPage"));
     ui.add_space(8.0);
-    navigation::group(ui, locale.text("common:onThisPage"), |ui| {
+    let mut style = NavigationItemStyle::builder().build(ui);
+    style.text.font.size = 13.0;
+    style.min_height = 28.0;
+    Navigation::new(locale.text("common:onThisPage")).show(ui, |ui| {
         let top = [(String::new(), locale.text("common:overview").to_owned())];
         for (slug, title) in top.iter().chain(headings) {
-            let mut style = navigation::Style::new(theme);
-            style.text.size = 13.0;
-            style.height = 28.0;
-            if navigation::render(
-                ui,
-                title,
-                current == slug,
-                style,
-                navigation::Options::default().current_kind(navigation::Current::Location),
-            )
-            .clicked()
-            {
+            let item = NavigationItem::new(title)
+                .current(current == slug)
+                .current_kind(Current::Location)
+                .style(style.clone());
+            if ui.add(item).clicked() {
                 clicked = Some(slug.clone());
             }
         }
@@ -326,32 +318,24 @@ pub fn outline(
 }
 
 /// A Copy button for `text`, showing "Copied" for a moment after a click.
-pub fn copy_button(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    locale: Locale,
-    text: &str,
-    id: egui::Id,
-) -> egui::Response {
+pub fn copy_button(ui: &mut egui::Ui, locale: Locale, text: &str, id: egui::Id) -> egui::Response {
     copy_with(ui, text, id, |ui, copied| {
         let (icon, label) = if copied {
             (lucide::CHECK, locale.text("common:copied"))
         } else {
             (lucide::COPY, locale.text("common:copy"))
         };
-        button::render(
-            ui,
-            label,
-            button::Style::new_ghost_sm(theme).icon_left(button::ButtonIcon::Some(icon)),
-            Default::default(),
-        )
+        let ghost = ButtonStyle::builder()
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .build(ui);
+        ui.add(Button::new(label).style(ghost).icon_left(icon))
     })
 }
 
 /// [`copy_button`] as just its icon, which turns into a check for a moment after a click.
 pub fn copy_icon_button(
     ui: &mut egui::Ui,
-    theme: &Theme,
     locale: Locale,
     text: &str,
     id: egui::Id,
@@ -362,7 +346,11 @@ pub fn copy_icon_button(
         } else {
             (lucide::COPY, locale.text("common:copy"))
         };
-        icon_button::render(ui, icon, label, icon_button::Style::new_ghost_sm(theme))
+        let ghost = IconButtonStyle::builder()
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .build(ui);
+        ui.add(IconButton::new(icon, label).style(ghost))
     })
 }
 
@@ -392,7 +380,7 @@ fn copy_with(
 }
 
 /// Highlighted code that scrolls sideways when it is wide.
-pub fn code_body(ui: &mut egui::Ui, theme: &Theme, lang: &str, source: &str, id: egui::Id) {
+pub fn code_body(ui: &mut egui::Ui, lang: &str, source: &str, id: egui::Id) {
     let lang = match lang {
         // ECML is HTML-shaped, and highlights well as HTML.
         "ecml" => "html",
@@ -404,22 +392,15 @@ pub fn code_body(ui: &mut egui::Ui, theme: &Theme, lang: &str, source: &str, id:
         .inner_margin(Margin::symmetric(20, 16))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            scroll_area::render(
-                ui,
-                id.with("code"),
-                scroll_area::ScrollAxes::Horizontal,
-                |ui| {
-                    code::render(
-                        ui,
-                        &mut source.trim_end(),
-                        lang,
-                        code::Style::new(theme).size(13.5),
-                        Default::default(),
-                    );
-                },
-                scroll_area::Style::new(theme),
-                Default::default(),
-            );
+            let style = CodeStyle {
+                size: 13.5,
+                ..CodeStyle::builder().build(ui)
+            };
+            ScrollArea::horizontal()
+                .id_salt(id.with("code"))
+                .show(ui, |ui| {
+                    ui.add(Code::new(&mut source.trim_end(), lang).style(style));
+                });
         });
 }
 
@@ -449,24 +430,25 @@ pub fn code_card(
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         // As tall as the Copy button, so the language centers on it.
-                        ui.set_min_height(theme.button.sm.size);
-                        text::render(
-                            ui,
-                            lang.unwrap_or("text"),
-                            text::Style::new(theme)
-                                .size(12.0)
-                                .color(theme.colors.fg.subtle),
-                            text::Options::default().selectable(false),
+                        ui.set_min_height(theme.button.sm.min_height);
+                        ui.add(
+                            Text::new(lang.unwrap_or("text"))
+                                .style(TextStyle {
+                                    font: Font::new(12.0, FontWeight::Regular),
+                                    color: theme.colors.fg.subtle,
+                                    ..TextStyle::builder().build(ui)
+                                })
+                                .selectable(false),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            copy_button(ui, theme, locale, source, id);
+                            copy_button(ui, locale, source, id);
                         });
                     });
                 });
             let rect = ui.min_rect();
             ui.painter()
                 .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, line(theme)));
-            code_body(ui, theme, lang.unwrap_or(""), source, id);
+            code_body(ui, lang.unwrap_or(""), source, id);
         })
         .response
 }

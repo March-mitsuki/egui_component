@@ -1,105 +1,132 @@
-//! Syntax-highlighted code, read-only or editable with [`render`]. Language names and
+//! Syntax-highlighted code, read-only or editable with [`Code`]. Language names and
 //! extensions (e.g. `Rust` or `rs`) are supported; unknown languages are displayed as
 //! plain text.
 
-use egui::{Label, Response, TextBuffer, Ui};
+use egui::{Label, Response, TextBuffer, Ui, Widget};
 use egui_extras::syntax_highlighting::{self, CodeTheme};
 
 use crate::theme::Theme;
 
-#[derive(Clone)]
-pub struct Style {
+/// How [`Code`] looks.
+#[derive(Clone, PartialEq)]
+pub struct CodeStyle {
+    /// The font size.
     pub size: f32,
-    /// Override the syntax palette. By default it follows the UI's color mode.
+    /// The syntax palette; `None` (default) follows the UI's color mode.
     pub syntax_theme: Option<CodeTheme>,
 }
+style_builder! {
+    /// The theme's body text size, with the syntax palette following the color mode.
+    CodeStyle => CodeStyleBuilder {
+    }
+    |theme, b| CodeStyle::of(theme)
+}
 
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
+impl CodeStyle {
+    pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             size: theme.text_size.md,
             syntax_theme: None,
         }
     }
-
-    pub fn size(mut self, size: f32) -> Self {
-        self.size = size;
-        self
-    }
-
-    pub fn syntax_theme(mut self, syntax_theme: CodeTheme) -> Self {
-        self.syntax_theme = Some(syntax_theme);
-        self
-    }
 }
 
-/// Behavior of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug)]
-pub struct Options<'a> {
-    /// Whether read-only code can be selected and copied. Defaults to `true`.
-    /// Editable code is always selectable.
-    pub selectable: bool,
-    /// Editable code only: rows shown while the code has fewer lines. Defaults to 1.
-    pub rows: usize,
-    /// Editable code only: the name screen readers announce for the editor, when no
-    /// visible label names it.
-    pub aria_label: Option<&'a str>,
+/// Highlighted code, without wrapping: place it inside a horizontal scroll area when
+/// long lines should scroll. Highlighting results are cached by `egui_extras`.
+///
+/// Like egui's `TextEdit`, the buffer decides whether the code can be edited. Pass a
+/// `&mut &str` (such as `&mut code.as_str()` for a `String`) to draw it read-only, and a
+/// `&mut String` to edit it in place, highlighted again as it changes. The editor has no
+/// frame or background, so it takes the look of what holds it, and Tab inserts a tab
+/// instead of moving focus. It is a text field, not an editor: there are no line
+/// numbers, completion or indentation rules.
+///
+/// ```ignore
+/// ui.add(Code::new(&mut source, "rs"));
+/// ```
+#[must_use = "add it with `ui.add(..)`"]
+pub struct Code<'t> {
+    code: &'t mut dyn TextBuffer,
+    language: String,
+    style: Option<CodeStyle>,
+    selectable: bool,
+    rows: usize,
+    aria_label: Option<String>,
 }
-impl Default for Options<'_> {
-    fn default() -> Self {
+impl<'t> Code<'t> {
+    /// `language` is a name or an extension, such as `Rust` or `rs`; unknown languages
+    /// are drawn as plain text.
+    pub fn new(code: &'t mut dyn TextBuffer, language: impl Into<String>) -> Self {
         Self {
+            code,
+            language: language.into(),
+            style: None,
             selectable: true,
             rows: 1,
             aria_label: None,
         }
     }
-}
-impl<'a> Options<'a> {
+
+    /// Defaults to `CodeStyle::builder().build(ui)`.
+    pub fn style(mut self, style: CodeStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    /// Whether read-only code can be selected and copied. Defaults to `true`. Editable
+    /// code is always selectable.
     pub fn selectable(mut self, selectable: bool) -> Self {
         self.selectable = selectable;
         self
     }
 
-    pub fn rows(mut self, rows: usize) -> Self {
-        self.rows = rows;
+    /// Editable code only: rows shown while the code has fewer lines. Defaults to 1.
+    pub fn desired_rows(mut self, desired_rows: usize) -> Self {
+        self.rows = desired_rows;
         self
     }
 
-    pub fn aria_label(mut self, aria_label: &'a str) -> Self {
-        self.aria_label = Some(aria_label);
+    /// Editable code only: the name screen readers announce for the editor, when no
+    /// visible label names it.
+    pub fn aria_label(mut self, label: impl Into<String>) -> Self {
+        self.aria_label = Some(label.into());
         self
     }
 }
+impl Widget for Code<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let style = self
+            .style
+            .clone()
+            .unwrap_or_else(|| CodeStyle::builder().build(ui));
+        draw(ui, self, style)
+    }
+}
 
-/// Render highlighted code, without wrapping: place it inside a horizontal scroll area
-/// when long lines should scroll. Highlighting results are cached by `egui_extras`.
-///
-/// Like egui's `TextEdit`, the buffer decides whether the code can be edited. Pass a
-/// `&mut &str` (such as `&mut code.as_str()` for a `String`) to draw it read-only, and a
-/// `&mut String` to edit it in place, highlighted again as it changes. The editor has no frame or
-/// background, so it takes the look of what holds it, and Tab inserts a tab instead
-/// of moving focus. It is a text field, not an editor: there are no line numbers,
-/// completion or indentation rules.
-pub fn render(
-    ui: &mut Ui,
-    code: &mut dyn TextBuffer,
-    language: &str,
-    style: Style,
-    options: Options<'_>,
-) -> Response {
+fn draw(ui: &mut Ui, options: Code<'_>, style: CodeStyle) -> Response {
+    let Code {
+        code,
+        language,
+        selectable,
+        rows,
+        aria_label,
+        ..
+    } = options;
+    let language = language.as_str();
     let syntax_theme = style
         .syntax_theme
         .unwrap_or_else(|| CodeTheme::from_style(ui.style()))
         .with_font_size(style.size);
     if !code.is_mutable() {
-        let job = syntax_highlighting::highlight(
+        let mut job = syntax_highlighting::highlight(
             ui.ctx(),
             ui.style(),
             &syntax_theme,
             code.as_str(),
             language,
         );
-        return ui.add(Label::new(job).selectable(options.selectable).extend());
+        code_fonts(ui.ctx(), &mut job);
+        return ui.add(Label::new(job).selectable(selectable).extend());
     }
     let mut layouter = |ui: &Ui, text: &dyn TextBuffer, _wrap_width: f32| {
         let mut job = syntax_highlighting::highlight(
@@ -109,6 +136,7 @@ pub fn render(
             text.as_str(),
             language,
         );
+        code_fonts(ui.ctx(), &mut job);
         job.wrap.max_width = f32::INFINITY;
         ui.fonts_mut(|fonts| fonts.layout_job(job))
     };
@@ -123,15 +151,26 @@ pub fn render(
             .code_editor()
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::ZERO)
-            .desired_rows(options.rows.max(1))
+            .desired_rows(rows.max(1))
             .desired_width(width)
             .layouter(&mut layouter),
     );
-    if let Some(label) = options.aria_label.filter(|label| !label.is_empty()) {
+    if let Some(label) = aria_label.filter(|label| !label.is_empty()) {
         ui.ctx()
             .accesskit_node_builder(response.id, |node| node.set_label(label));
     }
     response
+}
+
+/// Draws egui's monospace text with the code family of [`crate::font`], so characters
+/// egui's monospace fonts lack, such as Chinese in a comment, come from the default fonts.
+fn code_fonts(ctx: &egui::Context, job: &mut egui::text::LayoutJob) {
+    let family = crate::font::code_family(ctx);
+    for section in &mut job.sections {
+        if section.format.font_id.family == egui::FontFamily::Monospace {
+            section.format.font_id.family = family.clone();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -169,12 +208,10 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let response = render(
-                        ui,
-                        &mut code,
-                        "rs",
-                        Style::new(&theme.light),
-                        Options::default().aria_label("Code"),
+                    let response = ui.add(
+                        Code::new(&mut code, "rs")
+                            .style(CodeStyle::of(&theme.light))
+                            .aria_label("Code"),
                     );
                     response.request_focus();
                     width = response.rect.width();
@@ -199,13 +236,8 @@ mod tests {
         let code = String::from("fn main() {}");
         let mut focusable = true;
         ctx.run_ui(Default::default(), |ui| {
-            let response = render(
-                ui,
-                &mut code.as_str(),
-                "rs",
-                Style::new(&theme.light),
-                Options::default(),
-            );
+            let response =
+                ui.add(Code::new(&mut code.as_str(), "rs").style(CodeStyle::of(&theme.light)));
             focusable = response.sense.is_focusable();
         })
         .textures_delta
@@ -245,23 +277,13 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    crate::components::scroll_area::render(
-                        ui,
-                        "code",
-                        crate::components::scroll_area::ScrollAxes::Horizontal,
-                        |ui| {
-                            let response = render(
-                                ui,
-                                &mut code,
-                                "rs",
-                                Style::new(&theme.light),
-                                Options::default(),
-                            );
+                    crate::components::scroll_area::ScrollArea::horizontal()
+                        .id_salt("code")
+                        .show(ui, |ui| {
+                            let response = ui
+                                .add(Code::new(&mut code, "rs").style(CodeStyle::of(&theme.light)));
                             focused = response.has_focus();
-                        },
-                        crate::components::scroll_area::Style::new(&theme.light),
-                        Default::default(),
-                    );
+                        });
                 },
             )
             .textures_delta

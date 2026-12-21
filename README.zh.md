@@ -133,30 +133,35 @@ let arrow = lucide::get("arrow-down").unwrap();
 `egui_component` 沿用 egui 的即时模式（Immediate Mode）设计。如果你已经熟悉 egui，就能很快上手。
 
 ```rust
-use egui_component::components::button;
-use egui_component::theme::UiTheme;
+use egui_component::components::button::{Button, ButtonStyle};
+use egui_component::theme::{ButtonSize, ButtonVariant, UiTheme};
 
-fn my_page(ui: &mut egui::Ui) {
-    // 1. 加载主题配置。
-    // 建议在应用初始化时加载一次，并将其保存在全局状态或持久化的应用状态中。
-    //
-    // 本示例假定你已有一个有效的 theme.json 文件。
-    // 如果还没有，可以使用官方主题生成器创建：
-    // https://march-mitsuki.github.io/egui_component/zh/theme-generator
+// 1. 在应用启动时设置一次主题。组件从 egui 的 context 读取主题，
+// 并按 egui 的 visuals 当前的亮色或暗色模式绘制。
+//
+// 本示例假定你已有一个有效的 theme.json 文件。
+// 如果还没有，可以用主题生成器创建：
+// https://march-mitsuki.github.io/egui_component/zh/theme-generator
+fn setup(ctx: &egui::Context) {
     let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
+    egui_component::set_theme(ctx, ui_theme);
+}
 
-    // 2. 选择当前的颜色模式（本例使用深色模式）。
-    let theme = &ui_theme.dark;
-
+// 2. 像添加 egui 自带控件一样添加组件。
+fn my_page(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        // 使用内置预设样式渲染组件并处理交互。
-        if button::render(ui, "Solid", button::Style::new_solid_md(theme), Default::default()).clicked() {
+        if ui.add(Button::new("Solid")).clicked() {
             println!("Solid button clicked!");
         }
 
-        button::render(ui, "Surface", button::Style::new_surface_md(theme), Default::default());
-        button::render(ui, "Outline", button::Style::new_outline_md(theme), Default::default());
-        button::render(ui, "Ghost", button::Style::new_ghost_md(theme), Default::default());
+        for (text, variant) in [
+            ("Surface", ButtonVariant::Surface),
+            ("Outline", ButtonVariant::Outline),
+            ("Ghost", ButtonVariant::Ghost),
+        ] {
+            let style = ButtonStyle::builder().variant(variant).build(ui);
+            ui.add(Button::new(text).style(style));
+        }
     });
 }
 ```
@@ -177,46 +182,38 @@ cargo run -p egui-component-gallery
 
 ### 动态字体
 
-应用可以使用 egui 的默认字体，也可以通过 `FONT_MANAGER` 加载内嵌字体或运行时获取的字体字节。
-
-在每次 egui UI pass 中，请先调用 `FONT_MANAGER.apply(ctx)`，再渲染组件。字体查询方法也应在 UI pass 中调用。
+字体和主题一样属于 egui 的 `Context`，egui 自己的字体表就是唯一的字体目录。应用可以使用 egui 的默认字体，可以用 `font::add` 加入内嵌或下载的字体字节，也可以用 egui 自己的 `ctx.set_fonts` / `ctx.add_font` 放字体进去；然后由 `font::set_default` 按名字从两者中挑出组件使用的字体。改动在下一个 pass 开始时生效，不需要每帧调用什么。
 
 ```rust,ignore
-use egui_component::consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
-use egui_component::font::{manager::FontManager, weight::FontWeight};
-use std::sync::Arc;
+use egui_component::font::{self, FontFace, FontWeight};
 
-// 应用下载或读取字体数据后，将字体字节传给管理器。
-FONT_MANAGER.replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[
-    (Arc::new(regular_bytes), 0),
-    (Arc::new(bold_bytes), 0),
-])?;
+// 应用下载或读取字体数据后：
+font::set_family(ctx, "Inter", [FontFace::new(regular_bytes), FontFace::new(bold_bytes)])?;
 
-// 字体合集文件只需读取一次，所有字体面共享同一份字节。
-let cjk = FontManager::read_file("/path/to/NotoSansCJK-VF.otf.ttc")?; // 仅限原生平台
-FONT_MANAGER.load_from_bytes("cjk", cjk.clone(), 2)?; // 索引 2 对应简体中文
-FONT_MANAGER.set_fallback_chain(&["cjk"]);
-FONT_MANAGER.set_y_offset_factor("cjk", -0.07); // 将中日韩字形稍微上移。
-ctx.request_repaint(); // 异步加载完成后，唤醒空闲的应用。
+// 字体集合文件只读一次，里面的字体共享字节。仅限原生平台。
+let cjk = FontFace::from_path("/path/to/NotoSansCJK-VF.otf.ttc")?;
+font::add(ctx, "Noto Sans SC", cjk.index(2).y_offset(-0.07))?; // 索引 2 对应简体中文
+font::set_default(ctx, ["Inter", "Noto Sans SC"]); // 缺字时的回退顺序
+ctx.request_repaint(); // 异步加载完成后唤醒空闲的应用。
 
-// 在 UI pass 中、渲染组件之前调用：
-FONT_MANAGER.apply(ctx);
-let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Bold, false);
+// 可选：让 egui 原生控件也用这些字体（常规字重）。
+font::set_egui_family(ctx, egui::FontFamily::Proportional, ["Inter", "Noto Sans SC"]);
+
+// 在 UI pass 中，自己排版的文字：
+let family = font::egui_family(ui.ctx(), Some("Inter"), FontWeight::Bold, false);
 ```
 
-使用 `replace_family` 替换整个字体族，使用 `load_from_bytes` 添加或替换单个字体面，使用 `set_fallback_chain` 配置缺字时的字体回退顺序。
+`font::add` 往字体族里放一个字体，`font::set_family` 替换整个字体族，`font::remove` 移除字体族。重复加同一个字体不会有改动。不调 `font::set_default` 时，组件按加入顺序使用所有用 `font::add` 加入的字体族。`set_default` 里的名字也可以是应用自己放进 egui 字体表的字体的 key，比如 egui 自带的 `"Hack"`。
 
-等宽文本也支持字体回退。如果 egui 的等宽字体缺少某个字形，字体管理器会先查找默认字体族，再依次查找回退链中各字体族的 Regular 字重。因此，代码块和 `code` 组件也能显示中日韩（CJK）文字。
+字体字节共享而不复制：`FontFace::new` 接受 `Vec<u8>`、`include_bytes!(..)` 或共享的 `Blob`。要使用字体集合（`.ttc`/`.otc`）中的多个字体，克隆同一个 face 再设置 `index` 即可。带 `wght` 轴的可变字体可以画出轴上的所有字重，一个文件就能提供从 Thin 到 Black 的整个字体族。
 
-字体字节可以共享，无需复制。传入字体字节前，先用 `Arc` 包装。如果要按索引注册同一个字体合集（`.ttc` 或 `.otc`）中的多个字体面，只需克隆同一个 `Arc`。
+egui 的 `Proportional` 和 `Monospace` 默认保持原样，只有 `font::set_egui_family` 会改动它们。Markdown 中的代码和 `code` 组件用「egui 的 `Monospace` + 默认字体」绘制，所以无论如何都能显示中日韩（CJK）字符。
 
-带有 `wght` 轴的可变字体支持多种字重。一个文件就能为整个字体族提供从 Regular 到 Bold 的多种粗细。
+如果应用之后用 `ctx.set_fonts` 换掉 egui 的字体表，以应用的新表为准：用 `font::add` 加的字体如果不在新表里就没了，`set_egui_family` 的改动也一样；默认字体对组件仍然有效，会从新表里重新挑选。请在字体变化时调用 `ctx.set_fonts`，不要每帧调用。
 
-使用 `remove_face` 或 `remove_family` 可以移除单个字体面或整个字体族。异步加载完成后，调用 `ctx.request_repaint()` 让应用显示更新后的字体。
+在 Noto Sans CJK 这类中日韩字体集合中，各个字体面覆盖的字符相同，但会按地区使用不同的字形。Noto Sans CJK 的字体面索引如下：
 
-在 Noto Sans CJK 这类中日韩字体合集中，各个字体面覆盖相同的字符，但会按不同地区的书写习惯显示对应的字形。Noto Sans CJK 的字体面索引如下：
-
-| 索引 | 语言或地区 |
+| 索引 | 语言 / 地区 |
 | --- | --- |
 | 0 | 日文 |
 | 1 | 韩文 |
@@ -224,19 +221,13 @@ let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, F
 | 3 | 繁体中文 |
 | 4 | 香港 |
 
-建议将与界面语言对应的字体面注册为默认字体族，或放在回退链首位。其他语言的字体面可以分别注册到不同的名称下，需要时通过文本样式的 `font_family` 属性选用。
+建议加入与界面语言对应的字体面。其他语言的字体面可以用不同的名字加入，需要时通过文本样式的 `font.family` 字段选用。
 
-egui 会将整行文字从上伸部到下伸部的区域垂直居中。中日韩字体中的拉丁字母上方往往比下方留白更多，因此与图标或其他字体并排显示时，字母看起来会偏低。
+egui 会将整个行框（从上伸部到下伸部）垂直居中。中日韩字体在拉丁字母上方通常留有比下方多得多的空白，因此与图标或其他字体并排时，字母可能显得偏低。`FontFace::y_offset(factor)` 会把字体面的字形向下移动字号的 `factor` 倍，负值则向上移动，不影响行高和布局。对于 Noto Sans CJK，约 `-0.07` 可以让拉丁大写字母在视觉上居中。
 
-`set_y_offset_factor(family, factor)` 将指定字体族的字形向下移动字号的 `factor` 倍，负值表示向上移动。该偏移在所有使用该字体族的地方都会生效，包括用作回退字体时，且不改变行高和布局。
+从文件或系统加载字体（`FontFace::from_path`、`FontFace::system`）仅支持原生平台。Web 应用应直接提供字体字节。
 
-对于 Noto Sans CJK，将偏移系数设为 `-0.07` 左右，通常能让大写拉丁字母在视觉上更居中。设为 `0.0` 即可取消偏移。
-
-仅原生平台支持从文件或系统加载字体。Web 应用请直接传入字体字节。
-
-如果应用已有自己的字体配置，可以通过 `FontManager::with_base_fonts` 或 `set_base_fonts` 将其交给字体管理器，之后由管理器统一更新 egui `Context` 的字体配置。
-
-Gallery 的[字体指南](https://march-mitsuki.github.io/egui_component/zh/docs/fonts)介绍了如何切换字体、配置缺字回退，以及在运行时加载字体数据。
+Gallery 的[字体指南](https://march-mitsuki.github.io/egui_component/zh/docs/fonts)介绍了字体切换、缺字回退和运行时加载字体数据。
 
 ### Markdown（可选）
 

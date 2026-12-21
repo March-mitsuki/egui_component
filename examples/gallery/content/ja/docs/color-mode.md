@@ -1,47 +1,47 @@
 ---
 title: カラーモード
-description: フレームごとにライトかダークのテーマを選び、システムの設定に合わせ、egui 標準のウィジェットもそろえます。
+description: egui 自身のカラーモードでライトとダークのテーマを切り替え、システムの設定に合わせ、egui のパネルにテーマの背景色を使います。
 ---
 
-## フレームごとにモードを選ぶ
+## egui のモードがテーマのモード
 
-テーマファイルには両方のモードが入っています。状態にフラグを持ち、対応する `Theme` をコンポーネントに渡します：
+テーマファイルには両方のモードが入っていて、コンポーネントは egui の visuals が今いる方で描画されます。egui 標準のウィジェットと同じように切り替えます：
 
 ```rust
-let theme = if self.dark { &self.ui_theme.dark } else { &self.ui_theme.light };
-button::render(ui, "Save", button::Style::new_solid_md(theme), Default::default());
+ui.ctx().set_theme(egui::Theme::Dark);
 ```
 
-ほかに変えるものはありません。次のフレームから、すべてのコンポーネントがもう一方のモードで描かれます。
+他に変えるものはありません。次のフレームから、すべてのコンポーネントがもう一方のモードで描画されます。コンポーネントの中では、`ui.visuals().dark_mode` がどちらで描いているかを示します。
 
 ## システムに合わせる
 
-egui はシステムのカラーモードを知っていて、ブラウザでは `prefers-color-scheme` を読みます。起動時に一度読み取り、その後はボタンで切り替えます：
+egui は既定でシステムのモードに合わせ、ブラウザーでは `prefers-color-scheme` を読みます。切り替えた後でシステムに戻すには：
 
 ```rust
-if !self.mode_picked {
-    self.mode_picked = true;
-    self.dark = ui.ctx().system_theme() == Some(egui::Theme::Dark);
-}
+ui.ctx().set_theme(egui::ThemePreference::System);
 ```
 
-## egui のウィジェットもそろえる
+## パネルにテーマの背景色を使う
 
-egui_component は egui の `Visuals` を変えないので、egui 標準のウィジェットやパネルはそのままです。egui のモードは自分で設定し、パネルにはテーマの背景色を使います：
+egui_component は egui の `Visuals` を書き換えないので、egui 標準のウィジェットやパネルはそのままです。パネルにテーマの背景色を使うには、アプリの起動時にモードごとの egui の visuals を一度だけ設定します：
 
 ```rust
-let mut visuals = if self.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
-visuals.panel_fill = theme.colors.bg.base;
-ui.ctx().set_visuals(visuals);
+for (mode, theme) in [(egui::Theme::Light, &ui_theme.light), (egui::Theme::Dark, &ui_theme.dark)] {
+    let mut visuals = mode.default_visuals();
+    visuals.panel_fill = theme.colors.bg.base;
+    cc.egui_ctx.set_visuals_of(mode, visuals);
+}
 ```
 
 ## ヘッダーの切り替えボタン
 
-このサイト上部の太陽と月のボタンは `icon_button` です：
+このサイトの上部にある太陽と月のボタンは `IconButton` です：
 
 ```rust
-let icon = if self.dark { lucide::SUN } else { lucide::MOON };
-if icon_button::render(ui, icon, "Toggle dark mode", icon_button::Style::new_ghost_md(theme)).clicked() {
-    self.dark = !self.dark;
+let dark = ui.visuals().dark_mode;
+let icon = if dark { lucide::SUN } else { lucide::MOON };
+let ghost = IconButtonStyle::builder().variant(ButtonVariant::Ghost).build(ui);
+if ui.add(IconButton::new(icon, "Toggle dark mode").style(ghost)).clicked() {
+    ui.ctx().set_theme(if dark { egui::Theme::Light } else { egui::Theme::Dark });
 }
 ```

@@ -1,7 +1,8 @@
 //! Context-local toast notifications stored in egui temporary data.
 //!
-//! Pass the same Context to mutation functions and render with [`renderer`]
-//! each frame. Background tasks may use a cloned Context handle.
+//! Queue one with [`Toast::show`] and draw them all with [`draw`] once per frame.
+//! Background tasks may use a cloned Context handle. They follow the theme set
+//! with [`crate::set_theme`].
 //!
 //! Toasts are live regions for assistive technology: info and success are
 //! announced politely (`role="status"`), warning and error immediately
@@ -40,14 +41,15 @@ pub enum ToastPosition {
     BottomCenter,
 }
 
+/// A queued toast.
 #[derive(Debug, Clone)]
-pub struct Toast {
-    pub id: u64,
-    pub kind: ToastKind,
+struct Entry {
+    id: u64,
+    kind: ToastKind,
     /// Displayed text, or for custom toasts the optional announcement.
-    pub message: String,
-    pub created_at: Instant,
-    pub duration: Duration,
+    message: String,
+    created_at: Instant,
+    duration: Duration,
 }
 
 const EXIT_DURATION: Duration = Duration::from_millis(300);
@@ -60,7 +62,7 @@ struct ToastTiming {
 }
 
 impl ToastTiming {
-    fn update(&mut self, toast: &Toast, now: Instant, paused: bool) {
+    fn update(&mut self, toast: &Entry, now: Instant, paused: bool) {
         if self.exit_started_at.is_some() || toast.duration == Duration::MAX {
             return;
         }
@@ -86,12 +88,12 @@ impl ToastTiming {
     }
 }
 
-type Content = Arc<dyn Fn(&mut Ui, &Theme) + Send + Sync>;
+type Content = Arc<dyn Fn(&mut Ui) + Send + Sync>;
 
 #[derive(Clone, Default)]
 struct ToastManager {
     contents: HashMap<u64, Content>,
-    toasts: Vec<Toast>,
+    toasts: Vec<Entry>,
     timing: HashMap<u64, ToastTiming>,
     next_id: u64,
     position: ToastPosition,
@@ -112,52 +114,68 @@ pub fn set_position(ctx: &Context, position: ToastPosition) {
     ctx.request_repaint();
 }
 
-/// Create a toast in this context.
-pub fn create(ctx: &Context, message: impl Into<String>, kind: ToastKind) {
-    let message = message.into();
-    with_manager(ctx, |manager| {
-        let id = manager.next_id;
-        manager.next_id += 1;
-        manager.toasts.push(Toast {
-            id,
-            kind,
-            message,
-            created_at: Instant::now(),
-            duration: Duration::from_secs(3),
-        });
-    });
-    ctx.request_repaint();
+/// A notification, queued with [`Toast::show`].
+///
+/// ```ignore
+/// Toast::new(ToastKind::Success, "Changes saved").show(ctx);
+/// ```
+#[must_use = "call .show(ctx) to queue the toast"]
+pub struct Toast {
+    kind: ToastKind,
+    message: String,
+    content: Option<Content>,
+    duration: Option<Duration>,
 }
 
-/// Create a toast with arbitrary UI. A `duration` of `None` keeps it visible
-/// until [`dismiss`]. Text drawn by `content` is announced like a built-in
-/// toast's message; `announcement` names the toast for screen readers when the
-/// content has no text of its own (e.g. only an icon or a progress bar).
-/// The returned ID is local to this context.
-/// The callback runs without the context data lock and may create or dismiss toasts.
-/// Capture shared state to update content between frames.
-pub fn custom(
-    ctx: &Context,
-    kind: ToastKind,
-    duration: Option<Duration>,
-    announcement: Option<&str>,
-    content: impl Fn(&mut Ui, &Theme) + Send + Sync + 'static,
-) -> u64 {
-    let id = with_manager(ctx, |manager| {
-        let id = manager.next_id;
-        manager.next_id += 1;
-        manager.toasts.push(Toast {
-            id,
+impl Toast {
+    /// A toast showing `message`, or with [`Self::content`] announcing it to screen readers.
+    pub fn new(kind: ToastKind, message: impl Into<String>) -> Self {
+        Self {
             kind,
-            message: announcement.unwrap_or_default().to_owned(),
-            created_at: Instant::now(),
-            duration: duration.unwrap_or(Duration::MAX),
+            message: message.into(),
+            content: None,
+            duration: Some(Duration::from_secs(3)),
+        }
+    }
+
+    /// Draws this UI in place of the message. Text it draws is announced like a
+    /// message; when it has none (only an icon or a progress bar), give
+    /// [`Self::new`] a message to name it for screen readers, or an empty one.
+    /// The callback runs without the context data lock and may show or dismiss
+    /// toasts. Capture shared state to update it between frames.
+    pub fn content(mut self, content: impl Fn(&mut Ui) + Send + Sync + 'static) -> Self {
+        self.content = Some(Arc::new(content));
+        self
+    }
+
+    /// How long it stays before fading out. Defaults to 3 seconds; `None` keeps it
+    /// until [`dismiss`]. The timer pauses while it is hovered or holds focus.
+    pub fn duration(mut self, duration: Option<Duration>) -> Self {
+        self.duration = duration;
+        self
+    }
+
+    /// Queues the toast in this context. The returned id, for [`dismiss`], is local
+    /// to this context.
+    pub fn show(self, ctx: &Context) -> u64 {
+        let id = with_manager(ctx, |manager| {
+            let id = manager.next_id;
+            manager.next_id += 1;
+            manager.toasts.push(Entry {
+                id,
+                kind: self.kind,
+                message: self.message,
+                created_at: Instant::now(),
+                duration: self.duration.unwrap_or(Duration::MAX),
+            });
+            if let Some(content) = self.content {
+                manager.contents.insert(id, content);
+            }
+            id
         });
-        manager.contents.insert(id, Arc::new(content));
+        ctx.request_repaint();
         id
-    });
-    ctx.request_repaint();
-    id
+    }
 }
 
 /// Dismiss a toast in this context, allowing its exit animation to complete.
@@ -175,25 +193,10 @@ pub fn dismiss(ctx: &Context, id: u64) {
     ctx.request_repaint();
 }
 
-pub fn info(ctx: &Context, message: impl Into<String>) {
-    create(ctx, message, ToastKind::Info);
-}
-
-pub fn success(ctx: &Context, message: impl Into<String>) {
-    create(ctx, message, ToastKind::Success);
-}
-
-pub fn warning(ctx: &Context, message: impl Into<String>) {
-    create(ctx, message, ToastKind::Warning);
-}
-
-pub fn error(ctx: &Context, message: impl Into<String>) {
-    create(ctx, message, ToastKind::Error);
-}
-
-/// 渲染所有 Toast
-pub fn renderer(ui: &mut Ui, theme: &Theme) {
-    let ctx = ui.ctx();
+/// Draws every toast of this context. Call it once per frame, after the rest of the UI.
+pub fn draw(ctx: &Context) {
+    let theme = crate::theme::with_ctx(ctx, Theme::clone);
+    let theme = &theme;
     // 使用上一帧的 Area 范围和当前指针，在清理到期 Toast 之前判定悬停。
     let toast_ids = with_manager(ctx, |manager| {
         manager
@@ -353,7 +356,7 @@ pub fn renderer(ui: &mut Ui, theme: &Theme) {
 fn render_toast_ui(
     ui: &mut Ui,
     theme: &Theme,
-    toast: &Toast,
+    toast: &Entry,
     alpha: f32,
     content: Option<&Content>,
 ) {
@@ -394,28 +397,26 @@ fn render_toast_ui(
             ui.set_width(content_width);
             let render_content = |ui: &mut Ui| {
                 if let Some(content) = content {
-                    content(ui, theme);
+                    content(ui);
                 } else {
-                    text::render(
-                        ui,
-                        &toast.message,
-                        text::Style::new(theme).size(theme.text_size.sm),
-                        Default::default(),
-                    );
+                    ui.add(text::Text::new(&toast.message).style(text::TextStyle {
+                        font: crate::font::Font::new(
+                            theme.text_size.sm,
+                            crate::font::FontWeight::Regular,
+                        ),
+                        ..text::TextStyle::of(theme, text::TextVariant::Body)
+                    }));
                 }
             };
             if let Some((source, color)) = status_icon {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
-                    icon::render(
-                        ui,
-                        source,
-                        icon::Style::new(theme)
-                            .box_size(18.0)
-                            .icon_size(16.0)
-                            .color(color),
-                        Default::default(),
-                    );
+                    ui.add(icon::Icon::new(source).style(icon::IconStyle {
+                        box_size: 18.0,
+                        icon_size: 16.0,
+                        color,
+                        ..icon::IconStyle::of(theme)
+                    }));
                     ui.vertical(render_content);
                 });
             } else {
@@ -434,8 +435,14 @@ mod tests {
         let a = Context::default();
         let b = Context::default();
         set_position(&a, ToastPosition::TopLeft);
-        let first = custom(&a, ToastKind::Info, None, None, |_, _| {});
-        let second = custom(&b, ToastKind::Success, None, None, |_, _| {});
+        let first = Toast::new(ToastKind::Info, "")
+            .content(|_| {})
+            .duration(None)
+            .show(&a);
+        let second = Toast::new(ToastKind::Success, "")
+            .content(|_| {})
+            .duration(None)
+            .show(&b);
         assert_eq!(first, second); // IDs are local to each Context.
         dismiss(&a, first);
         with_manager(&a, |manager| {
@@ -448,7 +455,7 @@ mod tests {
             assert!(manager.spring_states.is_empty());
         });
         let cloned = a.clone();
-        info(&cloned, "Shared context handle");
+        Toast::new(ToastKind::Info, "Shared context handle").show(&cloned);
         with_manager(&a, |manager| assert_eq!(manager.toasts.len(), 2));
     }
 
@@ -457,25 +464,18 @@ mod tests {
         use egui::accesskit::{Live, Role};
         let ctx = Context::default();
         ctx.enable_accesskit();
-        let theme =
-            crate::theme::UiTheme::from_json_bytes(include_bytes!("../examples/theme.json"))
-                .unwrap()
-                .light;
-        info(&ctx, "Saved");
-        error(&ctx, "Failed");
+        Toast::new(ToastKind::Info, "Saved").show(&ctx);
+        Toast::new(ToastKind::Error, "Failed").show(&ctx);
         let undo_id = Arc::new(std::sync::Mutex::new(None));
         let rendered = undo_id.clone();
-        let custom_id = custom(
-            &ctx,
-            ToastKind::Info,
-            None,
-            Some("Uploading"),
-            move |ui, _| {
+        let custom_id = Toast::new(ToastKind::Info, "Uploading")
+            .content(move |ui| {
                 *rendered.lock().unwrap() = Some(ui.button("Undo").id);
-            },
-        );
+            })
+            .duration(None)
+            .show(&ctx);
         let run = |ctx: &Context| {
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| renderer(ui, &theme));
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| draw(ui.ctx()));
             output.textures_delta.clear();
             output.platform_output.accesskit_update.unwrap().nodes
         };
@@ -524,23 +524,23 @@ mod tests {
         let ctx = Context::default();
         let calls = Arc::new(AtomicUsize::new(0));
         let rendered = calls.clone();
-        let id = custom(&ctx, ToastKind::Info, None, None, move |ui, _| {
-            // This callback must run outside the context data lock.
-            if rendered.fetch_add(1, Ordering::Relaxed) == 0 {
-                set_position(ui.ctx(), ToastPosition::TopLeft);
-                success(ui.ctx(), "Created inside callback");
-                dismiss(ui.ctx(), 0);
-            }
-            ui.label("Custom content");
-        });
+        let id = Toast::new(ToastKind::Info, "")
+            .duration(None)
+            .content(move |ui| {
+                // This callback must run outside the context data lock.
+                if rendered.fetch_add(1, Ordering::Relaxed) == 0 {
+                    set_position(ui.ctx(), ToastPosition::TopLeft);
+                    Toast::new(ToastKind::Success, "Created inside callback").show(ui.ctx());
+                    dismiss(ui.ctx(), 0);
+                }
+                ui.label("Custom content");
+            })
+            .show(&ctx);
         with_manager(&ctx, |manager| {
             assert_eq!(manager.toasts[0].duration, Duration::MAX);
         });
-        let theme =
-            crate::theme::UiTheme::from_json_bytes(include_bytes!("../examples/theme.json"))
-                .unwrap();
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            renderer(ui, &theme.light);
+            draw(ui.ctx());
         })
         .textures_delta
         .clear();
@@ -564,7 +564,7 @@ mod tests {
                     Some(Instant::now() - EXIT_DURATION);
             }
         });
-        ctx.run_ui(egui::RawInput::default(), |ui| renderer(ui, &theme.light))
+        ctx.run_ui(egui::RawInput::default(), |ui| draw(ui.ctx()))
             .textures_delta
             .clear();
         with_manager(&ctx, |manager| {
@@ -578,7 +578,7 @@ mod tests {
     #[test]
     fn hover_preserves_remaining_time_until_exit() {
         let start = Instant::now();
-        let toast = Toast {
+        let toast = Entry {
             id: 0,
             kind: ToastKind::Info,
             message: String::new(),

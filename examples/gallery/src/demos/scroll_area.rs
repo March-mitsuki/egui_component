@@ -1,28 +1,32 @@
+use egui_component::font::{Font, FontWeight};
 use super::Draw;
 use eframe::egui;
-use egui_component::{
-    components::{scroll_area, separator, text},
-    theme::Theme,
+use egui_component::components::{
+    scroll_area::{ScrollArea, ScrollAreaStyle},
+    separator::Separator,
+    text::{Text, TextStyle},
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview)];
 
-pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
+pub fn preview(ui: &mut egui::Ui) {
     ui.set_width(220.0);
-    scroll_area::render(
-        ui,
-        "tags",
-        scroll_area::ScrollAxes::Vertical,
-        |ui| {
+    let heading = TextStyle {
+        font: Font::new(egui_component::theme::current(ui).text_size.md, FontWeight::Regular),
+        ..TextStyle::builder().build(ui)
+    };
+    let framed = ScrollAreaStyle::builder().framed(true).build(ui);
+    ScrollArea::vertical()
+        .id_salt("tags")
+        .style(framed)
+        .max_height(240.0)
+        .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            text::render(ui, "Tags", text::Style::new(theme).size(theme.text_size.md), Default::default());
+            ui.add(Text::new("Tags").style(heading));
             ui.add_space(8.0);
             for index in (1..=40).rev() {
                 ui.label(format!("v1.2.0-beta.{index}"));
-                separator::render(ui, 1.0);
+                ui.add(Separator::new());
             }
-        },
-        scroll_area::Style::new_with_frame(theme).max_height(240.0),
-        Default::default(),
-    );
+        });
 }

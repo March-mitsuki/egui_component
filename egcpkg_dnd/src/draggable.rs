@@ -8,13 +8,13 @@ use egui::{
     CornerRadius, CursorIcon, Id, InnerResponse, LayerId, Order, Rect, Sense, Shadow, Shape, Ui,
     UiBuilder, Vec2, emath::TSTransform, emath::easing,
 };
-use egui_component::theme::Theme;
 use std::sync::Arc;
 
 use crate::Lifted;
 
-#[derive(Clone, Copy, Debug)]
-pub struct Style {
+/// How a [`Draggable`] looks while lifted.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DraggableStyle {
     /// How much larger the content grows while lifted.
     pub lift_scale: f32,
     /// The shadow under the lifted content.
@@ -28,9 +28,23 @@ pub struct Style {
     /// Seconds it takes to glide into its place once let go. `0.0` drops it in place.
     pub landing_time: f32,
 }
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
-        Self {
+impl DraggableStyle {
+    /// Starts a [`DraggableStyleBuilder`]; its `build(ui)` gives the theme's `DraggableStyle`, light or dark as `ui` is.
+    pub fn builder() -> DraggableStyleBuilder {
+        DraggableStyleBuilder::default()
+    }
+}
+
+/// From the theme `ui` draws with: the shadow's corners are the theme's medium ones.
+#[derive(Clone, Debug, Default)]
+#[must_use]
+pub struct DraggableStyleBuilder {}
+
+impl DraggableStyleBuilder {
+    /// The `DraggableStyle` from the theme set with `egui_component::set_theme`, light or dark as `ui` is.
+    pub fn build(self, ui: &Ui) -> DraggableStyle {
+        let theme = egui_component::theme::current(ui);
+        DraggableStyle {
             lift_scale: 1.03,
             shadow: Shadow {
                 offset: [0, 6],
@@ -46,48 +60,91 @@ impl Style {
     }
 }
 
+/// What the builder passes to the drawing below.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Options<'a> {
+struct Options<'a> {
     /// Only areas of the same group accept the payload. Default `""`.
-    pub group: &'a str,
+    group: &'a str,
     /// Draws the content without letting it be dragged. Inside a sortable it still
     /// counts as an item, so indices stay the list's.
-    pub disabled: bool,
-}
-impl<'a> Options<'a> {
-    pub fn group(mut self, group: &'a str) -> Self {
-        self.group = group;
-        self
-    }
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
+    disabled: bool,
 }
 
-pub struct Response<R> {
+/// What a [`Draggable`] did this frame.
+pub struct DraggableResponse<R> {
     pub inner: R,
     pub response: egui::Response,
     /// Whether the content is being dragged now.
     pub dragging: bool,
 }
 
-/// Draws `add_contents` so that it can be dragged. `id` identifies it across frames, like
-/// egui's [`Ui::dnd_drag_source`]; give each item of a list its own, such as
-/// `Id::unique(("card", card.id))`. Dropped on an area of `options.group` that takes `P`,
-/// the area receives `payload`.
+/// Content that can be dragged, carrying `payload`.
+///
+/// `id` identifies it across frames, like egui's [`Ui::dnd_drag_source`]; give each item
+/// of a list its own, such as `Id::unique(("card", card.id))`. Dropped on an area of the
+/// same [`group`](Self::group) that takes `P`, the area receives the payload.
 ///
 /// The whole content starts a drag, unless it draws a [`handle`]: then only the handle
 /// does, so the content may hold other draggables. Its labels cannot be selected, so a
-/// press on text starts a drag instead of a selection.
-pub fn render<P, R>(
+/// press on text starts a drag instead of a selection. In a disabled `Ui`, as with
+/// `ui.add_enabled_ui(false, ..)`, it cannot be dragged; inside a sortable it still
+/// counts as an item, so indices stay the list's.
+///
+/// ```ignore
+/// Draggable::new(Id::unique(("card", card.id)), card.id)
+///     .group("cards")
+///     .show(ui, |ui| ui.label(&card.title));
+/// ```
+pub struct Draggable<P> {
+    id: Id,
+    payload: P,
+    group: String,
+    style: Option<DraggableStyle>,
+}
+impl<P: Send + Sync + 'static> Draggable<P> {
+    pub fn new(id: Id, payload: P) -> Self {
+        Self {
+            id,
+            payload,
+            group: String::new(),
+            style: None,
+        }
+    }
+    /// Only areas of the same group accept the payload. Default `""`.
+    pub fn group(mut self, group: impl Into<String>) -> Self {
+        self.group = group.into();
+        self
+    }
+    /// The look while lifted; from the theme when not set.
+    pub fn style(mut self, style: DraggableStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+    pub fn show<R>(
+        self,
+        ui: &mut Ui,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> DraggableResponse<R> {
+        let style = self
+            .style
+            .clone()
+            .unwrap_or_else(|| DraggableStyle::builder().build(ui));
+        let options = Options {
+            group: &self.group,
+            disabled: !ui.is_enabled(),
+        };
+        render(ui, self.id, self.payload, style, options, add_contents)
+    }
+}
+
+fn render<P, R>(
     ui: &mut Ui,
     id: Id,
     payload: P,
-    style: Style,
+    style: DraggableStyle,
     options: Options<'_>,
     add_contents: impl FnOnce(&mut Ui) -> R,
-) -> Response<R>
+) -> DraggableResponse<R>
 where
     P: Send + Sync + 'static,
 {
@@ -126,7 +183,7 @@ where
             id.with("egcpkg_dnd::place"),
             Sense::hover(),
         );
-        return Response {
+        return DraggableResponse {
             inner,
             response,
             dragging,
@@ -181,14 +238,14 @@ where
     if let Some(item) = item {
         crate::sortable::item_end(ui, item, id, response.rect);
     }
-    Response {
+    DraggableResponse {
         inner,
         response,
         dragging,
     }
 }
 
-/// Draws `add_contents` as the part of a [`render`]ed draggable that starts a drag. Use it
+/// Draws `add_contents` as the part of a [`Draggable`] that starts a drag. Use it
 /// when the rest of the draggable should stay usable, such as a column whose cards can be
 /// dragged on their own: only the handle lifts the column.
 pub fn handle<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
@@ -255,7 +312,7 @@ fn float<R>(
     ui: &mut Ui,
     id: Id,
     lifted: &Lifted,
-    style: &Style,
+    style: &DraggableStyle,
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> (R, Rect, f32) {
     let ctx = ui.ctx().clone();
@@ -322,7 +379,7 @@ fn land<R>(
     ctx: &egui::Context,
     id: Id,
     landing: Landing,
-    style: &Style,
+    style: &DraggableStyle,
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> InnerResponse<R> {
     let layer = LayerId::new(Order::Tooltip, landing_id(id));
@@ -366,7 +423,7 @@ fn raise(
     rect: Rect,
     offset: Vec2,
     lift: f32,
-    style: &Style,
+    style: &DraggableStyle,
 ) {
     let mut drop = style.shadow;
     drop.color = drop.color.gamma_multiply(lift);

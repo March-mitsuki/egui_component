@@ -195,6 +195,7 @@ pub(in crate::ecml) enum StyleExpr {
     Color(Expr<ThemeColor>),
     Align(Expr<egui::Align>),
     FontWeight(Expr<FontWeight>),
+    Text(OptText),
 }
 /// Written `Style` fields: the field's index in its tag's schema, in application order.
 pub(in crate::ecml) type StyleSets = Vec<(usize, StyleExpr)>;
@@ -230,14 +231,14 @@ pub(in crate::ecml) enum Kind {
     },
     /// A scrolled viewport around children, like the Rust `scroll_area` component.
     ScrollArea {
-        /// `Style::new_with_frame` rather than `Style::new`.
+        /// `ScrollAreaStyle::builder().framed(true).build(ui)`: inside the theme's card frame.
         with_frame: bool,
         /// `vertical`, `horizontal` or `both`.
         scroll_axes: &'static str,
         max_height: Option<Float>,
         min_height: Option<Float>,
         auto_shrink: [BoolExpr; 2],
-        /// `Options::stick_to_bottom`.
+        /// `ScrollArea::stick_to_bottom`.
         stick_to_bottom: BoolExpr,
         children: Vec<Node>,
     },
@@ -364,8 +365,8 @@ pub(in crate::ecml) enum Kind {
     },
     /// A dropdown, like the Rust `select` component, writing the chosen choice's value to
     /// a String or `Option<String>` model.
-    /// Navigation items, like the Rust `navigation` component: `navigation::group`
-    /// named by `aria_label`, holding one `navigation::render` per `<nav_item>`, the
+    /// Navigation items, like the Rust `navigation` component: a `Navigation` named by
+    /// `aria_label`, holding one `NavigationItem` per `<nav_item>`, the
     /// current one being the item whose value is the model's.
     Navigation {
         model: Ref,
@@ -417,7 +418,8 @@ pub(in crate::ecml) enum Kind {
         disabled: BoolExpr,
         read_only: BoolExpr,
         is_invalid: BoolExpr,
-        input_type: Expr<InputType>,
+        /// `password`: hides the text behind a show/hide toggle.
+        password: BoolExpr,
         password_toggle_aria_label: Option<OptText>,
         aria_label: Option<OptText>,
         /// `Some` draws a multiline input with these rows. Boxed: most inputs are
@@ -507,7 +509,7 @@ pub(in crate::ecml) enum Kind {
     },
 }
 /// Text styling: `<text>`'s attributes, and the same attributes under a prefix such as
-/// `label_style.` for a component's nested `text::Style`. Each applies over a base style;
+/// `label_style.` for a component's nested `text::TextStyle`. Each applies over a base style;
 /// unwritten ones keep it.
 pub(in crate::ecml) struct ModalNode {
     /// The bool that opens it; any close request writes false.
@@ -538,14 +540,15 @@ pub(in crate::ecml) enum ModalKind {
     },
 }
 pub(in crate::ecml) struct TextStyle {
-    /// `heading` also sets the heading preset's weight, which `font_weight` overrides.
+    /// `heading` also sets the heading preset's weight, which `font.weight` overrides.
     pub size: Option<Expr<TextSize>>,
     pub font_weight: Option<Expr<FontWeight>>,
     pub color: Option<Expr<ThemeColor>>,
     pub underline: BoolExpr,
     pub strikethrough: BoolExpr,
     pub truncate: BoolExpr,
-    /// A family registered with `FontManager`; an unknown one draws in the default family.
+    /// A font name, as [`font::set_default`](crate::font::set_default) takes; an unknown one
+    /// draws in the default fonts.
     pub font_family: Option<OptText>,
 }
 /// The rows of a multiline text_edit.

@@ -3,20 +3,19 @@
 use std::{cell::RefCell, ops::Range, sync::Arc};
 
 use egui::{
-    Align, Color32, Context, FontFamily, FontId, Galley, Id, Pos2, Response as EguiResponse, Sense,
-    Stroke, Ui, Vec2,
+    Align, Color32, Context, FontId, Galley, Id, Pos2, Response as EguiResponse, Sense, Stroke, Ui,
+    Vec2,
     text::{CCursor, LayoutJob, TextFormat},
     text_selection::LabelSelectionState,
 };
 
 use super::{
-    Alert, Doc, Element, Options, Response, Style,
+    Alert, Doc, Element, MarkdownStyle, Options, Response,
     parse::{Block, BlockKind, Inlines},
 };
 use crate::{
     components::{checkbox, link, request, scroll_area, separator},
-    consts::FONT_MANAGER,
-    font::weight::FontWeight,
+    font::FontWeight,
 };
 
 #[derive(Clone)]
@@ -29,32 +28,76 @@ pub fn scroll_to_heading(ctx: &Context, id: Id, slug: &str) {
     request::send(ctx, id, ScrollToHeading(slug.to_owned()));
 }
 
-/// Draws `doc`.
+/// Draws a [`Doc`] every frame.
 ///
-/// `map` is called for every block element before it is drawn, with the element and
-/// what it contains, and returns whether it drew the element; `false` draws it the
-/// default way. Pass `|_, _, _| false` to draw everything the default way. It is a `Fn`
-/// because [`Children::show`] calls it again for the blocks inside; keep state it
-/// changes in a `Cell` or `RefCell`.
-pub fn render(
-    ui: &mut Ui,
-    id_salt: impl egui::AsIdSalt,
-    doc: &Doc,
-    style: Style,
+/// ```ignore
+/// Markdown::new("doc", &doc).show(ui);
+/// ```
+#[must_use = "call .show(ui) to draw the document"]
+pub struct Markdown<'a> {
+    id_salt: egui::IdSalt,
+    doc: &'a Doc,
+    style: Option<MarkdownStyle>,
     options: Options,
-    map: impl Fn(&mut Ui, &Element<'_>, &mut Children<'_>) -> bool,
-) -> Response {
-    let id = ui.make_persistent_id(("egui_component_markdown", &id_salt));
-    render_with_id(ui, id, doc, style, options, &map)
+    map: Option<Box<Map<'a>>>,
 }
 
-/// [`render`] with the document's id given, so content drawn apart with
+impl<'a> Markdown<'a> {
+    /// `id_salt` tells documents in the same `ui` apart, and keeps the response's id
+    /// the same every frame, for [`scroll_to_heading`].
+    pub fn new(id_salt: impl egui::AsIdSalt, doc: &'a Doc) -> Self {
+        Self {
+            id_salt: egui::IdSalt::new(("egui_component_markdown", id_salt)),
+            doc,
+            style: None,
+            options: Options::default(),
+            map: None,
+        }
+    }
+
+    pub fn style(mut self, style: MarkdownStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    pub fn options(mut self, options: Options) -> Self {
+        self.options = options;
+        self
+    }
+
+    /// Called for every block element before it is drawn, with the element and what it
+    /// contains; returns whether it drew the element, `false` drawing it the default
+    /// way. It is a `Fn` because [`Children::show`] calls it again for the blocks
+    /// inside; keep state it changes in a `Cell` or `RefCell`.
+    pub fn map(
+        mut self,
+        map: impl Fn(&mut Ui, &Element<'_>, &mut Children<'_>) -> bool + 'a,
+    ) -> Self {
+        self.map = Some(Box::new(map));
+        self
+    }
+
+    pub fn show(self, ui: &mut Ui) -> Response {
+        let id = ui.make_persistent_id(self.id_salt);
+        let style = self
+            .style
+            .unwrap_or_else(|| MarkdownStyle::builder().build(ui));
+        let default_map = |_: &mut Ui, _: &Element<'_>, _: &mut Children<'_>| false;
+        let map: &Map<'_> = match &self.map {
+            Some(map) => map.as_ref(),
+            None => &default_map,
+        };
+        render_with_id(ui, id, self.doc, style, self.options, map)
+    }
+}
+
+/// [`Markdown::show`] with the document's id given, so content drawn apart with
 /// [`render_content`] shares it.
 pub(crate) fn render_with_id(
     ui: &mut Ui,
     id: Id,
     doc: &Doc,
-    style: Style,
+    style: MarkdownStyle,
     options: Options,
     map: &Map<'_>,
 ) -> Response {
@@ -76,7 +119,7 @@ pub(crate) fn render_with_id(
         color: style.text.color,
     };
     let inner = ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = style.block_gap;
+        ui.spacing_mut().item_spacing.y = style.block_spacing;
         renderer.blocks(ui, &doc.blocks, cx);
     });
     if renderer.scroll_to.is_some() {
@@ -99,7 +142,7 @@ pub(crate) fn render_content(
     id: Id,
     doc: &Doc,
     block: usize,
-    style: Style,
+    style: MarkdownStyle,
     options: Options,
     map: &Map<'_>,
 ) -> Response {
@@ -131,7 +174,7 @@ pub(crate) fn render_content(
     };
     let response = ui
         .vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = style.block_gap;
+            ui.spacing_mut().item_spacing.y = style.block_spacing;
             children.show(ui)
         })
         .inner;
@@ -142,7 +185,7 @@ pub(crate) fn render_content(
 }
 
 /// A block element of a [`Doc`] and the block elements inside it, for code that
-/// prepares drawings of its own before [`render`], such as ECML's mapped elements.
+/// prepares drawings of its own before [`Markdown::show`], such as ECML's mapped elements.
 #[cfg_attr(not(feature = "ecml"), allow(dead_code))]
 pub(crate) struct Outline<'a> {
     pub id: usize,
@@ -263,7 +306,7 @@ fn parts(block: &Block) -> (Element<'_>, Content<'_>) {
     }
 }
 
-/// What a block element contains, for the mapping function of [`render`] to draw
+/// What a block element contains, for the mapping function of [`Markdown::map`] to draw
 /// inside its own drawing: a heading's or a paragraph's text, a quote's or an item's
 /// blocks, a list's items, a table's rows. Empty for code blocks, images, rules and raw
 /// HTML.
@@ -291,8 +334,8 @@ impl Children<'_> {
                         color: style.heading_color,
                     },
                     None => Base {
-                        size: style.text.size,
-                        weight: style.text.font_weight,
+                        size: style.text.font.size,
+                        weight: style.text.font.weight,
                         color: self.cx.color,
                     },
                 };
@@ -305,7 +348,7 @@ impl Children<'_> {
                 start,
             } => {
                 ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = style.item_gap;
+                    ui.spacing_mut().item_spacing.y = style.item_spacing;
                     for (i, item) in items.iter().enumerate() {
                         let marker = if ordered {
                             format!("{}.", start + i as u64)
@@ -397,7 +440,7 @@ pub(crate) type Map<'a> = dyn Fn(&mut Ui, &Element<'_>, &mut Children<'_>) -> bo
 
 struct Renderer<'a> {
     id: Id,
-    style: &'a Style,
+    style: &'a MarkdownStyle,
     options: Options,
     map: &'a Map<'a>,
     clicked: RefCell<Option<String>>,
@@ -482,11 +525,13 @@ impl<'a> Renderer<'a> {
                     response.on_hover_text(title);
                 }
             }
-            Element::Rule => separator::render(ui, 1.0),
+            Element::Rule => {
+                ui.add(separator::Separator::new());
+            }
             Element::Item { task } => self.item(ui, task, marker, children),
             Element::Html { source } => {
                 let text = egui::RichText::new(source)
-                    .family(FontFamily::Monospace)
+                    .family(crate::font::code_family(ui.ctx()))
                     .size(style.code_size)
                     .color(style.html_color);
                 ui.add(egui::Label::new(text).selectable(self.options.selectable));
@@ -505,8 +550,8 @@ impl<'a> Renderer<'a> {
             links: vec![],
         };
         let base = Base {
-            size: style.text.size,
-            weight: style.text.font_weight,
+            size: style.text.font.size,
+            weight: style.text.font.weight,
             color: style.alert_colors.get(kind),
         };
         self.inlines(ui, &text, base, true);
@@ -523,27 +568,26 @@ impl<'a> Renderer<'a> {
         let spacing = ui.spacing().item_spacing;
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            let height = style.text.size * 1.3;
+            let height = style.text.font.size * 1.3;
             ui.allocate_ui_with_layout(
                 egui::vec2(style.list_indent, height),
                 egui::Layout::left_to_right(Align::Center),
                 |ui| {
                     ui.set_min_size(egui::vec2(style.list_indent, height));
                     if let Some(mut checked) = task {
-                        checkbox::render(
-                            ui,
-                            &mut checked,
-                            style.checkbox.clone(),
-                            checkbox::Options::default().disabled(true),
+                        ui.add_enabled(
+                            false,
+                            checkbox::Checkbox::without_text(&mut checked)
+                                .style(style.checkbox.clone()),
                         );
                     } else if let Some(marker) = marker {
                         let text = egui::RichText::new(marker)
-                            .size(style.text.size)
+                            .size(style.text.font.size)
                             .color(style.marker_color)
-                            .family(FONT_MANAGER.get_egui_font_family(
+                            .family(crate::font::egui_family(
                                 ui.ctx(),
-                                &style.text.font_family,
-                                style.text.font_weight,
+                                style.text.font.family.as_deref(),
+                                style.text.font.weight,
                                 false,
                             ));
                         ui.add(egui::Label::new(text).selectable(false));
@@ -562,26 +606,23 @@ impl<'a> Renderer<'a> {
         egui::Frame::new()
             .fill(style.code_block_fill)
             .corner_radius(style.code_block_corner_radius)
-            .inner_margin(style.code_block_padding)
+            .inner_margin(style.code_block_inner_margin)
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                scroll_area::render(
-                    ui,
-                    self.id.with(("code", id)),
-                    scroll_area::ScrollAxes::Horizontal,
-                    |ui| {
+                scroll_area::ScrollArea::horizontal()
+                    .id_salt(self.id.with(("code", id)))
+                    .style(style.scroll_area.clone())
+                    .show(ui, |ui| {
                         #[cfg(feature = "code")]
                         {
-                            let code_style = crate::components::code::Style {
+                            use crate::components::code::{Code, CodeStyle};
+                            let code_style = CodeStyle {
                                 size: style.code_size,
                                 syntax_theme: None,
                             };
-                            crate::components::code::render(
-                                ui,
-                                &mut &*code,
-                                lang.unwrap_or(""),
-                                code_style,
-                                crate::components::code::Options::default()
+                            ui.add(
+                                Code::new(&mut &*code, lang.unwrap_or(""))
+                                    .style(code_style)
                                     .selectable(self.options.selectable),
                             );
                         }
@@ -589,7 +630,7 @@ impl<'a> Renderer<'a> {
                         {
                             let _ = lang;
                             let text = egui::RichText::new(code)
-                                .family(FontFamily::Monospace)
+                                .family(crate::font::code_family(ui.ctx()))
                                 .size(style.code_size)
                                 .color(style.text.color);
                             ui.add(
@@ -598,10 +639,7 @@ impl<'a> Renderer<'a> {
                                     .extend(),
                             );
                         }
-                    },
-                    style.scroll_area.clone(),
-                    scroll_area::Options::default(),
-                );
+                    });
             });
     }
 
@@ -616,8 +654,8 @@ impl<'a> Renderer<'a> {
     ) -> EguiResponse {
         let style = self.style;
         let body = Base {
-            size: style.text.size,
-            weight: style.text.font_weight,
+            size: style.text.font.size,
+            weight: style.text.font.weight,
             color: cx.color,
         };
         let header = Base {
@@ -644,11 +682,10 @@ impl<'a> Renderer<'a> {
             natural.clone()
         };
         let mut measured = vec![0.0_f32; columns];
-        let response = scroll_area::render(
-            ui,
-            self.id.with(("table", id)),
-            scroll_area::ScrollAxes::Horizontal,
-            |ui| {
+        let response = scroll_area::ScrollArea::horizontal()
+            .id_salt(self.id.with(("table", id)))
+            .style(style.scroll_area.clone())
+            .show(ui, |ui| {
                 // The top and bottom of each row's cells, header first, to draw the
                 // header fill, the stripes and the lines between rows once the grid is
                 // laid out.
@@ -752,10 +789,8 @@ impl<'a> Renderer<'a> {
                     style.table_stroke,
                     egui::StrokeKind::Inside,
                 );
-            },
-            style.scroll_area.clone(),
-            scroll_area::Options::default(),
-        );
+            })
+            .response;
         // Widths measured for the first time, or changed since the last pass, would
         // give the columns the wrong share of the room: lay the frame out again.
         if measured != natural {
@@ -792,9 +827,9 @@ impl<'a> Renderer<'a> {
             // paragraphs line up whatever they hold.
             let body = FontId::new(
                 base.size,
-                FONT_MANAGER.get_egui_font_family(
+                crate::font::egui_family(
                     &ctx,
-                    &style.text.font_family,
+                    style.text.font.family.as_deref(),
                     base.weight,
                     false,
                 ),
@@ -805,7 +840,7 @@ impl<'a> Renderer<'a> {
             for span in &inlines.spans {
                 let mut format = TextFormat::default();
                 if span.code {
-                    format.font_id = FontId::new(base.size * 0.9, FontFamily::Monospace);
+                    format.font_id = FontId::new(base.size * 0.9, crate::font::code_family(&ctx));
                     format.color = style.code_color;
                     // Centered on the line, as the text is, rather than on its bottom.
                     format.valign = Align::Center;
@@ -815,9 +850,9 @@ impl<'a> Renderer<'a> {
                     } else {
                         base.weight
                     };
-                    let family = FONT_MANAGER.get_egui_font_family(
+                    let family = crate::font::egui_family(
                         &ctx,
-                        &style.text.font_family,
+                        style.text.font.family.as_deref(),
                         weight,
                         false,
                     );
@@ -904,7 +939,7 @@ impl<'a> Renderer<'a> {
                 ui.painter().rect_filled(
                     code_rect.translate(pos.to_vec2()),
                     style.code_corner_radius,
-                    style.code_bg,
+                    style.code_fill,
                 );
             }
             if self.options.selectable {

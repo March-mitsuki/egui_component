@@ -3,14 +3,14 @@
     <form id="signup" @submit="sign_up" @reset="clear_signup">
         <layout item_spacing.y="8.0">
             <field label="Email" validate="email_valid">
-                <text_edit e-model="email" placeholder="you@example.com" width="220.0" />
+                <text_edit e-model="email" hint_text="you@example.com" width="220.0" />
             </field>
             <field label="Password" validate="password_long">
-                <text_edit e-model="password" input_type="password" width="220.0" />
+                <text_edit e-model="password" password width="220.0" />
             </field>
             <!-- A validator reads the whole state, so it can compare two fields. -->
             <field label="Again" validate="passwords_match">
-                <text_edit e-model="password_again" input_type="password" width="220.0" />
+                <text_edit e-model="password_again" password width="220.0" />
             </field>
             <layout main_dir="left_to_right" item_spacing.x="8.0">
                 <!-- $submit validates every field; @submit runs once all of them pass. -->

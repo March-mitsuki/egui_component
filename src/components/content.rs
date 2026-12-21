@@ -3,8 +3,6 @@
 use egui::{Galley, ImageSource, Pos2, Stroke, Ui};
 use std::sync::Arc;
 
-use super::button::ButtonIcon;
-
 /// Which end of a button or badge something goes at: `Start` before the text, `End`
 /// after it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -15,19 +13,24 @@ pub enum Side {
 }
 
 /// What one end of the row shows.
-pub(crate) enum Slot {
+pub(crate) enum Slot<'a> {
     Empty,
-    Icon(ImageSource<'static>),
+    Icon(ImageSource<'a>),
     Spinner,
 }
 
-impl Slot {
+impl<'a> Slot<'a> {
     /// The spinner when `loading` puts it at `side`, which takes the place of that
     /// end's icon; otherwise the icon, if any.
-    pub(crate) fn pick(loading: bool, spinner_side: Side, side: Side, icon: &ButtonIcon) -> Self {
+    pub(crate) fn pick(
+        loading: bool,
+        spinner_side: Side,
+        side: Side,
+        icon: Option<&ImageSource<'a>>,
+    ) -> Self {
         if loading && spinner_side == side {
             Slot::Spinner
-        } else if let ButtonIcon::Some(icon) = icon {
+        } else if let Some(icon) = icon {
             Slot::Icon(icon.clone())
         } else {
             Slot::Empty
@@ -40,14 +43,14 @@ impl Slot {
 }
 
 /// A row of a start slot, text and an end slot, `gap` apart.
-pub(crate) struct Row {
-    pub start: Slot,
-    pub end: Slot,
+pub(crate) struct Row<'a> {
+    pub start: Slot<'a>,
+    pub end: Slot<'a>,
     pub icon_size: f32,
     pub gap: f32,
 }
 
-impl Row {
+impl Row<'_> {
     /// The width of everything but the text, with the gaps the text would add.
     pub(crate) fn extra_width(&self, has_text: bool) -> f32 {
         let slots = [&self.start, &self.end]
@@ -72,9 +75,9 @@ impl Row {
         text: Option<&Arc<Galley>>,
         color: egui::Color32,
     ) {
-        enum Item<'a> {
-            Slot(&'a Slot),
-            Text(&'a Arc<Galley>),
+        enum Item<'r, 'a> {
+            Slot(&'r Slot<'a>),
+            Text(&'r Arc<Galley>),
         }
         let items = [Item::Slot(&self.start)]
             .into_iter()

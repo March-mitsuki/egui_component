@@ -1,6 +1,6 @@
 <layout item_spacing.y="8.0">
     <!-- The label names its one control for screen readers; clicking it focuses or toggles the control. -->
-    <field label="Name"><text_edit id="field_name" e-model="name" placeholder="Your name" width="220.0" /></field>
+    <field label="Name"><text_edit id="field_name" e-model="name" hint_text="Your name" width="220.0" /></field>
     <field label="Enabled"><switch e-model="enabled" /></field>
     <!-- A field names a segmented_control's group too. -->
     <field label="Show">

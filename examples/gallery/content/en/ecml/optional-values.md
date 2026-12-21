@@ -7,7 +7,7 @@ description: A binding that returns None leaves an optional attribute unset.
 
 ## Usage
 
-`Some` attributes are optional in Rust as well: button's `icon_left`, `icon_right` and `width`, tooltip's `text`, the controls' `aria_label`, `text_edit's` `placeholder` and `width`, and progress's value. In a `:attribute` these also take `none`, a reserved word that leaves the attribute unset as if it were not written, as in `:icon_left="loading ? none : save_icon"`.
+`Some` attributes are optional in Rust as well: button's `icon_left`, `icon_right` and `width`, tooltip's `text`, the controls' `aria_label`, `text_edit's` `hint_text` and `width`, and progress's value. In a `:attribute` these also take `none`, a reserved word that leaves the attribute unset as if it were not written, as in `:icon_left="loading ? none : save_icon"`.
 
 The constant `aria_label="none"` is still the text "`none`". A `.bind` getter may return an `Option` of any value type; `None` leaves the attribute unset too. Optional attributes accept `Option` bindings, and a plain value is used as `Some`.
 

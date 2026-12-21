@@ -20,7 +20,6 @@ use super::Source;
 use super::template::Node;
 use super::widget::Widget;
 use super::{source, template};
-use crate::theme::Theme;
 pub(super) use builder::{Action, Binding, List, Validator};
 pub use builder::{Builder, RowBuilder};
 use eval::{Access, Event, Runtime};
@@ -360,7 +359,10 @@ impl<S: 'static> View<S> {
             parsed: self.resolver.bundle(&self.file, text.into(), &mut vec![]),
         });
     }
-    pub fn show(&mut self, ui: &mut egui::Ui, theme: &Theme, state: &mut S) {
+    /// Draws the view into `ui`, reading and writing `state`, in the theme set with
+    /// [`set_theme`](crate::set_theme), light or dark as `ui` is.
+    pub fn show(&mut self, ui: &mut egui::Ui, state: &mut S) {
+        let theme = &crate::theme::current(ui);
         let stamp = (ui.ctx().viewport_id(), ui.ctx().cumulative_frame_nr());
         let first = self.frame != Some(stamp);
         if first {

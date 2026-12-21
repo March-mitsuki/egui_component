@@ -30,23 +30,22 @@ use egui_component::theme::UiTheme;
 const ROUNDS: usize = 12;
 
 fn main() {
-    let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json")).unwrap();
     let args: Vec<_> = std::env::args()
         .skip(1)
         .filter(|arg| arg != "--bench")
         .collect();
     match args.first().map(String::as_str) {
         Some("--scrolled") => {
-            todo::run_scrolled(&theme.light);
+            todo::run_scrolled();
             return;
         }
         Some("--profile-todo") => {
-            todo::profile(&theme.light, &args[1..]);
+            todo::profile(&args[1..]);
             return;
         }
         #[cfg(feature = "ecml-bench")]
         Some("--alloc-todo") => {
-            todo::allocations(&theme.light);
+            todo::allocations();
             return;
         }
         #[cfg(feature = "ecml-bench")]
@@ -57,11 +56,20 @@ fn main() {
         Some(arg) => panic!("unknown benchmark option: {arg}"),
         None => {}
     }
-    base::run(&theme.light);
-    hello_world::run(&theme);
-    todo::run(&theme.light);
-    todo::run_scrolled(&theme.light);
-    interaction::run(&theme.light);
+    base::run();
+    hello_world::run();
+    todo::run();
+    todo::run_scrolled();
+    interaction::run();
+}
+
+/// A context drawing the examples' theme in light mode.
+fn context() -> Context {
+    let context = Context::default();
+    let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json")).unwrap();
+    egui_component::set_theme(&context, theme);
+    context.set_theme(egui::Theme::Light);
+    context
 }
 
 fn frame(

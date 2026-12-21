@@ -19,12 +19,12 @@ description: 状態や件数、バージョンを示す小さな角丸ラベル�
 
 ## カラー
 
-`_color` 付きのプリセット（`new_surface_color(theme, theme.colors.blue)` など）は、テーマのカラースケールを使います。
+`BadgeStyle::builder().color(colors.blue).build(ui)` は、テーマのカラースケールを使います。
 
 <x-demo of="Component::Badge" example="colors" />
 
 > [!TIP]
-> Badge のサイズは 1 つだけです。別のサイズが必要なときはフィールドを変えます。例：
-> `badge::Style::new_outline(theme).height(24.0).text_size(14.0)`。
+> バッジのサイズは 1 つだけです。別のサイズにするには、`BadgeStyle` の `min_height` や
+> `font.size` などのフィールドを変えます。
 
 <x-api of="badge" />

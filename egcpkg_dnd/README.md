@@ -6,9 +6,9 @@ for writing packages of your own.
 
 | Feature | Rust | ECML |
 |---|---|---|
-| Content the user can drag, carrying a payload | `draggable::render` | `<Draggable>` |
-| An area that receives a dropped payload | `droppable::render` | `<Droppable>` |
-| A list whose items can be reordered, or moved in from another list | `sortable::render` | `<Sortable>` |
+| Content the user can drag, carrying a payload | `draggable::Draggable` | `<Draggable>` |
+| An area that receives a dropped payload | `droppable::Droppable` | `<Droppable>` |
+| A list whose items can be reordered, or moved in from another list | `sortable::Sortable` | `<Sortable>` |
 | The part of a draggable that starts the drag | `draggable::handle` | `<DragHandle>` |
 
 The package only reports drops: what was dropped, and for a sortable, where it goes.
@@ -28,19 +28,23 @@ without mixing them up.
 
 ## From Rust
 
-The components follow `egui_component`'s convention: `render(ui, ..., style, options,
-contents)`, where `Style::new(theme)` builds the appearance and `Options` holds
-`group` and `disabled`.
+The components follow `egui_component`'s convention: a builder with settings as
+methods and `.show(ui, contents)` last. Each one's look is a plain-data `XStyle`,
+built from the theme set with `egui_component::set_theme` by `XStyle::builder().build(ui)`
+and passed whole with `.style(..)`; without it, the theme's look is used. To disable
+one, draw it in `ui.add_enabled_ui(false, ..)`.
 
 ```rust,ignore
-use egcpkg_dnd::{draggable, droppable, sortable};
+use egcpkg_dnd::{draggable::Draggable, droppable::Droppable, sortable::Sortable};
 
 // A list: the draggables of its group drawn inside it are its items, in order.
-let r = sortable::render::<u32, _>(ui, Id::unique(("column", column.id)), sortable::Style::new(theme),
-    sortable::Options::default().group("cards"), |ui| {
+let r = Sortable::new(Id::unique(("column", column.id)))
+    .group("cards")
+    .show::<u32, _>(ui, |ui| {
         for card in &column.cards {
-            draggable::render(ui, Id::unique(("card", card.id)), card.id, draggable::Style::new(theme),
-                draggable::Options::default().group("cards"), |ui| ui.label(&card.title));
+            Draggable::new(Id::unique(("card", card.id)), card.id)
+                .group("cards")
+                .show(ui, |ui| ui.label(&card.title));
         }
     });
 if let Some(m) = r.moved {
@@ -49,25 +53,26 @@ if let Some(m) = r.moved {
 }
 
 // An area that accepts a card.
-let trash = droppable::render::<u32, _>(ui, droppable::Style::new(theme),
-    droppable::Options::default().group("cards"), |ui| ui.label("Trash"));
+let trash = Droppable::new()
+    .group("cards")
+    .show::<u32, _>(ui, |ui| ui.label("Trash"));
 if let Some(card) = trash.dropped { state.delete(*card); }
 ```
 
-- `draggable::render` returns the response and `dragging`. While the content is
+- `Draggable::show` returns the response and `dragging`. While the content is
   dragged it follows the pointer; outside a sortable its place stays empty. The whole
   content starts a drag, unless it draws a `draggable::handle`: then only the handle
   does, so a column can be dragged by its grip while its cards stay draggable.
-- `droppable::render` returns `hovered` and `dropped`. The area is as wide as the
+- `Droppable::show` returns `hovered` and `dropped`. The area is as wide as the
   space available, and is outlined while something it accepts is being dragged.
-- `sortable::render` returns `hovered` and `moved`. It sorts along the `Ui`'s main
-  direction, so put it in a horizontal layout to sort sideways. `Style::new(theme)`
-  frames it and outlines it like a droppable: thin while an item it accepts is
-  dragged, strong while one is over it. `Style::new_no_frame(theme)` leaves it bare,
+- `Sortable::show` returns `hovered` and `moved`. It sorts along the `Ui`'s main
+  direction, so put it in a horizontal layout to sort sideways. By default it is
+  framed and outlined like a droppable: thin while an item it accepts is dragged,
+  strong while one is over it. `SortableStyle::builder().build(ui)` leaves it bare,
   for a list whose items are framed themselves, such as a row of columns. Running top
   down it is as wide as the space available, so an emptied list stays easy to hit;
   give it a minimum height as well. In a scroll area, an item held near the edge of
-  the view, or just past it, scrolls the list toward it (`Style::auto_scroll_edge`
+  the view, or just past it, scrolls the list toward it (`SortableStyle::auto_scroll_edge`
   and `auto_scroll_speed`; a speed of `0.0` turns it off). Draw the items one after
   another, straight in that `Ui` or in a `Ui` of the same direction, since a gap
   opens in the `Ui` an item is drawn in.

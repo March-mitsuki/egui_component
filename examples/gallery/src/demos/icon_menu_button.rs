@@ -1,29 +1,22 @@
 use super::Draw;
 use eframe::egui;
 use egui_component::{
-    components::icon_menu_button::{self, IconWithTooltip},
+    components::icon_menu_button::{IconMenuButton, IconWithTooltip},
     icon::lucide,
-    theme::Theme,
-    toast,
+    toast::{Toast, ToastKind},
 };
 
 pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview)];
 
-pub fn preview(ui: &mut egui::Ui, theme: &Theme) {
-    let ctx = ui.ctx().clone();
+pub fn preview(ui: &mut egui::Ui) {
     // The first icon is the main action; the others are in the menu.
-    let icons = vec![
-        IconWithTooltip { icon: lucide::TEXT_ALIGN_START, tooltip: "Align left".into() },
-        IconWithTooltip { icon: lucide::TEXT_ALIGN_CENTER, tooltip: "Align center".into() },
-        IconWithTooltip { icon: lucide::TEXT_ALIGN_END, tooltip: "Align right".into() },
+    let icons = [
+        IconWithTooltip::new(lucide::TEXT_ALIGN_START, "Align left"),
+        IconWithTooltip::new(lucide::TEXT_ALIGN_CENTER, "Align center"),
+        IconWithTooltip::new(lucide::TEXT_ALIGN_END, "Align right"),
     ];
-    icon_menu_button::render(
-        ui,
-        ui.scope_id().with("align"),
-        icons,
-        |index| toast::create(&ctx, format!("Picked icon {}", index + 1), toast::ToastKind::Info),
-        theme,
-        icon_menu_button::Style::new(theme),
-        Default::default(),
-    );
+    let clicked = IconMenuButton::new(icons).id_salt("align").show(ui).inner;
+    if let Some(index) = clicked {
+        Toast::new(ToastKind::Info, format!("Picked icon {}", index + 1)).show(ui.ctx());
+    }
 }

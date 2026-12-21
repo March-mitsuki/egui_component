@@ -2,32 +2,37 @@
 //! readers announce as a link.
 //!
 //! ```no_run
-//! # fn show(ui: &mut egui::Ui, theme: &egui_component::theme::Theme) {
-//! use egui_component::components::{button, link};
+//! # fn show(ui: &mut egui::Ui) {
+//! use egui_component::components::{button::ButtonStyle, link::{Link, LinkStyle, LinkVariant, Target}};
+//! use egui_component::theme::{ButtonSize, ButtonVariant};
 //!
-//! link::render(ui, "Docs", "https://example.com/docs", link::Style::new(theme), Default::default());
+//! ui.add(Link::new("Docs", "https://example.com/docs"));
 //! // Opened in a new browser tab on the Web.
-//! let options = link::Options::default().open(Some(link::Target::NewTab));
-//! link::render(ui, "GitHub", "https://github.com", link::Style::new(theme), options);
-//! // A link that looks like any `button` style.
-//! let style = link::Style::button(button::Style::new_ghost_md(theme));
-//! link::render(ui, "Changelog", "https://example.com/changelog", style, Default::default());
+//! ui.add(Link::new("GitHub", "https://github.com").open(Some(Target::NewTab)));
+//! // A quieter link, for navigation and footers.
+//! let subtle = LinkStyle::builder().variant(LinkVariant::Subtle).build(ui);
+//! ui.add(Link::new("Privacy", "https://example.com/privacy").style(subtle));
+//! // A link that looks like a button.
+//! let ghost = ButtonStyle::builder().variant(ButtonVariant::Ghost).build(ui);
+//! ui.add(Link::new("Changelog", "https://example.com/changelog").button(ghost));
 //! // Not opened: route it yourself from the response.
-//! let options = link::Options::default().open(None);
-//! if link::render(ui, "Settings", "/settings", link::Style::new(theme), options).clicked() {
+//! if ui.add(Link::new("Settings", "/settings").open(None)).clicked() {
 //!     // router.push("/settings")
 //! }
 //! # }
 //! ```
 use egui::{
-    Color32, CornerRadius, FontId, ImageSource, Response, Sense, Stroke, Ui, WidgetInfo,
+    Color32, CornerRadius, ImageSource, Response, Sense, Stroke, Ui, Widget, WidgetInfo,
     text::{LayoutJob, TextFormat},
 };
+use std::borrow::Cow;
 
-use super::{button, focus};
+use super::{
+    button::{Button, ButtonStyle},
+    focus,
+};
 use crate::{
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    font::weight::FontWeight,
+    font::{Font, FontWeight},
     theme::{FocusRing, Theme},
 };
 
@@ -56,166 +61,190 @@ pub enum Underline {
     Never,
 }
 
-#[derive(Clone)]
-pub struct Style {
+/// The kinds of text link a theme draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LinkVariant {
+    /// In the theme's blue, always underlined, for links among text.
+    #[default]
+    Text,
+    /// In the text's own color, underlined only on hover, for navigation and footers.
+    Subtle,
+}
+
+/// How a text link looks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkStyle {
     pub color: Color32,
     /// The color while the pointer is over the link or it has keyboard focus.
     pub hover_color: Color32,
-    pub size: f32,
-    pub font_family: String,
-    pub font_weight: FontWeight,
+    pub font: Font,
     pub underline: Underline,
-    /// An icon after the text, such as an arrow for a link that leaves the app; drawn in
-    /// the text's color.
-    pub icon_right: Option<ImageSource<'static>>,
-    /// Space between the text and `icon_right`.
-    pub gap: f32,
+    /// Space between the text and an icon after it.
+    pub icon_spacing: f32,
     pub focus_ring: FocusRing,
-    /// Draws the link as this button instead, and the fields above are not used. Build
-    /// it with [`Style::button`].
-    pub button: Option<button::Style>,
 }
 
-impl Style {
-    /// A link in the theme's blue, always underlined, for links among text.
-    pub fn new(theme: &Theme) -> Self {
+style_builder! {
+    /// A `variant` link from the theme set with [`set_theme`](crate::set_theme), light
+    /// or dark as `ui` is.
+    LinkStyle => LinkStyleBuilder {
+        /// Which variant; `LinkVariant::Text` unless set.
+        variant: LinkVariant = LinkVariant::Text,
+        ~ /// The font to draw with, as [`set_default`](crate::font::set_default) names
+        /// one; the default fonts unless set.
+        font_family: Cow<'static, str>,
+    }
+    |theme, b| {
+        let mut style = LinkStyle::of(theme, b.variant);
+        if b.font_family.is_some() {
+            style.font.family = b.font_family;
+        }
+        style
+    }
+}
+
+impl LinkStyle {
+    /// [`LinkStyle::builder`] for an explicit `theme`.
+    pub(crate) fn of(theme: &Theme, variant: LinkVariant) -> Self {
+        let (color, hover_color, underline) = match variant {
+            LinkVariant::Text => (
+                theme.colors.blue.normal(),
+                theme.colors.blue.l7,
+                Underline::Always,
+            ),
+            LinkVariant::Subtle => (
+                theme.colors.fg.subtle,
+                theme.colors.fg.base,
+                Underline::Hover,
+            ),
+        };
         Self {
-            color: theme.colors.blue.normal(),
-            hover_color: theme.colors.blue.l7,
-            size: theme.text_size.md,
-            font_family: DEFAULT_FONT_FAMILY_ALIAS.to_string(),
-            font_weight: FontWeight::Regular,
-            underline: Underline::Always,
-            icon_right: None,
-            gap: 4.0,
+            color,
+            hover_color,
+            font: Font::new(theme.text_size.md, FontWeight::Regular),
+            underline,
+            icon_spacing: 4.0,
             focus_ring: theme.focus_ring,
+        }
+    }
+}
+
+/// A link to `href`, added with `ui.add(Link::new(text, href))`. It opens `href` when
+/// clicked, by mouse or by Enter on keyboard focus; `clicked()` on the response is true
+/// either way.
+#[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
+pub struct Link<'a> {
+    text: String,
+    href: String,
+    style: Option<LinkStyle>,
+    button: Option<ButtonStyle>,
+    icon_left: Option<ImageSource<'a>>,
+    icon_right: Option<ImageSource<'a>>,
+    open: Option<Target>,
+    aria_label: Option<String>,
+}
+
+impl<'a> Link<'a> {
+    pub fn new(text: impl Into<String>, href: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            href: href.into(),
+            style: None,
             button: None,
-        }
-    }
-
-    /// A quieter link in the text's own color, underlined only on hover, for
-    /// navigation and footers.
-    pub fn new_subtle(theme: &Theme) -> Self {
-        Self {
-            color: theme.colors.fg.subtle,
-            hover_color: theme.colors.fg.base,
-            underline: Underline::Hover,
-            ..Self::new(theme)
-        }
-    }
-
-    /// A link drawn as `style`, any of `button`'s styles, such as
-    /// `button::Style::new_ghost_md(theme)`. It is still a link: it opens its URL, and
-    /// screen readers announce a link.
-    pub fn button(style: button::Style) -> Self {
-        Self {
-            color: style.palette.text_color,
-            hover_color: style.palette.text_color,
-            size: style.text_size,
-            font_family: DEFAULT_FONT_FAMILY_ALIAS.to_string(),
-            font_weight: FontWeight::Regular,
-            underline: Underline::Never,
+            icon_left: None,
             icon_right: None,
-            gap: style.gap,
-            focus_ring: style.focus_ring,
-            button: Some(style),
-        }
-    }
-
-    pub fn color(mut self, color: Color32) -> Self {
-        self.color = color;
-        self
-    }
-    pub fn hover_color(mut self, hover_color: Color32) -> Self {
-        self.hover_color = hover_color;
-        self
-    }
-    pub fn size(mut self, size: f32) -> Self {
-        self.size = size;
-        self
-    }
-    pub fn font_family(mut self, font_family: String) -> Self {
-        self.font_family = font_family;
-        self
-    }
-    pub fn font_weight(mut self, font_weight: FontWeight) -> Self {
-        self.font_weight = font_weight;
-        self
-    }
-    pub fn underline(mut self, underline: Underline) -> Self {
-        self.underline = underline;
-        self
-    }
-    /// An icon after the text. For a button-styled link, set the button's `icon_right`
-    /// instead.
-    pub fn icon_right(mut self, icon: ImageSource<'static>) -> Self {
-        self.icon_right = Some(icon);
-        self
-    }
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
-        self
-    }
-}
-
-/// Behavior of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug)]
-pub struct Options<'a> {
-    /// Where a click opens the link. `None` opens nothing: read `clicked()` from the
-    /// returned `Response` to handle it yourself, such as a route inside the app.
-    /// Defaults to `Some(Target::SameTab)`, as HTML's links.
-    pub open: Option<Target>,
-    /// Screen-reader name, like `aria-label`; never drawn. `None` (default) uses the text.
-    pub aria_label: Option<&'a str>,
-}
-
-impl Default for Options<'_> {
-    fn default() -> Self {
-        Self {
             open: Some(Target::SameTab),
             aria_label: None,
         }
     }
-}
 
-impl<'a> Options<'a> {
+    /// How the text link looks; [`LinkVariant::Text`] by default.
+    #[inline]
+    pub fn style(mut self, style: LinkStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    /// Draws the link as a button of `style` instead of as text. It is still a link: it
+    /// opens its URL, and screen readers announce a link.
+    #[inline]
+    pub fn button(mut self, style: ButtonStyle) -> Self {
+        self.button = Some(style);
+        self
+    }
+
+    /// An icon before the text of a link drawn as a [`button`](Self::button); a text
+    /// link draws none.
+    #[inline]
+    pub fn icon_left(mut self, icon: impl Into<ImageSource<'a>>) -> Self {
+        self.icon_left = Some(icon.into());
+        self
+    }
+
+    /// An icon after the text, such as an arrow for a link that leaves the app; drawn in
+    /// the text's color.
+    #[inline]
+    pub fn icon_right(mut self, icon: impl Into<ImageSource<'a>>) -> Self {
+        self.icon_right = Some(icon.into());
+        self
+    }
+
+    /// Where a click opens the link. `None` opens nothing: read `clicked()` from the
+    /// response to handle it yourself, such as a route inside the app. `SameTab` by
+    /// default, as HTML's links.
+    #[inline]
     pub fn open(mut self, open: Option<Target>) -> Self {
         self.open = open;
         self
     }
-    /// Name the link for screen readers when its text alone is unclear, e.g. "Read more
-    /// about pricing" for one of many "Read more" links.
-    pub fn aria_label(mut self, label: &'a str) -> Self {
-        self.aria_label = Some(label);
+
+    /// Names the link for screen readers when its text alone is unclear, e.g. "Read
+    /// more about pricing" for one of many "Read more" links. Never drawn.
+    #[inline]
+    pub fn aria_label(mut self, label: impl Into<String>) -> Self {
+        self.aria_label = Some(label.into());
         self
     }
 }
 
-/// Draws a link to `href` and opens it when clicked, by mouse or by Enter on keyboard
-/// focus. `clicked()` on the returned response is true either way.
-pub fn render(ui: &mut Ui, text: &str, href: &str, style: Style, options: Options<'_>) -> Response {
-    let response = match style.button {
-        Some(button) => {
-            let button_options = button::Options {
-                aria_label: options.aria_label,
-                ..Default::default()
-            };
-            button::draw(ui, text, button, button_options, true, egui::Role::Link)
+impl Widget for Link<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let response = match self.button {
+            Some(style) => {
+                let mut button = Button::new(self.text.as_str())
+                    .style(style)
+                    .role(egui::Role::Link);
+                if let Some(icon) = self.icon_left.clone() {
+                    button = button.icon_left(icon);
+                }
+                if let Some(icon) = self.icon_right.clone() {
+                    button = button.icon_right(icon);
+                }
+                if let Some(label) = &self.aria_label {
+                    button = button.aria_label(label.as_str());
+                }
+                ui.add(button)
+            }
+            None => {
+                let style = match &self.style {
+                    Some(style) => style.clone(),
+                    None => LinkStyle::builder().build(ui),
+                };
+                text_link(ui, &self, &style)
+            }
+        };
+        if response.clicked()
+            && let Some(target) = self.open
+        {
+            open(ui, &self.href, target);
         }
-        None => text_link(ui, text, &style, options),
-    };
-    if response.clicked()
-        && let Some(target) = options.open
-    {
-        open(ui, href, target);
+        response
     }
-    response
 }
 
-fn text_link(ui: &mut Ui, text: &str, style: &Style, options: Options<'_>) -> Response {
-    let family =
-        FONT_MANAGER.get_egui_font_family(ui.ctx(), &style.font_family, style.font_weight, false);
-    let font_id = FontId::new(style.size, family);
+fn text_link(ui: &mut Ui, link: &Link<'_>, style: &LinkStyle) -> Response {
+    let text = link.text.as_str();
+    let font_id = style.font.font_id(ui.ctx());
     let layout = |ui: &Ui, color: Color32, underline: bool| {
         let mut job = LayoutJob::default();
         let format = TextFormat {
@@ -232,9 +261,9 @@ fn text_link(ui: &mut Ui, text: &str, style: &Style, options: Options<'_>) -> Re
         ui.fonts_mut(|fonts| fonts.layout_job(job))
     };
     let galley = layout(ui, style.color, style.underline == Underline::Always);
-    let icon_size = style.size;
-    let icon_width = if style.icon_right.is_some() {
-        style.gap + icon_size
+    let icon_size = style.font.size;
+    let icon_width = if link.icon_right.is_some() {
+        style.icon_spacing + icon_size
     } else {
         0.0
     };
@@ -244,7 +273,7 @@ fn text_link(ui: &mut Ui, text: &str, style: &Style, options: Options<'_>) -> Re
         WidgetInfo::labeled(
             egui::Role::Link,
             ui.is_enabled(),
-            options.aria_label.unwrap_or(text),
+            link.aria_label.as_deref().unwrap_or(text),
         )
     });
     if ui.is_rect_visible(rect) {
@@ -260,10 +289,10 @@ fn text_link(ui: &mut Ui, text: &str, style: &Style, options: Options<'_>) -> Re
             style.color
         };
         let text_pos = rect.left_top();
-        if let Some(icon) = &style.icon_right {
+        if let Some(icon) = &link.icon_right {
             let icon_rect = egui::Rect::from_center_size(
                 egui::pos2(
-                    text_pos.x + galley.size().x + style.gap + icon_size / 2.0,
+                    text_pos.x + galley.size().x + style.icon_spacing + icon_size / 2.0,
                     rect.center().y,
                 ),
                 egui::vec2(icon_size, icon_size),
@@ -290,7 +319,7 @@ pub(crate) fn open(ui: &Ui, href: &str, target: Target) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::UiTheme;
+    use crate::theme::{ButtonSize, ButtonVariant, UiTheme};
     use egui::{Event, Key, Modifiers, PointerButton, RawInput};
 
     fn theme() -> Theme {
@@ -340,31 +369,24 @@ mod tests {
     #[test]
     fn a_click_opens_the_url_in_its_target() {
         let theme = theme();
-        let (clicked, opened) = click(|ui| {
-            render(
-                ui,
-                "Docs",
-                "https://example.com",
-                Style::new(&theme),
-                Default::default(),
-            )
-        });
+        let (clicked, opened) = click(|ui| ui.add(Link::new("Docs", "https://example.com")));
         assert!(clicked);
         assert_eq!(opened, [egui::OpenUrl::same_tab("https://example.com")]);
 
-        let options = Options::default().open(Some(Target::NewTab));
-        let style = Style::button(button::Style::new_ghost_md(&theme));
-        let (_, opened) =
-            click(|ui| render(ui, "Docs", "https://example.com", style.clone(), options));
+        let style = ButtonStyle::of(&theme, ButtonVariant::Ghost, None, ButtonSize::Md);
+        let (_, opened) = click(|ui| {
+            ui.add(
+                Link::new("Docs", "https://example.com")
+                    .button(style.clone())
+                    .open(Some(Target::NewTab)),
+            )
+        });
         assert_eq!(opened, [egui::OpenUrl::new_tab("https://example.com")]);
     }
 
     #[test]
     fn without_open_a_click_is_only_reported() {
-        let theme = theme();
-        let options = Options::default().open(None);
-        let (clicked, opened) =
-            click(|ui| render(ui, "Settings", "/settings", Style::new(&theme), options));
+        let (clicked, opened) = click(|ui| ui.add(Link::new("Settings", "/settings").open(None)));
         assert!(clicked);
         assert!(opened.is_empty());
     }
@@ -390,22 +412,9 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let options = Options::default().aria_label("Read the docs");
-                    render(
-                        ui,
-                        "Docs",
-                        "https://example.com",
-                        Style::new(&theme),
-                        options,
-                    );
-                    let style = Style::button(button::Style::new_solid_md(&theme));
-                    render(
-                        ui,
-                        "Blog",
-                        "https://example.com/blog",
-                        style,
-                        Default::default(),
-                    );
+                    ui.add(Link::new("Docs", "https://example.com").aria_label("Read the docs"));
+                    let style = ButtonStyle::of(&theme, ButtonVariant::Solid, None, ButtonSize::Md);
+                    ui.add(Link::new("Blog", "https://example.com/blog").button(style));
                 },
             );
             output.textures_delta.clear();

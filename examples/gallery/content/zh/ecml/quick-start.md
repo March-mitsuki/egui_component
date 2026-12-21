@@ -22,7 +22,7 @@ cargo add eframe egui
 <!-- ui/counter.ecml -->
 <layout item_spacing.y="8.0">
     <text size="heading">Hello, {{ name }}</text>
-    <text_edit id="name" e-model="name" placeholder="Your name" />
+    <text_edit id="name" e-model="name" hint_text="Your name" />
     <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
         <button id="increment" @click="increment">Increment</button>
         <text>{{ count }}</text>
@@ -54,7 +54,7 @@ let view = ecml::View::<State>::builder()
 
 ## 显示
 
-`View` 和状态应保存在应用中，不要每帧重新创建；每个 pass 用一个 `Ui` 和 `Theme` 调用一次 `show`。用 `cargo` `run` 运行应用，然后编辑 `ui/counter.ecml` 并保存：窗口无需重启就会更新，输入的名字和计数也会保留。修改 Rust 代码或注册内容仍需重新编译。
+`View` 和状态应保存在应用中，不要每帧重新创建；每个 pass 用一个 `Ui` 和状态调用一次 `show`。主题和其他组件一样，用 `egui_component::set_theme` 设置一次。用 `cargo` `run` 运行应用，然后编辑 `ui/counter.ecml` 并保存：窗口无需重启就会更新，输入的名字和计数也会保留。修改 Rust 代码或注册内容仍需重新编译。
 
 ```rust
 use egui_component::{ecml, theme::UiTheme};
@@ -62,13 +62,12 @@ use egui_component::{ecml, theme::UiTheme};
 struct App {
     state: State,
     view: ecml::View<State>,
-    theme: UiTheme,
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show(ui, |ui| {
-            self.view.show(ui, &self.theme.light, &mut self.state);
+            self.view.show(ui, &mut self.state);
         });
     }
 }
@@ -77,9 +76,16 @@ fn main() -> eframe::Result {
     let app = App {
         state: State::default(),
         view, // built as above
-        theme: UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap(),
     };
-    eframe::run_native("My app", Default::default(), Box::new(|_| Ok(Box::new(app))))
+    let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
+    eframe::run_native(
+        "My app",
+        Default::default(),
+        Box::new(|cc| {
+            egui_component::set_theme(&cc.egui_ctx, ui_theme);
+            Ok(Box::new(app))
+        }),
+    )
 }
 ```
 

@@ -1,5 +1,5 @@
 use super::*;
-use crate::font::weight::FontWeight;
+use crate::font::FontWeight;
 use crate::theme::{Theme, UiTheme};
 use egui::{Event, PointerButton, Pos2, RawInput};
 use std::collections::HashMap;
@@ -42,6 +42,12 @@ fn view(template: &str) -> View<State> {
         .load(Source::inline("test.ecml", template))
         .unwrap()
 }
+/// A context in light mode, so views draw with the light theme that [`theme`] returns.
+fn light_ctx() -> egui::Context {
+    let ctx = egui::Context::default();
+    ctx.set_theme(egui::Theme::Light);
+    ctx
+}
 fn theme() -> Theme {
     UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
         .unwrap()
@@ -54,7 +60,6 @@ fn frame<S: 'static>(
     events: Vec<Event>,
     multi: bool,
 ) {
-    let theme = theme();
     let output = ctx.run_ui(
         RawInput {
             events,
@@ -65,7 +70,7 @@ fn frame<S: 'static>(
             ..Default::default()
         },
         |ui| {
-            view.show(ui, &theme, state);
+            view.show(ui, state);
             if multi && ui.ctx().current_pass_index() == 0 {
                 ui.ctx().request_discard("ECML multipass test");
             }
@@ -145,7 +150,7 @@ fn strict_schema_and_types_have_source_locations() {
 
 #[test]
 fn clicks_and_model_edits_submit_once_across_passes() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = view(
         "<layout><text_edit id=\"name\" e-model=\"name\" width=\"200.0\"/><switch id=\"toggle\" e-model=\"enabled\"/><button id=\"click\" @click=\"increment\">Add</button><button id=\"save\" @click=\"save\">Save</button></layout>",
     );
@@ -174,7 +179,7 @@ fn clicks_and_model_edits_submit_once_across_passes() {
 
 #[test]
 fn explicit_identity_keeps_focus_cursor_and_instance_isolation() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let initial = "<layout><text_edit id=\"name\" e-model=\"name\" width=\"200.0\"/></layout>";
     let mut a = view(initial);
     let mut state = State::default();
@@ -214,8 +219,8 @@ fn explicit_identity_keeps_focus_cursor_and_instance_isolation() {
     let mut b = view(initial);
     let mut other = State::default();
     ctx.run_ui(Default::default(), |ui| {
-        a.show(ui, &theme(), &mut state);
-        b.show(ui, &theme(), &mut other);
+        a.show(ui, &mut state);
+        b.show(ui, &mut other);
     })
     .drop_without_applying_deltas();
     assert_ne!(
@@ -228,15 +233,14 @@ fn explicit_identity_keeps_focus_cursor_and_instance_isolation() {
 
 #[test]
 fn replacement_is_atomic_at_frame_boundary_and_errors_recover() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view("<button id=\"old\" @click=\"increment\">Old</button>");
     let mut state = State {
         count: 7,
         ..Default::default()
     };
-    let theme = theme();
     ctx.run_ui(Default::default(), |ui| {
-        v.show(ui, &theme, &mut state);
+        v.show(ui, &mut state);
         assert!(v.response("old").is_some());
         if ui.ctx().current_pass_index() == 0 {
             v.replace("<button id=\"new\" @click=\"increment\">New</button>");
@@ -260,7 +264,7 @@ fn replacement_is_atomic_at_frame_boundary_and_errors_recover() {
 
 #[test]
 fn boolean_disable_and_entities_work() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = view(
         "<button id=\"click\" :disabled=\"!enabled\" @click=\"increment\">&lt;{{count}} &amp; test&gt;</button>",
     );
@@ -295,7 +299,7 @@ fn watcher_wakes_idle_ui_handles_atomic_save_and_keeps_latest() {
     let path = dir.join("view.ecml");
     fs::write(&path, "<text>old</text>").unwrap();
     let mut view = builder().load(Source::file(&path)).unwrap();
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut state = State::default();
     let wakes = Arc::new(AtomicUsize::new(0));
     let counter = wakes.clone();
@@ -416,7 +420,7 @@ fn dotted_attributes_are_strict_and_aliases_are_rejected() {
 
 #[test]
 fn layout_spacing_inherits_per_axis_and_does_not_leak() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout item_spacing.x="31.0" item_spacing.y="19.0">
         <layout main_dir="left_to_right" item_spacing.x="7.0">
@@ -433,16 +437,15 @@ fn layout_spacing_inherits_per_axis_and_does_not_leak() {
         r#"<layout main_dir="left_to_right"><button id="a">A</button><button id="b">B</button></layout>"#,
     );
     let mut state = State::default();
-    let theme = theme();
     ctx.run_ui(Default::default(), |ui| {
         ui.spacing_mut().item_spacing = egui::vec2(13.0, 17.0);
-        v.show(ui, &theme, &mut state);
+        v.show(ui, &mut state);
         let rect = |id| v.response(id).unwrap().rect;
         assert!((rect("b").left() - rect("a").right() - 7.0).abs() < 0.1);
         assert!((rect("d").left() - rect("c").right() - 31.0).abs() < 0.1);
         assert!((rect("c").top() - rect("a").bottom() - 19.0).abs() < 0.1);
         assert_eq!(ui.spacing().item_spacing, egui::vec2(13.0, 17.0));
-        defaults.show(ui, &theme, &mut state);
+        defaults.show(ui, &mut state);
         assert!(
             (defaults.response("b").unwrap().rect.top()
                 - defaults.response("a").unwrap().rect.bottom()
@@ -450,7 +453,7 @@ fn layout_spacing_inherits_per_axis_and_does_not_leak() {
                 .abs()
                 < 0.1
         );
-        horizontal.show(ui, &theme, &mut state);
+        horizontal.show(ui, &mut state);
         assert!(
             (horizontal.response("b").unwrap().rect.left()
                 - horizontal.response("a").unwrap().rect.right()
@@ -466,7 +469,7 @@ fn layout_spacing_inherits_per_axis_and_does_not_leak() {
 #[test]
 fn error_window_can_be_disabled_while_last_error_remains() {
     let windows = |show_window: bool| {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut v = builder()
             .error_window(show_window)
             .load(Source::inline("test.ecml", "<text>Ok</text>"))
@@ -559,7 +562,7 @@ fn row_click(ctx: &egui::Context, view: &mut View<Todos>, state: &mut Todos, id:
 
 #[test]
 fn rows_follow_the_iterator_and_row_handlers_get_their_key_once() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = todo_view(ROWS);
     let mut state = Todos {
         todos: vec![todo(1, "a"), todo(2, "b"), todo(3, "c")],
@@ -594,7 +597,7 @@ fn rows_follow_the_iterator_and_row_handlers_get_their_key_once() {
 
 #[test]
 fn loop_writes_commit_after_the_loop_and_rows_read_old_values_until_then() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = todo_view(ROWS);
     let mut state = Todos {
         todos: vec![todo(1, "a"), todo(2, "b")],
@@ -625,7 +628,7 @@ fn loop_writes_commit_after_the_loop_and_rows_read_old_values_until_then() {
 
 #[test]
 fn row_identity_follows_the_key_when_rows_move() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = todo_view(ROWS);
     let mut state = Todos {
         todos: vec![todo(1, "a"), todo(2, "b")],
@@ -662,7 +665,7 @@ fn row_identity_follows_the_key_when_rows_move() {
 
 #[test]
 fn duplicate_keys_render_the_first_row_and_report_until_fixed() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = todos()
         .error_window(false)
         .load(Source::inline("todos.ecml", ROWS))
@@ -689,7 +692,7 @@ fn duplicate_keys_render_the_first_row_and_report_until_fixed() {
 
 #[test]
 fn root_writes_inside_a_loop_are_buffered_too() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = todo_view(
         r#"<layout><layout e-for="t in todos"><text_edit id="d" e-model="draft" width="120.0" /><text>{{ draft }}</text></layout></layout>"#,
     );
@@ -711,7 +714,7 @@ fn root_writes_inside_a_loop_are_buffered_too() {
 
 #[test]
 fn checkbox_edits_a_root_bool_model() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(r#"<checkbox id="c" e-model="enabled">Enabled {{ count }}</checkbox>"#);
     let mut state = State::default();
     frame(&ctx, &mut v, &mut state, vec![], false);
@@ -734,7 +737,7 @@ fn a_computed_model_reads_a_calculation_and_writes_through_its_setter() {
             r#"<checkbox id="all" e-model="all_done" />"#,
         ))
         .unwrap();
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut state = Todos {
         todos: vec![todo(1, "a"), todo(2, "b")],
         ..Default::default()
@@ -938,7 +941,7 @@ fn group_click(
 
 #[test]
 fn nested_loops_write_through_parents_and_handlers_get_the_key_path() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = group_view();
     let mut state = Groups {
         groups: vec![
@@ -973,7 +976,7 @@ fn nested_loops_write_through_parents_and_handlers_get_the_key_path() {
 
 #[test]
 fn nested_identity_and_duplicates_are_per_parent() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = group_view();
     let mut state = Groups {
         groups: vec![
@@ -1036,7 +1039,7 @@ fn three_levels_pass_the_full_key_path() {
             r#"<layout><layout e-for="x in a"><layout e-for="y in x.b"><button e-for="z in y.c" id="pick" @click="z.pick">{{ z.value }}</button></layout></layout></layout>"#,
         ))
         .unwrap();
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut state: Tree = (
         vec![(1, vec![(10, vec![100, 101])]), (2, vec![(20, vec![200])])],
         vec![],
@@ -1051,7 +1054,7 @@ fn three_levels_pass_the_full_key_path() {
 
 #[test]
 fn conditional_chains_draw_the_first_true_branch() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout>
     <switch id="toggle" e-model="enabled" />
@@ -1076,7 +1079,7 @@ fn conditional_chains_draw_the_first_true_branch() {
 
 #[test]
 fn hidden_branches_allocate_no_space() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout><switch id="toggle" e-model="enabled" /><button e-if="enabled" id="b">B</button><text id="after">after</text></layout>"#,
     );
@@ -1091,7 +1094,7 @@ fn hidden_branches_allocate_no_space() {
 
 #[test]
 fn a_false_root_condition_draws_nothing() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(r#"<text e-if="enabled" id="t">shown</text>"#);
     let mut state = State::default();
     frame(&ctx, &mut v, &mut state, vec![], false);
@@ -1103,7 +1106,7 @@ fn a_false_root_condition_draws_nothing() {
 
 #[test]
 fn fragments_draw_children_into_the_parent_layout() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout main_dir="left_to_right">
     <button id="a">A</button>
@@ -1126,7 +1129,7 @@ fn fragments_draw_children_into_the_parent_layout() {
 
 #[test]
 fn conditions_and_fragments_work_inside_loops() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = todo_view(
         r#"<layout main_dir="left_to_right">
     <template e-for="t in todos" id="rows">
@@ -1228,7 +1231,7 @@ fn focused(v: &View<State>, id: &str) -> bool {
 
 #[test]
 fn each_focus_loss_fires_one_text_edit_handler() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout><text_edit id="t" e-model="name" width="200.0" @submit="save" @cancel="increment" @blur="blur" /><button id="other">Other</button></layout>"#,
     );
@@ -1260,7 +1263,7 @@ fn each_focus_loss_fires_one_text_edit_handler() {
 
 #[test]
 fn focus_loss_without_a_specific_handler_fires_blur() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(r#"<text_edit id="t" e-model="name" width="200.0" @blur="blur" />"#);
     let mut state = State::default();
     for k in [egui::Key::Enter, egui::Key::Escape] {
@@ -1277,7 +1280,7 @@ fn focus_loss_without_a_specific_handler_fires_blur() {
 
 #[test]
 fn autofocus_focuses_a_control_when_it_appears() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout><switch id="toggle" e-model="enabled" /><text_edit e-if="enabled" id="t" e-model="name" width="200.0" autofocus="true" /></layout>"#,
     );
@@ -1310,7 +1313,7 @@ fn autofocus_focuses_a_control_when_it_appears() {
 
 #[test]
 fn row_text_edit_events_reach_row_handlers() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = todo_view(
         r#"<layout><layout e-for="todo in todos" id="row"><text_edit id="title" e-model="todo.title" width="120.0" @submit="todo.select" @blur="todo.remove" /></layout></layout>"#,
     );
@@ -1369,7 +1372,7 @@ fn text_edit_event_errors_have_source_locations() {
 fn a_focus_loss_fires_once_with_single_pass_frames() {
     // egui's lost_focus() stays true for two frames; with one pass per frame (as on
     // the web) that must still fire a single handler.
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout><button id="other">Other</button><text_edit id="t" e-model="name" width="200.0" @cancel="increment" @blur="blur" /></layout>"#,
     );
@@ -1422,8 +1425,7 @@ struct Drawn {
 }
 /// Draws one frame and returns the drawn text by content.
 fn drawn(view: &mut View<State>, state: &mut State) -> HashMap<String, Drawn> {
-    let ctx = egui::Context::default();
-    let theme = theme();
+    let ctx = light_ctx();
     let mut output = ctx.run_ui(
         RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
@@ -1432,7 +1434,7 @@ fn drawn(view: &mut View<State>, state: &mut State) -> HashMap<String, Drawn> {
             )),
             ..Default::default()
         },
-        |ui| view.show(ui, &theme, state),
+        |ui| view.show(ui, state),
     );
     output.textures_delta.clear();
     let mut found = HashMap::new();
@@ -1485,7 +1487,7 @@ fn styling_attributes_take_constants_and_conditional_expressions() {
     assert_eq!(off["Go"].color, t.colors.red.l6);
     assert_eq!(
         view.response("sized").unwrap().rect.height(),
-        t.button.xs.size
+        t.button.xs.min_height
     );
 
     state.enabled = true;
@@ -1502,7 +1504,7 @@ fn styling_attributes_take_constants_and_conditional_expressions() {
     assert_eq!(on["Go"].color, t.colors.red.foreground);
     assert_eq!(
         view.response("sized").unwrap().rect.height(),
-        t.button.lg.size
+        t.button.lg.min_height
     );
     assert!(view.last_error().is_none());
 }
@@ -1584,7 +1586,7 @@ fn text_click_events_fire_like_egui_and_make_the_text_unselectable() {
             </layout>"#,
         ))
         .unwrap();
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut state = State::default();
     frame(&ctx, &mut v, &mut state, vec![], false);
     // Text with events senses clicks; plain text keeps egui's default.
@@ -1602,7 +1604,7 @@ fn text_click_events_fire_like_egui_and_make_the_text_unselectable() {
 
 #[test]
 fn text_double_click_reaches_row_handlers() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = todo_view(
         r#"<layout>
             <text e-for="todo in todos" id="label" @double_click="todo.select">{{ todo.title }}</text>
@@ -1648,7 +1650,6 @@ fn painted<S: 'static>(
     state: &mut S,
     pointer: Pos2,
 ) -> Vec<String> {
-    let theme = theme();
     let mut output = ctx.run_ui(
         RawInput {
             events: vec![Event::PointerMoved(pointer)],
@@ -1658,7 +1659,7 @@ fn painted<S: 'static>(
             )),
             ..Default::default()
         },
-        |ui| view.show(ui, &theme, state),
+        |ui| view.show(ui, state),
     );
     output.textures_delta.clear();
     output
@@ -1673,7 +1674,7 @@ fn painted<S: 'static>(
 
 #[test]
 fn contains_pointer_follows_each_row_and_visible_keeps_the_space() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = todo_view(
         r#"<layout>
             <layout e-for="todo in todos" id="row" main_dir="left_to_right">
@@ -1707,7 +1708,7 @@ fn contains_pointer_follows_each_row_and_visible_keeps_the_space() {
 
 #[test]
 fn an_earlier_element_can_follow_a_later_one_a_frame_late() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout main_dir="left_to_right">
             <text :visible="$contains_pointer.target" :color="!$contains_pointer.target ? $theme.colors.gray.l6 : $theme.colors.red.l6">Hint</text>
@@ -1775,7 +1776,7 @@ fn contains_pointer_and_visible_errors_have_source_locations() {
 
 #[test]
 fn an_inner_row_reads_its_own_outer_row() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = groups()
         .load(Source::inline(
             "groups.ecml",
@@ -1808,7 +1809,7 @@ fn an_inner_row_reads_its_own_outer_row() {
 
 #[test]
 fn conditions_join_with_and_binding_tighter_than_or() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout>
             <text e-if="enabled && disabled">Both</text>
@@ -1853,7 +1854,7 @@ fn conditions_join_with_and_binding_tighter_than_or() {
 
 #[test]
 fn contains_focus_lets_the_keyboard_reach_a_hover_only_button() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = todo_view(
         r#"<layout>
             <layout e-for="todo in todos" id="row" main_dir="left_to_right">
@@ -1922,7 +1923,7 @@ fn contains_focus_lets_the_keyboard_reach_a_hover_only_button() {
 #[test]
 fn aria_label_names_controls_with_interpolation() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut view = todo_view(
         r#"<layout>
@@ -1937,8 +1938,7 @@ fn aria_label_names_controls_with_interpolation() {
         todos: vec![todo(1, "a"), todo(2, "b")],
         ..Default::default()
     };
-    let theme = theme();
-    let mut output = ctx.run_ui(RawInput::default(), |ui| view.show(ui, &theme, &mut state));
+    let mut output = ctx.run_ui(RawInput::default(), |ui| view.show(ui, &mut state));
     output.textures_delta.clear();
     let nodes: Vec<_> = output
         .platform_output
@@ -1972,7 +1972,6 @@ fn output<S: 'static>(
     state: &mut S,
     events: Vec<Event>,
 ) -> egui::FullOutput {
-    let theme = theme();
     let mut output = ctx.run_ui(
         RawInput {
             events,
@@ -1982,7 +1981,7 @@ fn output<S: 'static>(
             )),
             ..Default::default()
         },
-        |ui| view.show(ui, &theme, state),
+        |ui| view.show(ui, state),
     );
     output.textures_delta.clear();
     output
@@ -1999,15 +1998,56 @@ fn text_shapes(output: &egui::FullOutput) -> HashMap<String, std::sync::Arc<egui
 }
 
 #[test]
+fn components_take_a_font_family_size_and_weight() {
+    use crate::font::{self, FontFace};
+    let ctx = light_ctx();
+    let hack = egui::FontDefinitions::default().font_data["Hack"]
+        .font
+        .clone();
+    font::add(&ctx, "mono", FontFace::new(hack)).unwrap();
+    let mut v = view(
+        r#"<layout>
+            <button font.family="mono" font.size="20.0">Save</button>
+            <badge :font.family="name" font.weight="bold">New</badge>
+            <link href="https://example.com" font.family="Mono" font.weight="semi_bold">Docs</link>
+            <link href="https://example.com" variant="outline" font.family="mono">Open</link>
+            <segmented_control e-model="name" unselected.font.family="mono">
+                <choice value="">Any</choice>
+                <choice value="b">Other</choice>
+            </segmented_control>
+            <text font.family="mono">Text</text>
+        </layout>"#,
+    );
+    let mut state = State {
+        name: "mono".into(),
+        ..Default::default()
+    };
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(v.last_error().is_none(), "{:?}", v.last_error());
+    let shapes = text_shapes(&out);
+    let font = |text: &str| shapes[text].job.sections[0].format.font_id.clone();
+    let mono = |weight| font::egui_family(&ctx, Some("mono"), weight, false);
+    assert_eq!(font("Save").family, mono(FontWeight::Medium));
+    assert_eq!(font("Save").size, 20.0);
+    assert_eq!(font("New").family, mono(FontWeight::Bold));
+    assert_eq!(font("Docs").family, mono(FontWeight::SemiBold));
+    assert_eq!(font("Open").family, mono(FontWeight::Medium));
+    assert_eq!(font("Other").family, mono(FontWeight::Medium));
+    assert_eq!(font("Text").family, mono(FontWeight::Regular));
+    assert_ne!(mono(FontWeight::Medium), egui::FontFamily::Proportional);
+    assert!(style_fields("button").contains(&("font.family", "text")));
+}
+
+#[test]
 fn text_takes_theme_sizes_weight_truncate_and_selectable() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let long = "word ".repeat(60);
     let mut v = view(&format!(
         r#"<layout>
             <text size="sm">Small</text>
             <text :size="enabled ? 'xl' : 'xs'">Toggled</text>
-            <text font_weight="bold">Bold</text>
-            <text size="heading" font_weight="regular">Light heading</text>
+            <text font.weight="bold">Bold</text>
+            <text size="heading" font.weight="regular">Light heading</text>
             <text truncate="true">{long}</text>
             <text id="plain">Plain</text>
             <text id="fixed" selectable="false">Fixed</text>
@@ -2020,14 +2060,7 @@ fn text_takes_theme_sizes_weight_truncate_and_selectable() {
     let font = |text: &str| shapes[text].job.sections[0].format.font_id.clone();
     assert_eq!(font("Small").size, t.text_size.sm);
     assert_eq!(font("Toggled").size, t.text_size.xs);
-    let family = |weight| {
-        crate::consts::FONT_MANAGER.get_egui_font_family(
-            &ctx,
-            crate::consts::DEFAULT_FONT_FAMILY_ALIAS,
-            weight,
-            false,
-        )
-    };
+    let family = |weight| crate::font::egui_family(&ctx, None, weight, false);
     assert_eq!(font("Bold").family, family(FontWeight::Bold));
     // An explicit weight overrides the heading preset's bold, keeping its size.
     assert_eq!(font("Light heading").family, family(FontWeight::Regular));
@@ -2051,7 +2084,7 @@ fn text_takes_theme_sizes_weight_truncate_and_selectable() {
 #[test]
 fn loading_buttons_and_indeterminate_checkboxes_follow_their_conditions() {
     use egui::accesskit::{Role, Toggled};
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = view(
         r#"<layout>
@@ -2083,7 +2116,7 @@ fn loading_buttons_and_indeterminate_checkboxes_follow_their_conditions() {
 
     state.enabled = true;
     // The switch animates between colors; a new context starts it at its value.
-    let fresh = egui::Context::default();
+    let fresh = light_ctx();
     let out = output(&fresh, &mut v, &mut state, vec![]);
     assert!(
         filled(&out, t.colors.green.l6),
@@ -2100,13 +2133,13 @@ fn loading_buttons_and_indeterminate_checkboxes_follow_their_conditions() {
 #[test]
 fn read_only_and_password_text_edits() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = view(
         r#"<layout>
             <text_edit id="name" e-model="name" :read_only="!enabled" autofocus="true"
                        color="$theme.colors.red" @blur="blur" @submit="save" />
-            <text_edit id="secret" e-model="name" input_type="password"
+            <text_edit id="secret" e-model="name" password
                        password_toggle_aria_label="Show {{ name }}" />
         </layout>"#,
     );
@@ -2166,10 +2199,10 @@ fn new_attribute_errors_have_source_locations() {
             "<text selectable=\"true\" @click=\"increment\" />",
             "never selectable",
         ),
-        ("<text font_weight=\"heavy\" />", "must be one of"),
+        ("<text font.weight=\"heavy\" />", "must be one of"),
         ("<text size=\"huge\" />", "must be one of"),
         (
-            "<text_edit e-model=\"name\" input_type=\"email\" />",
+            "<text_edit e-model=\"name\" password=\"maybe\" />",
             "must be one of",
         ),
         (
@@ -2197,7 +2230,7 @@ fn new_attribute_errors_have_source_locations() {
 
 #[test]
 fn true_and_false_are_literals_in_every_condition() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout>
             <text e-if="false">Never</text>
@@ -2281,7 +2314,7 @@ fn liked_view(template: &str) -> Result<View<Liked>, Error> {
 #[test]
 fn button_icons_come_from_icon_bindings_and_follow_conditions() {
     use crate::icon::ICONS;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = liked_view(
         r#"<layout>
             <button id="plain">Like</button>
@@ -2326,7 +2359,7 @@ fn spinner_x(out: &egui::FullOutput) -> Option<f32> {
 #[test]
 fn a_badge_with_at_click_is_a_button_and_runs_its_handler() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = liked_view(
         r#"<layout>
@@ -2359,7 +2392,7 @@ fn a_badge_with_at_click_is_a_button_and_runs_its_handler() {
 #[test]
 fn badges_take_variants_colors_icons_loading_and_style_fields() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let t = theme();
     let mut v = liked_view(
@@ -2367,7 +2400,7 @@ fn badges_take_variants_colors_icons_loading_and_style_fields() {
             <badge id="version" variant="outline">v0.4.0</badge>
             <badge id="red" variant="surface" color="$theme.colors.red" :icon_left="on">Deleting</badge>
             <badge id="busy" variant="surface" :loading="liked" spinner_side="end" :icon_right="on">Generating</badge>
-            <badge id="tall" height="24.0" palette.fill="$theme.colors.blue.l6">Tall</badge>
+            <badge id="tall" min_height="24.0" palette.fill="$theme.colors.blue.l6">Tall</badge>
         </layout>"#,
     )
     .unwrap();
@@ -2412,7 +2445,7 @@ fn badges_take_variants_colors_icons_loading_and_style_fields() {
 
 #[test]
 fn button_spinner_side_moves_the_spinner_to_the_end() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = liked_view(
         r#"<button id="save" :loading="liked" spinner_side="end" :icon_right="on">Save</button>"#,
     )
@@ -2468,7 +2501,7 @@ fn icon_errors_have_source_locations() {
 
 #[test]
 fn layouts_take_every_egui_direction_and_max_width() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout cross_align="center">
             <layout main_dir="right_to_left">
@@ -2505,7 +2538,7 @@ fn a_row_aligns_every_child_on_its_tallest_child() {
         ),
         ("max", |r: egui::Rect| r.bottom()),
     ] {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut v = view(&format!(
             r#"<layout main_dir="left_to_right" cross_align="{align}">
                 <checkbox id="small" e-model="enabled" />
@@ -2532,7 +2565,7 @@ fn a_row_aligns_every_child_on_its_tallest_child() {
 
 #[test]
 fn bottom_up_layouts_stack_from_the_bottom() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout main_dir="bottom_up">
             <button id="low">Low</button>
@@ -2547,7 +2580,7 @@ fn bottom_up_layouts_stack_from_the_bottom() {
 
 #[test]
 fn cards_frame_their_children_and_separators_draw_lines() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout>
             <card id="block" size="sm">
@@ -2583,7 +2616,7 @@ fn cards_frame_their_children_and_separators_draw_lines() {
 
 #[test]
 fn frames_take_egui_frame_fields_and_keep_the_parent_layout() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout><frame id="box" outer_margin="4" inner_margin="6" inner_margin.left="10"
                 fill="$theme.colors.gray.l1" stroke.width="2.0" stroke.color="$theme.colors.red.l6"
@@ -2652,7 +2685,7 @@ fn frames_take_egui_frame_fields_and_keep_the_parent_layout() {
 
 #[test]
 fn layouts_and_cards_report_their_response() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout id="outer" max_width="300.0">
             <card id="card" size="sm"><button id="inside">Inside</button></card>
@@ -2806,7 +2839,7 @@ fn numeric_literals_and_bindings_take_the_egui_field_type_exactly() {
 
 #[test]
 fn numeric_bindings_set_frame_and_layout_fields_each_pass() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = metrics_view(
         r#"<layout :item_spacing.y="compact ? 0.0 : gap">
             <frame id="box" :inner_margin.top="pad" :inner_margin.left="compact ? 0 : pad">
@@ -2850,7 +2883,7 @@ fn numeric_bindings_set_frame_and_layout_fields_each_pass() {
 
 #[test]
 fn f32_bindings_outside_the_egui_range_are_clamped_and_reported() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = metrics_view(
         "<layout>\n    <text_edit id=\"t\" e-model=\"name\" :width=\"width\" />\n</layout>",
     );
@@ -2878,13 +2911,13 @@ fn f32_bindings_outside_the_egui_range_are_clamped_and_reported() {
 #[test]
 fn text_attributes_take_quoted_text_bindings_and_conditions() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = metrics_view(
         r#"<layout>
             <button :aria_label="compact ? 'Short {{ name }}' : 'It\'s {{ name }}'">x</button>
             <switch e-model="compact" :aria_label="hint" />
-            <text_edit e-model="draft" :placeholder="compact ? '$5 off' : '{{ name }}?'" />
+            <text_edit e-model="draft" :hint_text="compact ? '$5 off' : '{{ name }}?'" />
         </layout>"#,
     );
     let mut state = Metrics {
@@ -2892,9 +2925,8 @@ fn text_attributes_take_quoted_text_bindings_and_conditions() {
         hint: "Compact".into(),
         ..Default::default()
     };
-    let theme = theme();
     let mut labels = |state: &mut Metrics| {
-        let mut output = ctx.run_ui(RawInput::default(), |ui| v.show(ui, &theme, state));
+        let mut output = ctx.run_ui(RawInput::default(), |ui| v.show(ui, state));
         output.textures_delta.clear();
         let nodes = output.platform_output.accesskit_update.unwrap().nodes;
         let label = |role: Role| {
@@ -2925,11 +2957,11 @@ fn text_attributes_take_quoted_text_bindings_and_conditions() {
     assert!(texts.iter().any(|t| t == "$5 off"), "{texts:?}");
     for (source, message) in [
         (
-            r#"<text_edit e-model="name" :placeholder="$theme.colors.red" />"#,
+            r#"<text_edit e-model="name" :hint_text="$theme.colors.red" />"#,
             "is not text",
         ),
         (
-            r#"<text_edit e-model="name" :placeholder="'{{ nope }}'" />"#,
+            r#"<text_edit e-model="name" :hint_text="'{{ nope }}'" />"#,
             "unknown binding 'nope'",
         ),
         (r#"<button :aria_label="4">x</button>"#, "is not text"),
@@ -2949,7 +2981,7 @@ fn text_attributes_take_quoted_text_bindings_and_conditions() {
 
 #[test]
 fn layouts_take_egui_ui_sizing() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout>
             <layout id="sized" width="200.0" height="120.0"><text>A</text></layout>
@@ -2985,7 +3017,7 @@ fn layouts_take_egui_ui_sizing() {
 
 #[test]
 fn layouts_take_every_egui_layout_field() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout>
             <layout id="wrap" main_dir="left_to_right" main_wrap="true" max_width="120.0">
@@ -3048,7 +3080,7 @@ fn layouts_take_every_egui_layout_field() {
 
 #[test]
 fn layouts_disable_and_fade_their_subtree() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout>
             <layout :disabled="disabled"><button id="off" @click="increment">Off</button></layout>
@@ -3084,7 +3116,7 @@ fn layouts_disable_and_fade_their_subtree() {
 
 #[test]
 fn layout_sizing_bindings_are_f32_and_clamped() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = metrics_view(
         r#"<layout id="box" :min_height="width" :opacity="gap"><text>A</text></layout>"#,
     );
@@ -3119,7 +3151,7 @@ fn layout_sizing_bindings_are_f32_and_clamped() {
 fn a_bound_height_spacer_centers_a_measured_group_from_rust() {
     // The host pattern from ecml_hello_world: Rust reads the group's height from the
     // previous show and binds the space above it; an empty layout with a height takes it.
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = metrics_view(
         r#"<layout cross_align="center">
             <layout :height="width" />
@@ -3131,7 +3163,6 @@ fn a_bound_height_spacer_centers_a_measured_group_from_rust() {
         </layout>"#,
     );
     let mut state = Metrics::default();
-    let theme = theme();
     let mut passes = 0;
     for _ in 0..2 {
         let mut output = ctx.run_ui(
@@ -3150,7 +3181,7 @@ fn a_bound_height_spacer_centers_a_measured_group_from_rust() {
                     state.width = top;
                     ui.ctx().request_discard("center");
                 }
-                v.show(ui, &theme, &mut state);
+                v.show(ui, &mut state);
             },
         );
         output.textures_delta.clear();
@@ -3194,8 +3225,7 @@ fn hello_world_centers_its_card_and_fits_its_window() {
             include_str!("../../examples/ecml_hello_world/counter.ecml"),
         ))
         .unwrap();
-    let ctx = egui::Context::default();
-    let theme = theme();
+    let ctx = light_ctx();
     let mut state = Hello {
         enabled: true,
         ..Default::default()
@@ -3222,7 +3252,7 @@ fn hello_world_centers_its_card_and_fits_its_window() {
                         state.top_space = top_space;
                         ui.ctx().request_discard("center the ECML card");
                     }
-                    v.show(ui, &theme, &mut state);
+                    v.show(ui, &mut state);
                 });
             },
         );
@@ -3285,7 +3315,7 @@ fn access_nodes(output: &egui::FullOutput) -> Vec<egui::accesskit::Node> {
 fn icon_buttons_take_icon_bindings_name_themselves_and_click() {
     use crate::icon::ICONS;
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = board_view(
         r#"<icon_button id="theme" size="sm" variant="outline" :icon="dark ? on : off"
@@ -3297,7 +3327,7 @@ fn icon_buttons_take_icon_bindings_name_themselves_and_click() {
     let size = v.response("theme").unwrap().rect.size();
     assert_eq!(
         size,
-        egui::vec2(theme().button.sm.size, theme().button.sm.size)
+        egui::vec2(theme().button.sm.min_height, theme().button.sm.min_height)
     );
     let named = access_nodes(&out)
         .iter()
@@ -3318,12 +3348,12 @@ fn icon_buttons_take_icon_bindings_name_themselves_and_click() {
 #[test]
 fn avatars_draw_the_first_letter_name_themselves_and_click_when_handled() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = board_view(
         r#"<layout main_dir="left_to_right">
             <avatar id="ann" name="ann {{ total }}" size="lg" />
-            <avatar id="bob" :name="dark ? 'Bob' : 'Bea'" :url="none" bg_color="$theme.colors.primary.l3" @click="toggle" />
+            <avatar id="bob" :name="dark ? 'Bob' : 'Bea'" :image="none" fill="$theme.colors.primary.l3" @click="toggle" />
         </layout>"#,
     )
     .unwrap();
@@ -3367,7 +3397,7 @@ fn avatars_draw_the_first_letter_name_themselves_and_click_when_handled() {
 #[test]
 fn links_open_their_href_and_run_click_handlers() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = board_view(
         r#"<layout main_dir="left_to_right">
@@ -3390,7 +3420,7 @@ fn links_open_their_href_and_run_click_handlers() {
         .collect();
     links.sort();
     assert_eq!(links, ["Docs", "Example site", "Settings"]);
-    let sm = theme().button.sm.size;
+    let sm = theme().button.sm.min_height;
     assert_eq!(
         v.response("route").unwrap().rect.height(),
         sm,
@@ -3432,7 +3462,7 @@ fn links_open_their_href_and_run_click_handlers() {
 
 #[test]
 fn tooltips_show_their_text_while_the_target_has_keyboard_focus() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = board_view(
         r#"<layout main_dir="left_to_right">
             <tooltip text="Delete {{ total }}">
@@ -3468,7 +3498,7 @@ fn tooltips_show_their_text_while_the_target_has_keyboard_focus() {
 #[test]
 fn progress_fills_the_row_and_reads_its_name_and_value() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = board_view(
         r#"<layout>
@@ -3504,7 +3534,7 @@ fn progress_fills_the_row_and_reads_its_name_and_value() {
 #[test]
 fn segmented_control_writes_the_chosen_value_to_a_string_model() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = board_view(
         r#"<segmented_control id="filter" e-model="filter">
@@ -3548,12 +3578,12 @@ fn segmented_control_writes_the_chosen_value_to_a_string_model() {
 #[test]
 fn segmented_control_choices_mix_icons_and_text() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     egui_extras::install_image_loaders(&ctx);
     let mut v = board_view(
         r#"<segmented_control id="view" e-model="filter" color="$theme.colors.red"
-                animation="none" selected.font_weight="bold">
+                animation="none" selected.font.weight="bold">
             <choice value="all" :icon="on">All</choice>
             <choice value="active" :icon="off" aria_label="Active only" />
             <choice value="completed">Done</choice>
@@ -3616,7 +3646,7 @@ fn choice_icon_and_segmented_control_attribute_errors() {
             "must be one of",
         ),
         (
-            r#"<button font_weight="heavy">Save</button>"#,
+            r#"<button font.weight="heavy">Save</button>"#,
             "must be one of",
         ),
     ] {
@@ -3629,8 +3659,8 @@ fn choice_icon_and_segmented_control_attribute_errors() {
     // The animation presets, and a font weight on buttons and badges, load.
     for source in [
         r#"<segmented_control e-model="filter" :animation="dark ? 'bouncy' : 'smooth'"><choice value="a">A</choice></segmented_control>"#,
-        r#"<segmented_control e-model="filter" animation="snappy" unselected.font_weight="regular"><choice value="a">A</choice></segmented_control>"#,
-        r#"<layout><button font_weight="semi_bold">Save</button><badge font_weight="bold">New</badge></layout>"#,
+        r#"<segmented_control e-model="filter" animation="snappy" unselected.font.weight="regular"><choice value="a">A</choice></segmented_control>"#,
+        r#"<layout><button font.weight="semi_bold">Save</button><badge font.weight="bold">New</badge></layout>"#,
     ] {
         board_view(source).unwrap_or_else(|e| panic!("{source}: {e}"));
     }
@@ -3639,7 +3669,7 @@ fn choice_icon_and_segmented_control_attribute_errors() {
 #[test]
 fn icons_take_style_fields_and_an_optional_name() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = board_view(
         r#"<layout>
@@ -3694,7 +3724,7 @@ fn new_component_errors_have_source_locations() {
         ),
         ("<avatar />", "needs name"),
         ("<avatar name=\"a\" size=\"xl\" />", "must be one of"),
-        ("<avatar name=\"a\" bg_color=\"red\" />", "is not a color"),
+        ("<avatar name=\"a\" fill=\"red\" />", "is not a color"),
         ("<icon />", "needs :icon"),
         ("<icon :icon=\"on\" color=\"red\" />", "is not a color"),
         ("<progress value=\"1.5\" />", "must be from 0.0 to 1.0"),
@@ -3806,7 +3836,7 @@ define Props {
 
 #[test]
 fn components_take_props_and_fill_slots_from_the_caller() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = files(
         builder(),
         &[
@@ -4106,7 +4136,7 @@ fn file_prologues_are_strict() {
 
 #[test]
 fn row_and_list_props_alias_the_callers_rows() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = files(
         todos(),
         &[
@@ -4186,7 +4216,7 @@ fn the_watcher_reloads_when_an_imported_file_changes() {
     .unwrap();
     fs::write(dir.join("parts/part.ecml"), "<text id=\"old\">old</text>").unwrap();
     let mut view = builder().load(Source::file(&root)).unwrap();
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut state = State::default();
     frame(&ctx, &mut view, &mut state, vec![], false);
     assert!(view.response("part").is_some());
@@ -4248,7 +4278,7 @@ fn maybe_view(template: &str) -> Result<View<Maybe>, Error> {
 fn none_and_option_bindings_leave_optional_attributes_unset() {
     use crate::icon::ICONS;
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = View::<Maybe>::builder()
         .bind("busy", |s| s.busy)
@@ -4444,7 +4474,7 @@ fn seen(state: &Gadgets) -> Vec<String> {
 
 #[test]
 fn rust_widgets_read_props_and_fire_events_from_their_response() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = gadget_view(
         r#"<layout>
             <tooltip text="Meter">
@@ -4496,7 +4526,7 @@ fn rust_widgets_read_props_and_fire_events_from_their_response() {
     }
     assert_eq!((state.clicks, state.menus), (2, 1));
     // The tooltip shows while the widget has keyboard focus.
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     output(&ctx, &mut v, &mut state, vec![key(egui::Key::Tab)]);
     let out = output(&ctx, &mut v, &mut state, vec![]);
     assert!(v.response("a").unwrap().has_focus());
@@ -4506,7 +4536,7 @@ fn rust_widgets_read_props_and_fire_events_from_their_response() {
 
 #[test]
 fn rust_widget_updates_run_once_after_the_traversal() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = gadget_view(r#"<x-bump />"#).unwrap();
     let mut state = Gadgets::default();
     frame(&ctx, &mut v, &mut state, vec![], true);
@@ -4517,7 +4547,7 @@ fn rust_widget_updates_run_once_after_the_traversal() {
 
 #[test]
 fn rust_widget_slots_draw_caller_content_in_the_callers_scope() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = gadget_view(
         r#"<x-panel id="outer">
             <template #header><text>Header</text></template>
@@ -4540,7 +4570,7 @@ fn rust_widget_slots_draw_caller_content_in_the_callers_scope() {
 
 #[test]
 fn row_widgets_receive_their_row_and_key() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v =
         gadget_view(r#"<layout><layout e-for="item in items"><x-item.badge /></layout></layout>"#)
             .unwrap();
@@ -4625,7 +4655,7 @@ fn rust_widget_tags_are_checked_against_their_declaration() {
 #[test]
 #[should_panic(expected = "declares prop 'max' as f32, but it is used as i32")]
 fn reading_a_prop_with_another_type_panics() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = View::<Gadgets>::builder()
         .widget("w", |w| {
             w.prop::<f32>("max").show(|ui, cx| {
@@ -4641,7 +4671,7 @@ fn reading_a_prop_with_another_type_panics() {
 #[test]
 #[should_panic(expected = "draws slot 'default' twice")]
 fn drawing_a_slot_twice_panics() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = View::<Gadgets>::builder()
         .widget("w", |w| {
             w.slots(["default"]).show(|ui, cx| {
@@ -4656,7 +4686,7 @@ fn drawing_a_slot_twice_panics() {
 
 #[test]
 fn bool_attributes_may_be_written_without_a_value() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout>
             <button id="off" disabled @click="increment">Off</button>
@@ -4711,7 +4741,7 @@ fn only_bool_attributes_take_the_shorthand() {
         assert!(error.message.contains(expected), "{template}: {error}");
     };
     let needs = "needs a value; only bool attributes";
-    fails(r#"<text_edit e-model="name" placeholder />"#, needs);
+    fails(r#"<text_edit e-model="name" hint_text />"#, needs);
     fails(r#"<layout width />"#, needs);
     fails(r#"<button variant>x</button>"#, needs);
     fails(
@@ -4748,13 +4778,13 @@ fn scroll_areas_clip_their_content_and_keep_the_position_with_the_element() {
         format!(
             r#"<layout>{above}
                 <scroll_area id="list" max_height="100.0">{items}</scroll_area>
-                <scroll_area id="framed" with_frame :max_height="none" inner_frame.inner_margin.left="12">
+                <scroll_area id="framed" framed :max_height="none" inner_frame.inner_margin.left="12">
                     <text>Framed</text>
                 </scroll_area>
             </layout>"#
         )
     };
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = builder()
         .load(Source::inline("scroll.ecml", template("")))
         .unwrap();
@@ -4847,8 +4877,8 @@ fn scroll_area_attributes_are_checked() {
         "'scroll_axes' must be one of vertical, horizontal, both",
     );
     fails(
-        r#"<scroll_area :with_frame="enabled" />"#,
-        "unknown attribute ':with_frame'",
+        r#"<scroll_area :framed="enabled" />"#,
+        "unknown attribute ':framed'",
     );
     fails(r#"<scroll_area max_height="10" />"#, "is an integer");
     fails(
@@ -4911,7 +4941,7 @@ fn text_at(out: &egui::FullOutput) -> HashMap<String, Pos2> {
 
 #[test]
 fn choices_repeat_and_branch_like_any_element() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = picks(
         r#"<segmented_control e-model="choice">
             <choice value="">All</choice>
@@ -4946,7 +4976,7 @@ fn choices_repeat_and_branch_like_any_element() {
 
 #[test]
 fn select_writes_the_chosen_value_and_shows_its_label() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = picks(
         r#"<layout>
             <select id="pick" e-model="choice" width="200.0">
@@ -4955,7 +4985,7 @@ fn select_writes_the_chosen_value_and_shows_its_label() {
                     <choice e-if="item.active" :value="item.id">{{ item.name }}</choice>
                 </template>
             </select>
-            <select id="maybe" e-model="maybe" placeholder="Pick one" is_invalid>
+            <select id="maybe" e-model="maybe" hint_text="Pick one" invalid>
                 <choice e-for="item in items" :value="item.name">{{ item.name }}</choice>
             </select>
         </layout>"#,
@@ -4999,11 +5029,11 @@ fn select_writes_the_chosen_value_and_shows_its_label() {
 #[test]
 fn navigation_marks_the_model_item_current_and_writes_the_clicked_one() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = picks(
         r#"<layout main_dir="left_to_right">
-            <navigation id="nav" e-model="choice" aria_label="Pages" text.font_weight="bold" height="40.0">
+            <navigation id="nav" e-model="choice" aria_label="Pages" text.font.weight="bold" min_height="40.0">
                 <nav_item value="none">Home</nav_item>
                 <template e-for="item in items">
                     <nav_item e-if="item.active" :value="item.id">{{ item.name }}</nav_item>
@@ -5137,7 +5167,7 @@ fn inputs(template: &str) -> Result<View<Inputs>, Error> {
 
 #[test]
 fn slider_writes_its_model_once_and_reports_an_empty_bound_range() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = inputs(
         r#"<layout>
             <slider id="fixed" e-model="volume" min="0.0" max="10.0" step="1.0" width="120.0" />
@@ -5188,16 +5218,16 @@ fn slider_writes_its_model_once_and_reports_an_empty_bound_range() {
 
 #[test]
 fn multiline_text_edit_inserts_newlines_grows_to_max_rows_and_cancels_on_escape() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = inputs(
         r#"<layout>
-            <text_edit id="note" e-model="note" multiline rows="2" @cancel="cancel" @blur="blur" />
+            <text_edit id="note" e-model="note" multiline desired_rows="2" @cancel="cancel" @blur="blur" />
             <text id="after_note">a</text>
-            <text_edit e-model="other" multiline rows="2" max_rows="3" />
+            <text_edit e-model="other" multiline desired_rows="2" max_rows="3" />
             <text id="after_three">b</text>
-            <text_edit e-model="other" multiline rows="2" :max_rows="none_rows" />
+            <text_edit e-model="other" multiline desired_rows="2" :max_rows="none_rows" />
             <text id="after_none">c</text>
-            <text_edit e-model="other" multiline :rows="rows" />
+            <text_edit e-model="other" multiline :desired_rows="rows" />
             <text id="after_bound">d</text>
         </layout>"#,
     )
@@ -5253,12 +5283,12 @@ fn multiline_text_edit_inserts_newlines_grows_to_max_rows_and_cancels_on_escape(
 #[test]
 fn aria_label_names_select_slider_and_text_edits() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = inputs(
         r#"<layout>
             <slider e-model="volume" min="0.0" max="1.0" aria_label="Volume" />
-            <text_edit e-model="note" placeholder="Type to search" aria_label="Search" />
+            <text_edit e-model="note" hint_text="Type to search" aria_label="Search" />
             <text_edit e-model="other" multiline :aria_label="'Notes'" />
         </layout>"#,
     )
@@ -5267,12 +5297,11 @@ fn aria_label_names_select_slider_and_text_edits() {
         r#"<select e-model="choice" aria_label="Project"><choice value="1">One</choice></select>"#,
     )
     .unwrap();
-    let theme = theme();
     let mut state = Inputs::default();
     let mut pick_state = picks_state();
     let mut output = ctx.run_ui(RawInput::default(), |ui| {
-        v.show(ui, &theme, &mut state);
-        picks.show(ui, &theme, &mut pick_state);
+        v.show(ui, &mut state);
+        picks.show(ui, &mut pick_state);
     });
     output.textures_delta.clear();
     let nodes = output
@@ -5324,23 +5353,23 @@ fn slider_and_multiline_attributes_are_checked() {
         "this one is required",
     );
     fails(
-        r#"<text_edit e-model="note" rows="3" />"#,
-        "'rows' needs a multiline <text_edit>; add 'multiline'",
+        r#"<text_edit e-model="note" desired_rows="3" />"#,
+        "'desired_rows' needs a multiline <text_edit>; add 'multiline'",
     );
     fails(
         r#"<text_edit e-model="note" :max_rows="rows" />"#,
         "':max_rows' needs a multiline",
     );
     fails(
-        r#"<text_edit e-model="note" multiline rows="0" />"#,
-        "'rows' must be at least 1",
+        r#"<text_edit e-model="note" multiline desired_rows="0" />"#,
+        "'desired_rows' must be at least 1",
     );
     fails(
-        r#"<text_edit e-model="note" multiline rows="4" max_rows="3" />"#,
-        "'max_rows' is 3, but must be at least 'rows' (4)",
+        r#"<text_edit e-model="note" multiline desired_rows="4" max_rows="3" />"#,
+        "'max_rows' is 3, but must be at least 'desired_rows' (4)",
     );
     fails(
-        r#"<text_edit e-model="note" multiline input_type="password" />"#,
+        r#"<text_edit e-model="note" multiline password />"#,
         "passwords are single-line",
     );
     fails(
@@ -5393,7 +5422,7 @@ fn click_label(ctx: &egui::Context, v: &mut View<Form>, state: &mut Form, field:
 
 #[test]
 fn field_label_focuses_its_control_and_toggles_a_switch_once() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = form(
         r#"<layout>
             <field id="name_field" label="Name"><text_edit id="name" e-model="name" /></field>
@@ -5421,7 +5450,7 @@ fn field_label_focuses_its_control_and_toggles_a_switch_once() {
 #[test]
 fn field_label_names_its_control_and_a_segmented_control_group() {
     use egui::accesskit::Role;
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let mut v = form(
         r#"<layout>
@@ -5467,12 +5496,12 @@ fn field_label_names_its_control_and_a_segmented_control_group() {
 
 #[test]
 fn field_direction_label_width_and_label_style() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = form(
         r#"<layout>
             <field id="wide" label="Wide"><text_edit id="wide_input" e-model="name" /></field>
             <field id="narrow" label="N" label_width="40.0"><text_edit id="narrow_input" e-model="name" /></field>
-            <field id="above" label="Above" direction="vertical" label_style.size="sm" label_style.font_weight="bold">
+            <field id="above" label="Above" direction="vertical" label_style.size="sm" label_style.font.weight="bold">
                 <text_edit id="above_input" e-model="name" />
             </field>
             <checkbox e-model="notify" label_style.size="lg">Remember</checkbox>
@@ -5497,12 +5526,7 @@ fn field_direction_label_width_and_label_style() {
     assert_eq!(font("Above").size, t.text_size.sm);
     assert_eq!(
         font("Above").family,
-        crate::consts::FONT_MANAGER.get_egui_font_family(
-            &ctx,
-            crate::consts::DEFAULT_FONT_FAMILY_ALIAS,
-            FontWeight::Bold,
-            false,
-        )
+        crate::font::egui_family(&ctx, None, FontWeight::Bold, false,)
     );
     assert_eq!(font("Remember").size, t.text_size.lg);
     assert!(v.last_error().is_none());
@@ -5612,7 +5636,7 @@ fn press(ctx: &egui::Context, v: &mut View<Modal>, state: &mut Modal, key: egui:
 
 #[test]
 fn dialog_close_requests_write_false_once_and_take_no_space() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let template = r#"<layout>
         <text id="before">Before</text>
         <dialog id="dialog" e-model="open" title="Delete?">
@@ -5670,7 +5694,7 @@ fn dialog_close_requests_write_false_once_and_take_no_space() {
 
 #[test]
 fn a_setter_can_veto_closing() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = modal(
         r#"<dialog e-model="open" title="Edit" close_on_backdrop="false">
             <button id="cancel" @click="$close">Cancel</button>
@@ -5697,7 +5721,7 @@ fn a_setter_can_veto_closing() {
 
 #[test]
 fn drawer_slots_header_names_and_close_through_a_component_prop() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     ctx.enable_accesskit();
     let actions = r#"define Props {
     on_cancel: fn(),
@@ -5752,7 +5776,7 @@ fn drawer_slots_header_names_and_close_through_a_component_prop() {
 
 #[test]
 fn dialog_size_and_frame_attributes_apply_over_the_style() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = modal(
         r#"<dialog id="dialog" e-model="open" title="Sized" width="300.0"
                    frame.inner_margin="10" frame.stroke.width="0.0">
@@ -5842,30 +5866,30 @@ fn rect_shapes(output: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
 
 #[test]
 fn style_fields_apply_over_the_preset_in_schema_order() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = view(
         r#"<layout>
-            <button id="button" height="40.0"
-                    :palette.normal_bg="enabled ? $theme.colors.red.l6 : $theme.colors.green.l6">Save</button>
+            <button id="button" metrics.min_height="40.0"
+                    :palette.fill="enabled ? $theme.colors.red.l6 : $theme.colors.green.l6">Save</button>
             <switch id="switch" e-model="enabled" width="60.0" height="30.0" />
-            <checkbox id="checkbox" e-model="enabled" box_size="30.0" />
-            <text_edit id="edit" e-model="name" height="50.0" palette.normal_bg="$theme.colors.blue.l2" />
-            <select id="select" e-model="name" height="44.0" palette.focus_stroke.width="3.0">
+            <checkbox id="checkbox" e-model="enabled" icon_width="30.0" />
+            <text_edit id="edit" e-model="name" min_height="50.0" palette.fill="$theme.colors.blue.l2" />
+            <select id="select" e-model="name" min_height="44.0" palette.focus_stroke.width="3.0">
                 <choice value="a">A</choice>
             </select>
             <frame id="frame" corner_radius.nw="2" corner_radius="8" fill="$theme.colors.yellow.l3">
                 <text>Framed</text>
             </frame>
             <card frame.fill="$theme.colors.orange.l2"><text>Card</text></card>
-            <progress value="0.5" track_color="$theme.colors.gray.l1" fill_color="$theme.colors.blue.l6" />
-            <segmented_control e-model="name" selected.palette.normal_bg="$theme.colors.red.l3">
+            <progress value="0.5" track_fill="$theme.colors.gray.l1" fill="$theme.colors.blue.l6" />
+            <segmented_control e-model="name" selected.palette.fill="$theme.colors.red.l3">
                 <choice value="">Any</choice>
                 <choice value="b">B</choice>
             </segmented_control>
             <scroll_area inner_frame.inner_margin="6" outer_frame.fill="$theme.colors.green.l1">
                 <text>Scrolled</text>
             </scroll_area>
-            <text font_family="NotRegistered">Fallback</text>
+            <text font.family="NotRegistered">Fallback</text>
         </layout>"#,
     );
     let t = theme();
@@ -5922,11 +5946,11 @@ fn style_fields_apply_over_the_preset_in_schema_order() {
 #[test]
 fn style_field_attributes_are_checked() {
     for (template, expected) in [
-        (r#"<button height="40">A</button>"#, "is an integer"),
         (
-            r#"<button palette.normal_bg="red">A</button>"#,
-            "is not a color",
+            r#"<button metrics.min_height="40">A</button>"#,
+            "is an integer",
         ),
+        (r#"<button palette.fill="red">A</button>"#, "is not a color"),
         (
             r#"<button content_align="left">A</button>"#,
             "'content_align' must be one of min, center, max",
@@ -5940,8 +5964,8 @@ fn style_field_attributes_are_checked() {
             "unknown attribute 'focus_ring.width'",
         ),
         (
-            r#"<button height="1.0" :height="count">A</button>"#,
-            "cannot combine height and :height",
+            r#"<button metrics.min_height="1.0" :metrics.min_height="count">A</button>"#,
+            "cannot combine metrics.min_height and :metrics.min_height",
         ),
         (r#"<card frame.corner_radius="2.0" />"#, "is a float"),
         (
@@ -5965,9 +5989,9 @@ fn style_field_attributes_are_checked() {
 fn style_attributes_list_each_tags_fields() {
     let button = style_attributes("button");
     for name in [
-        "height",
-        "corner_radius",
-        "corner_radius.nw",
+        "metrics.min_height",
+        "metrics.corner_radius",
+        "metrics.corner_radius.nw",
         "palette.stroke.width",
     ] {
         assert!(button.contains(&name), "{name}");
@@ -5975,17 +5999,17 @@ fn style_attributes_list_each_tags_fields() {
     assert!(!button.iter().any(|n| n.starts_with("focus_ring")));
     // A whole value comes before its parts, which is the order they apply.
     let at = |name| button.iter().position(|n| *n == name).unwrap();
-    assert!(at("corner_radius") < at("corner_radius.nw"));
-    assert!(style_attributes("text_edit").contains(&"password_toggle_style.palette.hover_bg"));
-    assert!(style_attributes("segmented_control").contains(&"unselected.text_size"));
+    assert!(at("metrics.corner_radius") < at("metrics.corner_radius.nw"));
+    assert!(style_attributes("text_edit").contains(&"password_toggle_style.palette.hover_fill"));
+    assert!(style_attributes("segmented_control").contains(&"unselected.font.size"));
     assert!(style_attributes("frame").contains(&"inner_margin.left"));
     assert!(style_attributes("text").is_empty());
 }
 
 #[test]
 fn text_edit_is_invalid_draws_the_invalid_border() {
-    let ctx = egui::Context::default();
-    let mut v = view(r#"<text_edit e-model="name" :is_invalid="enabled" />"#);
+    let ctx = light_ctx();
+    let mut v = view(r#"<text_edit e-model="name" :invalid="enabled" />"#);
     let red = theme().colors.red.normal();
     let mut state = State::default();
     for enabled in [true, false] {
@@ -6082,7 +6106,7 @@ const SIGNUP: &str = r#"<form id="f" @submit="save" @reset="restore">
 
 #[test]
 fn form_submits_once_every_field_passes_and_shows_errors_after_an_attempt() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = signup(SIGNUP).unwrap();
     let mut state = Signup::default();
     frame(&ctx, &mut v, &mut state, vec![], false);
@@ -6116,7 +6140,7 @@ fn form_submits_once_every_field_passes_and_shows_errors_after_an_attempt() {
 #[test]
 fn enter_in_a_form_field_submits_unless_disabled() {
     for (enabled, saved) in [("true", 1), ("false", 0)] {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let template = SIGNUP.replace("@reset=", &format!("submit_on_enter=\"{enabled}\" @reset="));
         let mut v = signup(&template).unwrap();
         let mut state = Signup {
@@ -6134,7 +6158,7 @@ fn enter_in_a_form_field_submits_unless_disabled() {
 
 #[test]
 fn submit_by_id_from_a_dialog_footer_validates_the_form() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = signup(
         r#"<dialog e-model="open" title="Sign up">
             <form id="f" @submit="save">
@@ -6177,7 +6201,7 @@ fn submit_by_id_from_a_dialog_footer_validates_the_form() {
 
 #[test]
 fn row_validators_check_each_row_of_a_loop() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = signup(
         r#"<form id="f" @submit="save">
             <layout e-for="row in rows">
@@ -6265,7 +6289,7 @@ fn a_rust_widget_learns_whether_its_field_shows_an_error() {
             </form>"#,
         ))
         .unwrap();
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut state = Signup::default();
     frame(&ctx, &mut v, &mut state, vec![], false);
     assert_eq!(seen.get(), Some(false), "nothing shows before an attempt");
@@ -6290,7 +6314,7 @@ const CHECKED: &str = r#"define Props {
 
 #[test]
 fn validator_props_check_fields_inside_components() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = files(
         signup_builder(),
         &[
@@ -6360,7 +6384,7 @@ fn option_props_are_none_when_left_out_and_some_when_passed() {
                 ui.label("probe")
             })
         });
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = files(
         builder,
         &[
@@ -6656,7 +6680,7 @@ fn rust_widgets_take_optional_handlers_and_see_which_slots_are_filled() {
         ],
     )
     .unwrap();
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut state = Steps::default();
     frame(&ctx, &mut v, &mut state, vec![], false);
     assert_eq!(
@@ -6706,7 +6730,7 @@ fn rust_widgets_get_a_stable_id_per_tag_and_per_row() {
             </layout>"#,
         ))
         .unwrap();
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut state = Steps {
         rows: vec![(1, 0), (2, 0)],
         ..Default::default()
@@ -6722,7 +6746,7 @@ fn rust_widgets_get_a_stable_id_per_tag_and_per_row() {
 
 #[test]
 fn rust_widgets_write_mut_props_and_run_fn_props() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = steps()
         .load(
             Source::inline(
@@ -6836,7 +6860,7 @@ fn package_view(packages: Vec<Package<Steps>>, root: &str) -> Result<View<Steps>
 
 #[test]
 fn package_files_see_their_own_widgets_and_reach_the_app_through_props() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut v = package_view(
         vec![package_a()],
         r#"import Card from "egcpkg_a/card.ecml"
@@ -6867,7 +6891,7 @@ fn package_dependencies_are_shared_once_and_visible_only_where_declared() {
         r#"import Note from "egcpkg_b/note.ecml"
             <Note />"#,
     );
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     // The application registers b too, and imports it directly as well.
     let mut v = package_view(
         vec![a, b()],
@@ -6977,7 +7001,7 @@ fn package_files_on_disk_reload_after_saves() {
         .package(Package::dir("egcpkg_disk", &package))
         .load(Source::file(&root))
         .unwrap();
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut state = Steps::default();
     let out = output(&ctx, &mut view, &mut state, vec![]);
     assert!(text_shapes(&out).contains_key("old note"));
@@ -7051,7 +7075,7 @@ fn scroll(ctx: &egui::Context, view: &mut View<Todos>, state: &mut Todos, dy: f3
 
 #[test]
 fn virtual_list_loops_draw_only_the_rows_near_the_view() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = todo_view(VIRTUAL);
     let mut state = many_todos(1000);
     frame(&ctx, &mut view, &mut state, vec![], false);
@@ -7070,7 +7094,7 @@ fn virtual_list_loops_draw_only_the_rows_near_the_view() {
 
 #[test]
 fn virtual_list_rows_follow_the_scroll() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = todo_view(VIRTUAL);
     let mut state = many_todos(1000);
     frame(&ctx, &mut view, &mut state, vec![], false);
@@ -7094,7 +7118,7 @@ fn virtual_list_rows_follow_the_scroll() {
 
 #[test]
 fn a_scroll_area_follows_the_bottom_and_takes_requests_through_its_response() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let template = VIRTUAL.replace(
         r#"<scroll_area id="list" max_height="200.0">"#,
         r#"<scroll_area id="list" max_height="200.0" stick_to_bottom>"#,
@@ -7123,7 +7147,7 @@ fn a_scroll_area_follows_the_bottom_and_takes_requests_through_its_response() {
 
 #[test]
 fn virtual_list_reaches_loops_through_templates_but_not_into_elements() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut view = groups()
         .load(Source::inline(
             "groups.ecml",
@@ -7157,7 +7181,7 @@ fn virtual_list_reaches_loops_through_templates_but_not_into_elements() {
 
 #[test]
 fn virtual_list_in_a_package_component_reaches_the_loop_in_its_slot() {
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let package = Package::inline("egcpkg_v").with_file(
         "list.ecml",
         "define Slots { default, }\n<virtual_list><slot /></virtual_list>",
@@ -7235,7 +7259,7 @@ fn a_slot_whose_e_if_draws_nothing_this_frame_is_not_filled() {
         )],
     )
     .unwrap();
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut state = Steps::default();
     frame(&ctx, &mut v, &mut state, vec![], false);
     state.count = 2;
@@ -7272,7 +7296,7 @@ fn a_slot_a_component_forwards_unfilled_is_not_filled() {
         ],
     )
     .unwrap();
-    let ctx = egui::Context::default();
+    let ctx = light_ctx();
     let mut state = Steps::default();
     frame(&ctx, &mut v, &mut state, vec![], false);
     assert_eq!(seen.borrow()[..2], [false, true]);
@@ -7289,7 +7313,7 @@ mod markdown {
 
     #[test]
     fn ecml_between_paragraphs_uses_the_builders_names() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = builder()
             .load_markdown(page(
                 "# Counter\n\nClick it:\n\n<layout>\n  <button id=\"add\" @click=\"increment\">Add</button>\n\n  <text>{{ count }}</text>\n</layout>\n\nDone.\n",
@@ -7303,7 +7327,7 @@ mod markdown {
 
     #[test]
     fn front_matter_imports_components_next_to_the_file() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let source = page(
             "---\ntitle: Demo\nimport Demo from \"./demos/demo.ecml\"\n---\n\n<Demo id=\"demo\" />\n",
         )
@@ -7320,7 +7344,7 @@ mod markdown {
 
     #[test]
     fn previews_draw_their_code_and_ids_stay_unique_across_blocks() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = builder()
             .load_markdown(page(
                 "```ecml preview\n<button id=\"go\" @click=\"increment\">Go</button>\n```\n\n```ecml\n<button id=\"shown\">Only code</button>\n```\n",
@@ -7379,7 +7403,7 @@ mod markdown {
 
     #[test]
     fn replace_reads_markdown_again() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = builder()
             .load_markdown(page("<button id=\"old\">Old</button>\n"))
             .unwrap();
@@ -7395,7 +7419,7 @@ mod markdown {
 
     #[test]
     fn mapped_elements_get_their_props_and_content() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = builder()
             .markdown_element(ElementKind::Heading, Source::inline("h2.ecml", HEADING))
             .markdown_element(
@@ -7430,7 +7454,7 @@ mod markdown {
 
     #[test]
     fn markdown_elements_map_dynamic_content() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = builder()
             .markdown_element(ElementKind::Heading, Source::inline("h2.ecml", HEADING))
             .markdown_element(ElementKind::Item, Source::inline("li.ecml", ITEM))
@@ -7476,7 +7500,7 @@ mod markdown {
 
     #[test]
     fn markdown_elements_map_static_content() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = builder()
             .markdown_element(ElementKind::Heading, Source::inline("h2.ecml", HEADING))
             .load(Source::inline(
@@ -7528,7 +7552,7 @@ mod markdown {
                     Source::inline("heading.ecml", heading),
                 )
         };
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         // A Markdown root, whose props are known when it loads, and a `<markdown>` of
         // a value, whose props are read while it draws.
         let mut root = mapped().load_markdown(page(text)).unwrap();
@@ -7555,7 +7579,7 @@ mod markdown {
 
     #[test]
     fn ecml_inside_mapped_content_runs() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = builder()
             .markdown_element(
                 ElementKind::Item,
@@ -7579,7 +7603,7 @@ mod markdown {
 
     #[test]
     fn a_mapping_without_a_default_slot_drops_the_content() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = builder()
             .markdown_element(
                 ElementKind::CodeBlock,
@@ -7600,7 +7624,7 @@ mod markdown {
 
     #[test]
     fn mapped_components_import_files_next_to_them() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = builder()
             .markdown_element(
                 ElementKind::Heading,
@@ -7694,7 +7718,7 @@ mod markdown {
         .unwrap();
         fs::write(dir.join("code.rs"), "fn old() {}\n").unwrap();
         let mut view = builder().load_markdown(Source::file(&root)).unwrap();
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut state = State::default();
         frame(&ctx, &mut view, &mut state, vec![], false);
         assert!(view.response("old").is_some());
@@ -7724,7 +7748,7 @@ mod markdown {
 
     #[test]
     fn the_view_shows_its_document_and_follows_replacements() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = builder()
             .load_markdown(page("---\ntitle: First\n---\n\n# One\n\n## Two\n"))
             .unwrap();
@@ -7743,8 +7767,7 @@ mod markdown {
     /// Clicks the first line of what `view` draws, then draws once more, and returns
     /// the clicked link after the click and after the next frame.
     fn click_first_line(mut view: View<State>) -> (Option<String>, Option<String>) {
-        let ctx = egui::Context::default();
-        let theme = theme();
+        let ctx = light_ctx();
         let mut state = State::default();
         let mut origin = Pos2::ZERO;
         let mut reported = vec![];
@@ -7768,7 +7791,7 @@ mod markdown {
                 },
                 |ui| {
                     origin = ui.cursor().min;
-                    view.show(ui, &theme, &mut state);
+                    view.show(ui, &mut state);
                 },
             )
             .drop_without_applying_deltas();
@@ -7779,7 +7802,10 @@ mod markdown {
 
     #[test]
     fn clicked_links_are_reported_from_every_markdown_the_view_draws() {
-        let options = crate::markdown::Options::default().open_urls(None);
+        let options = crate::markdown::Options {
+            open_urls: None,
+            ..Default::default()
+        };
         // The root file.
         let view = builder()
             .markdown_options(options)
@@ -7818,8 +7844,7 @@ mod markdown {
         }
         text.push_str("## Target\n");
         let mut view = builder().load_markdown(page(&text)).unwrap();
-        let ctx = egui::Context::default();
-        let theme = theme();
+        let ctx = light_ctx();
         let mut state = State::default();
         let mut offset = 0.0;
         let mut draw = |view: &mut View<State>| {
@@ -7831,7 +7856,7 @@ mod markdown {
             let output = ctx.run_ui(input, |ui| {
                 let out = egui::ScrollArea::vertical()
                     .max_height(200.0)
-                    .show(ui, |ui| view.show(ui, &theme, &mut state));
+                    .show(ui, |ui| view.show(ui, &mut state));
                 offset = out.state.clamped_offset().y;
             });
             output.drop_without_applying_deltas();
@@ -7856,7 +7881,7 @@ mod markdown {
             "only .ecml and .md"
         );
         assert!(sources.get("../tests.rs").is_none());
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = builder()
             .load_markdown(sources.get("./en/page.md").unwrap())
             .unwrap();
@@ -7885,7 +7910,7 @@ mod markdown {
         );
         assert_eq!(sources.paths(), ["demo.ecml", "en/page.md"]);
         assert!(sources.get("en/other.md").is_none());
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = builder()
             .load_markdown(sources.get("en/page.md").unwrap())
             .unwrap();
@@ -7929,7 +7954,7 @@ mod expressions {
         exp_builder().load(Source::inline("exp.ecml", template))
     }
     fn shown(template: &str, state: &mut Exp) -> Vec<String> {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = load(template).unwrap_or_else(|e| panic!("{e}"));
         texts(&output(&ctx, &mut view, state, vec![]))
     }
@@ -8033,7 +8058,7 @@ mod expressions {
         assert_eq!(shown(template, &mut state), ["Notes / 4", "true"]);
         // Numeric attributes take it too.
         assert!(load(r#"<layout :item_spacing.x="limit.unwrap_or(4)" />"#).is_err());
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = exp_builder()
             .bind("gap", |s: &Exp| (s.count > 0).then_some(s.width))
             .load(Source::inline(
@@ -8085,7 +8110,7 @@ mod expressions {
 
     #[test]
     fn rust_widgets_take_option_bool_names_and_none() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = exp_builder()
             .widget("w", |w| {
                 w.prop::<Option<bool>>("maybe").show(|ui, cx| {
@@ -8124,7 +8149,7 @@ mod expressions {
   <Item :n="big" />
   <x-w :n="big" />
 </layout>"#;
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = exp_builder()
             .widget("w", |w| {
                 w.prop::<u64>("n").show(|ui, cx| {
@@ -8183,7 +8208,7 @@ mod expressions {
   <Item :task="flag" />
   <Item :task="on && count > 1" />
 </layout>"#;
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = exp_builder()
             .load(Source::inline("exp.ecml", root).with_import("item.ecml", component))
             .unwrap_or_else(|e| panic!("{e}"));
@@ -8269,7 +8294,7 @@ mod expressions {
     #[cfg(feature = "markdown")]
     #[test]
     fn markdown_interpolates_markdown_and_reparses_on_change() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = load("<markdown>Hi {{ name }}, \\{{ kept }}</markdown>").unwrap();
         let mut state = Exp {
             name: "**ada**".into(),
@@ -8398,7 +8423,7 @@ mod enums {
   <x-w :status="status" :side="Side::Left" />
   <button @click="publish">publish</button>
 </layout>"#;
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = post_builder()
             .load(Source::inline("post.ecml", root).with_import("item.ecml", component))
             .unwrap_or_else(|e| panic!("{e}"));
@@ -8442,7 +8467,7 @@ mod enums {
 
     #[test]
     fn widget_models_and_packages_take_enums() {
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = View::<Post>::builder()
             .enum_type::<Status>()
             .model("status", |s| s.status, |s, v| s.status = v)
@@ -8688,7 +8713,7 @@ import type { Tone } from "egcpkg_badge"
   <Wrapper label="c" :tone="level" loud />
   <Badge label="d" tone="Tone::Danger" />
 </layout>"#;
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = load(root, &[("wrapper.ecml", wrapper)]).unwrap_or_else(|e| panic!("{e}"));
         let mut state = App {
             level: Tone::Danger,
@@ -8714,7 +8739,7 @@ import type { Alert } from "egui_component"
   <Item />
   <Item :kind="Alert::Warning" />
 </layout>"#;
-        let ctx = egui::Context::default();
+        let ctx = light_ctx();
         let mut view = load(root, &[("item.ecml", item)]).unwrap_or_else(|e| panic!("{e}"));
         let out = output(&ctx, &mut view, &mut App::default(), vec![]);
         assert_eq!(texts(&out), ["warning"]);

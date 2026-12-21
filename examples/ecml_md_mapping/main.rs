@@ -12,7 +12,9 @@
 //! CJK, a variable font with every weight; see "Dynamic fonts" in the README.
 #[path = "../shared/cjk_font.rs"]
 mod cjk_font;
-use egui_component::{components::scroll_area, ecml, markdown::ElementKind, theme::UiTheme};
+use egui_component::{
+    components::scroll_area::ScrollArea, ecml, markdown::ElementKind, theme::UiTheme,
+};
 
 /// The Markdown typed into the editor.
 struct State {
@@ -37,28 +39,17 @@ impl Default for State {
 struct App {
     state: State,
     view: ecml::View<State>,
-    theme: UiTheme,
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        cjk_font::apply(ui.ctx());
-        let theme = if ui.visuals().dark_mode {
-            &self.theme.dark
-        } else {
-            &self.theme.light
-        };
         egui::CentralPanel::default().show(ui, |ui| {
-            scroll_area::render(
-                ui,
-                "page",
-                scroll_area::ScrollAxes::Vertical,
-                |ui| {
-                    self.view.show(ui, theme, &mut self.state);
-                },
-                scroll_area::Style::new(theme).auto_shrink([false, false]),
-                Default::default(),
-            );
+            ScrollArea::vertical()
+                .id_salt("page")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    self.view.show(ui, &mut self.state);
+                });
         });
     }
 }
@@ -85,7 +76,6 @@ fn main() -> eframe::Result {
     let app = App {
         state: State::default(),
         view: view().expect("page.ecml is valid"),
-        theme: UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap(),
     };
     eframe::run_native(
         "Markdown mapping in ECML — edit examples/ecml_md_mapping/page.ecml",
@@ -93,7 +83,14 @@ fn main() -> eframe::Result {
             viewport: egui::ViewportBuilder::default().with_inner_size([640.0, 900.0]),
             ..Default::default()
         },
-        Box::new(move |_| Ok(Box::new(app))),
+        Box::new(move |cc| {
+            cjk_font::install(&cc.egui_ctx);
+            egui_component::set_theme(
+                &cc.egui_ctx,
+                UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap(),
+            );
+            Ok(Box::new(app))
+        }),
     )
 }
 
@@ -119,12 +116,10 @@ mod tests {
     #[test]
     fn the_page_maps_written_and_typed_markdown() {
         let mut view = view().unwrap_or_else(|e| panic!("{e}"));
-        let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
         let mut state = State::default();
         let ctx = egui::Context::default();
-        let output = ctx.run_ui(Default::default(), |ui| {
-            view.show(ui, &theme.light, &mut state)
-        });
+        ctx.set_theme(egui::Theme::Light);
+        let output = ctx.run_ui(Default::default(), |ui| view.show(ui, &mut state));
         assert!(view.last_error().is_none(), "{:?}", view.last_error());
         let shown = texts(&output);
         output.drop_without_applying_deltas();

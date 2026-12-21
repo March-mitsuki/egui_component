@@ -15,7 +15,7 @@
         <badge variant="surface" :icon_left="heart" aria_label="Favorite" />
         <badge variant="outline" :loading="enabled">Syncing</badge>
         <badge variant="outline" :loading="enabled" spinner_side="end">Uploading</badge>
-        <badge variant="surface" font_weight="regular" corner_radius="4">Custom style</badge>
+        <badge variant="surface" font.weight="regular" corner_radius="4">Custom style</badge>
     </layout>
     <!-- @click makes a badge a button that Tab reaches. -->
     <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">

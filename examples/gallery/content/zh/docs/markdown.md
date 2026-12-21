@@ -22,42 +22,35 @@ use egui_component::markdown;
 
 let doc = markdown::Doc::parse(include_str!("page.md"), Default::default())?;
 
-// 每帧，通常放在滚动区域里：
-markdown::render(
-    ui,
-    "page",
-    &doc,
-    markdown::Style::new(theme),
-    markdown::Options::default(),
-    |_, _, _| false, // 所有元素都按默认方式绘制
-);
+// Each frame, usually inside a scroll area:
+markdown::Markdown::new("page", &doc).show(ui);
 ```
 
 ## 用自己的方式绘制元素
 
-最后一个参数会在绘制每个块之前被调用。绘制这个元素并返回 `true`，或者返回 `false` 按默认方式绘制。`children.show(ui)` 绘制元素里面的内容：
+传给 `map` 的函数会在绘制每个块之前被调用。绘制这个元素并返回 `true`，或者返回 `false` 按默认方式绘制。`children.show(ui)` 绘制元素里面的内容：
 
 ```rust
-markdown::render(ui, "page", &doc, markdown::Style::new(theme), markdown::Options::default(), |ui, element, children| {
-    match element {
+markdown::Markdown::new("page", &doc)
+    .map(|ui, element, children| match element {
         markdown::Element::CodeBlock { lang, code } => {
-            my_code_card(ui, theme, *lang, code);
+            my_code_card(ui, *lang, code);
             true
         }
         markdown::Element::BlockQuote { kind: Some(markdown::Alert::Warning) } => {
-            my_warning(ui, theme, |ui| children.show(ui));
+            my_warning(ui, |ui| children.show(ui));
             true
         }
         _ => false,
-    }
-});
+    })
+    .show(ui);
 ```
 
 映射是一个 `Fn`，因为块里面的块会再次调用它。它要修改的状态请放在 `Cell` 或 `RefCell` 里。
 
 ## 标题和链接
 
-每个标题都有一个 slug，`doc.headings()` 列出所有标题，足够做出本页旁边那样的目录。点击 `#slug` 链接会滚动到对应标题。其他链接会在浏览器里打开，除非用 `Options::default().open_urls(None)` 关掉，再从返回值的 `clicked_link` 自己处理。
+每个标题都有一个 slug，`doc.headings()` 列出所有标题，足够做出本页旁边那样的目录。点击 `#slug` 链接会滚动到对应标题。其他链接会在浏览器里打开，除非用 `.options(markdown::Options { open_urls: None, ..Default::default() })` 关掉，再从返回值的 `clicked_link` 自己处理。
 
 ## 配合 ECML
 

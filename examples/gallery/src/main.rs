@@ -3,7 +3,7 @@
 //! sidebar, outline), the home page and the live demos.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use egui_component::{consts::FONT_MANAGER, theme::UiTheme};
+use egui_component::theme::UiTheme;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod logging;
@@ -51,7 +51,9 @@ fn main() -> eframe::Result {
         "egui_component Gallery",
         options,
         Box::new(|cc| {
-            FONT_MANAGER.apply(&cc.egui_ctx);
+            // Components draw with Noto Sans CJK once it arrives; the code font is not
+            // one of their fonts.
+            egui_component::font::set_default(&cc.egui_ctx, [font::FAMILY]);
             egui_extras::install_image_loaders(&cc.egui_ctx);
             let app = GalleryApp::new(theme(), &cc.egui_ctx)?;
             font::start(&cc.egui_ctx);
@@ -78,7 +80,9 @@ fn main() {
                 canvas,
                 eframe::WebOptions::default(),
                 Box::new(|cc| {
-                    FONT_MANAGER.apply(&cc.egui_ctx);
+                    // Components draw with Noto Sans CJK once it arrives; the code font is not
+                    // one of their fonts.
+                    egui_component::font::set_default(&cc.egui_ctx, [font::FAMILY]);
                     egui_extras::install_image_loaders(&cc.egui_ctx);
                     let app = GalleryApp::new(theme(), &cc.egui_ctx)?;
                     font::start(&cc.egui_ctx);

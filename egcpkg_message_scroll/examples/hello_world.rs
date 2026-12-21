@@ -6,12 +6,14 @@
 #[path = "shared/cjk_font.rs"]
 mod cjk_font;
 
-use egcpkg_message_scroll::{bubble, composer, message, message_scroll};
-use egui::Ui;
-use egui_component::{
-    components::text,
-    theme::{Theme, UiTheme},
+use egcpkg_message_scroll::{
+    bubble::{self, Bubble},
+    composer::Composer,
+    message::{self, Message},
+    message_scroll::{self, MessageScroll},
 };
+use egui::Ui;
+use egui_component::{components::text::Text, theme::UiTheme};
 
 const GREETING: &str =
     "Hello! Send me a message.\n你好！给我发条消息吧。\nこんにちは！メッセージを送ってください。";
@@ -31,57 +33,32 @@ impl Default for State {
     }
 }
 
-fn show(ui: &mut Ui, theme: &Theme, state: &mut State) {
-    message_scroll::render(
-        ui,
-        "chat",
-        message_scroll::Style::new(theme),
-        message_scroll::Options::default(),
-        |ui, part| match part {
-            message_scroll::Part::Body => {
-                for (i, (mine, message)) in state.messages.iter().enumerate() {
-                    let options = message::Options::default().mine(*mine);
-                    message::render(ui, i, message::Style::new(theme), options, |ui, part| {
-                        if part == message::Part::Content {
-                            let options = bubble::Options::default().mine(*mine);
-                            bubble::render(
-                                ui,
-                                i,
-                                bubble::Style::new(theme),
-                                options,
-                                |ui, part| {
-                                    if part == bubble::Part::Content {
-                                        text::render(
-                                            ui,
-                                            message,
-                                            text::Style::new(theme),
-                                            Default::default(),
-                                        );
-                                    }
-                                },
-                            );
-                        }
-                    });
-                }
+fn show(ui: &mut Ui, state: &mut State) {
+    MessageScroll::new("chat").show(ui, |ui, part| match part {
+        message_scroll::Part::Body => {
+            for (i, (mine, message)) in state.messages.iter().enumerate() {
+                Message::new(i).mine(*mine).show(ui, |ui, part| {
+                    if part == message::Part::Content {
+                        Bubble::new(i).mine(*mine).show(ui, |ui, part| {
+                            if part == bubble::Part::Content {
+                                ui.add(Text::new(message));
+                            }
+                        });
+                    }
+                });
             }
-            message_scroll::Part::Footer => {
-                let options = composer::Options::default().placeholder("Message");
-                let r = composer::render(
-                    ui,
-                    "composer",
-                    &mut state.draft,
-                    composer::Style::new(theme),
-                    options,
-                    |_| {},
-                );
-                if r.sent {
-                    let message = std::mem::take(&mut state.draft);
-                    state.messages.push((true, message));
-                }
+        }
+        message_scroll::Part::Footer => {
+            let r = Composer::new("composer", &mut state.draft)
+                .hint_text("Message")
+                .show(ui, |_| {});
+            if r.sent {
+                let message = std::mem::take(&mut state.draft);
+                state.messages.push((true, message));
             }
-            _ => {}
-        },
-    );
+        }
+        _ => {}
+    });
 }
 
 fn theme() -> UiTheme {
@@ -90,7 +67,7 @@ fn theme() -> UiTheme {
 
 fn main() -> eframe::Result {
     let mut state = State::default();
-    let ui_theme = theme();
+    let mut ui_theme = Some(theme());
     eframe::run_ui_native(
         "egcpkg_message_scroll: hello world",
         eframe::NativeOptions {
@@ -98,15 +75,13 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         move |ui, _frame| {
-            cjk_font::apply(ui.ctx());
             // The composer's send button and the button back to the latest are SVG icons.
             egui_extras::install_image_loaders(ui.ctx());
-            let theme = if ui.visuals().dark_mode {
-                &ui_theme.dark
-            } else {
-                &ui_theme.light
-            };
-            egui::CentralPanel::default().show(ui, |ui| show(ui, theme, &mut state));
+            if let Some(theme) = ui_theme.take() {
+                cjk_font::install(ui.ctx());
+                egui_component::set_theme(ui.ctx(), theme);
+            }
+            egui::CentralPanel::default().show(ui, |ui| show(ui, &mut state));
         },
     )
 }
@@ -117,8 +92,8 @@ mod tests {
     use egui::{Event, Key, Modifiers, Pos2, RawInput};
 
     fn frame(ctx: &egui::Context, state: &mut State, events: Vec<Event>) {
-        let theme = theme();
-        cjk_font::apply(ctx);
+        egui_component::set_theme(ctx, theme());
+        cjk_font::install(ctx);
         ctx.run_ui(
             RawInput {
                 events,
@@ -128,7 +103,7 @@ mod tests {
                 )),
                 ..Default::default()
             },
-            |ui| show(ui, &theme.light, state),
+            |ui| show(ui, state),
         )
         .drop_without_applying_deltas();
     }

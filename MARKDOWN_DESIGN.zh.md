@@ -20,7 +20,7 @@
 
 ## 命名与位置
 
-- feature 叫 `markdown`，模块是 `src/markdown`，与 `src/ecml`、`src/components` 同级。它不是单个组件：除了渲染器，还有文档模型、标题大纲和 front matter。只有 `markdown::render` 遵循组件约定（`Style`、`Options`、`render(ui, id_salt, ..., style, options)`）。
+- feature 叫 `markdown`，模块是 `src/markdown`，与 `src/ecml`、`src/components` 同级。它不是单个组件：除了渲染器，还有文档模型、标题大纲和 front matter。只有 `markdown::Markdown` 遵循组件约定（`new(id_salt, ..)` 构建、从主题生成的 `MarkdownStyle`、`show(ui)`）。
 - ECML 集成放在 `src/ecml/markdown.rs`，同时启用 `ecml` 和 `markdown` 时编译。它需要 ECML 编译器的内部接口（注册表、import、诊断、热更新），因此依赖是单向的：`markdown` 不知道 ECML，`ecml` 使用 `markdown`。
 - `full` 包含 `markdown`。
 
@@ -30,10 +30,7 @@
 use egui_component::markdown;
 
 let doc = markdown::Doc::parse(source, markdown::ParseOptions::default())?;
-markdown::render(
-    ui, "doc", &doc, markdown::Style::new(theme), markdown::Options::default(),
-    |_, _, _| false, // 所有元素都按默认方式绘制
-);
+markdown::Markdown::new("doc", &doc).show(ui);
 ```
 
 ### 解析
@@ -65,26 +62,28 @@ markdown::render(
 | 链接 | 在文字中按 `link` 的颜色和下划线（`Style::link`）绘制；见下文 |
 | 内嵌 HTML | 第一层按文本显示源码；第二层作为 ECML |
 
-- 链接：被点击的链接目标写入 `Response::clicked_link`。另有两个默认开启的开关：`Options::open_anchors` 让 `#slug` 链接滚动到对应标题，`Options::open_urls`（`Option<link::Target>`）让其他链接在当前或新标签页打开，与 `link` 组件的 `Options::open` 相同。只把 `open_urls` 设为 `None` 时页内跳转照常工作，其余链接（比如指向应用其他页面的相对链接）由应用自己处理。`markdown::scroll_to_heading(ctx, response.id, slug)` 可以从 Rust 以同样方式滚动（用于目录）；文档需要放在滚动区域里。
+- 链接：被点击的链接目标写入 `Response::clicked_link`。另有两个默认开启的开关：`Options::open_anchors` 让 `#slug` 链接滚动到对应标题，`Options::open_urls`（`Option<link::Target>`）让其他链接在当前或新标签页打开，与 `link` 组件的 `Link::open` 相同。只把 `open_urls` 设为 `None` 时页内跳转照常工作，其余链接（比如指向应用其他页面的相对链接）由应用自己处理。`markdown::scroll_to_heading(ctx, response.id, slug)` 可以从 Rust 以同样方式滚动（用于目录）；文档需要放在滚动区域里。
 - 文字可选中，与 `text` 的默认行为一致。
-- `Style::new(theme)` 从主题生成所有尺寸和颜色；字段与其他组件的 `Style` 一样是公开的。
+- `MarkdownStyle::builder().build(ui)` 从 context 里的主题生成所有尺寸和颜色；字段与其他组件的样式一样是公开的。`Markdown::style` 整体接收它，`Markdown::options` 接收普通的 `Options` 结构体。
 
 ### 组件映射
 
-`render` 的最后一个参数把元素映射为调用方自己的绘制，与 MDX 的 `components` 相同。每个块级元素在默认绘制之前调用它一次，返回是否已经画了这个元素；返回 `false` 则按默认方式绘制。
+`Markdown::map` 把元素映射为调用方自己的绘制，与 MDX 的 `components` 相同。每个块级元素在默认绘制之前调用它一次，返回是否已经画了这个元素；返回 `false` 则按默认方式绘制。
 
 ```rust
-markdown::render(ui, "doc", &doc, style, options, |ui, element, children| match element {
-    markdown::Element::Heading { level: 2, slug, .. } => {
-        my_heading(ui, slug, children);
-        true
-    }
-    markdown::Element::BlockQuote { kind: Some(markdown::Alert::Warning) } => {
-        my_callout(ui, |ui| children.show(ui));
-        true
-    }
-    _ => false,
-});
+markdown::Markdown::new("doc", &doc)
+    .map(|ui, element, children| match element {
+        markdown::Element::Heading { level: 2, slug, .. } => {
+            my_heading(ui, slug, children);
+            true
+        }
+        markdown::Element::BlockQuote { kind: Some(markdown::Alert::Warning) } => {
+            my_callout(ui, |ui| children.show(ui));
+            true
+        }
+        _ => false,
+    })
+    .show(ui);
 ```
 
 - 元素沿用 MDX 和 HTML 的名字，`Element` 的变体与之对应：
@@ -171,7 +170,7 @@ define Props { ..BlockQuote }
 define Slots { default }
 <frame inner_margin="12"
        :fill="kind == Alert::Warning ? $theme.colors.yellow.l1 : $theme.colors.bg.accent">
-  <text e-if="kind == none" font_weight="bold">Quote</text>
+  <text e-if="kind == none" font.weight="bold">Quote</text>
   <slot />
 </frame>
 ```

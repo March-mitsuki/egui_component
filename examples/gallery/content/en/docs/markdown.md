@@ -23,41 +23,34 @@ use egui_component::markdown;
 let doc = markdown::Doc::parse(include_str!("page.md"), Default::default())?;
 
 // Each frame, usually inside a scroll area:
-markdown::render(
-    ui,
-    "page",
-    &doc,
-    markdown::Style::new(theme),
-    markdown::Options::default(),
-    |_, _, _| false, // draw every element the default way
-);
+markdown::Markdown::new("page", &doc).show(ui);
 ```
 
 ## Draw elements your own way
 
-The last argument is called for each block before it is drawn. Draw the element and return `true`, or return `false` to draw it the default way. `children.show(ui)` draws what the element contains:
+The function given to `map` is called for each block before it is drawn. Draw the element and return `true`, or return `false` to draw it the default way. `children.show(ui)` draws what the element contains:
 
 ```rust
-markdown::render(ui, "page", &doc, markdown::Style::new(theme), markdown::Options::default(), |ui, element, children| {
-    match element {
+markdown::Markdown::new("page", &doc)
+    .map(|ui, element, children| match element {
         markdown::Element::CodeBlock { lang, code } => {
-            my_code_card(ui, theme, *lang, code);
+            my_code_card(ui, *lang, code);
             true
         }
         markdown::Element::BlockQuote { kind: Some(markdown::Alert::Warning) } => {
-            my_warning(ui, theme, |ui| children.show(ui));
+            my_warning(ui, |ui| children.show(ui));
             true
         }
         _ => false,
-    }
-});
+    })
+    .show(ui);
 ```
 
 The mapping is a `Fn`, because it is called again for blocks inside other blocks. Keep state it changes in a `Cell` or `RefCell`.
 
 ## Headings and links
 
-Every heading gets a slug, and `doc.headings()` lists them, which is enough for an outline like the one beside this page. A clicked `#slug` link scrolls to its heading. Other links open in the browser, unless you turn that off with `Options::default().open_urls(None)` and route them yourself from the response's `clicked_link`.
+Every heading gets a slug, and `doc.headings()` lists them, which is enough for an outline like the one beside this page. A clicked `#slug` link scrolls to its heading. Other links open in the browser, unless you turn that off with `.options(markdown::Options { open_urls: None, ..Default::default() })` and route them yourself from the response's `clicked_link`.
 
 ## With ECML
 

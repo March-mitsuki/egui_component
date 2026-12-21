@@ -3,7 +3,10 @@ use egui::accesskit::{Node, NodeId, Role, Toggled};
 use egui::{Event, Key, Modifiers, RawInput};
 
 use super::{button, icon_button, menu_button, navigation, select, switch};
-use crate::{icon::ICONS, theme::UiTheme};
+use crate::{
+    icon::ICONS,
+    theme::{SelectSize, UiTheme},
+};
 
 fn theme() -> crate::theme::Theme {
     UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
@@ -38,27 +41,10 @@ fn controls_expose_roles_names_and_states() {
     let theme = theme();
     let mut on = true;
     let nodes = nodes(&ctx, |ui| {
-        button::render(
-            ui,
-            "Save",
-            button::Style::new_solid_md(&theme),
-            Default::default(),
-        );
-        icon_button::render(
-            ui,
-            ICONS.close.clone(),
-            "Close",
-            icon_button::Style::new_ghost_sm(&theme),
-        );
-        switch::render(ui, &mut on, switch::Style::new(&theme), Default::default());
-        select::render(
-            ui,
-            egui::Id::unique("fruit"),
-            "Apple",
-            select::Style::new(&theme, None, select::SelectSize::Md),
-            Default::default(),
-            |_| {},
-        );
+        ui.add(button::Button::new("Save"));
+        ui.add(icon_button::IconButton::new(ICONS.close.clone(), "Close"));
+        ui.add(switch::Switch::new(&mut on).style(switch_style(&theme)));
+        select::Select::new("fruit", "Apple").show(ui, |_| {});
     });
     let find = |role: Role| nodes.iter().find(|n| n.role() == role);
     let labeled = |label: &str| {
@@ -85,12 +71,16 @@ fn navigation_items_are_links_marked_current() {
     ctx.enable_accesskit();
     let theme = theme();
     let nodes = nodes(&ctx, |ui| {
-        navigation::group(ui, "Sections", |ui| {
-            let style = navigation::Style::new(&theme);
-            let options =
-                navigation::Options::default().current_kind(navigation::Current::Location);
-            navigation::render(ui, "Intro", true, style.clone(), options);
-            navigation::render(ui, "Usage", false, style, options);
+        navigation::Navigation::new("Sections").show(ui, |ui| {
+            let style = navigation::NavigationItemStyle::of(&theme);
+            for (label, current) in [("Intro", true), ("Usage", false)] {
+                ui.add(
+                    navigation::NavigationItem::new(label)
+                        .current(current)
+                        .current_kind(navigation::Current::Location)
+                        .style(style.clone()),
+                );
+            }
         });
     });
     let link = |label: &str| {
@@ -113,8 +103,8 @@ fn navigation_items_are_links_marked_current() {
 #[test]
 fn loading_button_keeps_focus_and_ignores_activation() {
     let ctx = egui::Context::default();
-    let theme = theme();
-    let run = |events: Vec<Event>, state: button::ButtonState, focus: bool| {
+    // `enabled: false` is `ui.add_enabled(false, ..)`.
+    let run = |events: Vec<Event>, loading: bool, enabled: bool, focus: bool| {
         let mut out = None;
         ctx.run_ui(
             RawInput {
@@ -122,12 +112,7 @@ fn loading_button_keeps_focus_and_ignores_activation() {
                 ..Default::default()
             },
             |ui| {
-                let r = button::render(
-                    ui,
-                    "Save",
-                    button::Style::new_solid_md(&theme),
-                    button::Options::default().state(state),
-                );
+                let r = ui.add_enabled(enabled, button::Button::new("Save").loading(loading));
                 if focus {
                     r.request_focus();
                 }
@@ -138,18 +123,15 @@ fn loading_button_keeps_focus_and_ignores_activation() {
         .clear();
         out.unwrap()
     };
-    run(vec![], button::ButtonState::None, true);
+    run(vec![], false, true, true);
+    assert_eq!(run(vec![], true, true, false), (false, true));
     assert_eq!(
-        run(vec![], button::ButtonState::Loading, false),
-        (false, true)
-    );
-    assert_eq!(
-        run(vec![key(Key::Enter)], button::ButtonState::Loading, false),
+        run(vec![key(Key::Enter)], true, true, false),
         (false, true),
         "Enter on a loading button does nothing"
     );
     assert!(
-        !run(vec![], button::ButtonState::Disable, false).1,
+        !run(vec![], false, false, false).1,
         "disabled buttons are not focusable"
     );
 }
@@ -158,7 +140,7 @@ fn loading_button_keeps_focus_and_ignores_activation() {
 fn select_popup_is_keyboard_operable() {
     let ctx = egui::Context::default();
     let theme = theme();
-    let popup = egui::Id::unique("keyboard_select");
+    let popup = std::cell::Cell::new(egui::Id::NULL);
     let options = ["A", "B", "C"];
     let mut value = "B";
     // Returns (open, focused: "trigger" | option | "none").
@@ -174,25 +156,20 @@ fn select_popup_is_keyboard_operable() {
                 ..Default::default()
             },
             |ui| {
-                let style = select::Style::new(&theme, None, select::SelectSize::Md);
                 let current = *value;
-                let trigger = select::render(
-                    ui,
-                    popup,
-                    current,
-                    style.clone(),
-                    Default::default(),
-                    |ui| {
+                popup.set(select::Select::popup_id(ui, "keyboard_select"));
+                let trigger = select::Select::new("keyboard_select", current)
+                    .style(select::SelectStyle::of(&theme, None, SelectSize::Md))
+                    .show(ui, |ui| {
                         for option in options {
-                            let r =
-                                select::render_item(ui, option, option == current, &style, &theme);
+                            let r = ui.add(select::SelectItem::new(option, option == current));
                             if r.clicked() {
                                 *value = option;
                             }
                             names.insert(r.id, option);
                         }
-                    },
-                );
+                    })
+                    .response;
                 if focus_trigger {
                     trigger.request_focus();
                 }
@@ -203,7 +180,7 @@ fn select_popup_is_keyboard_operable() {
         .clear();
         let focused = ctx.memory(|m| m.focused());
         (
-            egui::Popup::is_id_open(&ctx, popup),
+            egui::Popup::is_id_open(&ctx, popup.get()),
             focused.map_or("none", |id| names.get(&id).copied().unwrap_or("other")),
         )
     };
@@ -261,41 +238,36 @@ fn menu_button_popup_is_keyboard_operable() {
                 ..Default::default()
             },
             |ui| {
-                let mut trigger_id = egui::Id::NULL;
-                menu_button::render(
-                    ui,
-                    popup,
-                    |ui| {
-                        let r = button::render(
-                            ui,
-                            "Actions",
-                            button::Style::new_outline_md(&theme),
-                            Default::default(),
-                        );
-                        if focus_trigger {
-                            r.request_focus();
-                        }
-                        trigger_id = r.id;
-                        r
-                    },
-                    |ui| {
+                let r = ui.add(
+                    button::Button::new("Actions").style(
+                        crate::components::button::ButtonStyle::builder()
+                            .variant(crate::theme::ButtonVariant::Outline)
+                            .build(ui),
+                    ),
+                );
+                if focus_trigger {
+                    r.request_focus();
+                }
+                names.insert(r.id, "trigger");
+                menu_button::MenuButton::new(&r)
+                    .id(popup)
+                    .style(menu_button::MenuStyle::of(&theme))
+                    .show(|ui| {
                         for item in ["New", "Archive"] {
-                            let r = button::render(
-                                ui,
-                                item,
-                                button::Style::new_ghost_sm(&theme),
-                                Default::default(),
+                            let r = ui.add(
+                                button::Button::new(item).style(
+                                    crate::components::button::ButtonStyle::builder()
+                                        .variant(crate::theme::ButtonVariant::Ghost)
+                                        .size(crate::theme::ButtonSize::Sm)
+                                        .build(ui),
+                                ),
                             );
                             if r.clicked() {
                                 activated.push(item);
                             }
                             names.insert(r.id, item);
                         }
-                    },
-                    menu_button::Style::new(&theme),
-                    Default::default(),
-                );
-                names.insert(trigger_id, "trigger");
+                    });
             },
         )
         .textures_delta
@@ -375,35 +347,23 @@ fn field_label_names_its_control_and_form_errors_describe_it() {
     let theme = theme();
     let mut email = String::new();
     let mut run = |ui: &mut egui::Ui| {
-        crate::form::Form::new("signup").show_with_data(ui, &mut email, |form, ui, email| {
-            form.field(
-                ui,
-                "email",
-                email,
-                |ui, value, _| {
-                    super::field::render(
-                        ui,
-                        "Email",
-                        |ui| {
-                            super::text_edit::render(
-                                ui,
-                                value,
-                                super::text_edit::Style::new_outline_md(&theme),
-                                Default::default(),
-                            )
-                        },
-                        super::field::Style::new(&theme),
-                    )
-                    .inner
-                },
-                |value| {
+        crate::form::Form::new("signup").show(ui, |form, ui| {
+            form.field("email", &mut email)
+                .validate(|value| {
                     if value.is_empty() {
                         Err("Email is required".into())
                     } else {
                         Ok(())
                     }
-                },
-            );
+                })
+                .show(ui, |ui, value, _| {
+                    super::field::Field::new("Email")
+                        .style(super::field::FieldStyle::of(&theme))
+                        .show(ui, |ui| {
+                            ui.add(super::text_edit::TextEdit::singleline(value))
+                        })
+                        .inner
+                });
             form.request_submit();
         });
     };
@@ -427,18 +387,10 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
     ctx.enable_accesskit();
     let theme = theme();
     let mut run = |ui: &mut egui::Ui| {
-        super::dialog::render(
-            ui.ctx(),
-            "delete",
-            true,
-            |slots| {
-                slots.header(|ui| {
-                    super::modal::render_header(ui, &theme, "Delete file", Default::default());
-                })
-            },
-            super::dialog::Style::new(&theme),
-            Default::default(),
-        );
+        super::dialog::Dialog::new(egui::Id::unique("delete"))
+            .style(super::dialog::DialogStyle::of(&theme))
+            .title("Delete file")
+            .show(ui.ctx(), |_| {});
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
@@ -453,18 +405,10 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut run = |ui: &mut egui::Ui| {
-        super::drawer::render(
-            ui.ctx(),
-            "settings",
-            true,
-            |drawer| {
-                drawer.header(|ui| {
-                    super::modal::render_header(ui, &theme, "Settings", Default::default());
-                })
-            },
-            super::drawer::Style::new(&theme),
-            Default::default(),
-        );
+        super::drawer::Drawer::new(egui::Id::unique("settings"))
+            .style(super::drawer::DrawerStyle::of(&theme))
+            .title("Settings")
+            .show(ui.ctx(), |_| {});
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
@@ -480,22 +424,17 @@ fn dialog_and_drawer_are_modal_dialogs_named_by_their_header() {
 #[test]
 fn dialog_and_drawer_without_a_standard_header_are_named_by_aria_label() {
     let theme = theme();
-    let custom_header = |slots: &mut super::modal::Slots<'_>| {
-        slots.header(|ui| {
-            ui.label("Custom header");
-        })
+    let custom_header = |ui: &mut egui::Ui| {
+        ui.label("Custom header");
     };
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut run = |ui: &mut egui::Ui| {
-        super::dialog::render(
-            ui.ctx(),
-            "custom",
-            true,
-            custom_header,
-            super::dialog::Style::new(&theme),
-            super::dialog::Options::default().aria_label("Rename file"),
-        );
+        super::dialog::Dialog::new(egui::Id::unique("custom"))
+            .style(super::dialog::DialogStyle::of(&theme))
+            .header(custom_header)
+            .aria_label("Rename file")
+            .show(ui.ctx(), |_| {});
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
@@ -505,14 +444,11 @@ fn dialog_and_drawer_without_a_standard_header_are_named_by_aria_label() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut run = |ui: &mut egui::Ui| {
-        super::drawer::render(
-            ui.ctx(),
-            "custom",
-            true,
-            custom_header,
-            super::drawer::Style::new(&theme),
-            super::drawer::Options::default().aria_label("Filters"),
-        );
+        super::drawer::Drawer::new(egui::Id::unique("custom"))
+            .style(super::drawer::DrawerStyle::of(&theme))
+            .header(custom_header)
+            .aria_label("Filters")
+            .show(ui.ctx(), |_| {});
     };
     tree(&ctx, vec![], &mut run);
     let nodes = tree(&ctx, vec![], &mut run);
@@ -539,26 +475,19 @@ fn count(tree: &[(NodeId, Node)], role: Role) -> usize {
 fn popups_are_one_node_with_the_role_of_their_content() {
     use super::{calendar, color_picker, date_picker};
     use egui::accesskit::HasPopup;
-    let theme = theme();
 
     let mut value = "B";
     let nodes = opened(&mut |ui| {
-        let style = select::Style::new(&theme, None, select::SelectSize::Md);
-        select::render(
-            ui,
-            egui::Id::unique("fruit"),
-            value,
-            style.clone(),
-            Default::default(),
-            |ui| {
-                for option in ["A", "B", "C"] {
-                    let selected = option == value;
-                    if select::render_item(ui, option, selected, &style, &theme).clicked() {
-                        value = option;
-                    }
+        select::Select::new("fruit", value).show(ui, |ui| {
+            for option in ["A", "B", "C"] {
+                if ui
+                    .add(select::SelectItem::new(option, option == value))
+                    .clicked()
+                {
+                    value = option;
                 }
-            },
-        );
+            }
+        });
     });
     assert_eq!(
         count(&nodes, Role::Menu),
@@ -570,13 +499,7 @@ fn popups_are_one_node_with_the_role_of_their_content() {
 
     let mut color = egui::Color32::RED;
     let nodes = opened(&mut |ui| {
-        color_picker::render(
-            ui,
-            egui::Id::unique("accent"),
-            &mut color,
-            color_picker::Style::new(&theme),
-            Default::default(),
-        );
+        ui.add(color_picker::ColorPicker::new(&mut color).id_salt("accent"));
     });
     assert_eq!(count(&nodes, Role::Menu), 0, "the editor is no menu");
     only_dialog(&nodes);
@@ -585,16 +508,9 @@ fn popups_are_one_node_with_the_role_of_their_content() {
 
     let today = calendar::Date::from_calendar_date(2026, calendar::Month::November, 17).unwrap();
     let mut picked = calendar::Selection::Single(None);
-    let mut picker = date_picker::State::new(calendar::YearMonth::from_date(today));
+    let mut month = calendar::YearMonth::from_date(today);
     let nodes = opened(&mut |ui| {
-        date_picker::render(
-            ui,
-            egui::Id::unique("due"),
-            &mut picked,
-            &mut picker,
-            date_picker::Style::new(&theme),
-            Default::default(),
-        );
+        ui.add(date_picker::DatePicker::new(&mut picked, &mut month).id_salt("due"));
     });
     let dialog = only_dialog(&nodes);
     assert!(!dialog.is_modal());
@@ -606,20 +522,12 @@ fn tooltip_describes_its_target() {
     ctx.enable_accesskit();
     let theme = theme();
     let mut run = |ui: &mut egui::Ui| {
-        let target = button::render(
-            ui,
-            "Save",
-            button::Style::new_solid_md(&theme),
-            Default::default(),
-        );
-        super::tooltip::render(
-            &target,
-            |ui| {
+        let target = ui.add(button::Button::new("Save"));
+        super::tooltip::Tooltip::new(&target)
+            .style(super::tooltip::TooltipStyle::of(&theme))
+            .show(|ui| {
                 ui.label("Saves the draft");
-            },
-            &super::tooltip::Style::new(&theme),
-            Default::default(),
-        );
+            });
     };
     tree(&ctx, vec![], &mut run);
     tree(&ctx, vec![key(Key::Tab)], &mut run);
@@ -641,45 +549,25 @@ fn disclosure_popup_and_value_states_are_exposed() {
     let theme = theme();
     let today = calendar::Date::from_calendar_date(2026, calendar::Month::November, 17).unwrap();
     let mut selection = calendar::Selection::Single(Some(today));
-    let mut state = calendar::State::new(calendar::YearMonth::from_date(today));
+    let mut month = calendar::YearMonth::from_date(today);
     let mut picked = calendar::Selection::Single(None);
-    let mut picker = date_picker::State::new(calendar::YearMonth::from_date(today));
+    let mut picker_month = calendar::YearMonth::from_date(today);
     let mut value = 3.0;
     let nodes = nodes(&ctx, |ui| {
-        accordion::render(
-            ui,
-            egui::Id::unique("faq"),
-            "Shipping",
-            None,
-            |_| {},
-            accordion::Style::new(&theme),
-            Default::default(),
+        accordion::Accordion::new("Shipping")
+            .id_salt("faq")
+            .style(accordion::AccordionStyle::of(&theme))
+            .show(ui, |_| {});
+        ui.add(date_picker::DatePicker::new(&mut picked, &mut picker_month).id_salt("due"));
+        ui.add(
+            calendar::Calendar::new(&mut selection, &mut month)
+                .id_salt("cal")
+                .today(today),
         );
-        date_picker::render(
-            ui,
-            egui::Id::unique("due"),
-            &mut picked,
-            &mut picker,
-            date_picker::Style::new(&theme),
-            Default::default(),
-        );
-        calendar::render(
-            ui,
-            egui::Id::unique("cal"),
-            &mut selection,
-            &mut state,
-            calendar::Style::new(&theme),
-            calendar::Options {
-                today: Some(today),
-                ..Default::default()
-            },
-        );
-        slider::render(
-            ui,
-            &mut value,
-            0.0..=10.0,
-            slider::Style::new(&theme),
-            slider::Options::default().step(1.0),
+        ui.add(
+            slider::Slider::new(&mut value, 0.0..=10.0)
+                .style(slider::SliderStyle::of(&theme))
+                .step(1.0),
         );
     });
     let accordion = nodes
@@ -720,19 +608,15 @@ fn arrow_keys_on_a_slider_do_not_move_focus() {
             },
             |ui| {
                 ui.horizontal(|ui| {
-                    let r = slider::render(
-                        ui,
-                        &mut a,
-                        0.0..=10.0,
-                        slider::Style::new(&theme),
-                        slider::Options::default().step(1.0),
+                    let r = ui.add(
+                        slider::Slider::new(&mut a, 0.0..=10.0)
+                            .style(slider::SliderStyle::of(&theme))
+                            .step(1.0),
                     );
-                    slider::render(
-                        ui,
-                        &mut b,
-                        0.0..=10.0,
-                        slider::Style::new(&theme),
-                        slider::Options::default().step(1.0),
+                    ui.add(
+                        slider::Slider::new(&mut b, 0.0..=10.0)
+                            .style(slider::SliderStyle::of(&theme))
+                            .step(1.0),
                     );
                     if focus {
                         r.request_focus();
@@ -759,12 +643,11 @@ fn icon_aria_label_picks_button_image_or_decorative() {
     ctx.enable_accesskit();
     let theme = theme();
     let nodes = nodes(&ctx, |ui| {
-        let style = || icon::Style::new(&theme);
-        let named = |label| icon::Options::default().aria_label(label);
-        icon::render(ui, ICONS.close.clone(), style(), named("Status"));
-        let handle = named("Reorder").sense(egui::Sense::drag());
-        icon::render(ui, ICONS.close.clone(), style(), handle);
-        icon::render(ui, ICONS.close.clone(), style(), Default::default());
+        let style = icon::IconStyle::of(&theme);
+        let icon = || icon::Icon::new(ICONS.close.clone()).style(style.clone());
+        ui.add(icon().aria_label("Status"));
+        ui.add(icon().aria_label("Reorder").sense(egui::Sense::drag()));
+        ui.add(icon());
     });
     let role_of = |label| {
         nodes
@@ -790,21 +673,24 @@ fn aria_label_replaces_the_visible_name() {
     let theme = theme();
     let (mut done, mut on) = (false, true);
     let nodes = nodes(&ctx, |ui| {
-        let ghost = || button::Style::new_ghost_sm(&theme);
-        let delete = button::Options::default().aria_label("Delete Buy milk");
-        button::render(ui, "Delete", ghost(), delete);
-        button::render(ui, "Edit", ghost(), Default::default());
-        let named = |label| checkbox::Options::default().aria_label(label);
-        checkbox::render(
-            ui,
-            &mut done,
-            checkbox::Style::new(&theme),
-            named("Buy milk"),
+        ui.add(button::Button::new("Delete").aria_label("Delete Buy milk"));
+        ui.add(button::Button::new("Edit"));
+        let style = checkbox::CheckboxStyle::of(&theme, crate::theme::CheckboxSize::Md, None);
+        ui.add(
+            checkbox::Checkbox::without_text(&mut done)
+                .style(style.clone())
+                .aria_label("Buy milk"),
         );
-        let all = named("Mark all as complete").label("All");
-        checkbox::render(ui, &mut done, checkbox::Style::new(&theme), all);
-        let dark = switch::Options::default().aria_label("Dark mode");
-        switch::render(ui, &mut on, switch::Style::new(&theme), dark);
+        ui.add(
+            checkbox::Checkbox::new(&mut done, "All")
+                .style(style)
+                .aria_label("Mark all as complete"),
+        );
+        ui.add(
+            switch::Switch::new(&mut on)
+                .style(switch_style(&theme))
+                .aria_label("Dark mode"),
+        );
     });
     // AccessKit's update lists nodes in no fixed order.
     let name_of = |role: Role| -> std::collections::BTreeSet<_> {
@@ -833,40 +719,23 @@ fn aria_label_names_inputs_without_a_visible_label() {
     let theme = theme();
     let (mut volume, mut query, mut note) = (0.5, String::new(), String::new());
     let nodes = nodes(&ctx, |ui| {
-        let volume_label = slider::Options::default().aria_label("Volume");
-        slider::render(
-            ui,
-            &mut volume,
-            0.0..=1.0,
-            slider::Style::new(&theme),
-            volume_label,
+        ui.add(
+            slider::Slider::new(&mut volume, 0.0..=1.0)
+                .style(slider::SliderStyle::of(&theme))
+                .aria_label("Volume"),
         );
-        let project = select::Options::default().aria_label("Project");
-        select::render(
-            ui,
-            egui::Id::unique("project"),
-            "Apple",
-            select::Style::new(&theme, None, select::SelectSize::Md),
-            project,
-            |_| {},
+        select::Select::new("project", "Apple")
+            .aria_label("Project")
+            .show(ui, |_| {});
+        ui.add(
+            text_edit::TextEdit::singleline(&mut query)
+                .hint_text("Type to search")
+                .aria_label("Search"),
         );
-        let search = text_edit::Options::default()
-            .placeholder("Type to search")
-            .aria_label("Search");
-        text_edit::render(
-            ui,
-            &mut query,
-            text_edit::Style::new_outline_md(&theme),
-            search,
-        );
-        let notes = text_edit::Options::default()
-            .aria_label("Notes")
-            .multiline(3);
-        text_edit::render(
-            ui,
-            &mut note,
-            text_edit::Style::new_outline_md(&theme),
-            notes,
+        ui.add(
+            text_edit::TextEdit::multiline(&mut note)
+                .desired_rows(3)
+                .aria_label("Notes"),
         );
     });
     let named = |role: Role| -> std::collections::BTreeSet<_> {
@@ -900,28 +769,19 @@ fn is_invalid_marks_inputs_invalid() {
     use super::text_edit;
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
-    let theme = theme();
     let (mut single, mut multi) = (String::new(), String::new());
     let nodes = nodes(&ctx, |ui| {
-        let invalid = text_edit::Options::default().is_invalid(true);
-        let style = text_edit::Style::new_outline_md(&theme);
-        text_edit::render(ui, &mut single, style.clone(), invalid);
-        text_edit::render(ui, &mut multi, style, invalid.multiline(3));
-        select::render(
-            ui,
-            egui::Id::unique("project"),
-            "",
-            select::Style::new(&theme, None, select::SelectSize::Md),
-            select::Options::default().is_invalid(true),
-            |_| {},
+        ui.add(text_edit::TextEdit::singleline(&mut single).invalid(true));
+        ui.add(
+            text_edit::TextEdit::multiline(&mut multi)
+                .desired_rows(3)
+                .invalid(true),
         );
+        select::Select::new("project", "")
+            .invalid(true)
+            .show(ui, |_| {});
         // A valid input is not marked.
-        text_edit::render(
-            ui,
-            &mut String::new(),
-            text_edit::Style::new_outline_md(&theme),
-            text_edit::Options::default().aria_label("Valid"),
-        );
+        ui.add(text_edit::TextEdit::singleline(&mut String::new()).aria_label("Valid"));
     });
     let invalid = |n: &Node| n.invalid() == Some(egui::accesskit::Invalid::True);
     for role in [Role::TextInput, Role::MultilineTextInput, Role::ComboBox] {
@@ -932,4 +792,8 @@ fn is_invalid_marks_inputs_invalid() {
     }
     let valid = nodes.iter().find(|n| n.label() == Some("Valid")).unwrap();
     assert_eq!(valid.invalid(), None);
+}
+
+fn switch_style(theme: &crate::theme::Theme) -> switch::SwitchStyle {
+    switch::SwitchStyle::of(theme, crate::theme::SwitchSize::Md, None)
 }

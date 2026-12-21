@@ -7,15 +7,15 @@ description: Build a first eframe window with a theme and a few components, step
 
 Components take their colors and sizes from a `Theme`. A theme lives in a `theme.json` file that holds a light and a dark mode. Make one with [the theme generator](../theme-generator), or start from the `theme.json` in the repository's `examples` folder, and put it next to your `main.rs`.
 
-## 2. Load it once
+## 2. Set it once
 
-Read the file when the app starts and keep the result in your app's state:
+Read the file when the app starts and give it to egui's context. Every component reads it from there, in the light or dark mode egui's visuals are in:
 
 ```rust
 use egui_component::theme::UiTheme;
 
+#[derive(Default)]
 struct App {
-    theme: UiTheme,
     name: String,
     agreed: bool,
 }
@@ -24,36 +24,34 @@ impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         // Icons are SVG images.
         egui_extras::install_image_loaders(&cc.egui_ctx);
-        Self {
-            theme: UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap(),
-            name: String::new(),
-            agreed: false,
-        }
+        let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
+        egui_component::set_theme(&cc.egui_ctx, ui_theme);
+        Self::default()
     }
 }
 ```
 
 ## 3. Draw components
 
-Pick a color mode, then call components in your UI code. Each `render` returns an egui `Response`, so you read clicks and changes as usual.
+Add components in your UI code as you would add egui's widgets. Each `ui.add` returns an egui `Response`, so you read clicks and changes as usual.
 
 ```rust
-use egui_component::components::{button, checkbox, text, text_edit};
+use egui_component::components::{
+    button::Button,
+    checkbox::Checkbox,
+    text::{Text, TextStyle, TextVariant},
+    text_edit::TextEdit,
+};
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let theme = &self.theme.light;
         egui::CentralPanel::default().show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 12.0;
-            text::render(ui, "Create an account", text::Style::new_heading(theme), Default::default());
-            text_edit::render(
-                ui,
-                &mut self.name,
-                text_edit::Style::new_outline_md(theme),
-                text_edit::Options::default().placeholder("Your name"),
-            );
-            checkbox::render(ui, &mut self.agreed, checkbox::Style::new(theme), checkbox::Options::default().label("I agree"));
-            if button::render(ui, "Continue", button::Style::new_solid_md(theme), Default::default()).clicked() {
+            let heading = TextStyle::builder().variant(TextVariant::Heading).build(ui);
+            ui.add(Text::new("Create an account").style(heading));
+            ui.add(TextEdit::singleline(&mut self.name).hint_text("Your name"));
+            ui.add(Checkbox::new(&mut self.agreed, "I agree"));
+            if ui.add(Button::new("Continue")).clicked() {
                 println!("Hello, {}", self.name);
             }
         });

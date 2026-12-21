@@ -65,8 +65,8 @@ pub(super) fn request<S>(rt: &mut Runtime<'_, S>, reset: bool, id: egui::Id) {
     match rt.forms.iter_mut().find(|(form, _)| *form == id) {
         Some((_, form)) if reset => form.request_reset(),
         Some((_, form)) => form.request_submit(),
-        None if reset => Form::request_reset_id(&rt.ctx, id),
-        None => Form::request_submit_id(&rt.ctx, id),
+        None if reset => Form::request_reset(&rt.ctx, id),
+        None => Form::request_submit(&rt.ctx, id),
     }
 }
 
@@ -90,28 +90,22 @@ pub(super) fn render_field<S: 'static>(
     // The form is taken off the stack while its field draws, so the field can reach
     // the runtime; a field inside this field's control sees no form.
     let (form_id, mut form) = rt.forms.pop()?;
-    let error_style = text::Style::new(theme)
-        .size(theme.text_size.sm)
-        .color(theme.colors.red.normal());
+    let error_style = crate::form::error_style(theme);
     let mut whole = None;
     let column = ui.vertical(|ui| {
         let mut both = (&mut *rt, &mut *access);
-        form.field_with_error(
-            ui,
-            field_key,
-            &mut both,
-            |ui, (rt, access), invalid| {
+        form.field(field_key, &mut both)
+            .validate(|(rt, access)| rt.check(access, validate))
+            .error_ui(|ui, error| {
+                ui.add(text::Text::new(error).style(error_style));
+            })
+            .show(ui, |ui, (rt, access), invalid| {
                 rt.invalid = invalid;
                 let response = draw(ui, rt, access);
                 rt.invalid = false;
                 whole = Some(response.response);
                 response.inner
-            },
-            |(rt, access)| rt.check(access, validate),
-            |ui, error| {
-                text::render(ui, error, error_style, Default::default());
-            },
-        );
+            });
     });
     rt.forms.push((form_id, form));
     // The field itself, as without a form; the error below is not part of it.

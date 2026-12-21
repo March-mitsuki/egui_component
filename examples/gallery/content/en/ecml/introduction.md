@@ -19,7 +19,7 @@ ECML moves the parts that change often into files that reload while the app runs
 
 - **Templates describe, Rust decides.** A template reaches only the names Rust registers: values with `bind`, editable values with `model`, handlers with `on` and lists with `list`. It cannot read other fields or call functions by name, and it has no scripting, so your logic stays in typed Rust.
 - **Familiar syntax.** Values go in `{{ }}`, `e-if` and `e-for` add conditions and loops, `:attr` binds an attribute, `@click` calls a handler and `e-model` binds an input, as in Vue. It is not HTML, XML or Vue, and it has no CSS.
-- **Tags are the components.** `<text_edit>` is `components::text_edit`, and its attributes are the fields of its `Style` and `Options`. What you know from the Rust API carries over.
+- **Tags are the components.** `<text_edit>` is `components::text_edit`, and its attributes are the builder methods of `TextEdit` and the fields of `TextEditStyle`. What you know from the Rust API carries over.
 - **Mistakes are loud.** An unknown tag, attribute or name, or a value of the wrong type, is an error with its file, line and column. The last valid UI stays on screen while you fix it.
 - **Any host.** ECML draws into an `egui::Ui` and never changes egui's global style, so it fits eframe, a custom integration or one panel of an existing app.
 - **Cheap at run time.** Templates are parsed when they load, not every frame, and names are resolved once. Release and Web builds embed the templates in the binary.

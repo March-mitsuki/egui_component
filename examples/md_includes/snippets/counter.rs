@@ -1,16 +1,13 @@
-use egui_component::{components::button, theme::Theme};
+use egui_component::{
+    components::button::{Button, ButtonStyle},
+    theme::ButtonSize,
+};
 
 /// A button that counts its clicks.
-pub fn counter(ui: &mut egui::Ui, theme: &Theme, count: &mut u32) {
-    let label = format!("Clicked {count} times");
-    if button::render(
-        ui,
-        &label,
-        button::Style::new_solid_sm(theme),
-        Default::default(),
-    )
-    .clicked()
-    {
+pub fn counter(ui: &mut egui::Ui, count: &mut u32) {
+    let style = ButtonStyle::builder().size(ButtonSize::Sm).build(ui);
+    let button = Button::new(format!("Clicked {count} times")).style(style);
+    if ui.add(button).clicked() {
         *count += 1;
     }
 }

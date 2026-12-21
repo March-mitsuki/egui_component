@@ -311,7 +311,7 @@ impl<S: 'static> Builder<S> {
         self
     }
     /// A validator for `<field validate="name">` inside a `<form>`, like the
-    /// `validate` closure of [`FormUi::field`](crate::form::FormUi::field): `Err`
+    /// closure of [`FormField::validate`](crate::form::FormField::validate): `Err`
     /// holds the message the field shows. It reads the whole state, so it can
     /// compare fields, and runs every pass, so it must not have side effects.
     pub fn validator(

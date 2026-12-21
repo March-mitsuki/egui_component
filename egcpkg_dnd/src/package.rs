@@ -1,7 +1,7 @@
 //! The ECML package: `Draggable`, `Droppable` and `Sortable` over the Rust modules, with
 //! `String` payloads.
 use crate::{draggable, droppable, sortable};
-use egui_component::ecml::{self, Cx, Package};
+use egui_component::ecml::{self, Package};
 
 /// The package, for [`Builder::package`](egui_component::ecml::Builder::package).
 ///
@@ -17,6 +17,8 @@ use egui_component::ecml::{self, Cx, Package};
 /// import Droppable from "egcpkg_dnd/droppable.ecml"
 /// import Sortable from "egcpkg_dnd/sortable.ecml"
 /// ```
+///
+/// `disabled` on any of them works as egui's `add_enabled_ui(false, ..)`.
 ///
 /// - `<Draggable payload="..." group="" disabled>`: its content can be dragged, carrying
 ///   the String `payload`.
@@ -36,15 +38,10 @@ pub fn package<S: 'static>() -> Package<S> {
                 .prop::<String>("group")
                 .slots(["default"])
                 .show(|ui, cx| {
-                    let (style, group, disabled) = common(ui, cx, draggable::Style::new);
-                    let options = draggable::Options::default()
-                        .group(&group)
-                        .disabled(disabled);
-                    let payload = cx.prop::<String>("payload");
-                    draggable::render(ui, cx.id(), payload, style, options, |ui| {
-                        cx.slot("default", ui)
-                    })
-                    .response
+                    draggable::Draggable::new(cx.id(), cx.prop::<String>("payload"))
+                        .group(cx.prop::<String>("group"))
+                        .show(ui, |ui| cx.slot("default", ui))
+                        .response
                 })
         })
         .widget("drag_handle", |w| {
@@ -57,13 +54,9 @@ pub fn package<S: 'static>() -> Package<S> {
                 .prop::<String>("group")
                 .slots(["default"])
                 .show(|ui, cx| {
-                    let (style, group, disabled) = common(ui, cx, droppable::Style::new);
-                    let options = droppable::Options::default()
-                        .group(&group)
-                        .disabled(disabled);
-                    let r = droppable::render::<String, _>(ui, style, options, |ui| {
-                        cx.slot("default", ui)
-                    });
+                    let r = droppable::Droppable::new()
+                        .group(cx.prop::<String>("group"))
+                        .show::<String, _>(ui, |ui| cx.slot("default", ui));
                     if let Some(payload) = r.dropped {
                         cx.set("dropped", (*payload).clone());
                         cx.call("on_drop");
@@ -79,18 +72,13 @@ pub fn package<S: 'static>() -> Package<S> {
                 .prop::<bool>("frame")
                 .slots(["default"])
                 .show(|ui, cx| {
-                    let style = if cx.prop::<bool>("frame") {
-                        sortable::Style::new
-                    } else {
-                        sortable::Style::new_no_frame
-                    };
-                    let (style, group, disabled) = common(ui, cx, style);
-                    let options = sortable::Options::default()
-                        .group(&group)
-                        .disabled(disabled);
-                    let r = sortable::render::<String, _>(ui, cx.id(), style, options, |ui| {
-                        cx.slot("default", ui)
-                    });
+                    let style = sortable::SortableStyle::builder()
+                        .framed(cx.prop::<bool>("frame"))
+                        .build(ui);
+                    let r = sortable::Sortable::new(cx.id())
+                        .group(cx.prop::<String>("group"))
+                        .style(style)
+                        .show::<String, _>(ui, |ui| cx.slot("default", ui));
                     if let Some(moved) = r.moved {
                         cx.set("dropped", (*moved.payload).clone());
                         cx.set("index", i32::try_from(moved.index).unwrap_or(i32::MAX));
@@ -99,19 +87,4 @@ pub fn package<S: 'static>() -> Package<S> {
                     r.response
                 })
         })
-}
-
-/// The style from the theme, the `group` prop every component takes, and whether it is
-/// disabled: `disabled` on an `x-` tag disables the whole widget, as egui's
-/// `add_enabled_ui` does.
-fn common<S: 'static, T>(
-    ui: &egui::Ui,
-    cx: &Cx<'_, S>,
-    style: impl FnOnce(&egui_component::theme::Theme) -> T,
-) -> (T, String, bool) {
-    (
-        style(cx.theme()),
-        cx.prop::<String>("group"),
-        !ui.is_enabled(),
-    )
 }

@@ -2,7 +2,7 @@
 //!
 //! The sidebar lists the pages and the current page's headings, from
 //! `Doc::headings()`; clicking a heading calls `markdown::scroll_to_heading`. The
-//! document opens no URLs itself (`Options::open_urls(None)`): links to its own
+//! document opens no URLs itself (`Options { open_urls: None, .. }`): links to its own
 //! headings still scroll, and the application reads `Response::clicked_link` to
 //! switch pages for `faq.md` and `faq.md#slug`, and to open Web addresses.
 //!
@@ -12,10 +12,15 @@
 #[path = "../shared/cjk_font.rs"]
 mod cjk_font;
 use egui::Ui;
+use egui_component::font::{Font, FontWeight};
 use egui_component::{
-    components::{navigation, scroll_area, text},
+    components::{
+        navigation::{Current, Navigation, NavigationItem, NavigationItemStyle},
+        scroll_area::ScrollArea,
+        text::{Text, TextStyle},
+    },
     markdown,
-    theme::{Theme, UiTheme},
+    theme::UiTheme,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,17 +64,15 @@ struct App {
     scroll_to: Option<String>,
     /// The heading last chosen in the outline, marked as the current location.
     current_heading: Option<String>,
-    theme: UiTheme,
 }
 
 impl App {
-    fn new(theme: UiTheme) -> Self {
+    fn new() -> Self {
         Self {
             docs: Page::ALL.map(parse).into(),
             page: Page::Guide,
             scroll_to: None,
             current_heading: None,
-            theme,
         }
     }
 
@@ -95,59 +98,54 @@ impl App {
     }
 
     fn show(&mut self, ui: &mut Ui) {
-        cjk_font::apply(ui.ctx());
-        let theme = if ui.visuals().dark_mode {
-            self.theme.dark.clone()
-        } else {
-            self.theme.light.clone()
-        };
         egui::Panel::left("outline")
             .exact_size(220.0)
             .resizable(false)
-            .show(ui, |ui| self.sidebar(ui, &theme));
-        egui::CentralPanel::default().show(ui, |ui| self.document(ui, &theme));
+            .show(ui, |ui| self.sidebar(ui));
+        egui::CentralPanel::default().show(ui, |ui| self.document(ui));
     }
 
-    fn sidebar(&mut self, ui: &mut Ui, theme: &Theme) {
+    fn sidebar(&mut self, ui: &mut Ui) {
         ui.add_space(8.0);
-        navigation::group(ui, "Pages", |ui| {
+        Navigation::new("Pages").show(ui, |ui| {
             for page in Page::ALL {
-                let style = navigation::Style::new(theme);
-                if navigation::render(
-                    ui,
-                    page.title(),
-                    page == self.page,
-                    style,
-                    Default::default(),
-                )
-                .clicked()
-                {
+                let item = NavigationItem::new(page.title()).current(page == self.page);
+                if ui.add(item).clicked() {
                     self.page = page;
                     self.current_heading = None;
                 }
             }
         });
         ui.add_space(16.0);
-        let label = text::Style::new(theme)
-            .size(theme.text_size.sm)
-            .color(theme.colors.fg.subtle);
+        let theme = egui_component::theme::current(ui);
+        let label = TextStyle {
+            font: Font::new(theme.text_size.sm, FontWeight::Regular),
+            color: theme.colors.fg.subtle,
+            ..TextStyle::builder().build(ui)
+        };
         // Inset as far as the items' text.
         ui.horizontal(|ui| {
-            ui.add_space(navigation::Style::new(theme).padding);
-            text::render(ui, "On this page", label, Default::default());
+            ui.add_space(f32::from(
+                NavigationItemStyle::builder().build(ui).inner_margin.left,
+            ));
+            ui.add(Text::new("On this page").style(label));
         });
         ui.add_space(4.0);
         let mut chosen = None;
-        navigation::group(ui, "On this page", |ui| {
+        Navigation::new("On this page").show(ui, |ui| {
             for heading in self.doc().headings() {
                 // Indented by level; `#` is the page's title.
-                let mut style = navigation::Style::new(theme);
-                style.height = 28.0;
-                style.padding = 12.0 * heading.level as f32;
+                let style = NavigationItemStyle {
+                    min_height: 28.0,
+                    inner_margin: egui::Margin::symmetric(12 * heading.level as i8, 0),
+                    ..NavigationItemStyle::builder().build(ui)
+                };
                 let current = self.current_heading.as_deref() == Some(heading.slug.as_str());
-                let options =
-                    navigation::Options::default().current_kind(navigation::Current::Location);
-                if navigation::render(ui, &heading.text, current, style, options).clicked() {
+                let item = NavigationItem::new(&heading.text)
+                    .current(current)
+                    .current_kind(Current::Location)
+                    .style(style);
+                if ui.add(item).clicked() {
                     chosen = Some(heading.slug.clone());
                 }
             }
@@ -158,30 +156,24 @@ impl App {
         }
     }
 
-    fn document(&mut self, ui: &mut Ui, theme: &Theme) {
+    fn document(&mut self, ui: &mut Ui) {
         let mut clicked = None;
         let mut doc_id = None;
-        scroll_area::render(
-            ui,
-            // One scroll area per page, so each keeps its own position.
-            self.page.title(),
-            scroll_area::ScrollAxes::Vertical,
-            |ui| {
-                let options = markdown::Options::default().open_urls(None);
-                let response = markdown::render(
-                    ui,
-                    "doc",
-                    self.doc(),
-                    markdown::Style::new(theme),
-                    options,
-                    |_, _, _| false,
-                );
+        // One scroll area per page, so each keeps its own position.
+        ScrollArea::vertical()
+            .id_salt(self.page.title())
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let options = markdown::Options {
+                    open_urls: None,
+                    ..Default::default()
+                };
+                let response = markdown::Markdown::new("doc", self.doc())
+                    .options(options)
+                    .show(ui);
                 clicked = response.clicked_link;
                 doc_id = Some(response.response.id);
-            },
-            scroll_area::Style::new(theme).auto_shrink([false, false]),
-            Default::default(),
-        );
+            });
         // A page that was just switched to has an id only once drawn, so the request
         // goes out after drawing, for the next frame.
         if let (Some(id), Some(slug)) = (doc_id, self.scroll_to.take()) {
@@ -205,14 +197,21 @@ fn parse(page: Page) -> markdown::Doc {
 }
 
 fn main() -> eframe::Result {
-    let app = App::new(UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap());
+    let app = App::new();
     eframe::run_native(
         "Markdown: outline",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default().with_inner_size([820.0, 640.0]),
             ..Default::default()
         },
-        Box::new(move |_| Ok(Box::new(app))),
+        Box::new(move |cc| {
+            cjk_font::install(&cc.egui_ctx);
+            egui_component::set_theme(
+                &cc.egui_ctx,
+                UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap(),
+            );
+            Ok(Box::new(app))
+        }),
     )
 }
 
@@ -221,7 +220,7 @@ mod tests {
     use super::*;
 
     fn app() -> App {
-        App::new(UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap())
+        App::new()
     }
 
     #[test]

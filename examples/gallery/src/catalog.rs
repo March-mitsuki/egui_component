@@ -22,11 +22,14 @@ pub const DOCS: &[Entry] = &[
     entry("theming", "group:guides"),
     entry("styling", "group:guides"),
     entry("color-mode", "group:guides"),
-    entry("fonts", "group:guides"),
     entry("icons", "group:guides"),
     entry("markdown", "group:guides"),
     entry("ecml", "group:guides"),
     entry("routing", "group:guides"),
+    entry("fonts", "group:system"),
+    entry("toast", "group:system"),
+    entry("form", "group:system"),
+    entry("animation", "group:system"),
 ];
 
 /// The ECML pages: the language first, then one page per tag.

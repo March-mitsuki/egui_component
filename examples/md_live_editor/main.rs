@@ -11,11 +11,16 @@
 #[path = "../shared/cjk_font.rs"]
 mod cjk_font;
 use egui::Ui;
+use egui_component::font::Font;
 use egui_component::{
-    components::{scroll_area, text, text_edit},
-    font::weight::FontWeight,
+    components::{
+        scroll_area::ScrollArea,
+        text::{Text, TextStyle},
+        text_edit::{TextEdit, TextEditStyle},
+    },
+    font::FontWeight,
     markdown,
-    theme::{Theme, UiTheme},
+    theme::{TextEditSize, UiTheme},
 };
 
 struct Editor {
@@ -51,94 +56,80 @@ impl Editor {
 
 struct App {
     editor: Editor,
-    theme: UiTheme,
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        let theme = if ui.visuals().dark_mode {
-            &self.theme.dark
-        } else {
-            &self.theme.light
-        };
-        show(ui, theme, &mut self.editor);
+        show(ui, &mut self.editor);
     }
 }
 
-fn show(ui: &mut Ui, theme: &Theme, editor: &mut Editor) {
-    cjk_font::apply(ui.ctx());
+fn show(ui: &mut Ui, editor: &mut Editor) {
     egui::Panel::left("source")
         .resizable(true)
         .default_size(ui.available_width() / 2.0)
-        .show(ui, |ui| source(ui, theme, editor));
-    egui::CentralPanel::default().show(ui, |ui| preview(ui, theme, editor));
+        .show(ui, |ui| source(ui, editor));
+    egui::CentralPanel::default().show(ui, |ui| preview(ui, editor));
 }
 
-fn source(ui: &mut Ui, theme: &Theme, editor: &mut Editor) {
+fn source(ui: &mut Ui, editor: &mut Editor) {
     ui.add_space(8.0);
     if let Some(error) = &editor.error {
-        let style = text::Style::new(theme).color(theme.colors.red.normal());
-        text::render(ui, &error.to_string(), style, Default::default());
+        let theme = egui_component::theme::current(ui);
+        let style = TextStyle {
+            color: theme.colors.red.normal(),
+            ..TextStyle::builder().build(ui)
+        };
+        ui.add(Text::new(error.to_string()).style(style));
         ui.add_space(8.0);
     }
-    scroll_area::render(
-        ui,
-        "source",
-        scroll_area::ScrollAxes::Vertical,
-        |ui| {
+    ScrollArea::vertical()
+        .id_salt("source")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
             // As tall as its text: the scroll area scrolls it, not the editor.
             let rows = editor.source.lines().count() + 1;
-            let style = text_edit::Style::new_outline_sm(theme)
-                .text_size(13.0)
-                .max_rows(None);
-            let options = text_edit::Options {
-                is_invalid: editor.error.is_some(),
-                aria_label: Some("Markdown source"),
-                multiline: Some(rows),
-                ..Default::default()
+            let style = TextEditStyle {
+                font: Font::new(13.0, egui_component::font::FontWeight::Regular),
+                max_rows: None,
+                ..TextEditStyle::builder().size(TextEditSize::Sm).build(ui)
             };
-            let response = text_edit::render(ui, &mut editor.source, style, options);
+            let invalid = editor.error.is_some();
+            let response = ui.add(
+                TextEdit::multiline(&mut editor.source)
+                    .style(style)
+                    .desired_rows(rows)
+                    .invalid(invalid)
+                    .aria_label("Markdown source"),
+            );
             if response.changed() {
                 editor.parse();
             }
-        },
-        scroll_area::Style::new(theme).auto_shrink([false, false]),
-        Default::default(),
-    );
+        });
 }
 
-fn preview(ui: &mut Ui, theme: &Theme, editor: &Editor) {
+fn preview(ui: &mut Ui, editor: &Editor) {
     if let Some(title) = editor.doc.front_matter_value("title") {
-        let style = text::Style::new(theme)
-            .size(theme.text_size.sm)
-            .font_weight(FontWeight::Bold)
-            .color(theme.colors.fg.subtle);
-        text::render(ui, title, style, Default::default());
+        let theme = egui_component::theme::current(ui);
+        let style = TextStyle {
+            font: Font::new(theme.text_size.sm, FontWeight::Bold),
+            color: theme.colors.fg.subtle,
+            ..TextStyle::builder().build(ui)
+        };
+        ui.add(Text::new(title).style(style));
         ui.separator();
     }
-    scroll_area::render(
-        ui,
-        "preview",
-        scroll_area::ScrollAxes::Vertical,
-        |ui| {
-            markdown::render(
-                ui,
-                "preview",
-                &editor.doc,
-                markdown::Style::new(theme),
-                Default::default(),
-                |_, _, _| false,
-            );
-        },
-        scroll_area::Style::new(theme).auto_shrink([false, false]),
-        Default::default(),
-    );
+    ScrollArea::vertical()
+        .id_salt("preview")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            markdown::Markdown::new("preview", &editor.doc).show(ui);
+        });
 }
 
 fn main() -> eframe::Result {
     let app = App {
         editor: Editor::new(include_str!("start.md")),
-        theme: UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap(),
     };
     eframe::run_native(
         "Markdown: live editor",
@@ -146,7 +137,14 @@ fn main() -> eframe::Result {
             viewport: egui::ViewportBuilder::default().with_inner_size([1000.0, 720.0]),
             ..Default::default()
         },
-        Box::new(move |_| Ok(Box::new(app))),
+        Box::new(move |cc| {
+            cjk_font::install(&cc.egui_ctx);
+            egui_component::set_theme(
+                &cc.egui_ctx,
+                UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap(),
+            );
+            Ok(Box::new(app))
+        }),
     )
 }
 
@@ -159,9 +157,9 @@ mod tests {
         let mut editor = Editor::new(include_str!("start.md"));
         assert_eq!(editor.error, None);
         assert_eq!(editor.doc.front_matter_value("title"), Some("Live editor"));
-        let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
         let ctx = egui::Context::default();
-        ctx.run_ui(Default::default(), |ui| show(ui, &theme.light, &mut editor))
+        ctx.set_theme(egui::Theme::Light);
+        ctx.run_ui(Default::default(), |ui| show(ui, &mut editor))
             .drop_without_applying_deltas();
     }
 

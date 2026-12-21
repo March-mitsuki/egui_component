@@ -6,11 +6,12 @@ use super::{Error, Value};
 use crate::ecml::style;
 use crate::ecml::template::{Kind, LinkOpen, LinkVariant, Node, OptIcon, OptText};
 use crate::{
+    components::button::ButtonStyle,
     components::{
         avatar, badge, button, checkbox, field, icon, icon_button, link, navigation, progress,
         segmented_control, select, slider, switch, text, text_edit, tooltip,
     },
-    theme::Theme,
+    theme::{CheckboxSize, SwitchSize, Theme},
 };
 
 pub(super) fn text<S: 'static>(
@@ -30,16 +31,17 @@ pub(super) fn text<S: 'static>(
     else {
         unreachable!()
     };
-    let style = rt.text_style(access, theme, text::Style::new(theme), style);
-    let mut options = text::Options::default();
+    let base = text::TextStyle::of(theme, text::TextVariant::Body);
+    let style = rt.text_style(access, theme, base, style);
+    let mut widget = text::Text::new(rt.text(access, parts)).style(style);
     if let Some(selectable) = selectable {
-        options = options.selectable(rt.boolean(access, selectable));
+        widget = widget.selectable(rt.boolean(access, selectable));
     }
     if click.is_some() || double_click.is_some() {
         // A double click would otherwise also select a word.
-        options = options.selectable(false).sense(egui::Sense::click());
+        widget = widget.selectable(false).sense(egui::Sense::click());
     }
-    let response = text::render(ui, &rt.text(access, parts), style, options);
+    let response = ui.add(widget);
     if rt.first {
         // egui reports the second release of a double click as a click too,
         // as browsers do; the click handler runs first.
@@ -76,38 +78,41 @@ pub(super) fn button<S: 'static>(
     else {
         unreachable!()
     };
-    let icon = |expr: &Option<OptIcon>| match expr
-        .as_ref()
-        .and_then(|expr| rt.optional_icon(access, expr))
-    {
-        Some(source) => button::ButtonIcon::Some(source),
-        None => button::ButtonIcon::None,
+    let icon = |expr: &Option<OptIcon>| {
+        expr.as_ref()
+            .and_then(|expr| rt.optional_icon(access, expr))
     };
-    let style = button::Style::new(
-        theme,
-        color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
-        rt.value(access, size),
-        rt.value(access, variant),
-        icon(icon_left),
-        icon(icon_right),
-    );
-    let style = style.width(width.as_ref().and_then(|w| rt.optional_float(access, w)));
-    let style = rt.style(access, theme, style, &style::BUTTON, &node.style);
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let options = button::Options {
-        // Disabled wins over loading: neither can be activated, but only a
-        // loading button keeps focus.
-        state: if rt.boolean(access, disabled) {
-            button::ButtonState::Disable
-        } else if rt.boolean(access, loading) {
-            button::ButtonState::Loading
-        } else {
-            button::ButtonState::None
-        },
-        spinner_side: rt.value(access, spinner_side),
-        aria_label: aria_label.as_deref(),
+    let (icon_left, icon_right) = (icon(icon_left), icon(icon_right));
+    let base = style::ButtonLook {
+        style: ButtonStyle::of(
+            theme,
+            rt.value(access, variant),
+            color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
+            rt.value(access, size),
+        ),
+        content_align: egui::Align::Center,
     };
-    let response = button::render(ui, &rt.text(access, text), style, options);
+    let look = rt.style(access, theme, base, &style::BUTTON, &node.style);
+    let mut button = button::Button::new(rt.text(access, text))
+        .style(look.style)
+        .content_align(look.content_align)
+        .loading(rt.boolean(access, loading))
+        .spinner_side(rt.value(access, spinner_side));
+    if let Some(icon) = icon_left {
+        button = button.icon_left(icon);
+    }
+    if let Some(icon) = icon_right {
+        button = button.icon_right(icon);
+    }
+    if let Some(width) = width.as_ref().and_then(|w| rt.optional_float(access, w)) {
+        button = button.width(width);
+    }
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        button = button.aria_label(label);
+    }
+    // Disabled wins over loading: neither can be activated, but only a loading button
+    // keeps focus.
+    let response = ui.add_enabled(!rt.boolean(access, disabled), button);
     if rt.first
         && response.clicked()
         && let Some(click) = click
@@ -137,34 +142,35 @@ pub(super) fn badge<S: 'static>(
     else {
         unreachable!()
     };
-    let icon = |expr: &Option<OptIcon>| match expr
-        .as_ref()
-        .and_then(|expr| rt.optional_icon(access, expr))
-    {
-        Some(source) => button::ButtonIcon::Some(source),
-        None => button::ButtonIcon::None,
+    let icon = |expr: &Option<OptIcon>| {
+        expr.as_ref()
+            .and_then(|expr| rt.optional_icon(access, expr))
     };
-    let style = badge::Style::new(
+    let style = badge::BadgeStyle::of(
         theme,
-        color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
         rt.value(access, variant),
-        icon(icon_left),
-        icon(icon_right),
+        color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
     );
+    let (icon_left, icon_right) = (icon(icon_left), icon(icon_right));
     let style = rt.style(access, theme, style, &style::BADGE, &node.style);
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let options = badge::Options {
-        loading: rt.boolean(access, loading),
-        spinner_side: rt.value(access, spinner_side),
-        aria_label: aria_label.as_deref(),
-        // An avatar's rule: @click makes the badge a button that Tab reaches.
-        sense: if click.is_some() {
-            egui::Sense::click()
-        } else {
-            egui::Sense::hover()
-        },
-    };
-    let response = badge::render(ui, &rt.text(access, text), style, options);
+    let mut badge = badge::Badge::new(rt.text(access, text))
+        .style(style)
+        .loading(rt.boolean(access, loading))
+        .spinner_side(rt.value(access, spinner_side));
+    if let Some(icon) = icon_left {
+        badge = badge.icon_left(icon);
+    }
+    if let Some(icon) = icon_right {
+        badge = badge.icon_right(icon);
+    }
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        badge = badge.aria_label(label);
+    }
+    // An avatar's rule: @click makes the badge a button that Tab reaches.
+    if click.is_some() {
+        badge = badge.sense(egui::Sense::click());
+    }
+    let response = ui.add(badge);
     if rt.first
         && response.clicked()
         && let Some(click) = click
@@ -191,16 +197,16 @@ pub(super) fn icon_button<S: 'static>(
     else {
         unreachable!()
     };
-    let style = icon_button::Style::new(
+    let style = icon_button::IconButtonStyle::of(
         theme,
+        rt.value(access, variant),
         color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
         rt.value(access, size),
-        rt.value(access, variant),
     );
     let style = rt.style(access, theme, style, &style::ICON_BUTTON, &node.style);
     let source = rt.icon(access, icon);
     let aria_label = rt.text_expr(access, aria_label);
-    let response = icon_button::render(ui, source, &aria_label, style);
+    let response = ui.add(icon_button::IconButton::new(source, aria_label).style(style));
     if rt.first
         && response.clicked()
         && let Some(click) = click
@@ -226,22 +232,21 @@ pub(super) fn icon<S: 'static>(
     else {
         unreachable!()
     };
-    let mut style = icon::Style::new(theme);
+    let mut style = icon::IconStyle::of(theme);
     if let Some(size) = box_size {
-        style = style.box_size(rt.float(access, size));
+        style.box_size = rt.float(access, size);
     }
     if let Some(size) = icon_size {
-        style = style.icon_size(rt.float(access, size));
+        style.icon_size = rt.float(access, size);
     }
     if let Some(color) = color {
-        style = style.color(rt.value(access, color).get(theme));
+        style.color = rt.value(access, color).get(theme);
     }
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let mut options = icon::Options::default();
-    if let Some(label) = &aria_label {
-        options = options.aria_label(label);
+    let mut widget = icon::Icon::new(rt.icon(access, icon)).style(style);
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        widget = widget.aria_label(label);
     }
-    Some(icon::render(ui, rt.icon(access, icon), style, options))
+    Some(ui.add(widget))
 }
 pub(super) fn link<S: 'static>(
     node: &Node,
@@ -268,45 +273,42 @@ pub(super) fn link<S: 'static>(
     let icon = icon_right
         .as_ref()
         .and_then(|expr| rt.optional_icon(access, expr));
-    let style = match rt.value(access, variant) {
+    let mut link = link::Link::new(rt.text(access, text), rt.text_expr(access, href));
+    link = match rt.value(access, variant) {
         LinkVariant::Button(variant) => {
-            let icon = match icon {
-                Some(source) => button::ButtonIcon::Some(source),
-                None => button::ButtonIcon::None,
-            };
             let size = rt.value(access, size);
-            let style =
-                button::Style::new(theme, scale, size, variant, button::ButtonIcon::None, icon);
-            link::Style::button(style)
+            let mut style = ButtonStyle::of(theme, variant, scale, size);
+            style.font = rt.style(access, theme, style.font, &style::LINK, &node.style);
+            link.button(style)
         }
         text_variant => {
-            let mut style = if text_variant == LinkVariant::Subtle {
-                link::Style::new_subtle(theme)
+            let variant = if text_variant == LinkVariant::Subtle {
+                link::LinkVariant::Subtle
             } else {
-                link::Style::new(theme)
+                link::LinkVariant::Text
             };
+            let mut style = link::LinkStyle::of(theme, variant);
+            style.font = rt.style(access, theme, style.font, &style::LINK, &node.style);
             // A theme scale colors the link as `button` colors its text.
             if let Some(scale) = scale {
-                style = style.color(scale.normal()).hover_color(scale.l7);
+                style.color = scale.normal();
+                style.hover_color = scale.l7;
             }
-            if let Some(icon) = icon {
-                style = style.icon_right(icon);
-            }
-            style
+            link.style(style)
         }
     };
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
+    if let Some(icon) = icon {
+        link = link.icon_right(icon);
+    }
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        link = link.aria_label(label);
+    }
     let open = match rt.value(access, open) {
         LinkOpen::SameTab => Some(link::Target::SameTab),
         LinkOpen::NewTab => Some(link::Target::NewTab),
         LinkOpen::None => None,
     };
-    let options = link::Options {
-        open,
-        aria_label: aria_label.as_deref(),
-    };
-    let href = rt.text_expr(access, href);
-    let response = link::render(ui, &rt.text(access, text), &href, style, options);
+    let response = ui.add(link.open(open));
     if rt.first
         && response.clicked()
         && let Some(click) = click
@@ -331,14 +333,18 @@ pub(super) fn avatar<S: 'static>(
     else {
         unreachable!()
     };
-    let style = avatar::Style::new(theme, rt.value(access, size));
+    let style = avatar::AvatarStyle::of(theme, rt.value(access, size));
     let style = rt.style(access, theme, style, &style::AVATAR, &node.style);
-    let url = rt.optional_text(access, url.as_ref()).unwrap_or_default();
-    let mut options = avatar::Options::default();
-    if click.is_some() {
-        options = options.sense(egui::Sense::click());
+    let mut avatar = avatar::Avatar::new(rt.text_expr(access, name)).style(style);
+    if let Some(url) = rt.optional_text(access, url.as_ref())
+        && !url.is_empty()
+    {
+        avatar = avatar.image(url);
     }
-    let response = avatar::render(ui, url, rt.text_expr(access, name), style, options);
+    if click.is_some() {
+        avatar = avatar.sense(egui::Sense::click());
+    }
+    let response = ui.add(avatar);
     if rt.first
         && response.clicked()
         && let Some(click) = click
@@ -363,21 +369,20 @@ pub(super) fn progress<S: 'static>(
     else {
         unreachable!()
     };
-    let mut style = progress::Style::new(theme);
+    let mut style = progress::ProgressStyle::of(theme);
     if let Some(width) = width {
-        style = style.width(rt.float(access, width));
+        style.width = rt.float(access, width);
     }
     if let Some(height) = height {
-        style = style.height(rt.float(access, height));
+        style.height = rt.float(access, height);
     }
     let style = rt.style(access, theme, style, &style::PROGRESS, &node.style);
     let value = value.as_ref().and_then(|v| rt.optional_float(access, v));
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let mut options = progress::Options::default();
-    if let Some(label) = &aria_label {
-        options = options.aria_label(label);
+    let mut progress = progress::Progress::new(value).style(style);
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        progress = progress.aria_label(label);
     }
-    Some(progress::render(ui, value, style, options))
+    Some(ui.add(progress))
 }
 pub(super) fn segmented_control<S: 'static>(
     node: &Node,
@@ -413,24 +418,24 @@ pub(super) fn segmented_control<S: 'static>(
         .enumerate()
         .map(|(i, c)| match &c.icon {
             Some(icon) if c.icon_only => {
-                segmented_control::Choice::icon_only(i, icon.clone(), &c.label)
+                segmented_control::Choice::icon_only(i, icon.clone(), c.label.as_str())
             }
-            Some(icon) => segmented_control::Choice::new(i, &c.label).icon(icon.clone()),
-            None => segmented_control::Choice::new(i, &c.label),
+            Some(icon) => segmented_control::Choice::new(i, c.label.as_str()).icon(icon.clone()),
+            None => segmented_control::Choice::new(i, c.label.as_str()),
         })
         .collect();
-    let options = segmented_control::Options::default().disabled(rt.boolean(access, disabled));
-    let mut base = match color {
-        Some(color) => {
-            segmented_control::Style::new_color(theme, *(rt.value(access, color).0)(theme))
-        }
-        None => segmented_control::Style::new(theme),
-    };
+    let color = color
+        .as_ref()
+        .map(|color| *(rt.value(access, color).0)(theme));
+    let mut base = segmented_control::SegmentedControlStyle::of(theme, color);
     if let Some(animation) = animation {
-        base = base.animation(rt.value(access, animation));
+        base.animation = rt.value(access, animation);
     }
     let style = rt.style(access, theme, base, &style::SEGMENTED_CONTROL, &node.style);
-    let response = segmented_control::render(ui, &mut selected, &items, style, options);
+    let response = ui.add_enabled(
+        !rt.boolean(access, disabled),
+        segmented_control::SegmentedControl::new(&mut selected, items).style(style),
+    );
     if response.changed()
         && let Some(value) = choices.get(selected).map(|c| &c.value)
     {
@@ -471,38 +476,48 @@ pub(super) fn select<S: 'static>(
     let selected = choices
         .iter()
         .position(|c| Some(&c.value) == current.as_ref());
-    let mut style = select::Style::new(
+    let size = rt.value(access, size);
+    let mut style = select::SelectStyle::of(
         theme,
         color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
-        rt.value(access, size),
+        size,
     );
-    style = style.width(width.as_ref().and_then(|w| rt.optional_float(access, w)));
+    style.width = width.as_ref().and_then(|w| rt.optional_float(access, w));
     if let Some(height) = popup_max_height {
-        style = style.popup_max_height(rt.float(access, height));
+        style.popup_max_height = rt.float(access, height);
     }
     let style = rt.style(access, theme, style, &style::SELECT, &node.style);
     let placeholder = rt.optional_text(access, placeholder.as_ref());
     let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let mut options = select::Options::default()
-        .disabled(rt.boolean(access, disabled))
-        .is_invalid(rt.boolean(access, is_invalid) || std::mem::take(&mut rt.invalid));
-    options.aria_label = aria_label.as_deref();
-    if let Some(placeholder) = &placeholder {
-        options = options.placeholder(placeholder);
-    }
+    let invalid = rt.boolean(access, is_invalid) || std::mem::take(&mut rt.invalid);
     // The popup belongs to this element, so selects never share one.
     let id = rt.instance.with(&node.key).with("ecml_select");
     let label = selected.map_or("", |i| choices[i].label.as_str());
+    let mut select = select::Select::new(id, label).style(style).invalid(invalid);
+    if let Some(placeholder) = placeholder {
+        select = select.hint_text(placeholder);
+    }
+    if let Some(aria_label) = aria_label {
+        select = select.aria_label(aria_label);
+    }
     let mut chosen = None;
-    let item_style = style.clone();
-    let response = select::render(ui, id, label, style, options, |ui| {
-        for (i, label) in choices.iter().map(|c| &c.label).enumerate() {
-            if select::render_item(ui, label, selected == Some(i), &item_style, theme).clicked() {
-                chosen = Some(i);
-                egui::Popup::close_id(ui.ctx(), id);
-            }
-        }
-    });
+    let response = ui
+        .add_enabled_ui(!rt.boolean(access, disabled), |ui| {
+            select
+                .show(ui, |ui| {
+                    for (i, label) in choices.iter().map(|c| &c.label).enumerate() {
+                        if ui
+                            .add(select::SelectItem::new(label, selected == Some(i)))
+                            .clicked()
+                        {
+                            chosen = Some(i);
+                            ui.close();
+                        }
+                    }
+                })
+                .response
+        })
+        .inner;
     if let Some(i) = chosen
         && selected != Some(i)
     {
@@ -535,26 +550,34 @@ pub(super) fn navigation<S: 'static>(
         Value::String(value) => Some(value),
         _ => None,
     };
-    let mut style = navigation::Style::new(theme);
-    let base = std::mem::replace(&mut style.text, text::Style::new(theme));
+    let mut style = navigation::NavigationItemStyle::of(theme);
+    let base = std::mem::replace(
+        &mut style.text,
+        text::TextStyle::of(theme, text::TextVariant::Body),
+    );
     style.text = rt.text_style(access, theme, base, text_style);
     let style = rt.style(access, theme, style, &style::NAVIGATION, &node.style);
-    let options = navigation::Options::default().current_kind(rt.value(access, current_kind));
+    let current_kind = rt.value(access, current_kind);
     let label = rt.text_expr(access, aria_label);
     let mut chosen = None;
     // Items are full-width rows, stacked whatever the parent's direction.
-    let response = navigation::group(ui, &label, |ui| {
-        ui.vertical(|ui| {
-            for (i, item) in items.iter().enumerate() {
-                let is_current = current.as_ref() == Some(&item.value);
-                if navigation::render(ui, &item.label, is_current, style.clone(), options).clicked()
-                {
-                    chosen = Some(i);
+    let response = navigation::Navigation::new(label)
+        .show(ui, |ui| {
+            ui.vertical(|ui| {
+                for (i, item) in items.iter().enumerate() {
+                    let is_current = current.as_ref() == Some(&item.value);
+                    let item = navigation::NavigationItem::new(item.label.as_str())
+                        .current(is_current)
+                        .current_kind(current_kind)
+                        .style(style.clone());
+                    if ui.add(item).clicked() {
+                        chosen = Some(i);
+                    }
                 }
-            }
+            })
+            .response
         })
-        .response
-    });
+        .inner;
     if let Some(i) = chosen
         && current.as_ref() != Some(&items[i].value)
     {
@@ -579,7 +602,7 @@ pub(super) fn text_edit<S: 'static>(
         disabled,
         read_only,
         is_invalid,
-        input_type,
+        password,
         password_toggle_aria_label,
         aria_label,
         multiline,
@@ -604,42 +627,45 @@ pub(super) fn text_edit<S: 'static>(
     {
         ui.memory_mut(|m| m.request_focus(*widget));
     }
-    let style = text_edit::Style::new(
+    let mut style = text_edit::TextEditStyle::of(
         theme,
+        rt.value(access, variant),
         color.as_ref().map(|c| *(rt.value(access, c).0)(theme)),
         rt.value(access, size),
-        rt.value(access, variant),
     );
-    let style = style.width(width.as_ref().and_then(|w| rt.optional_float(access, w)));
-    let style = rt.style(access, theme, style, &style::TEXT_EDIT, &node.style);
+    style.width = width.as_ref().and_then(|w| rt.optional_float(access, w));
+    let mut style = rt.style(access, theme, style, &style::TEXT_EDIT, &node.style);
     let read_only = rt.boolean(access, read_only);
     let placeholder = rt
         .optional_text(access, placeholder.as_ref())
         .unwrap_or_default();
     let toggle_label = rt.optional_text(access, password_toggle_aria_label.as_ref());
     let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let mut options = text_edit::Options::default()
-        .placeholder(&placeholder)
-        .input_type(rt.value(access, input_type))
-        .disabled(disabled)
-        .is_invalid(rt.boolean(access, is_invalid) || std::mem::take(&mut rt.invalid))
-        // Later passes of a frame must not apply the same typing again.
-        .read_only(read_only || !rt.first);
-    if let Some(label) = &toggle_label {
-        options = options.password_toggle_aria_label(label);
-    }
-    options.aria_label = aria_label.as_deref();
-    let style = match multiline {
-        Some(lines) => {
-            options = options.multiline(usize::from(rt.number(access, &lines.rows)));
-            match &lines.max_rows {
-                Some(max) => style.max_rows(rt.optional_number(access, max).map(usize::from)),
-                None => style,
-            }
+    let invalid = rt.boolean(access, is_invalid) || std::mem::take(&mut rt.invalid);
+    let password = rt.boolean(access, password);
+    let rows = multiline.as_ref().map(|lines| {
+        if let Some(max) = &lines.max_rows {
+            style.max_rows = rt.optional_number(access, max).map(usize::from);
         }
-        None => style,
-    };
-    let response = text_edit::render(ui, &mut value, style, options);
+        usize::from(rt.number(access, &lines.rows))
+    });
+    let mut edit = match rows {
+        Some(rows) => text_edit::TextEdit::multiline(&mut value).desired_rows(rows),
+        None => text_edit::TextEdit::singleline(&mut value),
+    }
+    .style(style)
+    .hint_text(placeholder)
+    .password(password)
+    .invalid(invalid)
+    // Later passes of a frame must not apply the same typing again.
+    .read_only(read_only || !rt.first);
+    if let Some(label) = toggle_label {
+        edit = edit.password_toggle_aria_label(label);
+    }
+    if let Some(label) = aria_label {
+        edit = edit.aria_label(label);
+    }
+    let response = ui.add_enabled(!disabled, edit);
     if response.changed() {
         rt.write(access, *model, Value::String(value));
     }
@@ -724,13 +750,14 @@ pub(super) fn slider<S: 'static>(
             ),
         });
     }
-    let mut style = slider::Style::new(theme);
+    let mut style = slider::SliderStyle::of(theme);
     if let Some(width) = width {
-        style = style.width(rt.float(access, width));
+        style.width = rt.float(access, width);
     }
     let style = rt.style(access, theme, style, &style::SLIDER, &node.style);
     let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let mut options = slider::Options::default().disabled(rt.boolean(access, disabled));
+    let disabled = rt.boolean(access, disabled);
+    let mut slider = slider::Slider::new(&mut value, lo..=hi).style(style);
     if let Some(step) = step {
         let step = rt.float(access, step);
         if step == 0.0 && rt.runtime_error.is_none() {
@@ -744,11 +771,13 @@ pub(super) fn slider<S: 'static>(
             });
         }
         if step > 0.0 {
-            options = options.step(step);
+            slider = slider.step(step);
         }
     }
-    options.aria_label = aria_label.as_deref();
-    let response = slider::render(ui, &mut value, lo..=hi, style, options);
+    if let Some(label) = aria_label {
+        slider = slider.aria_label(label);
+    }
+    let response = ui.add_enabled(!disabled, slider);
     if response.changed() {
         rt.write(access, *model, Value::F32(value));
     }
@@ -774,21 +803,19 @@ pub(super) fn switch<S: 'static>(
     let Value::Bool(mut value) = rt.get(access, *model) else {
         unreachable!()
     };
-    let color = color
-        .as_ref()
-        .map_or(theme.colors.primary, |c| *(rt.value(access, c).0)(theme));
-    let style = match rt.value(access, size) {
-        "sm" => switch::Style::new_sm_color(theme, color),
-        "lg" => switch::Style::new_lg_color(theme, color),
-        _ => switch::Style::new_md_color(theme, color),
+    let color = color.as_ref().map(|c| *(rt.value(access, c).0)(theme));
+    let size = match rt.value(access, size) {
+        "sm" => SwitchSize::Sm,
+        "lg" => SwitchSize::Lg,
+        _ => SwitchSize::Md,
     };
+    let style = switch::SwitchStyle::of(theme, size, color);
     let style = rt.style(access, theme, style, &style::SWITCH, &node.style);
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let options = switch::Options {
-        disabled: rt.boolean(access, disabled),
-        aria_label: aria_label.as_deref(),
-    };
-    let response = switch::render(ui, &mut value, style, options);
+    let mut switch = switch::Switch::new(&mut value).style(style);
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        switch = switch.aria_label(label);
+    }
+    let response = ui.add_enabled(!rt.boolean(access, disabled), switch);
     if response.changed() {
         rt.write(access, *model, Value::Bool(value));
     }
@@ -817,26 +844,26 @@ pub(super) fn checkbox<S: 'static>(
     let Value::Bool(mut value) = rt.get(access, *model) else {
         unreachable!()
     };
-    let color = color
-        .as_ref()
-        .map_or(theme.colors.primary, |c| *(rt.value(access, c).0)(theme));
-    let mut style = match rt.value(access, size) {
-        "sm" => checkbox::Style::new_sm_color(theme, color),
-        "lg" => checkbox::Style::new_lg_color(theme, color),
-        _ => checkbox::Style::new_md_color(theme, color),
+    let color = color.as_ref().map(|c| *(rt.value(access, c).0)(theme));
+    let size = match rt.value(access, size) {
+        "sm" => CheckboxSize::Sm,
+        "lg" => CheckboxSize::Lg,
+        _ => CheckboxSize::Md,
     };
-    let base = std::mem::replace(&mut style.label_style, text::Style::new(theme));
+    let mut style = checkbox::CheckboxStyle::of(theme, size, color);
+    let base = std::mem::replace(
+        &mut style.label_style,
+        text::TextStyle::of(theme, text::TextVariant::Body),
+    );
     style.label_style = rt.text_style(access, theme, base, label_style);
     let style = rt.style(access, theme, style, &style::CHECKBOX, &node.style);
-    let aria_label = rt.optional_text(access, aria_label.as_ref());
-    let label = rt.text(access, label);
-    let options = checkbox::Options {
-        disabled: rt.boolean(access, disabled),
-        indeterminate: rt.boolean(access, indeterminate),
-        label: Some(label.as_str()).filter(|label| !label.is_empty()),
-        aria_label: aria_label.as_deref(),
-    };
-    let response = checkbox::render(ui, &mut value, style, options);
+    let mut checkbox = checkbox::Checkbox::new(&mut value, rt.text(access, label))
+        .style(style)
+        .indeterminate(rt.boolean(access, indeterminate));
+    if let Some(label) = rt.optional_text(access, aria_label.as_ref()) {
+        checkbox = checkbox.aria_label(label);
+    }
+    let response = ui.add_enabled(!rt.boolean(access, disabled), checkbox);
     if response.changed() {
         rt.write(access, *model, Value::Bool(value));
     }
@@ -861,23 +888,24 @@ pub(super) fn field<S: 'static>(
         unreachable!()
     };
     let label = rt.optional_text(access, Some(label)).unwrap_or_default();
-    let mut style = field::Style::new(theme).direction(rt.value(access, direction));
+    let mut style = field::FieldStyle::of(theme);
+    style.direction = rt.value(access, direction);
     if let Some(width) = label_width {
-        style = style.label_width(rt.float(access, width));
+        style.label_width = rt.float(access, width);
     }
-    let base = std::mem::replace(&mut style.label_style, text::Style::new(theme));
+    let base = std::mem::replace(
+        &mut style.label_style,
+        text::TextStyle::of(theme, text::TextVariant::Body),
+    );
     style.label_style = rt.text_style(access, theme, base, label_style);
     let style = rt.style(access, theme, style, &style::FIELD, &node.style);
     let draw = |ui: &mut egui::Ui, rt: &mut Runtime<'_, S>, access: &mut Access<'_, S>| {
-        field::render(
-            ui,
-            &label,
-            |ui| {
+        field::Field::new(label.clone())
+            .style(style.clone())
+            .show(ui, |ui| {
                 render(control, ui, theme, rt, access)
                     .expect("a field's control is always drawn and has a response")
-            },
-            style,
-        )
+            })
     };
     if let Some(validate) = validate
         && !rt.forms.is_empty()
@@ -898,12 +926,12 @@ pub(super) fn show_tooltip<S: 'static>(
     let Some(content) = rt.optional_text(access, tooltip) else {
         return;
     };
-    tooltip::render(
-        target,
-        |ui| {
-            text::render(ui, &content, text::Style::new(theme), Default::default());
-        },
-        &tooltip::Style::new(theme),
-        Default::default(),
-    );
+    tooltip::Tooltip::new(target)
+        .style(tooltip::TooltipStyle::of(theme))
+        .show(|ui| {
+            ui.add(
+                text::Text::new(&content)
+                    .style(text::TextStyle::of(theme, text::TextVariant::Body)),
+            );
+        });
 }

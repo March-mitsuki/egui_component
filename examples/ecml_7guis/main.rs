@@ -1,11 +1,6 @@
 //! 7GUIs (https://eugenkiss.github.io/7guis/), tasks 1 to 6, in ECML: the acceptance
 //! example for forms, validators, dialogs and Rust widgets. Cells (task 7) is left out.
-use egui_component::{
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    ecml,
-    font::manager::FontManager,
-    theme::UiTheme,
-};
+use egui_component::{ecml, theme::UiTheme};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 enum Task {
@@ -269,7 +264,7 @@ impl Circles {
 
 #[derive(Default)]
 struct State {
-    /// The host picks the theme from it.
+    /// The host sets egui's dark or light mode from it.
     dark: bool,
     task: Task,
     count: i64,
@@ -516,7 +511,7 @@ fn canvas(ui: &mut egui::Ui, cx: &mut ecml::Cx<State>) -> egui::Response {
     let size = egui::vec2(ui.available_width(), 360.0);
     let (response, painter) = ui.allocate_painter(size, egui::Sense::click());
     let rect = response.rect;
-    let colors = &cx.theme().colors;
+    let colors = &egui_component::theme::current(ui).colors;
     let (fill, stroke, highlight) = (colors.bg.base, colors.fg.base, colors.gray.l3);
     let border = colors.gray.l1;
     let c = &cx.state().circles;
@@ -580,38 +575,42 @@ fn canvas(ui: &mut egui::Ui, cx: &mut ecml::Cx<State>) -> egui::Response {
 struct App {
     state: State,
     view: ecml::View<State>,
-    ui_theme: UiTheme,
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        FONT_MANAGER.apply(ui.ctx());
         // The Timer runs whichever task is shown, as a background job would.
         let now = ui.input(|i| i.time);
         if self.state.timer.tick(now) {
             ui.ctx().request_repaint();
         }
-        let (theme, mut visuals) = if self.state.dark {
-            (&self.ui_theme.dark, egui::Visuals::dark())
-        } else {
-            (&self.ui_theme.light, egui::Visuals::light())
-        };
-        visuals.panel_fill = theme.colors.bg.base;
-        ui.ctx().set_visuals(visuals);
-        egui::CentralPanel::default().show(ui, |ui| {
+        // The template's theme button flips `dark` in the state; the host sets egui's
+        // visuals from it, and the components draw the theme's dark or light half to
+        // match. The pass is drawn again so this frame already shows the new mode.
+        if ui.visuals().dark_mode != self.state.dark {
+            ui.ctx().set_theme(if self.state.dark {
+                egui::Theme::Dark
+            } else {
+                egui::Theme::Light
+            });
+            ui.ctx().request_discard("switch between light and dark");
+        }
+        let page = egui_component::theme::current(ui).colors.bg.base;
+        let panel = egui::Frame::central_panel(ui.style()).fill(page);
+        egui::CentralPanel::default().frame(panel).show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                self.view.show(ui, theme, &mut self.state);
+                self.view.show(ui, &mut self.state);
             });
         });
     }
 }
 /// Noto Sans CJK; see the todo example. Face 2 draws Simplified Chinese shapes.
-fn load_fonts() -> anyhow::Result<()> {
+fn load_fonts(ctx: &egui::Context) -> anyhow::Result<()> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/examples/assets/NotoSansCJK-VF.otf.ttc"
     );
-    let data = FontManager::read_file(path)?;
-    FONT_MANAGER.load_from_bytes(DEFAULT_FONT_FAMILY_ALIAS, data, 2)?;
+    let face = egui_component::font::FontFace::from_path(path)?.index(2);
+    egui_component::font::add(ctx, "Noto Sans CJK", face)?;
     Ok(())
 }
 
@@ -627,16 +626,12 @@ fn initial_state() -> State {
 }
 
 fn main() -> eframe::Result {
-    if let Err(error) = load_fonts() {
-        eprintln!("Using egui's default fonts: {error}");
-    }
     let view = builder()
         .load(ecml::source!("examples/ecml_7guis/guis.ecml"))
         .expect("initial ECML template must be valid");
     let app = App {
         state: initial_state(),
         view,
-        ui_theme: UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap(),
     };
     eframe::run_native(
         "ECML 7GUIs — edit examples/ecml_7guis/*.ecml",
@@ -645,6 +640,11 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(move |cc| {
+            let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
+            egui_component::set_theme(&cc.egui_ctx, theme);
+            if let Err(error) = load_fonts(&cc.egui_ctx) {
+                eprintln!("Using egui's default fonts: {error}");
+            }
             egui_extras::install_image_loaders(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
@@ -662,7 +662,6 @@ mod tests {
         state: &mut State,
         events: Vec<Event>,
     ) -> Vec<(String, egui::Rect)> {
-        let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
         let mut texts = vec![];
         // A frame and its follow-up pass, as egui does after an interaction.
         for events in [events, vec![]] {
@@ -675,7 +674,7 @@ mod tests {
                     )),
                     ..Default::default()
                 },
-                |ui| view.show(ui, &theme.dark, state),
+                |ui| view.show(ui, state),
             );
             texts = drawn_texts(&output);
             output.drop_without_applying_deltas();

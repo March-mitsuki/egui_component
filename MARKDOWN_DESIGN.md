@@ -42,9 +42,9 @@ of its own.
 
 - The feature is `markdown` and the module `src/markdown`, beside `src/ecml` and
   `src/components`. It is not a single component: it has a document model, a
-  heading outline and front matter as well as a renderer. Only `markdown::render`
-  follows the component conventions (`Style`, `Options`,
-  `render(ui, id_salt, ..., style, options)`).
+  heading outline and front matter as well as a renderer. Only `markdown::Markdown`
+  follows the component conventions (a builder with `new(id_salt, ..)`, a
+  `MarkdownStyle` from the theme, and `show(ui)`).
 - The ECML integration lives in `src/ecml/markdown.rs`, compiled when both `ecml`
   and `markdown` are enabled. It needs the ECML compiler's internals (registry,
   imports, diagnostics, hot reload), so the dependency runs one way: `markdown`
@@ -57,10 +57,7 @@ of its own.
 use egui_component::markdown;
 
 let doc = markdown::Doc::parse(source, markdown::ParseOptions::default())?;
-markdown::render(
-    ui, "doc", &doc, markdown::Style::new(theme), markdown::Options::default(),
-    |_, _, _| false, // draw every element the default way
-);
+markdown::Markdown::new("doc", &doc).show(ui);
 ```
 
 ### Parsing
@@ -111,32 +108,35 @@ markdown::render(
   both on by default, decide what else happens: with `Options::open_anchors` a link
   to `#slug` scrolls to that heading, and `Options::open_urls`, an
   `Option<link::Target>`, opens any other in the same or a new tab, as the `link`
-  component's `Options::open` does. `open_urls(None)` alone keeps in-page links
+  component's `Link::open` does. `open_urls: None` alone keeps in-page links
   working while the application routes the rest, such as relative links to its other pages. `markdown::scroll_to_heading(ctx, response.id, slug)` scrolls
   the same way from Rust, for an outline; the document must be in a scroll area.
 - Text is selectable, like `text`'s default.
-- `Style::new(theme)` builds every size and color from the theme; fields are public
-  like other components' `Style`s.
+- `MarkdownStyle::builder().build(ui)` builds every size and color from the theme set in
+  the context; fields are public like other components' styles. `Markdown::style`
+  takes it whole, and `Markdown::options` takes the plain `Options` struct.
 
 ### Component mapping
 
-The last parameter of `render` maps elements to the caller's own drawing, as MDX's
+`Markdown::map` maps elements to the caller's own drawing, as MDX's
 `components` does. It is called once for each block element before the default
 drawing, and returns whether it drew the element; `false` falls back to the
 default.
 
 ```rust
-markdown::render(ui, "doc", &doc, style, options, |ui, element, children| match element {
-    markdown::Element::Heading { level: 2, slug, .. } => {
-        my_heading(ui, slug, children);
-        true
-    }
-    markdown::Element::BlockQuote { kind: Some(markdown::Alert::Warning) } => {
-        my_callout(ui, |ui| children.show(ui));
-        true
-    }
-    _ => false,
-});
+markdown::Markdown::new("doc", &doc)
+    .map(|ui, element, children| match element {
+        markdown::Element::Heading { level: 2, slug, .. } => {
+            my_heading(ui, slug, children);
+            true
+        }
+        markdown::Element::BlockQuote { kind: Some(markdown::Alert::Warning) } => {
+            my_callout(ui, |ui| children.show(ui));
+            true
+        }
+        _ => false,
+    })
+    .show(ui);
 ```
 
 - Elements take MDX's and HTML's names, and `Element`'s variants follow them:
@@ -256,7 +256,7 @@ define Props { ..BlockQuote }
 define Slots { default }
 <frame inner_margin="12"
        :fill="kind == Alert::Warning ? $theme.colors.yellow.l1 : $theme.colors.bg.accent">
-  <text e-if="kind == none" font_weight="bold">Quote</text>
+  <text e-if="kind == none" font.weight="bold">Quote</text>
   <slot />
 </frame>
 ```

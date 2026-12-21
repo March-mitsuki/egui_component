@@ -1,22 +1,22 @@
 use egui_component::{
-    components::{text, text_edit},
-    theme::Theme,
+    components::{
+        text::Text,
+        text_edit::{TextEdit, TextEditStyle},
+    },
+    theme::TextEditSize,
 };
 
 /// A name input and a greeting that follows it.
-pub fn greeting(ui: &mut egui::Ui, theme: &Theme, name: &mut String) {
-    let options = text_edit::Options::default().placeholder("Your name");
-    text_edit::render(
-        ui,
-        name,
-        text_edit::Style::new_outline_sm(theme).width(Some(200.0)),
-        options,
+pub fn greeting(ui: &mut egui::Ui, name: &mut String) {
+    let style = TextEditStyle {
+        width: Some(200.0),
+        ..TextEditStyle::builder().size(TextEditSize::Sm).build(ui)
+    };
+    ui.add(
+        TextEdit::singleline(name)
+            .style(style)
+            .hint_text("Your name"),
     );
     let name = if name.is_empty() { "stranger" } else { name };
-    text::render(
-        ui,
-        &format!("Hello, {name}!"),
-        text::Style::new(theme),
-        Default::default(),
-    );
+    ui.add(Text::new(format!("Hello, {name}!")));
 }

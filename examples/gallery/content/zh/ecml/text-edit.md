@@ -7,19 +7,19 @@ description: 绑定到 String model 的单行或多行输入框。
 
 ## 用法
 
-`text_edit` 通过 `e-model` 编辑 `String` `model`，支持 `size`、`variant`（`subtle`、`outline`、`flushed`）、`color`（色阶，例如 `$theme.colors.red`）、`width`、`placeholder`、`disabled`、`read_only` 和 `is_invalid`。
+`text_edit` 通过 `e-model` 编辑 `String` `model`，支持 `size`、`variant`（`subtle`、`outline`、`flushed`）、`color`（色阶，例如 `$theme.colors.red`）、`width`、`hint_text`、`disabled`、`read_only` 和 `invalid`。
 
-只读的输入框可以获得焦点、选中和复制，但不能编辑，也不触发事件。`is_invalid` 与 `select` 一样画出红色的无效边框，并告诉读屏器当前值无效。
+只读的输入框可以获得焦点、选中和复制，但不能编辑，也不触发事件。`invalid` 与 `select` 一样画出红色的无效边框，并告诉读屏器当前值无效。
 
-`input_type="password"` 会隐藏文字并加上显示/隐藏切换按钮；`password_toggle_aria_label` 用于本地化这个按钮的读屏器名称（默认 "`Show` `password`"）。
+`password` 会隐藏文字并加上显示/隐藏切换按钮；`password_toggle_aria_label` 用于本地化这个按钮的读屏器名称（默认 "`Show` `password`"）。
 
-`size`、`variant`、`color`、`disabled`、`read_only`、`is_invalid` 和 `input_type` 也可以加冒号写成表达式。`placeholder` 和切换按钮的名称支持插值。未指定 `width` 时会占满可用宽度。
+`size`、`variant`、`color`、`disabled`、`read_only`、`invalid` 和 `password` 也可以加冒号写成表达式。`hint_text` 和切换按钮的名称支持插值。未指定 `width` 时会占满可用宽度。
 
 还支持 `@submit`、`@cancel`、`@blur` 和 `autofocus`，见下方的"事件"。
 
-加上 `multiline` 即为多行输入框：`rows` 设置至少显示的行数（默认 4），`max_rows` 设置最多长到几行，超过后在框内滚动（默认 5，写 `none` 表示不限）；`input_type` 和 `@submit` 只用于单行。
+加上 `multiline` 即为多行输入框：`desired_rows` 设置至少显示的行数（默认 4），`max_rows` 设置最多长到几行，超过后在框内滚动（默认 5，写 `none` 表示不限）；`password` 和 `@submit` 只用于单行。
 
-没有可见标签时，用 `aria_label` 为输入框提供读屏器读出的名称；`placeholder` 不能代替名称，因为输入内容后它就不再显示。可编辑控件应设置显式 `id`，这样修改模板后焦点和光标仍能保留。
+没有可见标签时，用 `aria_label` 为输入框提供读屏器读出的名称；`hint_text` 不能代替名称，因为输入内容后它就不再显示。可编辑控件应设置显式 `id`，这样修改模板后焦点和光标仍能保留。
 
 ## 事件
 

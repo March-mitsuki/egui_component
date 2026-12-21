@@ -3,14 +3,25 @@
 //! any field adjustable and the result as `theme.json`.
 use crate::i18n::Locale;
 use eframe::egui::{self, Color32};
+use egui_component::font::Font;
 use egui_component::{
     components::{
-        accordion, button, card, color_picker, drawer, icon, modal, segmented_control, select,
-        slider, switch, text, text_edit,
+        accordion::Accordion,
+        button::{Button, ButtonStyle},
+        card::{Card, CardStyle},
+        color_picker::ColorPicker,
+        drawer::Drawer,
+        icon::{Icon, IconStyle},
+        segmented_control::SegmentedControl,
+        select::{Select, SelectItem, SelectStyle},
+        slider::{Slider, SliderStyle},
+        switch::Switch,
+        text::{Text, TextStyle, TextVariant},
+        text_edit::{TextEdit, TextEditStyle},
     },
-    font::weight::FontWeight,
+    font::FontWeight,
     icon::lucide,
-    theme::{Theme, UiTheme},
+    theme::{ButtonSize, ButtonVariant, TextEditSize, Theme, UiTheme},
     theme_gen::{self, NeutralTone, Options},
 };
 use serde_json::Value;
@@ -124,7 +135,16 @@ impl Generator {
     }
     /// The page below the header: its title, the settings, and the preview beside them
     /// when there is room. Returns the theme to use for the site when "Apply" is pressed.
-    pub fn show(&mut self, ui: &mut egui::Ui, shell: &Theme, locale: Locale) -> Option<UiTheme> {
+    ///
+    /// `site` is the theme the rest of the page uses, set back in the context after the
+    /// preview, which sets the theme being made.
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &Theme,
+        site: &UiTheme,
+        locale: Locale,
+    ) -> Option<UiTheme> {
         let mut apply = None;
         ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
         self.page_header(ui, shell, locale);
@@ -138,13 +158,13 @@ impl Generator {
                 ui.add_space(24.0);
                 ui.vertical(|ui| {
                     ui.set_width(ui.available_width());
-                    self.preview(ui, shell, locale);
+                    self.preview(ui, site, locale);
                 });
             });
         } else {
             self.controls(ui, shell, locale, &mut apply);
             ui.add_space(24.0);
-            self.preview(ui, shell, locale);
+            self.preview(ui, site, locale);
         }
         self.advanced_drawer(ui, shell, locale);
         apply
@@ -153,25 +173,16 @@ impl Generator {
     /// scales, then each group of one mode's fields in its own accordion.
     fn advanced_drawer(&mut self, ui: &mut egui::Ui, shell: &Theme, locale: Locale) {
         let title = locale.text("generator:advancedSettings");
-        let response = drawer::render(
-            ui.ctx(),
-            "generator-advanced",
-            self.advanced,
-            |slots| {
-                slots.header(move |ui| {
-                    modal::render_header(ui, shell, title, Default::default());
-                });
-                slots.body(|ui| {
-                    ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
-                    self.advanced_fields(ui, shell, locale);
-                });
-            },
-            drawer::Style::new(shell).width(480.0),
-            Default::default(),
-        );
-        if response.should_close() {
-            self.advanced = false;
-        }
+        let mut open = self.advanced;
+        Drawer::new(egui::Id::unique("generator-advanced"))
+            .open(&mut open)
+            .title(title)
+            .width(480.0)
+            .show(ui.ctx(), |ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                self.advanced_fields(ui, shell, locale);
+            });
+        self.advanced = open;
     }
     fn advanced_fields(&mut self, ui: &mut egui::Ui, shell: &Theme, locale: Locale) {
         hint(
@@ -180,12 +191,10 @@ impl Generator {
             shell.colors.fg.subtle,
         );
         let generated = self.generated();
-        accordion::render(
-            ui,
-            ui.make_persistent_id("advanced-scales"),
-            locale.text("generator:colorScales"),
-            None,
-            |ui| {
+        Accordion::new(locale.text("generator:colorScales"))
+            .id_salt("advanced-scales")
+            .default_open(true)
+            .show(ui, |ui| {
                 hint(
                     ui,
                     locale.text("generator:colorScalesHint"),
@@ -196,31 +205,27 @@ impl Generator {
                         self.scale_seed_row(ui, name, &generated, shell, locale);
                     });
                 }
-            },
-            accordion::Style::new(shell),
-            accordion::Options::default().default_open(true),
-        );
+            });
         ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
-            segmented_control::render(
-                ui,
-                &mut self.edit_dark,
-                &[
-                    (false, locale.text("common:light")),
-                    (true, locale.text("common:dark")),
-                ],
-                segmented_control::Style::new(shell),
-                Default::default(),
-            );
+            let choices = [
+                (false, locale.text("common:light")),
+                (true, locale.text("common:dark")),
+            ];
+            ui.add(SegmentedControl::new(&mut self.edit_dark, choices));
             if !self.overrides.is_empty()
-                && button::render(
-                    ui,
-                    locale.text("generator:resetAllOverrides"),
-                    button::Style::new_ghost_sm(shell)
-                        .icon_left(button::ButtonIcon::Some(lucide::ROTATE_CCW)),
-                    Default::default(),
-                )
-                .clicked()
+                && ui
+                    .add(
+                        Button::new(locale.text("generator:resetAllOverrides"))
+                            .style(
+                                ButtonStyle::builder()
+                                    .variant(ButtonVariant::Ghost)
+                                    .size(ButtonSize::Sm)
+                                    .build(ui),
+                            )
+                            .icon_left(lucide::ROTATE_CCW),
+                    )
+                    .clicked()
             {
                 self.overrides.clear();
             }
@@ -251,37 +256,23 @@ impl Generator {
             } else {
                 title.to_owned()
             };
-            accordion::render(
-                ui,
-                ui.make_persistent_id(("advanced", key)),
-                title,
-                None,
-                |ui| {
+            Accordion::new(title)
+                .id_salt(("advanced", key))
+                .show(ui, |ui| {
                     // Groups of groups, such as the button sizes, draw a line beside each
                     // group; a group of plain values gets the same line beside it.
                     let nested = value
                         .as_object()
                         .is_some_and(|object| object.values().any(Value::is_object));
                     let mut edit = |ui: &mut egui::Ui| {
-                        edit_value(
-                            ui,
-                            value,
-                            generated,
-                            &path,
-                            &mut self.overrides,
-                            locale,
-                            shell,
-                        );
+                        edit_value(ui, value, generated, &path, &mut self.overrides, locale);
                     };
                     if nested {
                         edit(ui);
                     } else {
                         ui.indent(key, edit);
                     }
-                },
-                accordion::Style::new(shell),
-                Default::default(),
-            );
+                });
         }
     }
     /// One color scale: its ten steps, and the seed color it is made from.
@@ -298,17 +289,12 @@ impl Generator {
             return;
         };
         row(ui, |ui| {
-            let label = themed_label(ui, name, shell);
+            let label = themed_label(ui, name);
             ui.add_space((64.0 - label.rect.width()).max(0.0));
             let mut seed = self.scale_seeds.get(name).copied().unwrap_or(scale.l6);
-            if color_picker::render(
-                ui,
-                ui.make_persistent_id(("scale-seed", name)),
-                &mut seed,
-                color_picker::Style::new(shell),
-                Default::default(),
-            )
-            .changed()
+            if ui
+                .add(ColorPicker::new(&mut seed).id_salt(("scale-seed", name)))
+                .changed()
             {
                 let [r, g, b, _] = seed.to_srgba_unmultiplied();
                 self.scale_seeds.insert(name, Color32::from_rgb(r, g, b));
@@ -323,29 +309,27 @@ impl Generator {
             }
             ui.spacing_mut().item_spacing.x = 8.0;
             if self.scale_seeds.contains_key(name)
-                && action(ui, locale.text("generator:auto"), lucide::ROTATE_CCW, shell).clicked()
+                && action(ui, locale.text("generator:auto"), lucide::ROTATE_CCW).clicked()
             {
                 self.scale_seeds.remove(name);
             }
         });
     }
     fn page_header(&mut self, ui: &mut egui::Ui, shell: &Theme, locale: Locale) {
-        text::render(
-            ui,
-            locale.text("nav:themeGenerator"),
-            text::Style::new(shell)
-                .size(40.0)
-                .font_weight(FontWeight::Bold),
-            Default::default(),
+        ui.add(
+            Text::new(locale.text("nav:themeGenerator")).style(TextStyle {
+                font: Font::new(40.0, FontWeight::Bold),
+                ..TextStyle::builder().build(ui)
+            }),
         );
         ui.add_space(4.0);
-        text::render(
-            ui,
-            locale.text("generator:startWithABrandColorBuildAThemeForEveryComponent"),
-            text::Style::new(shell)
-                .size(18.0)
-                .color(shell.colors.fg.subtle),
-            Default::default(),
+        ui.add(
+            Text::new(locale.text("generator:startWithABrandColorBuildAThemeForEveryComponent"))
+                .style(TextStyle {
+                    font: Font::new(18.0, FontWeight::Regular),
+                    color: shell.colors.fg.subtle,
+                    ..TextStyle::builder().build(ui)
+                }),
         );
     }
     fn controls(
@@ -388,25 +372,20 @@ impl Generator {
                 field_label(ui, locale.text("generator:brandSeed"), shell);
                 let mut hex_typed = false;
                 ui.horizontal(|ui| {
-                    if color_picker::render(
-                        ui,
-                        ui.make_persistent_id("seed-color"),
-                        &mut self.options.seed,
-                        color_picker::Style::new(shell),
-                        Default::default(),
-                    )
-                    .changed()
+                    if ui
+                        .add(ColorPicker::new(&mut self.options.seed).id_salt("seed-color"))
+                        .changed()
                     {
                         let [r, g, b, _] = self.options.seed.to_srgba_unmultiplied();
                         self.select_seed(Color32::from_rgb(r, g, b));
                     }
-                    hex_typed = text_edit::render(
-                        ui,
-                        &mut self.seed_hex,
-                        text_edit::Style::new_outline_md(shell).width(Some(140.0)),
-                        Default::default(),
-                    )
-                    .changed();
+                    let style = TextEditStyle {
+                        width: Some(140.0),
+                        ..TextEditStyle::builder().build(ui)
+                    };
+                    hex_typed = ui
+                        .add(TextEdit::singleline(&mut self.seed_hex).style(style))
+                        .changed();
                 });
                 if let Ok(c) = Color32::from_hex(&self.seed_hex) {
                     // A seed typed while the gallery preset is selected leaves the
@@ -437,20 +416,15 @@ impl Generator {
             locale.text("generator:surfaces"),
             |ui| {
                 field_label(ui, locale.text("generator:neutralTone"), shell);
-                segmented_control::render(
-                    ui,
-                    &mut self.options.neutral,
-                    &[
-                        (NeutralTone::Neutral, locale.text("generator:neutral")),
-                        (NeutralTone::Cool, locale.text("generator:cool")),
-                        (NeutralTone::Warm, locale.text("generator:warm")),
-                    ],
-                    segmented_control::Style::new(shell),
-                    Default::default(),
-                );
+                let choices = [
+                    (NeutralTone::Neutral, locale.text("generator:neutral")),
+                    (NeutralTone::Cool, locale.text("generator:cool")),
+                    (NeutralTone::Warm, locale.text("generator:warm")),
+                ];
+                ui.add(SegmentedControl::new(&mut self.options.neutral, choices));
                 ui.add_space(4.0);
                 field_label(ui, locale.text("generator:radius"), shell);
-                slider_with_input(ui, "radius", &mut self.options.radius, 0.0..=16.0, shell);
+                slider_with_input(ui, "radius", &mut self.options.radius, 0.0..=16.0);
             },
         );
         if self.options.seed != previous_options.seed
@@ -469,16 +443,11 @@ impl Generator {
                 let was_custom =
                     o.focus_ring_color_light.is_some() || o.focus_ring_color_dark.is_some();
                 let mut custom = was_custom;
-                segmented_control::render(
-                    ui,
-                    &mut custom,
-                    &[
-                        (false, locale.text("generator:focusAuto")),
-                        (true, locale.text("generator:focusCustom")),
-                    ],
-                    segmented_control::Style::new(shell),
-                    Default::default(),
-                );
+                let choices = [
+                    (false, locale.text("generator:focusAuto")),
+                    (true, locale.text("generator:focusCustom")),
+                ];
+                ui.add(SegmentedControl::new(&mut custom, choices));
                 let theme = self.theme();
                 if custom && !was_custom {
                     // Start from the derived colors so users fine-tune a good ring.
@@ -501,14 +470,9 @@ impl Generator {
                     ui.horizontal(|ui| {
                         if custom {
                             let mut color = t.focus_ring.color;
-                            if color_picker::render(
-                                ui,
-                                ui.make_persistent_id(("focus-color", dark)),
-                                &mut color,
-                                color_picker::Style::new(shell),
-                                Default::default(),
-                            )
-                            .changed()
+                            if ui
+                                .add(ColorPicker::new(&mut color).id_salt(("focus-color", dark)))
+                                .changed()
                             {
                                 *option = Some(color);
                             }
@@ -520,13 +484,8 @@ impl Generator {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    if action(
-                                        ui,
-                                        locale.text("generator:auto"),
-                                        lucide::ROTATE_CCW,
-                                        shell,
-                                    )
-                                    .clicked()
+                                    if action(ui, locale.text("generator:auto"), lucide::ROTATE_CCW)
+                                        .clicked()
                                     {
                                         *option = None;
                                     }
@@ -554,30 +513,31 @@ impl Generator {
                     "focus-width",
                     &mut self.options.focus_ring_width,
                     1.0..=4.0,
-                    shell,
                 );
             },
         );
         ui.horizontal_wrapped(|ui| {
-            if button::render(
-                ui,
-                locale.text("generator:applyToGallery"),
-                button::Style::new_solid_md_color(shell, shell.colors.primary)
-                    .icon_left(button::ButtonIcon::Some(lucide::CHECK)),
-                Default::default(),
-            )
-            .clicked()
+            if ui
+                .add(
+                    Button::new(locale.text("generator:applyToGallery"))
+                        .style(ButtonStyle::builder().color(shell.colors.primary).build(ui))
+                        .icon_left(lucide::CHECK),
+                )
+                .clicked()
             {
                 *apply = Some(self.theme());
             }
-            if button::render(
-                ui,
-                locale.text("generator:resetAll"),
-                button::Style::new_ghost_md(shell)
-                    .icon_left(button::ButtonIcon::Some(lucide::ROTATE_CCW)),
-                Default::default(),
-            )
-            .clicked()
+            if ui
+                .add(
+                    Button::new(locale.text("generator:resetAll"))
+                        .style(
+                            ButtonStyle::builder()
+                                .variant(ButtonVariant::Ghost)
+                                .build(ui),
+                        )
+                        .icon_left(lucide::ROTATE_CCW),
+                )
+                .clicked()
             {
                 let base = self.base.clone();
                 *self = Self::new(base);
@@ -589,14 +549,20 @@ impl Generator {
         } else {
             format!(" ({})", self.overrides.len() + self.scale_seeds.len())
         };
-        if button::render(
-            ui,
-            &format!("{}{edited}", locale.text("generator:advancedSettings")),
-            button::Style::new_outline_md(shell)
-                .icon_left(button::ButtonIcon::Some(lucide::SLIDERS_HORIZONTAL)),
-            Default::default(),
-        )
-        .clicked()
+        if ui
+            .add(
+                Button::new(format!(
+                    "{}{edited}",
+                    locale.text("generator:advancedSettings")
+                ))
+                .style(
+                    ButtonStyle::builder()
+                        .variant(ButtonVariant::Outline)
+                        .build(ui),
+                )
+                .icon_left(lucide::SLIDERS_HORIZONTAL),
+            )
+            .clicked()
         {
             self.advanced = true;
         }
@@ -608,20 +574,12 @@ impl Generator {
             locale.text("generator:importExport"),
             |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    if action(ui, locale.text("generator:copyJson"), lucide::COPY, shell).clicked()
-                    {
+                    if action(ui, locale.text("generator:copyJson"), lucide::COPY).clicked() {
                         self.json = serde_json::to_string_pretty(&self.theme()).unwrap();
                         ui.ctx().copy_text(self.json.clone());
                         self.message = locale.text("generator:jsonCopied").into();
                     }
-                    if action(
-                        ui,
-                        locale.text("generator:exportJson"),
-                        lucide::DOWNLOAD,
-                        shell,
-                    )
-                    .clicked()
-                    {
+                    if action(ui, locale.text("generator:exportJson"), lucide::DOWNLOAD).clicked() {
                         self.json = serde_json::to_string_pretty(&self.theme()).unwrap();
                         self.message = export_json(&self.json);
                     }
@@ -631,28 +589,18 @@ impl Generator {
                     locale.text("generator:pasteACompleteUithemeJsonToImport"),
                     shell.colors.fg.subtle,
                 );
-                text_edit::render(
-                    ui,
-                    &mut self.json,
-                    text_edit::Style::new_outline_sm(shell),
-                    text_edit::Options::default().multiline(5),
+                let style = TextEditStyle::builder().size(TextEditSize::Sm).build(ui);
+                ui.add(
+                    TextEdit::multiline(&mut self.json)
+                        .style(style)
+                        .desired_rows(5),
                 );
                 let mut import = false;
                 ui.horizontal_wrapped(|ui| {
-                    import = action(
-                        ui,
-                        locale.text("generator:importJson"),
-                        lucide::UPLOAD,
-                        shell,
-                    )
-                    .clicked();
-                    if action(
-                        ui,
-                        locale.text("generator:checkContrast"),
-                        lucide::CONTRAST,
-                        shell,
-                    )
-                    .clicked()
+                    import =
+                        action(ui, locale.text("generator:importJson"), lucide::UPLOAD).clicked();
+                    if action(ui, locale.text("generator:checkContrast"), lucide::CONTRAST)
+                        .clicked()
                     {
                         self.check_contrast();
                     }
@@ -697,29 +645,27 @@ impl Generator {
             },
         );
     }
-    fn preview(&mut self, ui: &mut egui::Ui, shell: &Theme, locale: Locale) {
+    fn preview(&mut self, ui: &mut egui::Ui, site: &UiTheme, locale: Locale) {
         ui.horizontal(|ui| {
-            text::render(
-                ui,
-                locale.text("generator:livePreview"),
-                text::Style::new_heading(shell).size(18.0),
-                Default::default(),
+            ui.add(
+                Text::new(locale.text("generator:livePreview")).style(TextStyle {
+                    font: Font::new(18.0, FontWeight::Bold),
+                    ..TextStyle::builder().variant(TextVariant::Heading).build(ui)
+                }),
             );
             ui.add_space(12.0);
-            segmented_control::render(
-                ui,
-                &mut self.mode,
-                &[
-                    (0, "Light"),
-                    (1, "Dark"),
-                    (2, locale.text("generator:compare")),
-                ],
-                segmented_control::Style::new(shell),
-                Default::default(),
-            );
+            let choices = [
+                (0, "Light"),
+                (1, "Dark"),
+                (2, locale.text("generator:compare")),
+            ];
+            ui.add(SegmentedControl::new(&mut self.mode, choices));
         });
         ui.add_space(4.0);
         let theme = self.theme();
+        // Components that read the theme from the context, such as `Button`, draw the
+        // preview in the theme being made; each scene picks light or dark by its visuals.
+        egui_component::set_theme(ui.ctx(), theme.clone());
         if self.mode == 2 && ui.available_width() > 650.0 {
             ui.columns(2, |cols| {
                 self.scene(&mut cols[0], &theme.light, false, locale);
@@ -741,6 +687,7 @@ impl Generator {
                 locale,
             );
         }
+        egui_component::set_theme(ui.ctx(), site.clone());
     }
     fn scene(&mut self, ui: &mut egui::Ui, t: &Theme, dark: bool, locale: Locale) {
         ui.push_id(
@@ -764,146 +711,123 @@ impl Generator {
                         .inner_margin(20)
                         .show(ui, |ui| {
                             ui.set_min_width((ui.available_width() - 1.0).max(0.0));
-                            text::render(
-                                ui,
-                                locale.text("generator:projectSettings"),
-                                text::Style::new_heading(t).size(24.0),
-                                Default::default(),
-                            );
-                            text::render(
-                                ui,
-                                locale.text("generator:manageYourWorkspaceAndPreferences"),
-                                text::Style::new(t).color(t.colors.fg.subtle),
-                                Default::default(),
+                            ui.add(Text::new(locale.text("generator:projectSettings")).style(
+                                TextStyle {
+                                    font: Font::new(24.0, FontWeight::Bold),
+                                    ..TextStyle::builder().variant(TextVariant::Heading).build(ui)
+                                },
+                            ));
+                            ui.add(
+                                Text::new(
+                                    locale.text("generator:manageYourWorkspaceAndPreferences"),
+                                )
+                                .style(TextStyle {
+                                    color: t.colors.fg.subtle,
+                                    ..TextStyle::builder().build(ui)
+                                }),
                             );
                             ui.add_space(18.0);
-                            card::render(
-                                ui,
-                                |ui| {
-                                    text::render(
-                                        ui,
-                                        locale.text("generator:projectName"),
-                                        text::Style::new(t),
-                                        Default::default(),
-                                    );
-                                    text_edit::render(
-                                        ui,
-                                        &mut self.project,
-                                        text_edit::Style::new_outline_md(t),
-                                        Default::default(),
-                                    );
-                                    ui.add_space(12.0);
-                                    text::render(
-                                        ui,
-                                        locale.text("generator:visibility"),
-                                        text::Style::new(t),
-                                        Default::default(),
-                                    );
-                                    let labels = [
-                                        locale.text("generator:private"),
-                                        locale.text("generator:team"),
-                                    ];
-                                    let id = ui.make_persistent_id("preview-visibility");
-                                    let style = select::Style::new(t, None, select::SelectSize::Md)
-                                        .width(Some(180.0));
-                                    select::render(
-                                        ui,
-                                        id,
-                                        labels[self.visibility],
-                                        style.clone(),
-                                        Default::default(),
-                                        |ui| {
-                                            for (index, label) in labels.into_iter().enumerate() {
-                                                if select::render_item(
-                                                    ui,
-                                                    label,
-                                                    self.visibility == index,
-                                                    &style,
-                                                    t,
-                                                )
-                                                .clicked()
-                                                {
-                                                    self.visibility = index;
-                                                    egui::Popup::close_id(ui.ctx(), id);
-                                                }
+                            let card = CardStyle::builder().build(ui);
+                            Card::new().style(card).show(ui, |ui| {
+                                ui.add(Text::new(locale.text("generator:projectName")));
+                                ui.add(TextEdit::singleline(&mut self.project));
+                                ui.add_space(12.0);
+                                ui.add(Text::new(locale.text("generator:visibility")));
+                                let labels = [
+                                    locale.text("generator:private"),
+                                    locale.text("generator:team"),
+                                ];
+                                let style = SelectStyle {
+                                    width: Some(180.0),
+                                    ..SelectStyle::builder().build(ui)
+                                };
+                                Select::new("preview-visibility", labels[self.visibility])
+                                    .style(style)
+                                    .show(ui, |ui| {
+                                        for (index, label) in labels.into_iter().enumerate() {
+                                            let item =
+                                                SelectItem::new(label, self.visibility == index);
+                                            if ui.add(item).clicked() {
+                                                self.visibility = index;
                                             }
-                                        },
-                                    );
-                                    ui.add_space(12.0);
-                                    ui.horizontal_wrapped(|ui| {
-                                        text::render(
-                                            ui,
-                                            locale.text("generator:notifications"),
-                                            text::Style::new(t),
-                                            Default::default(),
-                                        );
-                                        switch::render(
-                                            ui,
-                                            &mut self.notifications,
-                                            switch::Style::new(t),
-                                            Default::default(),
-                                        );
+                                        }
                                     });
-                                    ui.add_space(16.0);
-                                    ui.horizontal_wrapped(|ui| {
-                                        if button::render(
-                                            ui,
-                                            locale.text("generator:saveChanges"),
-                                            button::Style::new_solid_md_color(t, t.colors.primary),
-                                            Default::default(),
+                                ui.add_space(12.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.add(Text::new(locale.text("generator:notifications")));
+                                    ui.add(Switch::new(&mut self.notifications));
+                                });
+                                ui.add_space(16.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    if ui
+                                        .add(
+                                            Button::new(locale.text("generator:saveChanges"))
+                                                .style(
+                                                    ButtonStyle::builder()
+                                                        .color(t.colors.primary)
+                                                        .build(ui),
+                                                ),
                                         )
                                         .clicked()
-                                        {
-                                            self.saved = true;
-                                        }
-                                        button::render(
-                                            ui,
-                                            locale.text("generator:cancel"),
-                                            button::Style::new_outline_md_color(
-                                                t,
-                                                t.colors.primary,
-                                            ),
-                                            Default::default(),
-                                        );
-                                    });
-                                    if self.saved {
-                                        text::render(
-                                            ui,
-                                            locale.text("generator:changesSaved"),
-                                            text::Style::new(t).color(t.colors.green.l6),
-                                            Default::default(),
-                                        );
+                                    {
+                                        self.saved = true;
                                     }
-                                },
-                                card::Style::new_md(t),
-                            );
-                            ui.add_space(18.0);
-                            ui.horizontal_wrapped(|ui| {
-                                button::render(
-                                    ui,
-                                    locale.text("generator:surface"),
-                                    button::Style::new_surface_sm_color(t, t.colors.primary),
-                                    Default::default(),
-                                );
-                                button::render(
-                                    ui,
-                                    locale.text("generator:ghost"),
-                                    button::Style::new_ghost_sm_color(t, t.colors.primary),
-                                    Default::default(),
-                                );
-                                ui.add_enabled_ui(false, |ui| {
-                                    button::render(
-                                        ui,
-                                        locale.text("generator:disabled"),
-                                        button::Style::new_solid_sm_color(t, t.colors.primary),
-                                        Default::default(),
+                                    ui.add(
+                                        Button::new(locale.text("generator:cancel")).style(
+                                            ButtonStyle::builder()
+                                                .variant(ButtonVariant::Outline)
+                                                .color(t.colors.primary)
+                                                .build(ui),
+                                        ),
                                     );
                                 });
-                                button::render(
-                                    ui,
-                                    locale.text("generator:deleteProject"),
-                                    button::Style::new_outline_sm_color(t, t.colors.red),
-                                    Default::default(),
+                                if self.saved {
+                                    ui.add(Text::new(locale.text("generator:changesSaved")).style(
+                                        TextStyle {
+                                            color: t.colors.green.l6,
+                                            ..TextStyle::builder().build(ui)
+                                        },
+                                    ));
+                                }
+                            });
+                            ui.add_space(18.0);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.add(
+                                    Button::new(locale.text("generator:surface")).style(
+                                        ButtonStyle::builder()
+                                            .variant(ButtonVariant::Surface)
+                                            .color(t.colors.primary)
+                                            .size(ButtonSize::Sm)
+                                            .build(ui),
+                                    ),
+                                );
+                                ui.add(
+                                    Button::new(locale.text("generator:ghost")).style(
+                                        ButtonStyle::builder()
+                                            .variant(ButtonVariant::Ghost)
+                                            .color(t.colors.primary)
+                                            .size(ButtonSize::Sm)
+                                            .build(ui),
+                                    ),
+                                );
+                                ui.add_enabled_ui(false, |ui| {
+                                    ui.add(
+                                        Button::new(locale.text("generator:disabled")).style(
+                                            ButtonStyle::builder()
+                                                .color(t.colors.primary)
+                                                .size(ButtonSize::Sm)
+                                                .build(ui),
+                                        ),
+                                    );
+                                });
+                                ui.add(
+                                    Button::new(locale.text("generator:deleteProject")).style(
+                                        ButtonStyle::builder()
+                                            .variant(ButtonVariant::Outline)
+                                            .color(t.colors.red)
+                                            .size(ButtonSize::Sm)
+                                            .build(ui),
+                                    ),
                                 );
                             });
                             ui.add_space(18.0);
@@ -937,13 +861,8 @@ fn row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
         add,
     );
 }
-fn themed_label(ui: &mut egui::Ui, label: impl AsRef<str>, theme: &Theme) -> egui::Response {
-    text::render(
-        ui,
-        label.as_ref(),
-        text::Style::new(theme),
-        Default::default(),
-    )
+fn themed_label(ui: &mut egui::Ui, label: impl AsRef<str>) -> egui::Response {
+    ui.add(Text::new(label.as_ref()))
 }
 const PRESETS: [(&str, &str); 4] = [
     ("Iris", "#6B65F5"),
@@ -1048,21 +967,17 @@ fn theme_details(ui: &mut egui::Ui, t: &Theme, seed_hex: &str, locale: Locale) {
 fn audit_report(ui: &mut egui::Ui, t: &Theme, issues: &[theme_gen::ContrastCheck], locale: Locale) {
     let line = |ui: &mut egui::Ui, icon_source, color, label: &str| {
         ui.horizontal(|ui| {
-            icon::render(
-                ui,
-                icon_source,
-                icon::Style::new(t)
-                    .box_size(16.0)
-                    .icon_size(14.0)
-                    .color(color),
-                Default::default(),
-            );
-            text::render(
-                ui,
-                label,
-                text::Style::new(t).size(13.0),
-                Default::default(),
-            );
+            let style = IconStyle {
+                box_size: 16.0,
+                icon_size: 14.0,
+                color,
+                ..IconStyle::builder().build(ui)
+            };
+            ui.add(Icon::new(icon_source).style(style));
+            ui.add(Text::new(label).style(TextStyle {
+                font: Font::new(13.0, FontWeight::Regular),
+                ..TextStyle::builder().build(ui)
+            }));
         });
     };
     if issues.is_empty() {
@@ -1095,11 +1010,16 @@ fn audit_report(ui: &mut egui::Ui, t: &Theme, issues: &[theme_gen::ContrastCheck
         );
         ui.horizontal(|ui| {
             ui.add_space(16.0 + ui.spacing().item_spacing.x);
-            text::render(
-                ui,
-                &format!("{severity} · {:.2}:1 < {}:1", issue.ratio, issue.required),
-                text::Style::new(t).size(12.0).color(t.colors.fg.subtle),
-                Default::default(),
+            ui.add(
+                Text::new(format!(
+                    "{severity} · {:.2}:1 < {}:1",
+                    issue.ratio, issue.required
+                ))
+                .style(TextStyle {
+                    font: Font::new(12.0, FontWeight::Regular),
+                    color: t.colors.fg.subtle,
+                    ..TextStyle::builder().build(ui)
+                }),
             );
         });
     }
@@ -1129,21 +1049,17 @@ fn contrast_row(ui: &mut egui::Ui, t: &Theme, label: &str, value: f32, min: f32)
         } else {
             (lucide::TRIANGLE_ALERT, t.colors.orange.l6)
         };
-        icon::render(
-            ui,
-            icon,
-            icon::Style::new(t)
-                .box_size(16.0)
-                .icon_size(14.0)
-                .color(color),
-            Default::default(),
-        );
-        text::render(
-            ui,
-            label,
-            text::Style::new(t).size(13.0),
-            Default::default(),
-        );
+        let style = IconStyle {
+            box_size: 16.0,
+            icon_size: 14.0,
+            color,
+            ..IconStyle::builder().build(ui)
+        };
+        ui.add(Icon::new(icon).style(style));
+        ui.add(Text::new(label).style(TextStyle {
+            font: Font::new(13.0, FontWeight::Regular),
+            ..TextStyle::builder().build(ui)
+        }));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(12.0);
             let value = if value.is_nan() {
@@ -1151,12 +1067,11 @@ fn contrast_row(ui: &mut egui::Ui, t: &Theme, label: &str, value: f32, min: f32)
             } else {
                 format!("{value:.2}:1")
             };
-            text::render(
-                ui,
-                &value,
-                text::Style::new(t).size(13.0).color(t.colors.fg.subtle),
-                Default::default(),
-            );
+            ui.add(Text::new(value).style(TextStyle {
+                font: Font::new(13.0, FontWeight::Regular),
+                color: t.colors.fg.subtle,
+                ..TextStyle::builder().build(ui)
+            }));
         });
     });
 }
@@ -1217,23 +1132,17 @@ fn section(
     section_frame(theme).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            icon::render(
-                ui,
-                icon_source,
-                icon::Style::new(theme)
-                    .box_size(18.0)
-                    .icon_size(16.0)
-                    .color(theme.colors.primary.l6),
-                Default::default(),
-            );
-            text::render(
-                ui,
-                title,
-                text::Style::new(theme)
-                    .size(15.0)
-                    .font_weight(FontWeight::SemiBold),
-                Default::default(),
-            );
+            let style = IconStyle {
+                box_size: 18.0,
+                icon_size: 16.0,
+                color: theme.colors.primary.l6,
+                ..IconStyle::builder().build(ui)
+            };
+            ui.add(Icon::new(icon_source).style(style));
+            ui.add(Text::new(title).style(TextStyle {
+                font: Font::new(15.0, FontWeight::SemiBold),
+                ..TextStyle::builder().build(ui)
+            }));
         });
         ui.add_space(8.0);
         add_contents(ui);
@@ -1241,14 +1150,11 @@ fn section(
     ui.add_space(8.0);
 }
 fn field_label(ui: &mut egui::Ui, label: &str, theme: &Theme) -> egui::Response {
-    text::render(
-        ui,
-        label,
-        text::Style::new(theme)
-            .size(13.0)
-            .color(theme.colors.fg.subtle),
-        Default::default(),
-    )
+    ui.add(Text::new(label).style(TextStyle {
+        font: Font::new(13.0, FontWeight::Regular),
+        color: theme.colors.fg.subtle,
+        ..TextStyle::builder().build(ui)
+    }))
 }
 fn hint(ui: &mut egui::Ui, label: &str, color: Color32) {
     ui.label(egui::RichText::new(label).size(12.0).color(color));
@@ -1273,8 +1179,10 @@ fn preset_chip(
     selected: bool,
     theme: &Theme,
 ) -> egui::Response {
-    let mut style =
-        button::Style::new_outline_sm(theme).icon_left(button::ButtonIcon::Some(icon_source));
+    let mut style = ButtonStyle::builder()
+        .variant(ButtonVariant::Outline)
+        .size(ButtonSize::Sm)
+        .build(ui);
     style.palette.text_color = color;
     style.palette.stroke = egui::Stroke::new(
         1.0_f32,
@@ -1285,32 +1193,28 @@ fn preset_chip(
         },
     );
     if selected {
-        style.palette.normal_bg = theme.colors.bg.subtle;
+        style.palette.fill = theme.colors.bg.subtle;
     }
-    button::render(ui, label, style, Default::default())
+    ui.add(Button::new(label).style(style).icon_left(icon_source))
 }
 fn slider_with_input(
     ui: &mut egui::Ui,
     id: &str,
     value: &mut f32,
     range: std::ops::RangeInclusive<f32>,
-    theme: &Theme,
 ) {
     ui.horizontal(|ui| {
-        slider::render(
-            ui,
-            value,
-            range.clone(),
-            slider::Style::new(theme).width(180.0),
-            slider::Options::default().step(0.5),
-        );
+        let style = SliderStyle {
+            width: 180.0,
+            ..SliderStyle::builder().build(ui)
+        };
+        ui.add(Slider::new(value, range.clone()).style(style).step(0.5));
         numeric_input(
             ui,
             ui.make_persistent_id(format!("{id}-input")),
             value,
             *range.start(),
             *range.end(),
-            theme,
         );
     });
 }
@@ -1318,24 +1222,20 @@ fn action(
     ui: &mut egui::Ui,
     label: &str,
     icon_source: egui::ImageSource<'static>,
-    theme: &Theme,
 ) -> egui::Response {
-    button::render(
-        ui,
-        label,
-        button::Style::new_outline_sm(theme).icon_left(button::ButtonIcon::Some(icon_source)),
-        Default::default(),
+    ui.add(
+        Button::new(label)
+            .style(
+                ButtonStyle::builder()
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Sm)
+                    .build(ui),
+            )
+            .icon_left(icon_source),
     )
 }
 // Page-specific parsing only: the widget is the same TextEdit used for ordinary text.
-fn numeric_input(
-    ui: &mut egui::Ui,
-    id: egui::Id,
-    value: &mut f32,
-    min: f32,
-    max: f32,
-    theme: &Theme,
-) -> bool {
+fn numeric_input(ui: &mut egui::Ui, id: egui::Id, value: &mut f32, min: f32, max: f32) -> bool {
     let before = *value;
     let mut draft = ui
         .data_mut(|data| data.get_temp::<(f32, String)>(id))
@@ -1344,12 +1244,11 @@ fn numeric_input(
         .unwrap_or_else(|| value.to_string());
     let response = ui
         .push_id(id, |ui| {
-            text_edit::render(
-                ui,
-                &mut draft,
-                text_edit::Style::new_outline_sm(theme).width(Some(72.0)),
-                Default::default(),
-            )
+            let style = TextEditStyle {
+                width: Some(72.0),
+                ..TextEditStyle::builder().size(TextEditSize::Sm).build(ui)
+            };
+            ui.add(TextEdit::singleline(&mut draft).style(style))
         })
         .inner;
     let parsed = draft
@@ -1392,7 +1291,6 @@ fn edit_value(
     path: &str,
     overrides: &mut BTreeMap<String, Value>,
     locale: Locale,
-    shell: &Theme,
 ) {
     match value {
         Value::Object(object) => {
@@ -1433,12 +1331,10 @@ fn edit_value(
                         key.clone()
                     };
                     if value.is_object() {
-                        text::render(
-                            ui,
-                            &label,
-                            text::Style::new_heading(shell).size(14.0),
-                            Default::default(),
-                        );
+                        ui.add(Text::new(label).style(TextStyle {
+                            font: Font::new(14.0, FontWeight::Bold),
+                            ..TextStyle::builder().variant(TextVariant::Heading).build(ui)
+                        }));
                         ui.indent(&key, |ui| {
                             edit_value(
                                 ui,
@@ -1447,7 +1343,6 @@ fn edit_value(
                                 &format!("{path}/{key}"),
                                 overrides,
                                 locale,
-                                shell,
                             )
                         });
                         // Groups are set apart by space, with only the line on the left.
@@ -1455,7 +1350,7 @@ fn edit_value(
                     } else {
                         // A single value: its name and its control on one row.
                         row(ui, |ui| {
-                            let name = themed_label(ui, &label, shell);
+                            let name = themed_label(ui, &label);
                             ui.add_space((96.0 - name.rect.width()).max(0.0));
                             edit_value(
                                 ui,
@@ -1464,7 +1359,6 @@ fn edit_value(
                                 &format!("{path}/{key}"),
                                 overrides,
                                 locale,
-                                shell,
                             );
                         });
                     }
@@ -1475,16 +1369,10 @@ fn edit_value(
             if let Ok(mut c) = serde_json::from_value::<Color32>(Value::Array(a.clone())) {
                 let mut changed = false;
                 row(ui, |ui| {
-                    changed = color_picker::render(
-                        ui,
-                        ui.make_persistent_id(path),
-                        &mut c,
-                        color_picker::Style::new(shell),
-                        color_picker::Options::default().alpha(true),
-                    )
-                    .changed();
-                    themed_label(ui, c.to_hex(), shell);
-                    reset_override(ui, path, overrides, locale, shell);
+                    let picker = ColorPicker::new(&mut c).id_salt(path).alpha(true);
+                    changed = ui.add(picker).changed();
+                    themed_label(ui, c.to_hex());
+                    reset_override(ui, path, overrides, locale);
                 });
                 if changed {
                     overrides.insert(path.into(), serde_json::to_value(c).unwrap());
@@ -1500,17 +1388,10 @@ fn edit_value(
                     0.0
                 };
                 row(ui, |ui| {
-                    if numeric_input(
-                        ui,
-                        ui.make_persistent_id(path),
-                        &mut v,
-                        minimum,
-                        4096.0,
-                        shell,
-                    ) {
+                    if numeric_input(ui, ui.make_persistent_id(path), &mut v, minimum, 4096.0) {
                         overrides.insert(path.into(), serde_json::json!(v));
                     }
-                    reset_override(ui, path, overrides, locale, shell);
+                    reset_override(ui, path, overrides, locale);
                 });
             }
         }
@@ -1542,22 +1423,19 @@ fn focus_ring_contrast(ui: &mut egui::Ui, t: &Theme, shell: &Theme, locale: Loca
             } else {
                 (lucide::TRIANGLE_ALERT, shell.colors.orange.l6)
             };
-            icon::render(
-                ui,
-                icon_source,
-                icon::Style::new(shell)
-                    .box_size(14.0)
-                    .icon_size(12.0)
-                    .color(color),
-                Default::default(),
-            );
-            text::render(
-                ui,
-                &format!("{label} {:.2}:1", check.ratio),
-                text::Style::new(shell)
-                    .size(12.0)
-                    .color(shell.colors.fg.subtle),
-                Default::default(),
+            let style = IconStyle {
+                box_size: 14.0,
+                icon_size: 12.0,
+                color,
+                ..IconStyle::builder().build(ui)
+            };
+            ui.add(Icon::new(icon_source).style(style));
+            ui.add(
+                Text::new(format!("{label} {:.2}:1", check.ratio)).style(TextStyle {
+                    font: Font::new(12.0, FontWeight::Regular),
+                    color: shell.colors.fg.subtle,
+                    ..TextStyle::builder().build(ui)
+                }),
             );
             ui.add_space(8.0);
         }
@@ -1568,10 +1446,9 @@ fn reset_override(
     path: &str,
     overrides: &mut BTreeMap<String, Value>,
     locale: Locale,
-    shell: &Theme,
 ) {
     if overrides.contains_key(path)
-        && action(ui, locale.text("generator:auto"), lucide::ROTATE_CCW, shell)
+        && action(ui, locale.text("generator:auto"), lucide::ROTATE_CCW)
             .on_hover_text(path)
             .clicked()
     {
@@ -1640,7 +1517,8 @@ mod tests {
         let ctx = egui::Context::default();
         let base = UiTheme::from_json_bytes(include_bytes!("../../theme.json")).unwrap();
         let shell = base.light.clone();
-        let mut generator = Generator::new(base);
+        let mut generator = Generator::new(base.clone());
+        let site = base;
         let initial = ctx.global_style().visuals.clone();
         let mut left = None;
         for mode in [0, 1, 2, 0, 2, 1] {
@@ -1656,7 +1534,7 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        generator.show(ui, &shell, Locale::En);
+                        generator.show(ui, &shell, &site, Locale::En);
                     },
                 );
                 output.textures_delta.clear();

@@ -1,148 +1,72 @@
 //! A small rounded label for a status, a count or a version, like shadcn/ui's badge.
-//! Badges come in one size; change the fields for another.
+//! Badges come in one size; change the style's fields for another.
 
-use super::button::ButtonIcon;
 use super::content::{Row, Side, Slot};
 use super::focus;
-use egui::{Color32, CornerRadius, Sense, Stroke, StrokeKind, Ui};
+use egui::{Color32, CornerRadius, ImageSource, Response, Sense, Stroke, StrokeKind, Ui, Widget};
 
 use crate::{
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    font::weight::FontWeight,
-    theme::{BadgePalette, BadgeVariant, Color, Theme},
+    font::{Font, FontWeight},
+    theme::{BadgePalette, BadgeVariant, Color, FocusRing, Theme},
 };
 
-#[derive(Clone)]
-pub struct Style {
-    /// Drawn only when `Options::sense` makes the badge focusable.
-    pub focus_ring: crate::theme::FocusRing,
-    pub height: f32,
-    pub padding_x: f32,
-    pub text_size: f32,
-    /// The text's weight; `Medium` by default.
-    pub font_weight: FontWeight,
+/// How a [`Badge`] looks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BadgeStyle {
+    pub palette: BadgePalette,
+    /// Height of the badge, or more when the content and `inner_margin` need it.
+    pub min_height: f32,
+    /// Space between the edge and the content; top and bottom count only when they
+    /// make the badge taller than `min_height`.
+    pub inner_margin: egui::Margin,
+    /// The text's font; 12 points, `Medium` weight by default.
+    pub font: Font,
     pub icon_size: f32,
     /// Space between the icons, the spinner and the text.
-    pub gap: f32,
+    pub icon_spacing: f32,
     /// Fully rounded (255) by default.
     pub corner_radius: CornerRadius,
-    pub palette: BadgePalette,
-    pub icon_left: ButtonIcon,
-    pub icon_right: ButtonIcon,
+    /// Drawn only when [`Badge::sense`] makes the badge focusable.
+    pub focus_ring: FocusRing,
+}
+style_builder! {
+    /// The theme's badge. With `color: None` it uses the theme's foreground and grays,
+    /// like a button without a color; a color scale's palette is like a button's of the
+    /// same variant.
+    BadgeStyle => BadgeStyleBuilder {
+        /// Which variant; `BadgeVariant::Surface` unless set.
+        variant: BadgeVariant = BadgeVariant::Surface,
+        ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
+        color: Color,
+        ~ /// The font to draw with, as [`set_default`](crate::font::set_default) names
+        /// one; the default fonts unless set.
+        font_family: std::borrow::Cow<'static, str>,
+    }
+    |theme, b| {
+        let mut style = BadgeStyle::of(theme, b.variant, b.color);
+        style.font.family = b.font_family;
+        style
+    }
 }
 
-impl Style {
-    /// With `color: None` the badge uses the theme's foreground and grays, like a
-    /// button without a color.
-    pub fn new(
-        theme: &Theme,
-        color: Option<Color>,
-        variant: BadgeVariant,
-        icon_left: ButtonIcon,
-        icon_right: ButtonIcon,
-    ) -> Self {
+impl BadgeStyle {
+    pub(crate) fn of(theme: &Theme, variant: BadgeVariant, color: Option<Color>) -> Self {
         Self {
-            focus_ring: theme.focus_ring,
-            height: 20.0,
-            padding_x: 8.0,
-            text_size: 12.0,
-            font_weight: FontWeight::Medium,
+            palette: palette(theme, color, variant),
+            min_height: 20.0,
+            inner_margin: egui::Margin::symmetric(8, 0),
+            font: Font::new(12.0, FontWeight::Medium),
             icon_size: 12.0,
-            gap: 4.0,
+            icon_spacing: 4.0,
             corner_radius: CornerRadius::same(255),
-            palette: match_badge_palette(theme, color, variant),
-            icon_left,
-            icon_right,
+            focus_ring: theme.focus_ring,
         }
     }
-
-    fn plain(theme: &Theme, color: Option<Color>, variant: BadgeVariant) -> Self {
-        Self::new(theme, color, variant, ButtonIcon::None, ButtonIcon::None)
-    }
-
-    pub fn new_solid(theme: &Theme) -> Self {
-        Self::plain(theme, None, BadgeVariant::Solid)
-    }
-
-    pub fn new_solid_color(theme: &Theme, color: Color) -> Self {
-        Self::plain(theme, Some(color), BadgeVariant::Solid)
-    }
-
-    pub fn new_surface(theme: &Theme) -> Self {
-        Self::plain(theme, None, BadgeVariant::Surface)
-    }
-
-    pub fn new_surface_color(theme: &Theme, color: Color) -> Self {
-        Self::plain(theme, Some(color), BadgeVariant::Surface)
-    }
-
-    pub fn new_outline(theme: &Theme) -> Self {
-        Self::plain(theme, None, BadgeVariant::Outline)
-    }
-
-    pub fn new_outline_color(theme: &Theme, color: Color) -> Self {
-        Self::plain(theme, Some(color), BadgeVariant::Outline)
-    }
-
-    pub fn height(mut self, height: f32) -> Self {
-        self.height = height;
-        self
-    }
-
-    pub fn padding_x(mut self, padding_x: f32) -> Self {
-        self.padding_x = padding_x;
-        self
-    }
-
-    pub fn text_size(mut self, text_size: f32) -> Self {
-        self.text_size = text_size;
-        self
-    }
-
-    pub fn font_weight(mut self, font_weight: FontWeight) -> Self {
-        self.font_weight = font_weight;
-        self
-    }
-
-    pub fn icon_size(mut self, icon_size: f32) -> Self {
-        self.icon_size = icon_size;
-        self
-    }
-
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
-        self
-    }
-
-    pub fn corner_radius(mut self, corner_radius: CornerRadius) -> Self {
-        self.corner_radius = corner_radius;
-        self
-    }
-
-    pub fn palette(mut self, palette: BadgePalette) -> Self {
-        self.palette = palette;
-        self
-    }
-
-    pub fn icon_left(mut self, icon_left: ButtonIcon) -> Self {
-        self.icon_left = icon_left;
-        self
-    }
-
-    pub fn icon_right(mut self, icon_right: ButtonIcon) -> Self {
-        self.icon_right = icon_right;
-        self
-    }
 }
 
-/// The colors [`Style::new`] picks: a color scale's are like a button's of the same
-/// variant; without one, solid is the foreground, surface a muted gray and outline the
-/// page background inside a gray border.
-pub fn match_badge_palette(
-    theme: &Theme,
-    color: Option<Color>,
-    variant: BadgeVariant,
-) -> BadgePalette {
+/// Without a color, solid is the foreground, surface a muted gray and outline the page
+/// background inside a gray border.
+fn palette(theme: &Theme, color: Option<Color>, variant: BadgeVariant) -> BadgePalette {
     match color {
         Some(color) => color.to_badge_palette(variant),
         None => match variant {
@@ -165,96 +89,134 @@ pub fn match_badge_palette(
     }
 }
 
-/// Behavior of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug)]
-pub struct Options<'a> {
-    /// Shows a spinner, in place of the icon at `spinner_side`; `false` by default.
-    pub loading: bool,
-    /// Where the spinner goes while loading; `Side::Start` (default) before the text.
-    pub spinner_side: Side,
-    /// `Sense::hover()` (default) keeps the badge inert; pass `Sense::click()` to make
-    /// it a button.
-    pub sense: Sense,
-    /// Screen-reader name, like `aria-label`; never drawn. `None` (default) uses the text.
-    pub aria_label: Option<&'a str>,
+/// A badge with text and optional icons. Screen readers read it as a label, or a
+/// button when [`Badge::sense`] makes it clickable, and as busy while loading.
+///
+/// ```ignore
+/// ui.add(Badge::new("v0.6.0").style(BadgeStyle::builder().variant(BadgeVariant::Outline).build(ui)));
+/// ```
+#[must_use = "add it with `ui.add(..)`"]
+pub struct Badge<'a> {
+    text: String,
+    style: Option<BadgeStyle>,
+    icon_left: Option<ImageSource<'a>>,
+    icon_right: Option<ImageSource<'a>>,
+    loading: bool,
+    spinner_side: Side,
+    sense: Sense,
+    aria_label: Option<String>,
 }
-impl Default for Options<'_> {
-    fn default() -> Self {
+impl<'a> Badge<'a> {
+    pub fn new(text: impl Into<String>) -> Self {
         Self {
+            text: text.into(),
+            style: None,
+            icon_left: None,
+            icon_right: None,
             loading: false,
             spinner_side: Side::Start,
             sense: Sense::hover(),
             aria_label: None,
         }
     }
-}
-impl<'a> Options<'a> {
+
+    /// Defaults to `BadgeStyle::builder().build(ui)` with `Surface` and no color.
+    pub fn style(mut self, style: BadgeStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    pub fn icon_left(mut self, icon: impl Into<ImageSource<'a>>) -> Self {
+        self.icon_left = Some(icon.into());
+        self
+    }
+
+    pub fn icon_right(mut self, icon: impl Into<ImageSource<'a>>) -> Self {
+        self.icon_right = Some(icon.into());
+        self
+    }
+
+    /// Shows a spinner in place of the icon at [`Badge::spinner_side`].
     pub fn loading(mut self, loading: bool) -> Self {
         self.loading = loading;
         self
     }
 
+    /// Where the spinner goes while loading; `Side::Start` (default) before the text.
     pub fn spinner_side(mut self, side: Side) -> Self {
         self.spinner_side = side;
         self
     }
 
+    /// `Sense::hover()` (default) keeps the badge inert; pass `Sense::click()` to make
+    /// it a button.
     pub fn sense(mut self, sense: Sense) -> Self {
         self.sense = sense;
         self
     }
 
-    pub fn aria_label(mut self, label: &'a str) -> Self {
-        self.aria_label = Some(label);
+    /// Screen-reader name, like `aria-label`; never drawn. Without it the text is read.
+    pub fn aria_label(mut self, label: impl Into<String>) -> Self {
+        self.aria_label = Some(label.into());
         self
     }
 }
+impl Widget for Badge<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let style = self
+            .style
+            .clone()
+            .unwrap_or_else(|| BadgeStyle::builder().build(ui));
+        draw(ui, &self, &style)
+    }
+}
 
-/// Draws `text` in a badge. Screen readers read it as a label, or a button when
-/// `options.sense` makes it clickable, and as busy while loading.
-pub fn render(ui: &mut Ui, text: &str, style: Style, options: Options<'_>) -> egui::Response {
+fn draw(ui: &mut Ui, badge: &Badge<'_>, style: &BadgeStyle) -> Response {
+    let text = badge.text.as_str();
     let has_text = !text.is_empty();
     let row = Row {
         start: Slot::pick(
-            options.loading,
-            options.spinner_side,
+            badge.loading,
+            badge.spinner_side,
             Side::Start,
-            &style.icon_left,
+            badge.icon_left.as_ref(),
         ),
         end: Slot::pick(
-            options.loading,
-            options.spinner_side,
+            badge.loading,
+            badge.spinner_side,
             Side::End,
-            &style.icon_right,
+            badge.icon_right.as_ref(),
         ),
         icon_size: style.icon_size,
-        gap: style.gap,
+        gap: style.icon_spacing,
     };
     let text_color = style.palette.text_color;
-    let font_family = FONT_MANAGER.get_egui_font_family(
-        ui.ctx(),
-        DEFAULT_FONT_FAMILY_ALIAS,
-        style.font_weight,
-        false,
-    );
-    let galley = ui.painter().layout_no_wrap(
-        text.to_string(),
-        egui::FontId::new(style.text_size, font_family),
-        text_color,
-    );
+    let galley =
+        ui.painter()
+            .layout_no_wrap(text.to_string(), style.font.font_id(ui.ctx()), text_color);
     let content_width = row.width(has_text.then(|| galley.size().x));
-    let size = egui::vec2(content_width + style.padding_x * 2.0, style.height);
-    let (rect, response) = ui.allocate_exact_size(size, options.sense);
+    let content_height = galley.size().y.max(style.icon_size);
+    let size = egui::vec2(
+        content_width + style.inner_margin.sum().x,
+        style
+            .min_height
+            .max(content_height + style.inner_margin.sum().y),
+    );
+    let (rect, response) = ui.allocate_exact_size(size, badge.sense);
 
-    let role = if options.sense.is_focusable() {
+    let role = if badge.sense.is_focusable() {
         egui::Role::Button
     } else {
         egui::Role::Label
     };
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(role, ui.is_enabled(), options.aria_label.unwrap_or(text))
+        egui::WidgetInfo::labeled(
+            role,
+            ui.is_enabled(),
+            badge.aria_label.as_deref().unwrap_or(text),
+        )
     });
-    if options.loading {
+    if badge.loading {
         ui.ctx()
             .accesskit_node_builder(response.id, |node| node.set_busy());
     }
@@ -279,7 +241,7 @@ pub fn render(ui: &mut Ui, text: &str, style: Style, options: Options<'_>) -> eg
         );
     }
     focus::ring(ui, &response, rect, style.corner_radius, style.focus_ring);
-    if options.sense.senses_click() {
+    if badge.sense.senses_click() {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
         response
@@ -324,33 +286,24 @@ mod tests {
         })
     }
 
-    fn icon(source: egui::ImageSource<'static>) -> ButtonIcon {
-        ButtonIcon::Some(source)
-    }
-
     #[test]
     fn loading_button_spinner_takes_the_icon_place_on_its_side() {
         let ctx = egui::Context::default();
-        let theme = theme();
-        let style = || {
-            button::Style::new_solid_md(&theme)
-                .icon_left(icon(ICONS.close.clone()))
-                .icon_right(icon(ICONS.close.clone()))
-        };
-        let render = |state, side| {
+        let render = |loading, side| {
             frame(&ctx, |ui| {
-                button::render(
-                    ui,
-                    "Save",
-                    style(),
-                    button::Options::default().state(state).spinner_side(side),
+                ui.add(
+                    button::Button::new("Save")
+                        .icon_left(ICONS.close.clone())
+                        .icon_right(ICONS.close.clone())
+                        .loading(loading)
+                        .spinner_side(side),
                 )
             })
         };
-        let (idle, idle_shapes) = render(button::ButtonState::None, Side::Start);
+        let (idle, idle_shapes) = render(false, Side::Start);
         assert_eq!(spinner_x(&idle_shapes), None);
         for side in [Side::Start, Side::End] {
-            let (loading, shapes) = render(button::ButtonState::Loading, side);
+            let (loading, shapes) = render(true, side);
             assert_eq!(
                 loading.rect.width(),
                 idle.rect.width(),
@@ -368,26 +321,12 @@ mod tests {
     fn loading_button_without_icons_defaults_to_a_spinner_at_the_start() {
         let ctx = egui::Context::default();
         let theme = theme();
-        let (idle, _) = frame(&ctx, |ui| {
-            button::render(
-                ui,
-                "Save",
-                button::Style::new_solid_md(&theme),
-                Default::default(),
-            )
-        });
-        let (loading, shapes) = frame(&ctx, |ui| {
-            button::render(
-                ui,
-                "Save",
-                button::Style::new_solid_md(&theme),
-                button::Options::default().state(button::ButtonState::Loading),
-            )
-        });
-        let style = button::Style::new_solid_md(&theme);
+        let (idle, _) = frame(&ctx, |ui| ui.add(button::Button::new("Save")));
+        let (loading, shapes) = frame(&ctx, |ui| ui.add(button::Button::new("Save").loading(true)));
+        let metrics = crate::theme::ButtonMetrics::of(&theme, crate::theme::ButtonSize::Md);
         assert_eq!(
             loading.rect.width(),
-            idle.rect.width() + style.icon_size + style.gap,
+            idle.rect.width() + metrics.icon_size + metrics.icon_spacing,
             "with no icon to replace, the spinner adds its own room"
         );
         assert!(spinner_x(&shapes).unwrap() < loading.rect.center().x);
@@ -398,7 +337,7 @@ mod tests {
         let ctx = egui::Context::default();
         let theme = theme();
         let (plain, shapes) = frame(&ctx, |ui| {
-            render(ui, "v0.4.0", Style::new_outline(&theme), Default::default())
+            ui.add(Badge::new("v0.4.0").style(BadgeStyle::of(&theme, BadgeVariant::Outline, None)))
         });
         assert_eq!(plain.rect.height(), 20.0);
         let border = shapes
@@ -413,11 +352,10 @@ mod tests {
         assert_eq!(border.fill, theme.colors.bg.base);
 
         let (with_icon, _) = frame(&ctx, |ui| {
-            render(
-                ui,
-                "v0.4.0",
-                Style::new_outline(&theme).icon_left(icon(ICONS.close.clone())),
-                Default::default(),
+            ui.add(
+                Badge::new("v0.4.0")
+                    .style(BadgeStyle::of(&theme, BadgeVariant::Outline, None))
+                    .icon_left(ICONS.close.clone()),
             )
         });
         assert_eq!(with_icon.rect.width(), plain.rect.width() + 12.0 + 4.0);
@@ -428,21 +366,21 @@ mod tests {
     fn badge_palettes_follow_button_colors() {
         let theme = theme();
         let red = theme.colors.red;
-        let solid = Style::new_solid(&theme).palette;
+        let solid = BadgeStyle::of(&theme, BadgeVariant::Solid, None).palette;
         assert_eq!(
             (solid.fill, solid.text_color),
             (theme.colors.fg.base, theme.colors.bg.base)
         );
-        let surface = Style::new_surface(&theme).palette;
+        let surface = BadgeStyle::of(&theme, BadgeVariant::Surface, None).palette;
         assert_eq!(
             (surface.fill, surface.text_color),
             (theme.colors.gray.l1, theme.colors.fg.base)
         );
-        let solid = Style::new_solid_color(&theme, red).palette;
+        let solid = BadgeStyle::of(&theme, BadgeVariant::Solid, Some(red)).palette;
         assert_eq!((solid.fill, solid.text_color), (red.l6, red.foreground));
-        let surface = Style::new_surface_color(&theme, red).palette;
+        let surface = BadgeStyle::of(&theme, BadgeVariant::Surface, Some(red)).palette;
         assert_eq!((surface.fill, surface.text_color), (red.l0, red.l6));
-        let outline = Style::new_outline_color(&theme, red).palette;
+        let outline = BadgeStyle::of(&theme, BadgeVariant::Outline, Some(red)).palette;
         assert_eq!(outline.fill, Color32::TRANSPARENT);
         assert_eq!((outline.text_color, outline.stroke.color), (red.l6, red.l6));
     }
@@ -452,17 +390,14 @@ mod tests {
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         let theme = theme();
-        let style = || Style::new_surface(&theme).icon_right(icon(ICONS.close.clone()));
-        let (idle, _) = frame(&ctx, |ui| {
-            render(ui, "Generating", style(), Default::default())
-        });
+        let badge = || {
+            Badge::new("Generating")
+                .style(BadgeStyle::of(&theme, BadgeVariant::Surface, None))
+                .icon_right(ICONS.close.clone())
+        };
+        let (idle, _) = frame(&ctx, |ui| ui.add(badge()));
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            render(
-                ui,
-                "Generating",
-                style(),
-                Options::default().loading(true).spinner_side(Side::End),
-            );
+            ui.add(badge().loading(true).spinner_side(Side::End));
         });
         output.textures_delta.clear();
         let nodes = output.platform_output.accesskit_update.unwrap().nodes;

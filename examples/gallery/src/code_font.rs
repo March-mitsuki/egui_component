@@ -1,7 +1,7 @@
 //! Monoplex CJK, the gallery's font for code: IBM Plex Mono with Hangul, kana and
 //! Han characters that keep to its columns. The gallery downloads its Regular face
-//! once, puts it first in egui's monospace family and keeps egui's own monospace fonts
-//! after it.
+//! once, adds it with `font::add` and puts it first in egui's monospace family with
+//! `font::set_egui_family`, keeping egui's own monospace fonts after it.
 //!
 //! Source: <https://github.com/y-kim/monoplex>, release `monoplex-cjk-1.3.0`, by Kim
 //! Yangsu, from IBM Plex. SIL Open Font License 1.1, with the Reserved Font Names
@@ -16,7 +16,7 @@
 //! glyphs are unchanged, so every width stays on the font's columns.
 use crate::i18n::Locale;
 use eframe::egui;
-use egui_component::consts::FONT_MANAGER;
+use egui_component::font::{self, FontFace};
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
@@ -65,44 +65,35 @@ static CODE_FONT: Mutex<CodeFont> = Mutex::new(CodeFont {
 });
 
 impl CodeFont {
-    fn install(&mut self) {
+    fn install(&mut self, ctx: &egui::Context) {
         let Some(data) = &self.data else {
             return;
         };
         if self.installed == Some(self.wanted) {
             return;
         }
-        let font = with_feature(data, self.wanted.feature()).unwrap_or_else(|| {
+        let bytes = with_feature(data, self.wanted.feature()).unwrap_or_else(|| {
             tracing::warn!(
                 "{FONT_NAME} has no {:?}; drawing its default forms",
                 self.wanted
             );
             data.to_vec()
         });
-        FONT_MANAGER.set_base_fonts(monospace_first(font));
+        if let Err(error) = font::set_family(ctx, FONT_NAME, [FontFace::new(bytes)]) {
+            tracing::warn!("Cannot use {FONT_NAME}: {error}");
+            self.data = None;
+            return;
+        }
+        font::set_egui_family(ctx, egui::FontFamily::Monospace, [FONT_NAME]);
         self.installed = Some(self.wanted);
     }
 }
 
-/// egui's fonts with `font` first in the monospace family.
-fn monospace_first(font: Vec<u8>) -> egui::FontDefinitions {
-    let mut definitions = egui::FontDefinitions::default();
-    definitions
-        .font_data
-        .insert(FONT_NAME.into(), Arc::new(egui::FontData::from_owned(font)));
-    definitions
-        .families
-        .entry(egui::FontFamily::Monospace)
-        .or_default()
-        .insert(0, FONT_NAME.into());
-    definitions
-}
-
 /// Uses the Han forms of the UI's language. Cheap; call every frame.
-pub fn use_locale(locale: Locale) {
+pub fn use_locale(ctx: &egui::Context, locale: Locale) {
     let mut font = CODE_FONT.lock().unwrap();
     font.wanted = HanForms::for_locale(locale);
-    font.install();
+    font.install(ctx);
 }
 
 /// Downloads the font in the background. Until it arrives, code uses egui's own
@@ -121,7 +112,6 @@ pub fn start(ctx: &egui::Context) {
                 let mut font = CODE_FONT.lock().unwrap();
                 font.data = Some(Arc::new(bytes));
                 font.installed = None;
-                font.install();
                 ctx.request_repaint();
             }
             Err(error) => tracing::warn!("Cannot download {FONT_NAME}: {error}"),

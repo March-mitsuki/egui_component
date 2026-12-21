@@ -2,14 +2,13 @@ use std::time::Duration;
 
 use egui::{Align, Context, Event, Layout, PointerButton, Pos2, Response, Ui, vec2};
 use egui_component::{
-    components::{button, switch, text_edit},
+    components::{button::Button, switch::Switch, text_edit::TextEdit},
     ecml::{Source, View},
-    theme::Theme,
 };
 
 const TEMPLATE: &str = r#"
 <layout>
-    <text_edit id="draft" e-model="draft" placeholder="Your name" />
+    <text_edit id="draft" e-model="draft" hint_text="Your name" />
     <switch id="enabled" e-model="enabled" aria_label="Enabled" />
     <button id="submit" @click="submit">Submit</button>
 </layout>
@@ -51,26 +50,11 @@ struct Targets {
     submit: Pos2,
 }
 
-fn draw_rust(ui: &mut Ui, theme: &Theme, state: &mut State) -> Targets {
+fn draw_rust(ui: &mut Ui, state: &mut State) -> Targets {
     ui.with_layout(Layout::top_down(Align::Min), |ui| {
-        let draft = text_edit::render(
-            ui,
-            &mut state.draft,
-            text_edit::Style::new_outline_md(theme),
-            text_edit::Options::default().placeholder("Your name"),
-        );
-        let enabled = switch::render(
-            ui,
-            &mut state.enabled,
-            switch::Style::new_md(theme),
-            switch::Options::default().aria_label("Enabled"),
-        );
-        let submit = button::render(
-            ui,
-            "Submit",
-            button::Style::new_solid_md(theme),
-            Default::default(),
-        );
+        let draft = ui.add(TextEdit::singleline(&mut state.draft).hint_text("Your name"));
+        let enabled = ui.add(Switch::new(&mut state.enabled).aria_label("Enabled"));
+        let submit = ui.add(Button::new("Submit"));
         if submit.clicked() {
             state.submit();
         }
@@ -92,19 +76,19 @@ struct Form {
 impl Form {
     fn new(view: Option<View<State>>) -> Self {
         Self {
-            context: Context::default(),
+            context: crate::context(),
             state: State::default(),
             view,
         }
     }
 
-    fn frame(&mut self, theme: &Theme, events: Vec<Event>) -> (Duration, Targets) {
+    fn frame(&mut self, events: Vec<Event>) -> (Duration, Targets) {
         let mut targets = None;
         let (time, output) = crate::frame(&self.context, vec2(480.0, 460.0), events, |ui| {
             if let Some(view) = &mut self.view {
-                view.show(ui, theme, &mut self.state);
+                view.show(ui, &mut self.state);
             } else {
-                targets = Some(draw_rust(ui, theme, &mut self.state));
+                targets = Some(draw_rust(ui, &mut self.state));
             }
         });
         output.drop_without_applying_deltas();
@@ -120,63 +104,58 @@ impl Form {
         (time, targets)
     }
 
-    fn type_character(&mut self, theme: &Theme) -> Duration {
+    fn type_character(&mut self) -> Duration {
         self.state.draft.clear();
-        let (_, targets) = self.frame(theme, Vec::new());
+        let (_, targets) = self.frame(Vec::new());
         targets.draft.request_focus();
-        let (time, _) = self.frame(theme, vec![Event::Text("x".into())]);
+        let (time, _) = self.frame(vec![Event::Text("x".into())]);
         assert_eq!(self.state.draft, "x");
         time
     }
 
-    fn click(&mut self, theme: &Theme, pos: Pos2) -> Duration {
+    fn click(&mut self, pos: Pos2) -> Duration {
         let pointer_button = |pressed| Event::PointerButton {
             pos,
             button: PointerButton::Primary,
             pressed,
             modifiers: Default::default(),
         };
-        self.frame(theme, vec![Event::PointerMoved(pos), pointer_button(true)]);
-        self.frame(theme, vec![pointer_button(false)]).0
+        self.frame(vec![Event::PointerMoved(pos), pointer_button(true)]);
+        self.frame(vec![pointer_button(false)]).0
     }
 
-    fn toggle(&mut self, theme: &Theme) -> Duration {
+    fn toggle(&mut self) -> Duration {
         let previous = self.state.enabled;
-        let (_, targets) = self.frame(theme, Vec::new());
-        let time = self.click(theme, targets.enabled);
+        let (_, targets) = self.frame(Vec::new());
+        let time = self.click(targets.enabled);
         assert_eq!(self.state.enabled, !previous);
         time
     }
 
-    fn submit(&mut self, theme: &Theme) -> Duration {
+    fn submit(&mut self) -> Duration {
         self.state.draft.clear();
         self.state.draft.push_str("Ada");
         self.state.submitted.clear();
-        let (_, targets) = self.frame(theme, Vec::new());
-        let time = self.click(theme, targets.submit);
+        let (_, targets) = self.frame(Vec::new());
+        let time = self.click(targets.submit);
         assert_eq!(self.state.submitted, "Ada");
         assert!(self.state.draft.is_empty());
         time
     }
 }
 
-pub fn run(theme: &Theme) {
+pub fn run() {
     println!("\nECML Interaction");
     for (label, action) in [
         (
             "Type one character",
-            Form::type_character as fn(&mut Form, &Theme) -> Duration,
+            Form::type_character as fn(&mut Form) -> Duration,
         ),
         ("Toggle switch, pointer release", Form::toggle),
         ("Click Submit, pointer release", Form::submit),
     ] {
         let mut rust = Form::new(None);
         let mut ecml = Form::new(Some(view()));
-        crate::compare(
-            label,
-            200,
-            || action(&mut rust, theme),
-            || action(&mut ecml, theme),
-        );
+        crate::compare(label, 200, || action(&mut rust), || action(&mut ecml));
     }
 }

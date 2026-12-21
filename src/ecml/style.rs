@@ -1,22 +1,23 @@
 //! The `Style` fields templates may set, by attribute path. A built-in tag accepts each
 //! field of its component's `Style` as an attribute named after the Rust field path, such
-//! as `palette.hover_bg` or `popup_frame.stroke.width`; written fields replace the preset's
+//! as `palette.hover_fill` or `popup_frame.stroke.width`; written fields replace the preset's
 //! and unwritten ones keep it.
 //!
 //! The lists here are explicit: a new Rust field is not exposed until it is added. Fields
 //! left out on purpose: `focus_ring` (the theme's accessibility setting), select's
 //! `popup_align`, `Frame::shadow`, and fields a tag already takes under the same name, such
 //! as button's `width`.
-use std::sync::LazyLock;
+use std::{borrow::Cow, sync::LazyLock};
 
 use egui::{Align, Color32, CornerRadius, Frame, Margin, Stroke};
 
 use crate::components::{
-    avatar, badge, button, card, checkbox, dialog, drawer, field, icon_button, navigation,
-    progress, scroll_area, segmented_control, select, slider, switch, text_edit,
+    avatar, badge, card, checkbox, dialog, drawer, field, icon_button, navigation, progress,
+    scroll_area, select, slider, switch, text_edit,
 };
-use crate::font::weight::FontWeight;
-use crate::theme::{BadgePalette, ButtonPalette, InputPalette};
+use crate::components::{button::ButtonStyle, segmented_control::SegmentedControlStyle};
+use crate::font::{Font, FontWeight};
+use crate::theme::{BadgePalette, ButtonMetrics, ButtonPalette, InputPalette};
 
 /// The value type of a field, which decides how its attribute is written.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,10 +34,12 @@ pub(super) enum Ty {
     Align,
     /// A `FontWeight`, by name: `regular`, `medium`, `bold` and the others.
     FontWeight,
+    /// Text, with `{{ }}` interpolation, as a text attribute takes it; a font name.
+    Text,
 }
 
 /// A field's value this pass.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) enum Value {
     F32(f32),
     U8(u8),
@@ -44,6 +47,7 @@ pub(super) enum Value {
     Color(Color32),
     Align(Align),
     FontWeight(FontWeight),
+    Text(String),
 }
 impl Value {
     fn f32(self) -> f32 {
@@ -79,6 +83,12 @@ impl Value {
     fn font_weight(self) -> FontWeight {
         match self {
             Self::FontWeight(v) => v,
+            _ => unreachable!("checked when loading"),
+        }
+    }
+    fn text(self) -> String {
+        match self {
+            Self::Text(v) => v,
             _ => unreachable!("checked when loading"),
         }
     }
@@ -172,6 +182,12 @@ impl<S: 'static> Schema<S> {
     fn font_weight(self, name: &str, get: fn(&mut S) -> &mut FontWeight) -> Self {
         self.push(name, Ty::FontWeight, move |s, v| *get(s) = v.font_weight())
     }
+    /// A font name: the text written sets it.
+    fn font_family(self, name: &str, get: fn(&mut S) -> &mut Option<Cow<'static, str>>) -> Self {
+        self.push(name, Ty::Text, move |s, v| {
+            *get(s) = Some(Cow::Owned(v.text()))
+        })
+    }
     /// Every field of `inner`, under `prefix`, on the value `get` reaches.
     fn nested<T: 'static>(
         mut self,
@@ -225,49 +241,78 @@ pub(super) static FRAME: LazyLock<Schema<Frame>> = LazyLock::new(|| {
 
 static BUTTON_PALETTE: LazyLock<Schema<ButtonPalette>> = LazyLock::new(|| {
     Schema::<ButtonPalette>::new()
-        .color("normal_bg", |p| &mut p.normal_bg)
-        .color("hover_bg", |p| &mut p.hover_bg)
-        .color("active_bg", |p| &mut p.active_bg)
+        .color("fill", |p| &mut p.fill)
+        .color("hover_fill", |p| &mut p.hover_fill)
+        .color("active_fill", |p| &mut p.active_fill)
         .color("text_color", |p| &mut p.text_color)
         .nested("stroke", |p| &mut p.stroke, &STROKE)
 });
 static INPUT_PALETTE: LazyLock<Schema<InputPalette>> = LazyLock::new(|| {
     Schema::<InputPalette>::new()
-        .color("normal_bg", |p| &mut p.normal_bg)
-        .color("hover_bg", |p| &mut p.hover_bg)
-        .color("focus_bg", |p| &mut p.focus_bg)
+        .color("fill", |p| &mut p.fill)
+        .color("hover_fill", |p| &mut p.hover_fill)
+        .color("focus_fill", |p| &mut p.focus_fill)
         .color("text_color", |p| &mut p.text_color)
-        .color("placeholder_color", |p| &mut p.placeholder_color)
-        .nested("border_stroke", |p| &mut p.border_stroke, &STROKE)
+        .color("hint_text_color", |p| &mut p.hint_text_color)
+        .nested("stroke", |p| &mut p.stroke, &STROKE)
         .nested("hover_stroke", |p| &mut p.hover_stroke, &STROKE)
         .nested("focus_stroke", |p| &mut p.focus_stroke, &STROKE)
         .nested("invalid_stroke", |p| &mut p.invalid_stroke, &STROKE)
 });
 
-pub(super) static CARD: LazyLock<Schema<card::Style>> =
-    LazyLock::new(|| Schema::<card::Style>::new().nested("frame", |s| &mut s.frame, &FRAME));
-pub(super) static FIELD: LazyLock<Schema<field::Style>> =
-    LazyLock::new(|| Schema::<field::Style>::new().nested("frame", |s| &mut s.frame, &FRAME));
-pub(super) static DIALOG: LazyLock<Schema<dialog::Style>> =
-    LazyLock::new(|| Schema::<dialog::Style>::new().nested("frame", |s| &mut s.frame, &FRAME));
-pub(super) static DRAWER: LazyLock<Schema<drawer::Style>> =
-    LazyLock::new(|| Schema::<drawer::Style>::new().nested("frame", |s| &mut s.frame, &FRAME));
-pub(super) static SCROLL_AREA: LazyLock<Schema<scroll_area::Style>> = LazyLock::new(|| {
-    Schema::<scroll_area::Style>::new()
-        .nested("outer_frame", |s| &mut s.outer_frame, &FRAME)
-        .nested("inner_frame", |s| &mut s.inner_frame, &FRAME)
+pub(super) static CARD: LazyLock<Schema<card::CardStyle>> =
+    LazyLock::new(|| Schema::<card::CardStyle>::new().nested("frame", |s| &mut s.frame, &FRAME));
+pub(super) static FIELD: LazyLock<Schema<field::FieldStyle>> =
+    LazyLock::new(|| Schema::<field::FieldStyle>::new().nested("frame", |s| &mut s.frame, &FRAME));
+pub(super) static DIALOG: LazyLock<Schema<dialog::DialogStyle>> = LazyLock::new(|| {
+    Schema::<dialog::DialogStyle>::new().nested("frame", |s| &mut s.frame, &FRAME)
 });
-pub(super) static BUTTON: LazyLock<Schema<button::Style>> = LazyLock::new(|| {
-    Schema::<button::Style>::new()
-        .length("padding_x", |s| &mut s.padding_x)
-        .length("height", |s| &mut s.height)
-        .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
-        .length("text_size", |s| &mut s.text_size)
-        .font_weight("font_weight", |s| &mut s.font_weight)
-        .length("icon_size", |s| &mut s.icon_size)
-        .length("gap", |s| &mut s.gap)
-        .align("content_align", |s| &mut s.content_align)
+pub(super) static DRAWER: LazyLock<Schema<drawer::DrawerStyle>> = LazyLock::new(|| {
+    Schema::<drawer::DrawerStyle>::new().nested("frame", |s| &mut s.frame, &FRAME)
+});
+pub(super) static SCROLL_AREA: LazyLock<Schema<scroll_area::ScrollAreaStyle>> =
+    LazyLock::new(|| {
+        Schema::<scroll_area::ScrollAreaStyle>::new()
+            .nested("outer_frame", |s| &mut s.outer_frame, &FRAME)
+            .nested("inner_frame", |s| &mut s.inner_frame, &FRAME)
+    });
+/// A [`Font`]: its family, a font name as `font::set_default` takes, its size and weight.
+static FONT: LazyLock<Schema<Font>> = LazyLock::new(|| {
+    Schema::<Font>::new()
+        .font_family("family", |f| &mut f.family)
+        .length("size", |f| &mut f.size)
+        .font_weight("weight", |f| &mut f.weight)
+});
+/// A `<link>`'s font: its `LinkStyle`'s, or its `ButtonStyle`'s for a button variant.
+pub(super) static LINK: LazyLock<Schema<Font>> =
+    LazyLock::new(|| Schema::<Font>::new().nested("font", |f| f, &FONT));
+static BUTTON_METRICS: LazyLock<Schema<ButtonMetrics>> = LazyLock::new(|| {
+    Schema::<ButtonMetrics>::new()
+        .length("min_height", |m| &mut m.min_height)
+        .nested("inner_margin", |m| &mut m.inner_margin, &MARGIN)
+        .length("icon_size", |m| &mut m.icon_size)
+        .nested("corner_radius", |m| &mut m.corner_radius, &CORNER_RADIUS)
+        .length("icon_spacing", |m| &mut m.icon_spacing)
+});
+static BUTTON_STYLE: LazyLock<Schema<ButtonStyle>> = LazyLock::new(|| {
+    Schema::<ButtonStyle>::new()
         .nested("palette", |s| &mut s.palette, &BUTTON_PALETTE)
+        .nested("metrics", |s| &mut s.metrics, &BUTTON_METRICS)
+        .nested("font", |s| &mut s.font, &FONT)
+});
+/// A `<button>`'s style attributes: its [`ButtonStyle`], and where its content sits,
+/// which the Rust API sets with `Button::content_align`.
+#[derive(Clone)]
+pub(super) struct ButtonLook {
+    pub style: ButtonStyle,
+    pub content_align: Align,
+}
+pub(super) static BUTTON: LazyLock<Schema<ButtonLook>> = LazyLock::new(|| {
+    Schema::<ButtonLook>::new()
+        .nested("palette", |s| &mut s.style.palette, &BUTTON_PALETTE)
+        .nested("metrics", |s| &mut s.style.metrics, &BUTTON_METRICS)
+        .nested("font", |s| &mut s.style.font, &FONT)
+        .align("content_align", |s| &mut s.content_align)
 });
 static BADGE_PALETTE: LazyLock<Schema<BadgePalette>> = LazyLock::new(|| {
     Schema::<BadgePalette>::new()
@@ -275,30 +320,30 @@ static BADGE_PALETTE: LazyLock<Schema<BadgePalette>> = LazyLock::new(|| {
         .color("text_color", |p| &mut p.text_color)
         .nested("stroke", |p| &mut p.stroke, &STROKE)
 });
-pub(super) static BADGE: LazyLock<Schema<badge::Style>> = LazyLock::new(|| {
-    Schema::<badge::Style>::new()
-        .length("height", |s| &mut s.height)
-        .length("padding_x", |s| &mut s.padding_x)
-        .length("text_size", |s| &mut s.text_size)
-        .font_weight("font_weight", |s| &mut s.font_weight)
+pub(super) static BADGE: LazyLock<Schema<badge::BadgeStyle>> = LazyLock::new(|| {
+    Schema::<badge::BadgeStyle>::new()
+        .length("min_height", |s| &mut s.min_height)
+        .nested("inner_margin", |s| &mut s.inner_margin, &MARGIN)
+        .nested("font", |s| &mut s.font, &FONT)
         .length("icon_size", |s| &mut s.icon_size)
-        .length("gap", |s| &mut s.gap)
+        .length("icon_spacing", |s| &mut s.icon_spacing)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
         .nested("palette", |s| &mut s.palette, &BADGE_PALETTE)
 });
-pub(super) static ICON_BUTTON: LazyLock<Schema<icon_button::Style>> = LazyLock::new(|| {
-    Schema::<icon_button::Style>::new()
-        .length("width", |s| &mut s.width)
-        .length("height", |s| &mut s.height)
-        .length("icon_size", |s| &mut s.icon_size)
-        .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
-        .nested("palette", |s| &mut s.palette, &BUTTON_PALETTE)
-});
-pub(super) static SEGMENTED_CONTROL: LazyLock<Schema<segmented_control::Style>> =
+pub(super) static ICON_BUTTON: LazyLock<Schema<icon_button::IconButtonStyle>> =
     LazyLock::new(|| {
-        Schema::<segmented_control::Style>::new()
-            .nested("selected", |s| &mut s.selected, &BUTTON)
-            .nested("unselected", |s| &mut s.unselected, &BUTTON)
+        Schema::<icon_button::IconButtonStyle>::new()
+            .length("width", |s| &mut s.width)
+            .length("height", |s| &mut s.height)
+            .length("icon_size", |s| &mut s.icon_size)
+            .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
+            .nested("palette", |s| &mut s.palette, &BUTTON_PALETTE)
+    });
+pub(super) static SEGMENTED_CONTROL: LazyLock<Schema<SegmentedControlStyle>> =
+    LazyLock::new(|| {
+        Schema::<SegmentedControlStyle>::new()
+            .nested("selected", |s| &mut s.selected, &BUTTON_STYLE)
+            .nested("unselected", |s| &mut s.unselected, &BUTTON_STYLE)
             .color("track_fill", |s| &mut s.track_fill)
             .nested("track_stroke", |s| &mut s.track_stroke, &STROKE)
             .nested(
@@ -306,15 +351,15 @@ pub(super) static SEGMENTED_CONTROL: LazyLock<Schema<segmented_control::Style>> 
                 |s| &mut s.track_corner_radius,
                 &CORNER_RADIUS,
             )
-            .length("track_padding", |s| &mut s.track_padding)
-            .length("gap", |s| &mut s.gap)
+            .nested("track_inner_margin", |s| &mut s.track_inner_margin, &MARGIN)
+            .length("item_spacing", |s| &mut s.item_spacing)
     });
-pub(super) static TEXT_EDIT: LazyLock<Schema<text_edit::Style>> = LazyLock::new(|| {
-    Schema::<text_edit::Style>::new()
-        .length("padding_x", |s| &mut s.padding_x)
-        .length("height", |s| &mut s.height)
+pub(super) static TEXT_EDIT: LazyLock<Schema<text_edit::TextEditStyle>> = LazyLock::new(|| {
+    Schema::<text_edit::TextEditStyle>::new()
+        .nested("inner_margin", |s| &mut s.inner_margin, &MARGIN)
+        .length("min_height", |s| &mut s.min_height)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
-        .length("text_size", |s| &mut s.text_size)
+        .nested("font", |s| &mut s.font, &FONT)
         .nested("palette", |s| &mut s.palette, &INPUT_PALETTE)
         .nested(
             "password_toggle_style",
@@ -322,68 +367,73 @@ pub(super) static TEXT_EDIT: LazyLock<Schema<text_edit::Style>> = LazyLock::new(
             &ICON_BUTTON,
         )
 });
-pub(super) static SELECT: LazyLock<Schema<select::Style>> = LazyLock::new(|| {
-    Schema::<select::Style>::new()
-        .length("height", |s| &mut s.height)
-        .length("padding_x", |s| &mut s.padding_x)
+pub(super) static SELECT: LazyLock<Schema<select::SelectStyle>> = LazyLock::new(|| {
+    Schema::<select::SelectStyle>::new()
+        .length("min_height", |s| &mut s.min_height)
+        .nested("inner_margin", |s| &mut s.inner_margin, &MARGIN)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
-        .length("text_size", |s| &mut s.text_size)
+        .nested("font", |s| &mut s.font, &FONT)
         .length("icon_size", |s| &mut s.icon_size)
-        .length("gap", |s| &mut s.gap)
+        .length("icon_spacing", |s| &mut s.icon_spacing)
         .nested("palette", |s| &mut s.palette, &INPUT_PALETTE)
         .length("arrow_icon_size", |s| &mut s.arrow_icon_size)
         .color("arrow_icon_color", |s| &mut s.arrow_icon_color)
         .length("popup_gap", |s| &mut s.popup_gap)
         .nested("popup_frame", |s| &mut s.popup_frame, &FRAME)
+        .color("item_hover_fill", |s| &mut s.item_hover_fill)
+        .nested(
+            "item_corner_radius",
+            |s| &mut s.item_corner_radius,
+            &CORNER_RADIUS,
+        )
 });
-pub(super) static AVATAR: LazyLock<Schema<avatar::Style>> = LazyLock::new(|| {
-    Schema::<avatar::Style>::new()
-        .color("bg_color", |s| &mut s.bg_color)
+pub(super) static AVATAR: LazyLock<Schema<avatar::AvatarStyle>> = LazyLock::new(|| {
+    Schema::<avatar::AvatarStyle>::new()
+        .color("fill", |s| &mut s.fill)
         .color("text_color", |s| &mut s.text_color)
 });
-pub(super) static NAVIGATION: LazyLock<Schema<navigation::Style>> = LazyLock::new(|| {
-    Schema::<navigation::Style>::new()
-        .length("height", |s| &mut s.height)
-        .length("padding", |s| &mut s.padding)
-        .u8("radius", |s| &mut s.radius)
-        .color("selected_background", |s| &mut s.selected_background)
-        .color("hover_background", |s| &mut s.hover_background)
-        .color("selected_hover_background", |s| {
-            &mut s.selected_hover_background
-        })
-        .color("selected_color", |s| &mut s.selected_color)
+pub(super) static NAVIGATION: LazyLock<Schema<navigation::NavigationItemStyle>> =
+    LazyLock::new(|| {
+        Schema::<navigation::NavigationItemStyle>::new()
+            .length("min_height", |s| &mut s.min_height)
+            .nested("inner_margin", |s| &mut s.inner_margin, &MARGIN)
+            .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
+            .color("selected_fill", |s| &mut s.selected_fill)
+            .color("hover_fill", |s| &mut s.hover_fill)
+            .color("selected_hover_fill", |s| &mut s.selected_hover_fill)
+            .color("selected_text_color", |s| &mut s.selected_text_color)
+    });
+pub(super) static PROGRESS: LazyLock<Schema<progress::ProgressStyle>> = LazyLock::new(|| {
+    Schema::<progress::ProgressStyle>::new()
+        .color("track_fill", |s| &mut s.track_fill)
+        .color("fill", |s| &mut s.fill)
 });
-pub(super) static PROGRESS: LazyLock<Schema<progress::Style>> = LazyLock::new(|| {
-    Schema::<progress::Style>::new()
-        .color("track_color", |s| &mut s.track_color)
-        .color("fill_color", |s| &mut s.fill_color)
-});
-pub(super) static SLIDER: LazyLock<Schema<slider::Style>> = LazyLock::new(|| {
-    Schema::<slider::Style>::new()
+pub(super) static SLIDER: LazyLock<Schema<slider::SliderStyle>> = LazyLock::new(|| {
+    Schema::<slider::SliderStyle>::new()
         .length("height", |s| &mut s.height)
         .length("track_height", |s| &mut s.track_height)
         .length("thumb_radius", |s| &mut s.thumb_radius)
-        .color("track_color", |s| &mut s.track_color)
-        .color("fill_color", |s| &mut s.fill_color)
-        .color("thumb_color", |s| &mut s.thumb_color)
+        .color("track_fill", |s| &mut s.track_fill)
+        .color("fill", |s| &mut s.fill)
+        .color("thumb_fill", |s| &mut s.thumb_fill)
         .nested("thumb_stroke", |s| &mut s.thumb_stroke, &STROKE)
 });
-pub(super) static SWITCH: LazyLock<Schema<switch::Style>> = LazyLock::new(|| {
-    Schema::<switch::Style>::new()
+pub(super) static SWITCH: LazyLock<Schema<switch::SwitchStyle>> = LazyLock::new(|| {
+    Schema::<switch::SwitchStyle>::new()
         .length("height", |s| &mut s.height)
         .length("width", |s| &mut s.width)
-        .color("on_bg", |s| &mut s.on_bg)
-        .color("off_bg", |s| &mut s.off_bg)
+        .color("on_fill", |s| &mut s.on_fill)
+        .color("off_fill", |s| &mut s.off_fill)
         .color("knob_color", |s| &mut s.knob_color)
 });
-pub(super) static CHECKBOX: LazyLock<Schema<checkbox::Style>> = LazyLock::new(|| {
-    Schema::<checkbox::Style>::new()
-        .length("box_size", |s| &mut s.box_size)
+pub(super) static CHECKBOX: LazyLock<Schema<checkbox::CheckboxStyle>> = LazyLock::new(|| {
+    Schema::<checkbox::CheckboxStyle>::new()
+        .length("icon_width", |s| &mut s.icon_width)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
-        .color("checked_bg", |s| &mut s.checked_bg)
-        .color("border_color", |s| &mut s.border_color)
+        .color("checked_fill", |s| &mut s.checked_fill)
+        .nested("stroke", |s| &mut s.stroke, &STROKE)
         .color("check_color", |s| &mut s.check_color)
-        .length("gap", |s| &mut s.gap)
+        .length("icon_spacing", |s| &mut s.icon_spacing)
 });
 
 /// The schema of a built-in tag, if its component exposes `Style` fields.
@@ -397,6 +447,7 @@ pub(super) fn for_tag(tag: &str) -> Option<&'static dyn StyleNames> {
         "scroll_area" => &*SCROLL_AREA,
         "button" => &*BUTTON,
         "badge" => &*BADGE,
+        "link" => &*LINK,
         "icon_button" => &*ICON_BUTTON,
         "segmented_control" => &*SEGMENTED_CONTROL,
         "text_edit" => &*TEXT_EDIT,
@@ -420,7 +471,8 @@ pub fn style_attributes(tag: &str) -> Vec<&'static str> {
 /// The `Style` field attributes a built-in tag accepts, as [`style_attributes`] lists
 /// them, each with the kind of value it takes: `"length"` (an `f32`), `"u8"` (a corner
 /// radius), `"i8"` (a margin), `"color"` (a `$theme` color), `"align"` (`min`, `center`
-/// or `max`) or `"font_weight"` (a weight by name, such as `medium`).
+/// or `max`), `"font_weight"` (a weight by name, such as `medium`) or `"text"` (text with
+/// `{{ }}` interpolation, such as a font name).
 pub fn style_fields(tag: &str) -> Vec<(&'static str, &'static str)> {
     for_tag(tag).map_or_else(Vec::new, |schema| {
         schema
@@ -435,6 +487,7 @@ pub fn style_fields(tag: &str) -> Vec<(&'static str, &'static str)> {
                     Ty::Color => "color",
                     Ty::Align => "align",
                     Ty::FontWeight => "font_weight",
+                    Ty::Text => "text",
                 };
                 (name, kind)
             })
@@ -451,7 +504,7 @@ mod tests {
         let fields = style_fields("switch");
         let names: Vec<&str> = fields.iter().map(|(n, _)| *n).collect();
         assert_eq!(names, style_attributes("switch"));
-        assert!(fields.contains(&("on_bg", "color")));
+        assert!(fields.contains(&("on_fill", "color")));
         assert!(fields.contains(&("height", "length")));
         assert!(style_fields("template").is_empty());
     }

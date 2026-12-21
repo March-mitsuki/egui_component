@@ -70,7 +70,7 @@ fn theme() -> UiTheme {
 fn main() -> eframe::Result {
     let mut state = State::default();
     let mut view = view();
-    let ui_theme = theme();
+    let mut ui_theme = Some(theme());
     eframe::run_ui_native(
         "egcpkg_message_scroll: ECML hello world — edit examples/ecml_hello_world/hello.ecml",
         eframe::NativeOptions {
@@ -78,15 +78,13 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         move |ui, _frame| {
-            cjk_font::apply(ui.ctx());
             // The composer's send button and the button back to the latest are SVG icons.
             egui_extras::install_image_loaders(ui.ctx());
-            let theme = if ui.visuals().dark_mode {
-                &ui_theme.dark
-            } else {
-                &ui_theme.light
-            };
-            egui::CentralPanel::default().show(ui, |ui| view.show(ui, theme, &mut state));
+            if let Some(theme) = ui_theme.take() {
+                cjk_font::install(ui.ctx());
+                egui_component::set_theme(ui.ctx(), theme);
+            }
+            egui::CentralPanel::default().show(ui, |ui| view.show(ui, &mut state));
         },
     )
 }
@@ -102,8 +100,8 @@ mod tests {
         state: &mut State,
         events: Vec<Event>,
     ) {
-        let theme = theme();
-        cjk_font::apply(ctx);
+        egui_component::set_theme(ctx, theme());
+        cjk_font::install(ctx);
         ctx.run_ui(
             RawInput {
                 events,
@@ -113,7 +111,7 @@ mod tests {
                 )),
                 ..Default::default()
             },
-            |ui| view.show(ui, &theme.light, state),
+            |ui| view.show(ui, state),
         )
         .drop_without_applying_deltas();
     }

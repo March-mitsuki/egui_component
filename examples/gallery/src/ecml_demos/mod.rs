@@ -9,11 +9,17 @@ mod state;
 
 use crate::{i18n::Locale, shell};
 use eframe::egui::{self, CornerRadius, Margin, Stroke};
+use egui_component::font::{Font, FontWeight};
 use egui_component::{
-    components::{button, code, scroll_area, text},
+    components::{
+        button::{Button, ButtonStyle},
+        code::{Code, CodeStyle},
+        scroll_area::ScrollArea,
+        text::{Text, TextStyle},
+    },
     ecml,
     icon::lucide,
-    theme::Theme,
+    theme::{ButtonSize, ButtonVariant, Theme},
 };
 use std::{cell::RefCell, collections::HashMap};
 
@@ -146,8 +152,8 @@ pub fn show(
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 0.0;
-                crate::demos::canvas(ui, theme, id, |ui, theme| match &mut playground.view {
-                    Ok(view) => view.show(ui, theme, state),
+                crate::demos::canvas(ui, theme, id, |ui| match &mut playground.view {
+                    Ok(view) => view.show(ui, state),
                     Err(error) => {
                         ui.colored_label(theme.colors.red.l6, error.to_string());
                     }
@@ -194,44 +200,37 @@ fn editor(
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         // As tall as the buttons, so the name centers on them.
-                        ui.set_min_height(theme.button.sm.size);
+                        ui.set_min_height(theme.button.sm.min_height);
                         ui.spacing_mut().item_spacing.x = 6.0;
-                        text::render(
-                            ui,
-                            &format!("{name}.ecml"),
-                            text::Style::new(theme)
-                                .size(12.0)
-                                .color(theme.colors.fg.subtle),
-                            text::Options::default().selectable(false),
+                        ui.add(
+                            Text::new(format!("{name}.ecml"))
+                                .style(TextStyle {
+                                    font: Font::new(12.0, FontWeight::Regular),
+                                    color: theme.colors.fg.subtle,
+                                    ..TextStyle::builder().build(ui)
+                                })
+                                .selectable(false),
                         );
-                        text::render(
-                            ui,
-                            locale.text("ecml:editable"),
-                            text::Style::new(theme)
-                                .size(12.0)
-                                .color(theme.colors.primary.l6),
-                            text::Options::default().selectable(false),
+                        ui.add(
+                            Text::new(locale.text("ecml:editable"))
+                                .style(TextStyle {
+                                    font: Font::new(12.0, FontWeight::Regular),
+                                    color: theme.colors.primary.l6,
+                                    ..TextStyle::builder().build(ui)
+                                })
+                                .selectable(false),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            shell::copy_button(
-                                ui,
-                                theme,
-                                locale,
-                                &playground.text,
-                                id.with("copy"),
-                            );
+                            shell::copy_button(ui, locale, &playground.text, id.with("copy"));
                             let edited = playground.text != original;
-                            let reset = button::render(
-                                ui,
-                                locale.text("ecml:reset"),
-                                button::Style::new_ghost_sm(theme)
-                                    .icon_left(button::ButtonIcon::Some(lucide::ROTATE_CCW)),
-                                button::Options::default().state(if edited {
-                                    button::ButtonState::None
-                                } else {
-                                    button::ButtonState::Disable
-                                }),
-                            );
+                            let ghost = ButtonStyle::builder()
+                                .variant(ButtonVariant::Ghost)
+                                .size(ButtonSize::Sm)
+                                .build(ui);
+                            let button = Button::new(locale.text("ecml:reset"))
+                                .style(ghost)
+                                .icon_left(lucide::ROTATE_CCW);
+                            let reset = ui.add_enabled(edited, button);
                             if reset.clicked() {
                                 playground.text = original.to_owned();
                                 playground.view = load(name, original);
@@ -247,24 +246,18 @@ fn editor(
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     let mut changed = false;
-                    scroll_area::render(
-                        ui,
-                        id.with("code"),
-                        scroll_area::ScrollAxes::Horizontal,
-                        |ui| {
-                            changed = code::render(
-                                ui,
-                                &mut playground.text,
-                                "html",
-                                code::Style::new(theme).size(13.5),
-                                code::Options::default()
-                                    .aria_label(locale.text("ecml:editorLabel")),
-                            )
-                            .changed();
-                        },
-                        scroll_area::Style::new(theme),
-                        Default::default(),
-                    );
+                    let style = CodeStyle {
+                        size: 13.5,
+                        ..CodeStyle::builder().build(ui)
+                    };
+                    ScrollArea::horizontal()
+                        .id_salt(id.with("code"))
+                        .show(ui, |ui| {
+                            let code = Code::new(&mut playground.text, "html")
+                                .style(style)
+                                .aria_label(locale.text("ecml:editorLabel"));
+                            changed = ui.add(code).changed();
+                        });
                     if changed {
                         match &mut playground.view {
                             Ok(view) => view.replace(playground.text.clone()),
@@ -277,21 +270,17 @@ fn editor(
                     };
                     if let Some(error) = error {
                         ui.add_space(12.0);
-                        text::render(
-                            ui,
-                            &error,
-                            text::Style::new(theme)
-                                .size(12.5)
-                                .color(theme.colors.red.l6),
-                            Default::default(),
-                        );
-                        text::render(
-                            ui,
-                            locale.text("ecml:keptLastValid"),
-                            text::Style::new(theme)
-                                .size(12.5)
-                                .color(theme.colors.fg.subtle),
-                            Default::default(),
+                        ui.add(Text::new(error).style(TextStyle {
+                            font: Font::new(12.5, FontWeight::Regular),
+                            color: theme.colors.red.l6,
+                            ..TextStyle::builder().build(ui)
+                        }));
+                        ui.add(
+                            Text::new(locale.text("ecml:keptLastValid")).style(TextStyle {
+                                font: Font::new(12.5, FontWeight::Regular),
+                                color: theme.colors.fg.subtle,
+                                ..TextStyle::builder().build(ui)
+                            }),
                         );
                     }
                 });

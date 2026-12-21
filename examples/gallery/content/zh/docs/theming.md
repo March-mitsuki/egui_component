@@ -15,10 +15,10 @@ let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json"))?;
 // 或者在原生平台运行时从磁盘读取。
 let ui_theme = UiTheme::from_json("assets/theme.json")?;
 
-let theme = &ui_theme.light;
+egui_component::set_theme(&cc.egui_ctx, ui_theme);
 ```
 
-加载一次，保存在应用状态里。组件接收 `&Theme`，所以每一帧传入当前要绘制的那种模式。
+在应用启动时设置一次。组件从 egui 的 context 读取主题，并按 egui 的 visuals 当前的模式绘制，所以在亮色和暗色之间切换不需要做别的。自己绘制时，`egui_component::theme::current(ui)` 返回 `ui` 当前使用的 `Theme`。
 
 ## 主题里有什么
 
@@ -31,14 +31,15 @@ let theme = &ui_theme.light;
 | `focus_ring` | 键盘焦点环的颜色和宽度 |
 | `corner_radius` | 从 `xxs` 到 `xl` 的圆角大小 |
 | `text_size` | 从 `xxs` 到 `xl` 的字号 |
-| `button` | 每种按钮尺寸（`xs` 到 `lg`）的高度、内边距、字号和图标大小 |
+| `button` | 每种按钮尺寸（`xs` 到 `lg`）的 `min_height`、`inner_margin`、`text_size`、`icon_size` 和 `icon_spacing` |
 | `avatar` | 每种头像尺寸的大小 |
 
-一个色阶有十级，从 `l0`（亮色模式下最浅的色调）到 `l9`，另外还有 `foreground`，用于画在实色 `l5` 到 `l7` 上的文字。预设在每个色阶里使用相同的级别，所以 `red` 的组件和 `primary` 的同一个组件看起来一致：
+一个色阶有十级，从 `l0`（亮色模式下最浅的色调）到 `l9`，另外还有 `foreground`，用于画在实色 `l5` 到 `l7` 上的文字。样式在每个色阶里使用相同的级别，所以 `red` 的组件和 `primary` 的同一个组件看起来一致：
 
 ```rust
-let save = button::Style::new_solid_md(theme);
-let delete = button::Style::new_solid_md_color(theme, theme.colors.red);
+let red = theme::current(ui).colors.red;
+let save = ButtonStyle::builder().build(ui);
+let delete = ButtonStyle::builder().color(red).build(ui);
 ```
 
 ## 做自己的主题
@@ -72,10 +73,11 @@ for issue in theme_gen::audit(&ui_theme.dark) {
 
 ## 运行时修改
 
-主题就是普通数据。克隆一份，改任何字段，再传进去，下一帧就用新的主题绘制。本站首页就是这样切换主色的。
+主题就是普通数据。克隆一份，改任何字段，再设置进去，之后组件就用新的主题绘制。本站首页就是这样切换主色的。
 
 ```rust
-let mut theme = ui_theme.light.clone();
-theme.corner_radius.md = 12.0;
-theme.colors.primary = ui_theme.light.colors.blue;
+let mut changed = ui_theme.clone();
+changed.light.corner_radius.md = 12.0;
+changed.light.colors.primary = ui_theme.light.colors.blue;
+egui_component::set_theme(ui.ctx(), changed);
 ```

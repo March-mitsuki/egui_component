@@ -130,9 +130,6 @@ impl<S: 'static> Backend<S> for WidgetBackend<'_, '_, '_, S> {
     fn state(&self) -> &S {
         self.access.state()
     }
-    fn theme(&self) -> &Theme {
-        self.theme
-    }
     fn props(&self) -> &[PropDecl] {
         &self.widget.props
     }

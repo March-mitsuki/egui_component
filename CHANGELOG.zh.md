@@ -2,6 +2,108 @@
 
 在此记录 breaking changes 及对应的迁移方式。
 
+## 0.6.0
+
+### 不兼容变更
+
+所有组件都改成了 egui 风格的 builder。`render` 函数、`Style::new*` 预设和 `Options` 结构体全部删除，不保留兼容层；下表列出每一个改成了什么。规则在所有组件上一致：
+
+- 组件是一个 builder，像 egui 自己的 `Button`、`Slider` 一样用 `ui.add(...)` 加入，返回普通的 `egui::Response`：`ui.add(Button::new("Save"))`。会修改值的组件以 `&mut` 接收它，如 `Checkbox::new(&mut checked, "Remember me")`。弹出类组件沿用 egui 的 `ComboBox`，容器沿用 `Frame` 和 `Window`：`Select::new(id, text).show(ui, |ui| ..)`、`Card::new().show(ui, |ui| ..)`。
+- 主题放在 context 里。启动时调用一次 `egui_component::set_theme(ctx, ui_theme)`，主题变化时再调用；组件从那里读取，并按 `ui.visuals().dark_mode` 取 `theme.dark` 或 `theme.light`，所以切换明暗就是和任何 egui 应用一样调用 `ctx.set_theme(egui::Theme::Dark)`。不再有函数接收 `&Theme`。自定义样式时，`egui_component::theme::current(ui)` 返回该 `Ui` 使用的主题。
+- 组件外观是一个以组件命名的纯数据结构体，`ButtonStyle`、`BadgeStyle` 等，字段公开。`XStyle::builder()` 接收旧预设名字里的那些选项，每项都有默认值，`.build(ui)` 再按主题解析：`ButtonStyle::builder().variant(ButtonVariant::Outline).color(colors.red).size(ButtonSize::Sm).build(ui)`。`.color(..)` 也接受 `Option<Color>`。用 `.style(...)` 整个传入；要改某个字段就直接赋值，或者用结构体更新语法：`ButtonStyle { palette, ..ButtonStyle::builder().build(ui) }`。`_xs`/`_md`/`_color` 预设族和逐字段的样式 builder 已删除。不调用 `.style(...)` 时使用 `XStyle::builder().build(ui)`。样式和 builder 都实现了 `Clone` 和 `Debug`，但不是 `Copy`：一个样式用在多个组件上时请传 `style.clone()`，存在变量里的 builder 要 build 两次也请先 clone。`ButtonPalette`、`ButtonMetrics`、`theme::Color` 这类小的值类型仍是 `Copy`；`theme::Color` 实现了 `Debug`。
+- 布局和行为放在 builder 上（`.width`、`.icon_left`、`.hint_text`、`.loading`），外观放在 style 里。`ButtonState`、`Options::state` 和其他禁用开关已删除：用 `ui.add_enabled(false, ...)` 禁用组件，用 `.loading(true)` 标记加载中。
+- 文本参数接收 `impl Into<String>`，图标接收 `impl Into<egui::ImageSource>`。字段和方法使用 egui 的命名：颜色为 `fill`、`hover_fill`、`active_fill`、`text_color` 和 `stroke`；边缘内的空白是 `inner_margin`（`egui::Margin`），0.5 里是 `padding_x: f32`；部件之间的间距是 `icon_spacing` 或 `item_spacing`，0.5 里是 `gap`；控件高度是 `min_height`，内容加上边距的上下两边更高时会变高；空输入框里的文字是 `hint_text`，多行输入框的行数是 `desired_rows`，与 egui 的 `TextEdit` 一致。字段改名列在表格下面。
+- 尺寸和变体枚举（`ButtonSize`、`ButtonVariant`、`BadgeVariant`、`CheckboxSize`、`SwitchSize`、`SelectSize`、`TextEditSize`、`TextEditVariant`、`CardSize`、`AvatarSize`）位于 `egui_component::theme`。
+- `match_button_palette`、`match_badge_palette` 和 `match_text_edit_palette` 已删除：`Color::to_button_palette(variant)` 和 `to_badge_palette(variant)` 给出某个色阶的配色，无颜色的配色由 `XStyle::builder().build(ui)` 给出。
+
+| 组件 | 0.5 | 0.6 |
+| --- | --- | --- |
+| button | `button::render(ui, "Save", button::Style::new_solid_md(theme), Options::default())` | `ui.add(Button::new("Save"))`；样式 `ButtonStyle::builder().variant(..).color(..).size(..).build(ui)`，其中有 `palette: ButtonPalette` 和 `metrics: ButtonMetrics`； `.icon_left`, `.icon_right`, `.width`, `.content_align`, `.loading`, `.spinner_side`, `.aria_label` |
+| icon_button | `icon_button::render(ui, icon, label, Style, Options)` | `ui.add(IconButton::new(icon, "Close"))`；`IconButtonStyle::builder().variant(..).color(..).size(..).build(ui)` |
+| icon_menu_button | `icon_menu_button::render(...)` | `IconMenuButton::new(icons).show(ui)` 返回被点击的索引；项为 `IconWithTooltip::new(icon, tooltip)` |
+| menu_button | `menu_button::render(...)` | `MenuButton::new(&button_response).show(\|ui\| ..)`，可挂在任意 response 上；`MenuStyle` 与其他菜单共用 |
+| badge | `badge::render(ui, text, badge::Style::new_solid(theme), Options)` | `ui.add(Badge::new("New"))`；`BadgeStyle::builder().variant(BadgeVariant::Solid).build(ui)`；`.icon_left`, `.icon_right`, `.loading`, `.sense` |
+| segmented_control | `segmented_control::render(ui, &mut v, &[(A, "A")], Style, Options)` | `ui.add(SegmentedControl::new(&mut v, [(A, "A"), (B, "B")]))`；`SegmentedControlStyle { selected, unselected: ButtonStyle, track_*, item_spacing, animation }` |
+| checkbox | `checkbox::render(ui, &mut on, Style, options.label("Remember"))` | `ui.add(Checkbox::new(&mut on, "Remember"))`，或 `Checkbox::without_text(&mut on)` |
+| switch | `switch::render(...)` | `ui.add(Switch::new(&mut on))`；`SwitchStyle { on_fill, off_fill, knob_color, .. }` |
+| slider | `slider::render(...)` | `ui.add(Slider::new(&mut v, 0.0..=1.0).step(..))`；`SliderStyle { track_fill, fill, thumb_fill, thumb_stroke, width, .. }` |
+| progress | `progress::render(...)` | `ui.add(Progress::new(Some(0.4)))`，`None` 为不确定进度; `ProgressStyle { track_fill, fill, .. }` |
+| text | `text::render(ui, text, Style, Options)` | `ui.add(Text::new("Hi").style(TextStyle::builder().variant(TextVariant::Heading).build(ui)))`；`truncate` 是 `TextStyle` 的字段 |
+| text_edit | `text_edit::render(ui, &mut s, Style, options.multiline(4))` | `ui.add(TextEdit::singleline(&mut s))` / `TextEdit::multiline(&mut s).desired_rows(4)`；`.hint_text`, `.password`；`TextEditStyle::builder().variant(..).color(..).size(..).build(ui)`，`max_rows` 在样式里 |
+| select | `select::render(...)`, `select::render_item(...)` | `Select::new(id, selected_text).hint_text(..).show(ui, \|ui\| { ui.add(SelectItem::new("A", sel == A)) })`；选项沿用 select 的样式 |
+| link | `link::render(ui, text, href, Style, Options)` | `ui.add(Link::new("Docs", href).open(Some(Target::NewTab)))`；`LinkStyle::builder().variant(LinkVariant::Subtle).build(ui)`；`.button(ButtonStyle)` 让链接显示为按钮；新增 `.icon_left` |
+| icon | `icon::render(...)` | `ui.add(Icon::new(lucide::HEART))` |
+| avatar | `avatar::render(...)` | `ui.add(Avatar::new("Ada Lovelace"))`；`AvatarStyle::builder().size(AvatarSize::Lg).build(ui)`，背景用 `fill` |
+| separator / divider | `separator::render`, `divider::render` | `ui.add(Separator::new())`, `Divider::new().show(ui, \|ui\| ..)` |
+| code | `code::render(ui, &mut code, lang, Style, Options)` | `ui.add(Code::new(&mut code, "rust").desired_rows(3))` |
+| color_picker | `color_picker::render(...)` | `ui.add(ColorPicker::new(&mut color))` |
+| calendar / date_picker | `calendar::render(...)`, `date_picker::render(...)` | `ui.add(Calendar::new(&mut selection, &mut month))`, `ui.add(DatePicker::new(&mut selection, &mut month))` |
+| card | `card::render(ui, Style, \|ui\| ..)` | `Card::new().show(ui, \|ui\| ..)`；`CardStyle::builder().size(CardSize::Lg).build(ui)` |
+| accordion | `accordion::render(...)` | `Accordion::new("Title").open(&mut open).show(ui, \|ui\| ..)`；id 取自标题 |
+| field | `field::render(...)` | `Field::new("Email").show(ui, \|ui\| ..)` |
+| tooltip | `tooltip::render(...)` | `Tooltip::new(&response).show(\|ui\| ..)`，可挂在任意 response 上 |
+| navigation | `navigation::render(...)`, `navigation::group(...)` | `Navigation::new("Main").show(ui, \|ui\| ..)`，里面放 `ui.add(NavigationItem::new("Home").current(is_home))`；样式字段已改名（见 ECML） |
+| scroll_area | `scroll_area::render(ui, Style, Options, \|ui\| ..)` | `ScrollArea::vertical()` / `horizontal()` / `both()` 加 `.id_salt`, `.max_height`, `.min_height`, `.auto_shrink`, `.scroll_offset`, `.stick_to_bottom`，然后 `.show(ui, \|ui\| ..)`；`ScrollAreaStyle::builder().framed(true).build(ui)` |
+| virtual_list | `virtual_list::render(...)` | `VirtualList::new(id).show(ui, rows, key, \|ui, row\| ..)` |
+| dialog / drawer | `dialog::render(...)`, `drawer::render(...)`, `modal::render_header` | `Dialog::new(id)` / `Drawer::new(id).side(..)` 加 `.open(&mut open)`, `.title`, `.header`, `.footer`, `.close_on_escape`, `.close_on_backdrop`, `.width`，然后 `.show(ctx, \|ui\| ..)` 返回 `Option<ModalResponse { inner, response, close_reason }>` |
+| window | `window::render(...)` | `Window::new("Title").open(&mut open).show(ctx, \|ui\| ..)` |
+| toast | `toast::info(ctx, msg)` 等、`toast::custom`, `toast::renderer(ui, theme)` | `Toast::new(ToastKind::Info, msg).duration(..).content(..).show(ctx)` 返回其 id；用 `toast::draw(ctx)` 绘制 |
+| markdown | `markdown::render(ui, id, &doc, Style::new(theme), Options::default(), map)` | `Markdown::new(id, &doc).style(MarkdownStyle::builder().build(ui)).options(Options { .. }).map(\|ui, el, children\| ..).show(ui)` |
+
+样式字段按 egui 的命名改名，Rust 和 ECML 样式属性一致：
+
+| 结构体 | 0.5 | 0.6 |
+| --- | --- | --- |
+| `ButtonMetrics`、`BadgeStyle`、`SelectStyle`、`TextEditStyle`、`NavigationItemStyle` | `height`、`padding_x: f32` | `min_height`、`inner_margin: Margin` |
+| `ButtonMetrics`、`BadgeStyle`、`SelectStyle`、`LinkStyle`、`CheckboxStyle` | `gap` | `icon_spacing` |
+| `SegmentedControlStyle`、`ModalHeaderStyle`、`IconMenuButtonStyle`、`ComposerStyle`、`MessageStyle` | `gap` | `item_spacing` |
+| `SegmentedControlStyle` | `track_padding: f32` | `track_inner_margin: Margin` |
+| `CheckboxStyle` | `box_size`、`border_color: Color32` | `icon_width`、`stroke: Stroke` |
+| `InputPalette` | `placeholder_color`、`border_stroke` | `hint_text_color`、`stroke` |
+| `CalendarStyle` | `padding: i8`、`row_gap`、`month_gap`、`header_gap`、`border_stroke` | `inner_margin: Margin`、`row_spacing`、`month_spacing`、`header_spacing`、`stroke` |
+| `ColorPickerStyle` | `border_stroke` | `stroke` |
+| `MarkdownStyle` | `block_gap`、`item_gap`、`code_bg`、`code_block_padding: f32` | `block_spacing`、`item_spacing`、`code_fill`、`code_block_inner_margin: Margin` |
+| `ComposerStyle`、`BubbleStyle` | `padding` | `inner_margin` |
+| `ComposerStyle` | `placeholder_color` | `hint_text_color` |
+| `MessageStyle` | `footer_gap` | `footer_spacing` |
+
+类型为 `egui::Vec2` 的字段沿用 egui 自己的 `_padding` 命名（`code_padding`、`table_cell_padding`，与 egui 的 `button_padding` 一样）；`AccordionStyle::header_padding_y` 设置的是 egui 的 `button_padding.y`，也保留原名。`Divider::content_padding` 改为 `item_spacing`。弹层沿用 egui 的 `gap`（`TooltipStyle::gap`、`MenuStyle::gap`、`SelectStyle::popup_gap`）。
+
+- ECML：`View::show(&mut self, ui, &mut state)` 不再接收主题，`Cx::theme()` 已删除；在 Rust 组件里调用 `egui_component::theme::current(ui)`。`Builder::markdown_options` 接收 `markdown::Options`。模板语法和标签不变，但样式属性改为跟随新的样式结构体：
+  - `button`：`height`、`padding_x`、`text_size`、`icon_size`、`corner_radius` 和 `gap` 改为 `metrics.min_height`、`metrics.inner_margin`（可写 `.left`、`.right`、`.top`、`.bottom`）、`font.size`、`metrics.icon_size`、`metrics.corner_radius` 和 `metrics.icon_spacing`；颜色为 `palette.fill`、`palette.hover_fill`、`palette.active_fill`、`palette.text_color` 和 `palette.stroke`；`font_weight` 改为 `font.weight`，`content_align` 不变。
+  - `badge` 和 `icon_button` 的颜色为 `palette.*`；`segmented_control` 的两种状态像按钮一样分别写成 `selected.*` 和 `unselected.*`。
+  - 改名：`avatar` 的 `bg_color` → `fill`；`switch` 的 `on_bg`/`off_bg` → `on_fill`/`off_fill`；`progress` 和 `slider` 的 `track_color`/`fill_color`/`thumb_color` → `track_fill`/`fill`/`thumb_fill`；`checkbox` 的 `checked_bg` → `checked_fill`；`navigation` 的 `padding`/`radius`/`selected_background`/`hover_background`/`selected_hover_background`/`selected_color` → `inner_margin`/`corner_radius`/`selected_fill`/`hover_fill`/`selected_hover_fill`/`selected_text_color`；`select` 的选项样式由 `item_hover_fill` 和 `item_corner_radius` 设置。
+  - 上表中的样式字段以新名字作为属性，比如 `select` 的 `inner_margin.left`、`checkbox` 的 `icon_width`。
+  - 标签属性跟随 Rust builder：`select` 和 `text_edit` 的 `placeholder` → `hint_text`；`is_invalid` → `invalid`；`rows` → `desired_rows`；`input_type="password"` → 开关属性 `password`；`scroll_area` 的 `with_frame` → `framed`；`avatar` 的 `url` → `image`。
+  - 使用旧属性名的模板加载时报 "unknown attribute"，并指出该属性。
+- `egcpkg_dnd`：`draggable::render`、`droppable::render` 和 `sortable::render` 改为 `Draggable::new(id, payload).group(..).show(ui, ..)`、`Droppable::new().show(ui, ..)` 和 `Sortable::new(id).show(ui, ..)`，样式为 `DraggableStyle`、`DroppableStyle` 和 `SortableStyle::builder().framed(true).build(ui)`；返回值为 `DraggableResponse`、`DroppableResponse` 和 `SortableResponse`。`draggable::handle` 不变。
+- `egcpkg_message_scroll`：`bubble`、`message`、`message_scroll` 和 `composer` 改为 `Bubble::new(id)`、`Message::new(id)`、`MessageScroll::new(id)` 和 `Composer::new(id, &mut text)`，各自带 `.style(..)` 和 `.show(ui, ..)`，样式为 `BubbleStyle`、`MessageStyle`、`MessageScrollStyle` 和 `ComposerStyle::builder().build(ui)`。`Composer::placeholder` 改为 `hint_text`。ECML 里 `<message_composer>` 的 `placeholder` prop 改为 `hint_text`，`<message_scroll>` 的 `padding_x` 和 `padding_y` 改为 `inner_margin_x` 和 `inner_margin_y`。
+- `components::request` 和 `components::utils` 改为 crate 内部私有。
+- 主题 JSON：`button` 下每种尺寸的 `size` 改为 `min_height`，`padding` 改为 `inner_margin`，并改成 margin 对象（旧的 `8.0` 写成 `{ "left": 8, "right": 8, "top": 0, "bottom": 0 }`），`gap` 改为 `icon_spacing`，与 `ButtonMetrics` 一致。Rust 的 `theme::ButtonStyle` 和 `ButtonStyles` 改为 `ButtonToken` 和 `ButtonTokens`，`AvatarStyle` 和 `AvatarStyles` 改为 `AvatarToken` 和 `AvatarTokens`，不再和组件的样式同名。旧格式的主题文件会加载失败；请在两种模式里改这三个键。
+- `form`：`Form::show` 只接收内容闭包 `|form, ui| ..`，和 `egui::Frame::show` 一样，数据留在你自己的代码里，由闭包捕获。托管草稿（`show::<D>`、`remove::<D>` 和 `FormResponse::data`）、`show_with_data` 和 `show_with_state` 已删除；要自己保存状态，用 `.state(&mut form_state)` 传入。字段改为 builder：`form.field(ui, key, value, render, validate)` 改为 `form.field(key, value).validate(validate).show(ui, render)`，`field_with_error` 改为同一个 builder 上的 `.error_ui(..)`。默认的错误信息是主题红色的小字。`submit_button` 和 `reset_button` 已删除；在任意 `Button` 里调用 `form.request_submit()` 或 `form.request_reset()`。`Form::request_submit_id` 和 `request_reset_id` 改为 `Form::request_submit` 和 `Form::request_reset`。
+- `font`：字体属于 `Context`，egui 的字体表就是唯一的字体目录。`FONT_MANAGER`、`FontManager`、`FamilyKey`、`DEFAULT_FONT_FAMILY_ALIAS` 和 `consts` 模块已删除，也不再需要每帧调用什么：`apply(ctx)` 已删除。迁移方法：
+  - `FONT_MANAGER.load_from_bytes(family, data, index)` 改为 `font::add(ctx, family, FontFace::new(data).index(index))`；`replace_family` 改为 `font::set_family(ctx, family, [FontFace::new(..), ..])`，`remove_family` 改为 `font::remove(ctx, family)`。`remove_face` 已删除。
+  - `FontManager::read_file(path)` 改为 `FontFace::from_path(path)`，`load_system_font_with_fallbacks(alias, families)` 改为 `font::set_family(ctx, alias, FontFace::system(families)?)`。`FontFace` 现在是 builder，有 `.index`、`.y_offset`、`.weight` 和 `.italic`，`new` 接受 `Vec<u8>`、`&'static [u8]` 或 `Blob`。
+  - `set_fallback_chain(&[..])` 改为 `font::set_default(ctx, [..])`，按先后列出组件使用的所有字体；默认字体族不再是别名 `"NotoSans"`。不调用时，组件按加入顺序使用所有用 `font::add` 加入的字体族。名字也可以是应用自己放进 egui 字体表的字体的 key。
+  - `set_y_offset_factor(family, factor)` 改为按字体设置的 `FontFace::y_offset(factor)`。
+  - `get_egui_font_family(ctx, family, weight, italic)` 改为 `font::egui_family(ctx, Some(family), weight, italic)`，`default_egui_font_family(ctx)` 改为 `font::egui_family(ctx, None, FontWeight::Regular, false)`。
+  - `with_base_fonts` 和 `set_base_fonts` 已删除：应用自己的字体用 `ctx.set_fonts` 或 `ctx.add_font` 放进去，在 `font::add` 之前或之后都可以。之后的 `ctx.set_fonts` 优先：用 `font::add` 加的字体如果不在新表里就没了。
+  - `TextStyle` 和 `LinkStyle` 的字体放在 `font: font::Font` 里（见下文）；`TextStyle::builder().font_family("Inter")` 设置字体族，传字面量时不做堆分配。
+  - egui 的 `Monospace` 不再被追加默认字体。Markdown 代码和 `code` 组件改用「egui 的 `Monospace` + 默认字体」绘制，所以仍能显示中日韩文字；要改 egui 自己的字体族，请调用 `font::set_egui_family`。
+- 所有带文字的组件把文字字体放在同一个字段 `font: font::Font { family, size, weight }` 里，builder 都有 `.font_family("Inter")`。`Font::font_id(ctx)` 给出 egui 的 `FontId`。
+  - `TextStyle` 和 `LinkStyle`：`size`、`font_family`、`font_weight` 改为 `font.size`、`font.family`、`font.weight`。
+  - `ButtonStyle`：`metrics.text_size` 和 `font_weight` 改为 `font.size` 和 `font.weight`；`ButtonMetrics` 不再有 `text_size`。主题 JSON 的按钮 token 仍保留 `text_size`。
+  - `BadgeStyle`：`text_size` 和 `font_weight` 改为 `font.size` 和 `font.weight`。`SelectStyle`、`TextEditStyle`、`CalendarStyle` 和 `ComposerStyle`：`text_size` 改为 `font.size`。
+  - `AccordionStyle` 新增标题的 `font`，仍是 `Medium`；它的字体族也用于正文。`CalendarStyle::font` 用于星期和日期数字，这些原来用 egui 的 `Proportional` 绘制，现在改用默认字体。
+  - ECML：`font_weight` 改为 `font.weight`，`font_family` 改为 `font.family`，`text.` 和 `label_style.` 下也一样；`text_size` 和 button 的 `metrics.text_size` 改为 `font.size`，`selected.font_weight` 改为 `selected.font.weight`。样式字段现在接受文字，所以所有带字体的标签都能设 `font.family`，比如 `<button font.family="Inter">` 或 `:font.family="family"`；`<link>` 也接受 `font.*`，`ecml::style_fields` 对它报告类型 `"text"`。
+
+### 新功能
+
+- `Link::icon_left` 在链接文字前放一个图标，与放在文字后的 `icon_right` 对应。
+- gallery 的 API 参考列出每个组件的 builder 方法和样式结构体字段。
+- gallery 的 Docs 新增 System 分类，包含字体、toast、表单和动画四个页面；Components 页面也在 System 下列出这四项，各有演示和指向详细页面的链接。Toast 从 Overlays 移到了这里。
+- `font::set_egui_family(ctx, family, fonts)` 把每个字体的常规字重放到 egui 某个字体族（如 `Proportional`）的最前面，让 egui 原生控件也用这些字体；egui 的字体留在后面。`font::families(ctx)` 列出 `set_default` 能用的名字。
+
 ## 0.5.1
 
 ### 修复

@@ -13,7 +13,7 @@ description: ラベル、コントロール、ヘルプまたはエラーのテ�
 
 `label` は必須で、補間に対応します。`direction` は `horizontal`（既定、ラベルが左）か `vertical`（ラベルが上）です。`label_width` は横向きのラベルの幅です（既定 `120.0`）。
 
-`label_style.size`、`font_weight`、`color`、`underline`、`strikethrough`、`truncate`、`font_family` は `text` と同じ値でラベルのスタイルを設定します。`checkbox` も `label_style`.* で自分のテキストを設定できます。
+`label_style.size`、`font.weight`、`color`、`underline`、`strikethrough`、`truncate`、`font.family` は `text` と同じ値でラベルのスタイルを設定します。`checkbox` も `label_style`.* で自分のテキストを設定できます。
 
 コントロールは常に描画されるので、`e-if` はコントロールではなく `field` に書きます。ECML に `class` はありません。スタイル付きの `field` を再利用するには、コンポーネントにまとめます。
 

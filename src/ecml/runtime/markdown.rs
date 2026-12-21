@@ -41,7 +41,14 @@ pub(super) fn render_markdown<S: 'static>(
     let options = rt.markdown_options;
     let state = RefCell::new((rt, access));
     let map = mapping(&markdown.scope, theme, &state);
-    let drawn = md::render_with_id(ui, id, &markdown.doc, md::Style::new(theme), options, &map);
+    let drawn = md::render_with_id(
+        ui,
+        id,
+        &markdown.doc,
+        md::MarkdownStyle::of(theme),
+        options,
+        &map,
+    );
     drop(map);
     clicked(state, drawn)
 }
@@ -78,7 +85,7 @@ pub(super) fn render_content<S: 'static>(
         id,
         &content.doc,
         content.block,
-        md::Style::new(theme),
+        md::MarkdownStyle::of(theme),
         options,
         &map,
     );
@@ -120,12 +127,12 @@ pub(super) fn render_text<S: 'static>(
             match &parsed.doc {
                 Some(doc) => Arc::clone(doc),
                 None => {
-                    return crate::components::text::render(
-                        ui,
-                        &parsed.source,
-                        crate::components::text::Style::new(theme),
-                        Default::default(),
-                    );
+                    return ui.add(crate::components::text::Text::new(&parsed.source).style(
+                        crate::components::text::TextStyle::of(
+                            theme,
+                            crate::components::text::TextVariant::Body,
+                        ),
+                    ));
                 }
             }
         }
@@ -133,7 +140,7 @@ pub(super) fn render_text<S: 'static>(
     let options = rt.markdown_options;
     let state = RefCell::new((rt, access));
     let map = element_mapping(&text.mapped, &doc, id, theme, &state);
-    let drawn = md::render_with_id(ui, id, &doc, md::Style::new(theme), options, &map);
+    let drawn = md::render_with_id(ui, id, &doc, md::MarkdownStyle::of(theme), options, &map);
     drop(map);
     clicked(state, drawn)
 }
@@ -189,7 +196,15 @@ pub(super) fn render_slot<S: 'static>(
     let options = rt.markdown_options;
     let state = RefCell::new((rt, access));
     let map = element_mapping(&mapped, &doc, id, theme, &state);
-    let drawn = md::render_content(ui, id, &doc, block, md::Style::new(theme), options, &map);
+    let drawn = md::render_content(
+        ui,
+        id,
+        &doc,
+        block,
+        md::MarkdownStyle::of(theme),
+        options,
+        &map,
+    );
     drop(map);
     clicked(state, drawn)
 }

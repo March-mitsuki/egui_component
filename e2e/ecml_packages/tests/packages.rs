@@ -3,7 +3,6 @@
 //! folders, and with `--release`, where `ecml::package!` embeds them.
 use egui::{Event, PointerButton, Pos2, RawInput};
 use egui_component::ecml::{self, Source, View};
-use egui_component::theme::{Theme, UiTheme};
 
 #[derive(Default)]
 struct State {
@@ -36,18 +35,14 @@ fn builder() -> ecml::Builder<State> {
             },
         )
 }
-fn theme() -> Theme {
-    UiTheme::from_json_bytes(include_bytes!("../../../examples/theme.json"))
-        .unwrap()
-        .light
-}
 fn frame(
     ctx: &egui::Context,
     view: &mut View<State>,
     state: &mut State,
     events: Vec<Event>,
 ) -> Vec<(String, egui::Rect)> {
-    let theme = theme();
+    // The default theme, light.
+    ctx.set_theme(egui::Theme::Light);
     let output = ctx.run_ui(
         RawInput {
             events,
@@ -57,7 +52,7 @@ fn frame(
             )),
             ..Default::default()
         },
-        |ui| view.show(ui, &theme, state),
+        |ui| view.show(ui, state),
     );
     fn collect(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
         match shape {
@@ -175,7 +170,7 @@ fn a_package_input_is_checked_by_the_apps_validator() {
             r#"import TextField from "ecml_packages_e2e/text_field.ecml"
 <layout>
     <form @submit="save">
-        <TextField label="Name" :value="name" :rule="required" placeholder="Your name" />
+        <TextField label="Name" :value="name" :rule="required" hint_text="Your name" />
         <button @click="$submit">Save</button>
     </form>
     <TextField label="Note" :value="note" />

@@ -12,20 +12,23 @@ struct State {
 struct App {
     state: State,
     view: ecml::View<State>,
-    theme: UiTheme,
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        // The template toggles `dark` in the state; the host picks the theme from it.
-        // egui's own visuals (panel fill, scrollbars, selection) follow separately.
-        let (theme, mut visuals) = if self.state.dark {
-            (&self.theme.dark, egui::Visuals::dark())
-        } else {
-            (&self.theme.light, egui::Visuals::light())
-        };
-        visuals.panel_fill = theme.colors.bg.base;
-        ui.ctx().set_visuals(visuals);
-        egui::CentralPanel::default().show(ui, |ui| {
+        // The template toggles `dark` in the state; the host sets egui's visuals from it,
+        // and the components draw the theme's dark or light half to match. The pass is
+        // drawn again so this frame already shows the new mode.
+        if ui.visuals().dark_mode != self.state.dark {
+            ui.ctx().set_theme(if self.state.dark {
+                egui::Theme::Dark
+            } else {
+                egui::Theme::Light
+            });
+            ui.ctx().request_discard("switch between light and dark");
+        }
+        let page = egui_component::theme::current(ui).colors.bg.base;
+        let panel = egui::Frame::central_panel(ui.style()).fill(page);
+        egui::CentralPanel::default().frame(panel).show(ui, |ui| {
             // egui cannot center a group it has not measured, so center it from Rust:
             // read the card's height from the previous show, and bind the space above it.
             let available = ui.available_height();
@@ -39,7 +42,7 @@ impl eframe::App for App {
                 // this pass with the new space so the card never shows off-center.
                 ui.ctx().request_discard("center the ECML card");
             }
-            self.view.show(ui, theme, &mut self.state);
+            self.view.show(ui, &mut self.state);
         });
     }
 }
@@ -65,7 +68,6 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         view,
-        theme: UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap(),
     };
     eframe::run_native(
         "ECML prototype — edit examples/ecml_hello_world/counter.ecml",
@@ -73,6 +75,10 @@ fn main() -> eframe::Result {
             viewport: egui::ViewportBuilder::default().with_inner_size([480.0, 460.0]),
             ..Default::default()
         },
-        Box::new(move |_| Ok(Box::new(app))),
+        Box::new(move |cc| {
+            let theme = UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap();
+            egui_component::set_theme(&cc.egui_ctx, theme);
+            Ok(Box::new(app))
+        }),
     )
 }

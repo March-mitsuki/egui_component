@@ -1,68 +1,83 @@
 ---
 title: Fonts
-description: Use egui's default fonts, or load your own with every weight, fallbacks for other scripts, and fonts fetched at run time.
+description: Use egui's default fonts, or add your own with every weight, fallbacks for other scripts, and fonts fetched at run time.
 ---
 
-## The font manager
+## Fonts live in the context
 
-Components ask for a family and a weight, such as Regular or SemiBold, and `FONT_MANAGER` finds the face to draw. With nothing loaded, egui's default fonts are used. Call `apply` once per frame, before drawing components, so fonts loaded since the last frame reach egui:
+Fonts belong to an egui `Context`, as the theme does. egui's own font table is the only catalog: put fonts in with `font::add`, or with egui's `ctx.set_fonts` and `ctx.add_font`, and pick the ones components draw with by name. A change takes effect at the start of the next pass; there is nothing to call every frame. Without any fonts, components use egui's default fonts.
 
 ```rust
-use egui_component::consts::FONT_MANAGER;
+use egui_component::font::{self, FontFace};
 
-fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-    FONT_MANAGER.apply(ui.ctx());
-    // ...components
-}
+font::add(ctx, "Inter", FontFace::new(inter_bytes))?;
+font::add(ctx, "Noto Sans SC", FontFace::new(cjk_bytes).index(2))?;
+font::set_default(ctx, ["Inter", "Noto Sans SC"]);
 ```
 
-## Load a family
+## Add a family
 
-Read the font files yourself, from disk, the binary or the network, then hand the bytes over. Bytes are shared, not copied:
+You read the font file yourself, from disk, from the binary or from the network, and hand over its bytes: a `Vec<u8>`, `include_bytes!(..)` or a shared `Blob`. The bytes are shared, never copied. Each `add` puts one face into a family, under the weight and style the file declares; `set_family` replaces every face of a family at once:
 
 ```rust
-use egui_component::consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER};
-use std::sync::Arc;
-
-FONT_MANAGER.replace_family(DEFAULT_FONT_FAMILY_ALIAS, &[
-    (Arc::new(regular_bytes), 0),
-    (Arc::new(bold_bytes), 0),
+font::set_family(ctx, "Inter", [
+    FontFace::new(regular_bytes),
+    FontFace::new(bold_bytes),
 ])?;
 ctx.request_repaint(); // wakes an idle app after loading in the background
 ```
 
-A variable font with a `wght` axis draws every weight, so one file gives a family from Thin to Black.
+A variable font with a `wght` axis draws every weight, so one file is a whole family from Thin to Black. Adding the same face again changes nothing, so calling `add` every frame is cheap. `font::remove(ctx, "Inter")` takes a family out.
 
-## Fallbacks for other scripts
+## The default fonts and fallbacks
 
-Text in a script the main font lacks, such as Chinese or Japanese, is drawn with the families in the fallback chain:
+`set_default` lists the fonts components draw with, first to last: where one lacks a character, such as Chinese or Japanese, the next one draws it.
 
 ```rust
-// One collection file, read once: its faces share the bytes. Native only.
-let cjk = FontManager::read_file("NotoSansCJK-VF.otf.ttc")?;
-FONT_MANAGER.load_from_bytes("cjk", cjk.clone(), 2)?; // face 2: Simplified Chinese
-FONT_MANAGER.set_fallback_chain(&["cjk"]);
+// A collection file is read once; its faces share the bytes. Native only.
+let cjk = FontFace::from_path("/fonts/NotoSansCJK-VF.otf.ttc")?;
+font::add(ctx, "Noto Sans SC", cjk.clone().index(2))?; // face 2: Simplified Chinese
+font::set_default(ctx, ["Inter", "Noto Sans SC"]);
 ```
 
-The faces of a CJK collection cover the same characters but draw them the way each region does (in Noto Sans CJK: 0 Japanese, 1 Korean, 2 Simplified Chinese, 3 Traditional Chinese, 4 Hong Kong). Put the face that matches your UI's language first. This site switches it with the page's language.
+Without `set_default`, components use every family added with `add`, in the order added. A name can also be the key of a font your app put in egui's table itself, such as egui's own `"Hack"`: `set_default(ctx, ["MyFont", "Noto Sans SC"])`.
+
+The faces of a CJK collection cover the same characters in each region's glyph shapes (in Noto Sans CJK: 0 Japanese, 1 Korean, 2 Simplified Chinese, 3 Traditional Chinese, 4 Hong Kong). Use the one that matches the UI's language; this site switches with the page's language.
 
 ## Using a family
 
-Text styles name their family, the default one unless you change it:
+A text style names a family; without one it uses the default fonts:
 
 ```rust
-let style = text::Style::new(theme).font_family("cjk".into());
+let style = TextStyle::builder().font_family("Noto Sans SC").build(ui);
+ui.add(Text::new("你好").style(style));
 ```
 
-To draw with egui directly, ask for the family during the UI pass:
+The family draws first and the default fonts fill in what it lacks; a name that is not loaded draws with the default fonts. For text you lay out with egui yourself, get the family during the UI pass:
 
 ```rust
-let family = FONT_MANAGER.get_egui_font_family(ctx, DEFAULT_FONT_FAMILY_ALIAS, FontWeight::Bold, false);
+let family = font::egui_family(ui.ctx(), Some("Inter"), FontWeight::Bold, false);
+let font = egui::FontId::new(16.0, family);
 ```
+
+## egui's own widgets
+
+egui's `Proportional` and `Monospace` families stay as they are, so `ui.label` keeps egui's fonts. To have egui's widgets use yours too, put them first in egui's family; egui's own fonts stay after them for the characters yours lack:
+
+```rust
+font::set_egui_family(ctx, egui::FontFamily::Proportional, ["Inter", "Noto Sans SC"]);
+font::set_egui_family(ctx, egui::FontFamily::Monospace, ["JetBrains Mono", "Noto Sans SC"]);
+```
+
+egui's families have no weights, so they get each font's regular face. Code in Markdown and the `code` component use egui's `Monospace` followed by the default fonts, so Chinese in a comment draws even when you leave `Monospace` alone.
+
+## Your own `ctx.set_fonts`
+
+If your app replaces egui's table with `ctx.set_fonts` later, its table wins: faces added with `font::add` that it leaves out are gone, and so are changes from `set_egui_family`. The default fonts still apply to components, picked from the new table. Call `ctx.set_fonts` when your fonts change rather than every frame, or it and the components keep replacing each other's work.
 
 ## On the Web
 
-Reading files and system fonts works on native only. In a browser, fetch the font bytes, for example with `ehttp`, and pass them to `replace_family` or `load_from_bytes` when they arrive.
+Reading files and system fonts (`FontFace::from_path`, `FontFace::system`) is native only. In a browser, download the font bytes yourself, for example with `ehttp`, and hand them to `FontFace::new` when they arrive.
 
 > [!NOTE]
-> Fonts with tall ascents, as many CJK fonts have, can sit low next to icons. `FONT_MANAGER.set_y_offset_factor(family, -0.1)` moves the glyphs up without changing line heights.
+> A font with a tall ascent, as many CJK fonts have, sits low next to icons. `FontFace::new(bytes).y_offset(-0.1)` moves its glyphs up without changing line heights.

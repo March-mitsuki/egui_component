@@ -15,10 +15,10 @@ let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json"))?;
 // Or read from disk at run time, on native.
 let ui_theme = UiTheme::from_json("assets/theme.json")?;
 
-let theme = &ui_theme.light;
+egui_component::set_theme(&cc.egui_ctx, ui_theme);
 ```
 
-Load it once and keep it in your app's state. Components take a `&Theme`, so each frame you pass the mode you are drawing in.
+Set it once, when the app starts. Components read it from egui's context and draw the mode egui's visuals are in, so a switch between light and dark needs nothing else. For your own drawing, `egui_component::theme::current(ui)` gives the `Theme` that `ui` draws with.
 
 ## What a theme holds
 
@@ -31,14 +31,15 @@ Load it once and keep it in your app's state. Components take a `&Theme`, so eac
 | `focus_ring` | The keyboard focus ring's color and width |
 | `corner_radius` | Corner sizes from `xxs` to `xl` |
 | `text_size` | Text sizes from `xxs` to `xl` |
-| `button` | Height, padding, text and icon size of each button size, `xs` to `lg` |
+| `button` | `min_height`, `inner_margin`, `text_size`, `icon_size` and `icon_spacing` of each button size, `xs` to `lg` |
 | `avatar` | The size of each avatar size |
 
-A color scale has ten steps, `l0` (the lightest tint in light mode) to `l9`, and a `foreground` for text drawn on its solid steps `l5` to `l7`. Presets use the same steps in every scale, so a component in `red` looks like the same component in `primary`:
+A color scale has ten steps, `l0` (the lightest tint in light mode) to `l9`, and a `foreground` for text drawn on its solid steps `l5` to `l7`. Styles use the same steps in every scale, so a component in `red` looks like the same component in `primary`:
 
 ```rust
-let save = button::Style::new_solid_md(theme);
-let delete = button::Style::new_solid_md_color(theme, theme.colors.red);
+let red = theme::current(ui).colors.red;
+let save = ButtonStyle::builder().build(ui);
+let delete = ButtonStyle::builder().color(red).build(ui);
 ```
 
 ## Make your own
@@ -72,10 +73,11 @@ for issue in theme_gen::audit(&ui_theme.dark) {
 
 ## Changing it at run time
 
-A theme is plain data. Clone it, change any field, and pass the new one: the next frame draws with it. The home page of this site does this to switch the primary color.
+A theme is plain data. Clone it, change any field, and set the new one: components draw with it from then on. The home page of this site does this to switch the primary color.
 
 ```rust
-let mut theme = ui_theme.light.clone();
-theme.corner_radius.md = 12.0;
-theme.colors.primary = ui_theme.light.colors.blue;
+let mut changed = ui_theme.clone();
+changed.light.corner_radius.md = 12.0;
+changed.light.colors.primary = ui_theme.light.colors.blue;
+egui_component::set_theme(ui.ctx(), changed);
 ```

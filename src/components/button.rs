@@ -1,623 +1,252 @@
+//! A button: text between optional icons, in the theme's colors and sizes.
+//!
+//! ```no_run
+//! # fn show(ui: &mut egui::Ui, saving: bool) {
+//! use egui_component::components::{Side, button::{Button, ButtonStyle}};
+//! use egui_component::theme::{ButtonSize, ButtonVariant};
+//!
+//! // A solid, medium button in the foreground color of the theme set with
+//! // `egui_component::set_theme`.
+//! if ui.add(Button::new("Save")).clicked() {
+//!     // save
+//! }
+//! // Another variant and size of the same theme.
+//! let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).size(ButtonSize::Sm).build(ui);
+//! ui.add(
+//!     Button::new("Save draft")
+//!         .style(outline)
+//!         .loading(saving)
+//!         .spinner_side(Side::End),
+//! );
+//! // Disabled, like any egui widget.
+//! ui.add_enabled(false, Button::new("Submit"));
+//! # }
+//! ```
+use egui::{Align, Color32, ImageSource, Response, StrokeKind, Ui, Widget};
+
 use super::content::{Row, Side, Slot};
 use super::focus;
-use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
-
 use crate::{
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    font::weight::FontWeight,
-    theme::{ButtonPalette, ButtonSize, ButtonVariant, Color, Theme},
+    font::{Font, FontWeight},
+    theme::{ButtonMetrics, ButtonPalette, ButtonSize, ButtonVariant, Color, FocusRing, Theme},
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
-pub enum ButtonState {
-    #[default]
-    None,
-    Disable,
-    Loading,
-}
-
-#[derive(Clone)]
-pub struct Style {
-    pub focus_ring: crate::theme::FocusRing,
-    pub padding_x: f32,
-    pub height: f32,
-    pub corner_radius: CornerRadius,
-    pub text_size: f32,
-    /// The text's weight; `Medium` by default.
-    pub font_weight: FontWeight,
-    pub icon_size: f32,
+/// Everything about how a button looks: its colors, sizes, focus ring and text
+/// weight. Plain data, so one value can style many buttons, and components drawn as
+/// buttons (such as a segmented control's choices) take one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ButtonStyle {
     pub palette: ButtonPalette,
-    pub icon_left: ButtonIcon,
-    pub icon_right: ButtonIcon,
-    /// 图标和文字之间的间距
-    pub gap: f32,
-    /// 是否强制固定宽度
-    pub width: Option<f32>,
-    /// 整组内容的水平对齐方式，默认居中。
-    pub content_align: egui::Align,
+    pub metrics: ButtonMetrics,
+    pub focus_ring: FocusRing,
+    /// The text's font; the theme's size for the button's `size`, `Medium` weight.
+    pub font: Font,
 }
 
-#[derive(Clone)]
-pub enum ButtonIcon {
-    None,
-    Some(egui::ImageSource<'static>),
+style_builder! {
+    /// A `variant` button of `size` in `color` (the foreground color for `None`), from
+    /// the theme set with [`set_theme`](crate::set_theme), light or dark as `ui` is.
+    ButtonStyle => ButtonStyleBuilder {
+        /// Which variant; `ButtonVariant::Solid` unless set.
+        variant: ButtonVariant = ButtonVariant::Solid,
+        /// Which size; `ButtonSize::Md` unless set.
+        size: ButtonSize = ButtonSize::Md,
+        ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
+        color: Color,
+        ~ /// The font to draw with, as [`set_default`](crate::font::set_default) names
+        /// one; the default fonts unless set.
+        font_family: std::borrow::Cow<'static, str>,
+    }
+    |theme, b| {
+        let mut style = ButtonStyle::of(theme, b.variant, b.color, b.size);
+        style.font.family = b.font_family;
+        style
+    }
 }
 
-impl Style {
-    /// color 为 None 时，使用 theme.fg （黑/白）作为按钮颜色
-    pub fn new(
+impl ButtonStyle {
+    /// [`ButtonStyle::builder`] for an explicit `theme`.
+    pub(crate) fn of(
         theme: &Theme,
+        variant: ButtonVariant,
         color: Option<Color>,
         size: ButtonSize,
-        variant: ButtonVariant,
-        icon_left: ButtonIcon,
-        icon_right: ButtonIcon,
     ) -> Self {
-        let (height, padding_x, text_size, icon_size, corner_radius, gap) = match size {
-            ButtonSize::Xs => (
-                theme.button.xs.size,
-                theme.button.xs.padding,
-                theme.button.xs.text_size,
-                theme.button.xs.icon_size,
-                CornerRadius::same(theme.corner_radius.md as u8),
-                theme.button.xs.gap,
-            ),
-            ButtonSize::Sm => (
-                theme.button.sm.size,
-                theme.button.sm.padding,
-                theme.button.sm.text_size,
-                theme.button.sm.icon_size,
-                CornerRadius::same(theme.corner_radius.md as u8),
-                theme.button.sm.gap,
-            ),
-            ButtonSize::Md => (
-                theme.button.md.size,
-                theme.button.md.padding,
-                theme.button.md.text_size,
-                theme.button.md.icon_size,
-                CornerRadius::same(theme.corner_radius.lg as u8),
-                theme.button.md.gap,
-            ),
-            ButtonSize::Lg => (
-                theme.button.lg.size,
-                theme.button.lg.padding,
-                theme.button.lg.text_size,
-                theme.button.lg.icon_size,
-                CornerRadius::same(theme.corner_radius.lg as u8),
-                theme.button.lg.gap,
-            ),
-        };
-        let palette = match_button_palette(theme, color, variant);
         Self {
+            palette: ButtonPalette::of(theme, variant, color),
+            metrics: ButtonMetrics::of(theme, size),
             focus_ring: theme.focus_ring,
-            height,
-            padding_x,
-            text_size,
-            font_weight: FontWeight::Medium,
-            icon_size,
-            corner_radius,
-            palette,
-            icon_left,
-            icon_right,
-            gap,
+            font: Font::new(theme.button.get(size).text_size, FontWeight::Medium),
+        }
+    }
+}
+
+/// A button, added with `ui.add(Button::new(text))`; returns the usual
+/// [`egui::Response`].
+///
+/// Every setting is optional. Without any, it is a solid, medium button in the
+/// foreground color of the theme set with [`set_theme`](crate::set_theme).
+/// Disable it with `ui.add_enabled(false, ..)`.
+#[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
+pub struct Button<'a> {
+    text: String,
+    style: Option<ButtonStyle>,
+    icon_left: Option<ImageSource<'a>>,
+    icon_right: Option<ImageSource<'a>>,
+    width: Option<f32>,
+    content_align: Align,
+    loading: bool,
+    spinner_side: Side,
+    aria_label: Option<String>,
+    tab_stop: bool,
+    role: egui::Role,
+}
+
+impl<'a> Button<'a> {
+    /// A button showing `text`; an empty text makes an icon-only button.
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            style: None,
+            icon_left: None,
+            icon_right: None,
             width: None,
-            content_align: egui::Align::Center,
+            content_align: Align::Center,
+            loading: false,
+            spinner_side: Side::Start,
+            aria_label: None,
+            tab_stop: true,
+            role: egui::Role::Button,
         }
     }
 
-    pub fn new_solid_xs(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Xs,
-            ButtonVariant::Solid,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_solid_xs_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Xs,
-            ButtonVariant::Solid,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_solid_sm(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Sm,
-            ButtonVariant::Solid,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_solid_sm_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Sm,
-            ButtonVariant::Solid,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_solid_md(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Md,
-            ButtonVariant::Solid,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_solid_md_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Md,
-            ButtonVariant::Solid,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_solid_lg(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Lg,
-            ButtonVariant::Solid,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_solid_lg_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Lg,
-            ButtonVariant::Solid,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_surface_xs(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Xs,
-            ButtonVariant::Surface,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_surface_xs_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Xs,
-            ButtonVariant::Surface,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_surface_sm(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Sm,
-            ButtonVariant::Surface,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_surface_sm_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Sm,
-            ButtonVariant::Surface,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_surface_md(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Md,
-            ButtonVariant::Surface,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_surface_md_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Md,
-            ButtonVariant::Surface,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_surface_lg(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Lg,
-            ButtonVariant::Surface,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_surface_lg_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Lg,
-            ButtonVariant::Surface,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_outline_xs(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Xs,
-            ButtonVariant::Outline,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_outline_xs_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Xs,
-            ButtonVariant::Outline,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_outline_sm(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Sm,
-            ButtonVariant::Outline,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_outline_sm_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Sm,
-            ButtonVariant::Outline,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_outline_md(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Md,
-            ButtonVariant::Outline,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_outline_md_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Md,
-            ButtonVariant::Outline,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_outline_lg(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Lg,
-            ButtonVariant::Outline,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_outline_lg_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Lg,
-            ButtonVariant::Outline,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_ghost_xs(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Xs,
-            ButtonVariant::Ghost,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_ghost_xs_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Xs,
-            ButtonVariant::Ghost,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_ghost_sm(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Sm,
-            ButtonVariant::Ghost,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_ghost_sm_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Sm,
-            ButtonVariant::Ghost,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_ghost_md(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Md,
-            ButtonVariant::Ghost,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_ghost_md_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Md,
-            ButtonVariant::Ghost,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_ghost_lg(theme: &Theme) -> Self {
-        Self::new(
-            theme,
-            None,
-            ButtonSize::Lg,
-            ButtonVariant::Ghost,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn new_ghost_lg_color(theme: &Theme, color: Color) -> Self {
-        Self::new(
-            theme,
-            Some(color),
-            ButtonSize::Lg,
-            ButtonVariant::Ghost,
-            ButtonIcon::None,
-            ButtonIcon::None,
-        )
-    }
-
-    pub fn padding_x(mut self, padding_x: f32) -> Self {
-        self.padding_x = padding_x;
+    /// How it looks, such as
+    /// `ButtonStyle::builder().variant(ButtonVariant::Outline).size(ButtonSize::Sm).build(ui)`; a
+    /// solid, medium button in the foreground color by default.
+    #[inline]
+    pub fn style(mut self, style: ButtonStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
-    pub fn height(mut self, height: f32) -> Self {
-        self.height = height;
+    /// An icon before the text, drawn in the text's color.
+    #[inline]
+    pub fn icon_left(mut self, icon: impl Into<ImageSource<'a>>) -> Self {
+        self.icon_left = Some(icon.into());
         self
     }
 
-    pub fn corner_radius(mut self, corner_radius: CornerRadius) -> Self {
-        self.corner_radius = corner_radius;
+    /// An icon after the text, drawn in the text's color.
+    #[inline]
+    pub fn icon_right(mut self, icon: impl Into<ImageSource<'a>>) -> Self {
+        self.icon_right = Some(icon.into());
         self
     }
 
-    pub fn text_size(mut self, text_size: f32) -> Self {
-        self.text_size = text_size;
+    /// A fixed width; text that does not fit ends in "…". Without it, the button is as
+    /// wide as its content.
+    #[inline]
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
         self
     }
 
-    pub fn font_weight(mut self, font_weight: FontWeight) -> Self {
-        self.font_weight = font_weight;
-        self
-    }
-
-    pub fn icon_size(mut self, icon_size: f32) -> Self {
-        self.icon_size = icon_size;
-        self
-    }
-
-    pub fn palette(mut self, palette: ButtonPalette) -> Self {
-        self.palette = palette;
-        self
-    }
-
-    pub fn icon_left(mut self, icon_left: ButtonIcon) -> Self {
-        self.icon_left = icon_left;
-        self
-    }
-
-    pub fn icon_right(mut self, icon_right: ButtonIcon) -> Self {
-        self.icon_right = icon_right;
-        self
-    }
-
-    pub fn gap(mut self, spacing: f32) -> Self {
-        self.gap = spacing;
-        self
-    }
-
-    pub fn width(mut self, width: Option<f32>) -> Self {
-        self.width = width;
-        self
-    }
-
-    pub fn content_align(mut self, align: egui::Align) -> Self {
+    /// Where the content sits inside a wider button; centered by default.
+    #[inline]
+    pub fn content_align(mut self, align: Align) -> Self {
         self.content_align = align;
         self
     }
-}
 
-/// Behavior of [`render`], separate from visual styling.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Options<'a> {
-    /// Disabled or loading; `ButtonState::None` (default) is clickable.
-    pub state: ButtonState,
-    /// Where a loading button's spinner goes, in place of the icon at that side;
-    /// `Side::Start` (default) before the text.
-    pub spinner_side: Side,
-    /// Screen-reader name, like `aria-label`; never drawn. `None` (default) uses the button text.
-    pub aria_label: Option<&'a str>,
-}
-impl<'a> Options<'a> {
-    pub fn state(mut self, state: ButtonState) -> Self {
-        self.state = state;
+    /// Shows a spinner in place of the icon at [`spinner_side`](Self::spinner_side).
+    /// A loading button keeps keyboard focus but ignores clicks.
+    #[inline]
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
         self
     }
 
+    /// Where a loading button's spinner goes, in place of the icon at that side;
+    /// `Side::Start` (before the text) by default.
+    #[inline]
     pub fn spinner_side(mut self, side: Side) -> Self {
         self.spinner_side = side;
         self
     }
 
-    /// Name the button for screen readers when its text alone is unclear or empty, e.g.
-    /// "Delete Buy milk" for one of many Delete buttons. Like `aria-label`, it replaces
-    /// the text.
-    pub fn aria_label(mut self, label: &'a str) -> Self {
-        self.aria_label = Some(label);
+    /// Names the button for screen readers when its text alone is unclear or empty,
+    /// e.g. "Delete Buy milk" for one of many Delete buttons. Like `aria-label`, it
+    /// replaces the text and is never drawn.
+    #[inline]
+    pub fn aria_label(mut self, label: impl Into<String>) -> Self {
+        self.aria_label = Some(label.into());
+        self
+    }
+
+    /// `false` keeps the button clickable but out of the Tab order, for composite
+    /// widgets that manage focus with arrow keys (roving tabindex).
+    pub(crate) fn tab_stop(mut self, tab_stop: bool) -> Self {
+        self.tab_stop = tab_stop;
+        self
+    }
+
+    /// What screen readers announce, such as a link for a link drawn as a button.
+    pub(crate) fn role(mut self, role: egui::Role) -> Self {
+        self.role = role;
         self
     }
 }
 
-pub fn render(ui: &mut Ui, text: &str, style: Style, options: Options<'_>) -> egui::Response {
-    render_inner(ui, text, style, options, true)
+impl Widget for Button<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let style = self
+            .style
+            .clone()
+            .unwrap_or_else(|| ButtonStyle::builder().build(ui));
+        draw(ui, &self, &style)
+    }
 }
 
-/// `tab_stop: false` keeps the button clickable but out of the Tab order, for
-/// composite widgets that manage focus with arrow keys (roving tabindex).
-pub(super) fn render_inner(
-    ui: &mut Ui,
-    text: &str,
-    style: Style,
-    options: Options<'_>,
-    tab_stop: bool,
-) -> egui::Response {
-    draw(ui, text, style, options, tab_stop, egui::Role::Button)
-}
-
-/// Draws a button that screen readers announce as `role`, such as a link that looks
-/// like a button.
-pub(super) fn draw(
-    ui: &mut Ui,
-    text: &str,
-    style: Style,
-    options: Options<'_>,
-    tab_stop: bool,
-    role: egui::Role,
-) -> egui::Response {
-    let mut font_id = egui::TextStyle::Button.resolve(ui.style());
-    font_id.size = style.text_size;
+/// Draws a button. A disabled `ui` (such as inside `ui.add_enabled(false, ..)`) makes
+/// it disabled, and egui fades it.
+fn draw(ui: &mut Ui, button: &Button<'_>, style: &ButtonStyle) -> Response {
+    let metrics = &style.metrics;
+    let palette = &style.palette;
+    let text = button.text.as_str();
+    let behavior = button;
+    let look = button;
+    let enabled = ui.is_enabled();
 
     let has_text = !text.is_empty();
-    let is_loading = options.state == ButtonState::Loading;
     // The spinner takes the place of the icon at its side.
     let row = Row {
         start: Slot::pick(
-            is_loading,
-            options.spinner_side,
+            behavior.loading,
+            behavior.spinner_side,
             Side::Start,
-            &style.icon_left,
+            look.icon_left.as_ref(),
         ),
         end: Slot::pick(
-            is_loading,
-            options.spinner_side,
+            behavior.loading,
+            behavior.spinner_side,
             Side::End,
-            &style.icon_right,
+            look.icon_right.as_ref(),
         ),
-        icon_size: style.icon_size,
-        gap: style.gap,
+        icon_size: metrics.icon_size,
+        gap: metrics.icon_spacing,
     };
     let icon_width = row.extra_width(has_text);
 
     // 固定宽度模式下限制文字可用宽度，否则不限制（自动撑开）
-    let max_text_width = style
+    let max_text_width = look
         .width
-        .map(|w| (w - style.padding_x * 2.0 - icon_width).max(0.0))
+        .map(|w| (w - metrics.inner_margin.sum().x - icon_width).max(0.0))
         .unwrap_or(f32::INFINITY);
 
-    let text_color = match options.state {
-        ButtonState::Disable => style.palette.text_color.gamma_multiply(0.4),
-        _ => style.palette.text_color,
-    };
+    let text_color = palette.text_color;
 
     let galley = {
-        let font_family = FONT_MANAGER.get_egui_font_family(
-            ui.ctx(),
-            DEFAULT_FONT_FAMILY_ALIAS,
-            style.font_weight,
-            false,
-        );
-        let font_id = egui::FontId::new(style.text_size, font_family);
+        let font_id = style.font.font_id(ui.ctx());
 
         let full_galley =
             ui.painter()
@@ -656,73 +285,70 @@ pub(super) fn draw(
     // 用截断后的实际宽度计算内容总宽度
     let content_width = row.width(has_text.then(|| galley.size().x));
 
-    let total_width = style.width.unwrap_or(content_width + style.padding_x * 2.0);
-    let size = egui::vec2(total_width, style.height);
+    let total_width = look
+        .width
+        .unwrap_or(content_width + metrics.inner_margin.sum().x);
+    let content_height = galley.size().y.max(metrics.icon_size);
+    let height = metrics
+        .min_height
+        .max(content_height + metrics.inner_margin.sum().y);
+    let size = egui::vec2(total_width, height);
 
-    let sense = match options.state {
-        ButtonState::None if tab_stop => egui::Sense::click(),
-        ButtonState::None => egui::Sense::CLICK,
+    let sense = if !enabled {
+        egui::Sense::hover()
+    } else if behavior.loading {
         // Loading stays focusable without clicking (like `aria-disabled`), so a
         // keyboard user who just activated it does not lose focus.
-        ButtonState::Loading => egui::Sense::FOCUSABLE,
-        ButtonState::Disable => egui::Sense::hover(),
+        egui::Sense::FOCUSABLE
+    } else if behavior.tab_stop {
+        egui::Sense::click()
+    } else {
+        egui::Sense::CLICK
     };
     // Like egui's Button: the button fills the space the layout gives it, so a
     // justified layout stretches it, and the painted and clickable areas match.
     let response = ui.allocate_response(size, sense);
     let rect = response.rect;
+    let interactive = enabled && !behavior.loading;
     response.widget_info(|| {
         egui::WidgetInfo::labeled(
-            role,
-            options.state == ButtonState::None && ui.is_enabled(),
-            options.aria_label.unwrap_or(text),
+            behavior.role,
+            interactive,
+            behavior.aria_label.as_deref().unwrap_or(text),
         )
     });
     // Buttons inside a menu popup take part in its arrow-key navigation.
     super::menu_nav::register(&response, false);
 
     // 绘制背景 (0.2s 渐变)
-    let is_hovered = response.hovered() && options.state == ButtonState::None;
+    let is_hovered = response.hovered() && interactive;
     let animation_factor = ui
         .ctx()
         .animate_bool_with_time(response.id, is_hovered, 0.2);
 
-    let fill_color = match options.state {
-        ButtonState::Disable => style.palette.normal_bg.gamma_multiply(0.5),
-        ButtonState::Loading => style.palette.normal_bg,
-        ButtonState::None => {
-            if response.is_pointer_button_down_on() {
-                style.palette.active_bg
-            } else {
-                let base_rgba = egui::Rgba::from(style.palette.normal_bg);
-                let hover_rgba = egui::Rgba::from(style.palette.hover_bg);
-                let mixed_rgba =
-                    base_rgba * (1.0 - animation_factor) + hover_rgba * animation_factor;
-                Color32::from(mixed_rgba)
-            }
-        }
-    };
-
-    let stroke = match options.state {
-        ButtonState::Disable => Stroke::new(
-            style.palette.stroke.width,
-            style.palette.stroke.color.gamma_multiply(0.4),
-        ),
-        _ => style.palette.stroke,
+    let fill_color = if !interactive {
+        palette.fill
+    } else if response.is_pointer_button_down_on() {
+        palette.active_fill
+    } else {
+        let base_rgba = egui::Rgba::from(palette.fill);
+        let hover_rgba = egui::Rgba::from(palette.hover_fill);
+        let mixed_rgba = base_rgba * (1.0 - animation_factor) + hover_rgba * animation_factor;
+        Color32::from(mixed_rgba)
     };
 
     ui.painter().rect(
         rect,
-        style.corner_radius,
+        metrics.corner_radius,
         fill_color,
-        stroke,
+        palette.stroke,
         StrokeKind::Inside,
     );
 
-    let cursor_x = match style.content_align {
-        egui::Align::Min => rect.left() + style.padding_x,
-        egui::Align::Center => rect.center().x - content_width / 2.0,
-        egui::Align::Max => rect.right() - style.padding_x - content_width,
+    let cursor_x = match look.content_align {
+        Align::Min => rect.left() + f32::from(metrics.inner_margin.left),
+        Align::Center => rect.center().x - content_width / 2.0,
+        Align::Max => rect.right() - f32::from(metrics.inner_margin.right) - content_width,
     };
 
     row.paint(
@@ -733,54 +359,11 @@ pub(super) fn draw(
         text_color,
     );
 
-    focus::ring(ui, &response, rect, style.corner_radius, style.focus_ring);
+    focus::ring(ui, &response, rect, metrics.corner_radius, style.focus_ring);
 
-    match options.state {
-        ButtonState::Disable => response.on_hover_cursor(egui::CursorIcon::NotAllowed),
-        _ => response.on_hover_cursor(egui::CursorIcon::PointingHand),
-    }
-}
-
-pub fn match_button_palette(
-    theme: &Theme,
-    color: Option<Color>,
-    variant: ButtonVariant,
-) -> ButtonPalette {
-    match color {
-        Some(color) => color.to_button_palette(variant),
-        None => match variant {
-            ButtonVariant::Solid => ButtonPalette {
-                normal_bg: theme.colors.fg.base,
-                hover_bg: theme.colors.fg.base.gamma_multiply(0.8),
-                active_bg: theme.colors.fg.base.gamma_multiply(0.7),
-                text_color: theme.colors.bg.base,
-                stroke: Stroke::NONE,
-            },
-            // A muted gray fill with foreground text, like shadcn/ui's secondary button,
-            // in the gray of an avatar's fallback circle.
-            ButtonVariant::Surface => ButtonPalette {
-                normal_bg: theme.colors.gray.l1,
-                hover_bg: theme.colors.gray.l2,
-                active_bg: theme.colors.gray.l3,
-                text_color: theme.colors.fg.base,
-                stroke: Stroke::NONE,
-            },
-            // The page's background inside a quiet border, muted on hover.
-            ButtonVariant::Outline => ButtonPalette {
-                normal_bg: theme.colors.bg.base,
-                hover_bg: theme.colors.gray.l0,
-                active_bg: theme.colors.gray.l1,
-                text_color: theme.colors.fg.base,
-                stroke: Stroke::new(1.0_f32, theme.colors.gray.l2),
-            },
-            // Hovered, the same gray as a surface button.
-            ButtonVariant::Ghost => ButtonPalette {
-                normal_bg: Color32::TRANSPARENT,
-                hover_bg: theme.colors.gray.l1,
-                active_bg: theme.colors.gray.l2,
-                text_color: theme.colors.fg.base,
-                stroke: Stroke::NONE,
-            },
-        },
+    if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response.on_hover_cursor(egui::CursorIcon::NotAllowed)
     }
 }

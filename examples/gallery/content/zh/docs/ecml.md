@@ -7,7 +7,7 @@ ECML（egui_component Markup Language）用模板描述界面，模板里的标�
 
 ```ecml
 <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
-    <text_edit id="name" e-model="name" placeholder="Your name" />
+    <text_edit id="name" e-model="name" hint_text="Your name" />
     <button :disabled="!can_save" @click="save">Save</button>
 </layout>
 ```
@@ -17,7 +17,7 @@ ECML（egui_component Markup Language）用模板描述界面，模板里的标�
 在 egui 里，界面的每一处改动都是 Rust 代码的改动，需要编译、重启，应用的状态也会丢失。用 ECML 时，编辑并保存模板，正在运行的应用下一帧就会显示改动，状态保持不变。
 
 - **Rust 说了算。** 模板只能访问 Rust 注册的值、处理函数和列表，没有脚本。
-- **标签就是组件。** 属性就是各组件 `Style` 和 `Options` 的字段。
+- **标签就是组件。** 属性就是各组件的 builder 方法和它的样式结构体（比如 `ButtonStyle`）的字段。
 - **报错清楚。** 出错时会给出文件、行号和列号，屏幕上保留最后一个有效的界面。
 
 > [!WARNING]

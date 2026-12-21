@@ -10,12 +10,15 @@
 use crate::{catalog, i18n::Locale};
 use eframe::egui::{self, vec2};
 use egui_component::{
-    components::{button, text},
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
+    components::{
+        button::{Button, ButtonStyle},
+        text::{Text, TextStyle},
+    },
     ecml::{self, Package, Sources, View},
-    font::weight::FontWeight,
+    font::FontWeight,
     icon::lucide,
     markdown::{self, ElementKind},
+    theme::ButtonVariant,
 };
 use std::{collections::HashMap, sync::LazyLock};
 
@@ -28,6 +31,7 @@ static CONTENT: LazyLock<Sources> = LazyLock::new(|| ecml::sources!("content"));
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, ecml::Enum)]
 pub enum Component {
     Accordion,
+    Animation,
     Avatar,
     Badge,
     Button,
@@ -41,6 +45,8 @@ pub enum Component {
     Divider,
     Drawer,
     Field,
+    Font,
+    Form,
     Icon,
     IconButton,
     IconMenuButton,
@@ -64,6 +70,7 @@ pub enum Component {
 impl Component {
     pub const ALL: &'static [Self] = &[
         Self::Accordion,
+        Self::Animation,
         Self::Avatar,
         Self::Badge,
         Self::Button,
@@ -77,6 +84,8 @@ impl Component {
         Self::Divider,
         Self::Drawer,
         Self::Field,
+        Self::Font,
+        Self::Form,
         Self::Icon,
         Self::IconButton,
         Self::IconMenuButton,
@@ -100,6 +109,7 @@ impl Component {
     pub fn slug(self) -> &'static str {
         match self {
             Self::Accordion => "accordion",
+            Self::Animation => "animation",
             Self::Avatar => "avatar",
             Self::Badge => "badge",
             Self::Button => "button",
@@ -113,6 +123,8 @@ impl Component {
             Self::Divider => "divider",
             Self::Drawer => "drawer",
             Self::Field => "field",
+            Self::Font => "font",
+            Self::Form => "form",
             Self::Icon => "icon",
             Self::IconButton => "icon-button",
             Self::IconMenuButton => "icon-menu-button",
@@ -161,9 +173,8 @@ impl Component {
             Self::Avatar | Self::Badge | Self::Code | Self::Icon | Self::Progress | Self::Text => {
                 Group::Content
             }
-            Self::Dialog | Self::Drawer | Self::Toast | Self::Tooltip | Self::Window => {
-                Group::Overlays
-            }
+            Self::Dialog | Self::Drawer | Self::Tooltip | Self::Window => Group::Overlays,
+            Self::Animation | Self::Font | Self::Form | Self::Toast => Group::System,
         }
     }
 }
@@ -176,6 +187,7 @@ pub enum Group {
     Layout,
     Content,
     Overlays,
+    System,
 }
 impl Group {
     pub const ALL: &'static [Self] = &[
@@ -184,6 +196,7 @@ impl Group {
         Self::Layout,
         Self::Content,
         Self::Overlays,
+        Self::System,
     ];
     /// The key of its label.
     pub fn key(self) -> &'static str {
@@ -193,6 +206,7 @@ impl Group {
             Self::Layout => "group:layout",
             Self::Content => "group:content",
             Self::Overlays => "group:overlays",
+            Self::System => "group:system",
         }
     }
 }
@@ -413,46 +427,50 @@ fn builder() -> Result<ecml::Builder<DocState>, ecml::Error> {
                     let of = cx.prop::<Component>("of");
                     let example = cx.prop::<Option<String>>("example");
                     let locale = cx.state().locale;
-                    crate::demos::show(ui, cx.theme(), locale, of, example.as_deref(), cx.id())
+                    let theme = egui_component::theme::current(ui);
+                    crate::demos::show(ui, &theme, locale, of, example.as_deref(), cx.id())
                 })
         })
         .widget("ecml", |w| {
             w.prop::<String>("of").show(|ui, cx| {
                 let of = cx.prop::<String>("of");
                 let locale = cx.state().locale;
-                crate::ecml_demos::show(ui, cx.theme(), locale, &of, cx.id())
+                let theme = egui_component::theme::current(ui);
+                crate::ecml_demos::show(ui, &theme, locale, &of, cx.id())
             })
         })
-        // Two buttons that go to other pages, as `[label](href)` links do.
+        // One or two buttons that go to other pages, as `[label](href)` links do.
         .widget("actions", |w| {
             w.prop::<String>("primary")
                 .prop::<String>("primary_href")
-                .prop::<String>("secondary")
-                .prop::<String>("secondary_href")
+                .prop::<Option<String>>("secondary")
+                .prop::<Option<String>>("secondary_href")
                 .show(|ui, cx| {
-                    let theme = cx.theme();
-                    let buttons = [
-                        (
-                            cx.prop::<String>("primary"),
-                            cx.prop::<String>("primary_href"),
-                            true,
-                        ),
-                        (
-                            cx.prop::<String>("secondary"),
-                            cx.prop::<String>("secondary_href"),
-                            false,
-                        ),
-                    ];
+                    let mut buttons = vec![(
+                        cx.prop::<String>("primary"),
+                        cx.prop::<String>("primary_href"),
+                        true,
+                    )];
+                    if let (Some(label), Some(href)) = (
+                        cx.prop::<Option<String>>("secondary"),
+                        cx.prop::<Option<String>>("secondary_href"),
+                    ) {
+                        buttons.push((label, href, false));
+                    }
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         for (label, href, primary) in buttons {
-                            let style = if primary {
-                                button::Style::new_solid_md(theme)
-                                    .icon_right(button::ButtonIcon::Some(lucide::ARROW_RIGHT))
+                            let variant = if primary {
+                                ButtonVariant::Solid
                             } else {
-                                button::Style::new_outline_md(theme)
+                                ButtonVariant::Outline
                             };
-                            if button::render(ui, &label, style, Default::default()).clicked() {
+                            let style = ButtonStyle::builder().variant(variant).build(ui);
+                            let mut button = Button::new(label).style(style);
+                            if primary {
+                                button = button.icon_right(lucide::ARROW_RIGHT);
+                            }
+                            if ui.add(button).clicked() {
                                 ui.ctx().data_mut(|d| d.insert_temp(action_id(), href));
                             }
                         }
@@ -461,7 +479,10 @@ fn builder() -> Result<ecml::Builder<DocState>, ecml::Error> {
                 })
         })
         // Links are routed by the app; `#slug` links still scroll.
-        .markdown_options(markdown::Options::default().open_urls(None))
+        .markdown_options(markdown::Options {
+            open_urls: None,
+            ..Default::default()
+        })
         .markdown_element(ElementKind::Heading, element("elements/heading.ecml")?)
         .markdown_element(ElementKind::CodeBlock, element("elements/code_block.ecml")?)
         .markdown_element(ElementKind::BlockQuote, element("elements/callout.ecml")?)
@@ -507,7 +528,7 @@ fn package() -> Package<DocState> {
                     if cx.prop::<u8>("level") < 2 {
                         return cx.slot("default", ui);
                     }
-                    let theme = cx.theme();
+                    let theme = egui_component::theme::current(ui);
                     let (fg, subtle, ring) = (
                         theme.colors.fg.base,
                         theme.colors.fg.subtle,
@@ -528,24 +549,27 @@ fn package() -> Package<DocState> {
                     let lang = cx.prop::<Option<String>>("lang");
                     let code = cx.prop::<String>("code");
                     let locale = cx.state().locale;
-                    crate::shell::code_card(ui, cx.theme(), locale, lang.as_deref(), &code, cx.id())
+                    let theme = egui_component::theme::current(ui);
+                    crate::shell::code_card(ui, &theme, locale, lang.as_deref(), &code, cx.id())
                 })
         })
         .widget("alert_title", |w| {
             w.prop::<String>("name").show(|ui, cx| {
                 let name = cx.prop::<String>("name");
-                let theme = cx.theme();
+                let theme = egui_component::theme::current(ui);
                 let color = match name.as_str() {
                     "warning" | "caution" => theme.colors.orange.l6,
                     _ => theme.colors.primary.l6,
                 };
-                text::render(
-                    ui,
-                    cx.state().locale.text(&format!("alert:{name}")),
-                    text::Style::new(theme)
-                        .font_weight(FontWeight::SemiBold)
-                        .color(color),
-                    text::Options::default().selectable(false),
+                let mut style = TextStyle {
+                    color,
+                    ..TextStyle::builder().build(ui)
+                };
+                style.font.weight = FontWeight::SemiBold;
+                ui.add(
+                    Text::new(cx.state().locale.text(&format!("alert:{name}")))
+                        .style(style)
+                        .selectable(false),
                 )
             })
         })
@@ -565,12 +589,7 @@ fn heading_link(
     let size = (text.height() * 0.62).clamp(14.0, 22.0);
     let font = egui::FontId::new(
         size,
-        FONT_MANAGER.get_egui_font_family(
-            ui.ctx(),
-            DEFAULT_FONT_FAMILY_ALIAS,
-            FontWeight::SemiBold,
-            false,
-        ),
+        egui_component::font::egui_family(ui.ctx(), None, FontWeight::SemiBold, false),
     );
     let hash = ui.painter().layout_no_wrap("#".into(), font, subtle);
     let (hash_rect, hash_response) = ui.allocate_exact_size(

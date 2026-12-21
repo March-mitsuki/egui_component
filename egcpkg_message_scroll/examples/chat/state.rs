@@ -41,7 +41,7 @@ const REPLIES: [&str; 3] = [
     "Older messages load when you reach the top, and they are inserted above what you are \
      reading without moving it. Only the rows near the view are drawn, so a long history \
      costs about as much as a short one.\n\n\
-     ```rust\nvirtual_list::render(ui, \"messages\", options, messages, |m| m.id, row);\n```",
+     ```rust\nVirtualList::new(\"messages\").show(ui, messages, |m| m.id, row);\n```",
     "Each part can be swapped: keep the list and the layout of a message, and draw the \
      bubble yourself, or replace the button back to the latest message with your own.\n\n\
      > [!TIP]\n> Pass `jump_button(false)` and draw `Part::Jump` to use your own button.",

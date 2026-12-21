@@ -20,25 +20,18 @@ impl Default for State {
 }
 
 /// Draws the list in a scroll area, and applies a drop.
-fn show(ui: &mut Ui, theme: &Theme, state: &mut State) {
+fn show(ui: &mut Ui, state: &mut State) {
+    let theme = &egui_component::theme::current(ui);
     ui.label("Drag a task near the top or bottom edge to scroll.");
     let moved = egui::ScrollArea::vertical()
         .auto_shrink(false)
         .show(ui, |ui| {
-            sortable::render::<usize, _>(
-                ui,
-                Id::unique("tasks"),
-                sortable::Style::new(theme),
-                sortable::Options::default(),
-                |ui| {
+            sortable::Sortable::new(Id::unique("tasks"))
+                .show::<usize, _>(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
                     for (index, task) in state.tasks.iter().enumerate() {
-                        draggable::render(
+                        draggable::Draggable::new(Id::unique(("task", task)), index).show(
                             ui,
-                            Id::unique(("task", task)),
-                            index,
-                            draggable::Style::new(theme),
-                            draggable::Options::default(),
                             |ui| {
                                 item_frame(theme).show(ui, |ui| {
                                     ui.set_width(ui.available_width());
@@ -47,9 +40,8 @@ fn show(ui: &mut Ui, theme: &Theme, state: &mut State) {
                             },
                         );
                     }
-                },
-            )
-            .moved
+                })
+                .moved
         })
         .inner;
     if let Some(m) = moved {
@@ -72,7 +64,7 @@ fn theme() -> UiTheme {
 
 fn main() -> eframe::Result {
     let mut state = State::default();
-    let ui_theme = theme();
+    let mut ui_theme = Some(theme());
     eframe::run_ui_native(
         "egcpkg_dnd: a long list",
         eframe::NativeOptions {
@@ -80,15 +72,14 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         move |ui, _frame| {
-            cjk_font::apply(ui.ctx());
-            let theme = if ui.visuals().dark_mode {
-                &ui_theme.dark
-            } else {
-                &ui_theme.light
-            };
+            if let Some(theme) = ui_theme.take() {
+                cjk_font::install(ui.ctx());
+                egui_component::set_theme(ui.ctx(), theme);
+            }
+            let theme = &egui_component::theme::current(ui);
             ui.ctx()
                 .global_style_mut(|style| style.visuals.panel_fill = theme.colors.bg.base);
-            egui::CentralPanel::default().show(ui, |ui| show(ui, theme, &mut state));
+            egui::CentralPanel::default().show(ui, |ui| show(ui, &mut state));
         },
     )
 }
@@ -103,15 +94,15 @@ mod tests {
         state: &mut State,
         events: Vec<Event>,
     ) -> Vec<(String, egui::Rect)> {
-        let theme = theme();
-        cjk_font::apply(ctx);
+        egui_component::set_theme(ctx, theme());
+        cjk_font::install(ctx);
         let output = ctx.run_ui(
             RawInput {
                 events,
                 screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, SIZE.into())),
                 ..Default::default()
             },
-            |ui| show(ui, &theme.dark, state),
+            |ui| show(ui, state),
         );
         fn collect(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
             match shape {

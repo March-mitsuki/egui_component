@@ -39,6 +39,8 @@
   "generator:changesSaved": "更改已保存",
   "generator:checkContrast": "检测对比度",
   "generator:checkContrastHint": "检测会检查粘贴的 JSON 的亮色和暗色模式，不会改动编辑器。",
+  "generator:colorScales": "色阶",
+  "generator:colorScalesHint": "选一个种子色，就会为亮色和暗色生成整个色阶，和品牌种子色生成 primary 一样。",
   "generator:compare": "并排对比",
   "generator:contrast": "对比度检查",
   "generator:cool": "偏冷",
@@ -98,6 +100,7 @@
   "group:inputs": "输入",
   "group:layout": "布局",
   "group:overlays": "浮层",
+  "group:system": "系统",
   "group:tags": "标签",
   "home:coreOnly": "仅用基础组件",
   "home:featureCore": "一套精心设计的现代 UI 组件",
@@ -120,7 +123,5 @@
   "nav:docs": "文档",
   "nav:ecml": "ECML",
   "nav:home": "首页",
-  "nav:themeGenerator": "主题生成器",
-  "generator:colorScales": "色阶",
-  "generator:colorScalesHint": "选一个种子色，就会为亮色和暗色生成整个色阶，和品牌种子色生成 primary 一样。"
+  "nav:themeGenerator": "主题生成器"
 }

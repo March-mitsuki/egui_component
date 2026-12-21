@@ -26,7 +26,7 @@ cargo add eframe egui
 <!-- ui/counter.ecml -->
 <layout item_spacing.y="8.0">
     <text size="heading">Hello, {{ name }}</text>
-    <text_edit id="name" e-model="name" placeholder="Your name" />
+    <text_edit id="name" e-model="name" hint_text="Your name" />
     <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
         <button id="increment" @click="increment">Increment</button>
         <text>{{ count }}</text>
@@ -58,7 +58,7 @@ let view = ecml::View::<State>::builder()
 
 ## 表示する
 
-`View` と状態は毎フレーム作り直さずアプリケーション側で保持し、パスごとに `Ui` と `Theme` を渡して `show` を一度呼び出します。
+`View` と状態は毎フレーム作り直さずアプリケーション側で保持し、パスごとに `Ui` と状態を渡して `show` を一度呼び出します。テーマは他のコンポーネントと同じく `egui_component::set_theme` で一度だけ設定します。
 
 `cargo` `run` でアプリを起動し、`ui/counter.ecml` を編集して保存すると、再起動せずにウィンドウが更新され、入力した名前とカウントもそのまま残ります。Rust のコードや登録内容の変更には再ビルドが必要です。
 
@@ -68,13 +68,12 @@ use egui_component::{ecml, theme::UiTheme};
 struct App {
     state: State,
     view: ecml::View<State>,
-    theme: UiTheme,
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show(ui, |ui| {
-            self.view.show(ui, &self.theme.light, &mut self.state);
+            self.view.show(ui, &mut self.state);
         });
     }
 }
@@ -83,9 +82,16 @@ fn main() -> eframe::Result {
     let app = App {
         state: State::default(),
         view, // built as above
-        theme: UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap(),
     };
-    eframe::run_native("My app", Default::default(), Box::new(|_| Ok(Box::new(app))))
+    let ui_theme = UiTheme::from_json_bytes(include_bytes!("theme.json")).unwrap();
+    eframe::run_native(
+        "My app",
+        Default::default(),
+        Box::new(|cc| {
+            egui_component::set_theme(&cc.egui_ctx, ui_theme);
+            Ok(Box::new(app))
+        }),
+    )
 }
 ```
 

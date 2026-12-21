@@ -7,7 +7,7 @@ description: 返回 None 的绑定会让可选属性保持未设置。
 
 ## 用法
 
-有些属性在 Rust 里本身就是可选的：`button` 的 `icon_left`、`icon_right` 和 `width`，`tooltip` 的 `text`，各控件的 `aria_label`，`text_edit` 的 `placeholder` 和 `width`，以及 `progress` 的 `value`。
+有些属性在 Rust 里本身就是可选的：`button` 的 `icon_left`、`icon_right` 和 `width`，`tooltip` 的 `text`，各控件的 `aria_label`，`text_edit` 的 `hint_text` 和 `width`，以及 `progress` 的 `value`。
 
 这些属性写成 : 表达式时还可以用 `none`。`none` 是保留字，表示不设置这个属性，效果和没写一样，例如 `:icon_left="loading ? none : save_icon"`。常量写法 `aria_label="none"` 仍然是文字 "`none`"。
 

@@ -1,11 +1,19 @@
+use egui_component::font::Font;
 use std::time::Duration;
 
 use egui::{Align, CentralPanel, Context, FullOutput, InnerResponse, Layout, Ui, vec2};
 use egui_component::{
-    components::{button, card, separator, switch, text, text_edit},
+    components::{
+        button::{Button, ButtonStyle},
+        card::{Card, CardStyle},
+        separator::Separator,
+        switch::{Switch, SwitchStyle},
+        text::{Text, TextStyle, TextVariant},
+        text_edit::TextEdit,
+    },
     ecml::{Source, View},
-    font::weight::FontWeight,
-    theme::{Theme, UiTheme},
+    font::FontWeight,
+    theme::{ButtonSize, ButtonVariant, CardSize, SwitchSize},
 };
 
 pub(super) const TEMPLATE: &str = include_str!("../../examples/ecml_hello_world/counter.ecml");
@@ -57,7 +65,7 @@ struct Counter {
 impl Counter {
     fn new(view: Option<View<State>>) -> Self {
         Self {
-            context: Context::default(),
+            context: crate::context(),
             state: State {
                 name: "Ada".into(),
                 count: 4,
@@ -70,16 +78,21 @@ impl Counter {
         }
     }
 
-    fn frame(&mut self, themes: &UiTheme) -> (Duration, FullOutput) {
+    fn frame(&mut self) -> (Duration, FullOutput) {
         crate::frame(&self.context, vec2(480.0, 460.0), Vec::new(), |ui| {
-            let (theme, mut visuals) = if self.state.dark {
-                (&themes.dark, egui::Visuals::dark())
-            } else {
-                (&themes.light, egui::Visuals::light())
-            };
-            visuals.panel_fill = theme.colors.bg.base;
-            ui.ctx().set_visuals(visuals);
-            CentralPanel::default().show(ui, |ui| {
+            // As the example's host: egui's mode follows `dark`, and the components
+            // draw the theme's half for it.
+            if ui.visuals().dark_mode != self.state.dark {
+                ui.ctx().set_theme(if self.state.dark {
+                    egui::Theme::Dark
+                } else {
+                    egui::Theme::Light
+                });
+                ui.ctx().request_discard("switch between light and dark");
+            }
+            let page = egui_component::theme::current(ui).colors.bg.base;
+            let panel = egui::Frame::central_panel(ui.style()).fill(page);
+            CentralPanel::default().frame(panel).show(ui, |ui| {
                 let top_space = ((ui.available_height() - self.card_height) / 2.0
                     - ui.spacing().item_spacing.y)
                     .max(0.0);
@@ -89,10 +102,10 @@ impl Counter {
                 }
 
                 self.card_height = if let Some(view) = &mut self.view {
-                    view.show(ui, theme, &mut self.state);
+                    view.show(ui, &mut self.state);
                     view.response("page").unwrap().rect.height()
                 } else {
-                    draw_rust(ui, theme, &mut self.state)
+                    draw_rust(ui, &mut self.state)
                 };
             });
         })
@@ -107,7 +120,7 @@ fn row<R>(ui: &mut Ui, layout: Layout, draw: impl FnOnce(&mut Ui) -> R) -> Inner
     )
 }
 
-fn draw_rust(ui: &mut Ui, theme: &Theme, state: &mut State) -> f32 {
+fn draw_rust(ui: &mut Ui, state: &mut State) -> f32 {
     ui.with_layout(Layout::top_down(Align::Center), |ui| {
         ui.with_layout(Layout::top_down(Align::Min), |ui| {
             ui.set_height(state.top_space)
@@ -117,14 +130,11 @@ fn draw_rust(ui: &mut Ui, theme: &Theme, state: &mut State) -> f32 {
             Layout::top_down(Align::Min),
             |ui| {
                 ui.set_max_width(400.0);
-                card::render(
-                    ui,
-                    |ui| {
-                        ui.set_min_width(ui.available_width());
-                        ui.vertical(|ui| draw_contents(ui, theme, state));
-                    },
-                    card::Style::new_lg(theme),
-                );
+                let style = CardStyle::builder().size(CardSize::Lg).build(ui);
+                Card::new().style(style).show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.vertical(|ui| draw_contents(ui, state));
+                });
             },
         )
         .response
@@ -134,11 +144,18 @@ fn draw_rust(ui: &mut Ui, theme: &Theme, state: &mut State) -> f32 {
     .inner
 }
 
-fn draw_contents(ui: &mut Ui, theme: &Theme, state: &mut State) {
+fn draw_contents(ui: &mut Ui, state: &mut State) {
     ui.spacing_mut().item_spacing.y = 12.0;
-    let options = text::Options::default;
-    let normal = || text::Style::new(theme);
-    let small = || normal().size(theme.text_size.sm);
+    let theme = egui_component::theme::current(ui);
+    let normal = TextStyle::builder().build(ui);
+    let small = TextStyle {
+        font: Font::new(theme.text_size.sm, FontWeight::Regular),
+        ..normal
+    };
+    let subtle = TextStyle {
+        color: theme.colors.fg.subtle,
+        ..small.clone()
+    };
     let mut toggle_theme = false;
     let mut increment = false;
     let mut reset = false;
@@ -146,77 +163,47 @@ fn draw_contents(ui: &mut Ui, theme: &Theme, state: &mut State) {
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         row(ui, Layout::left_to_right(Align::Center), |ui| {
-            text::render(
-                ui,
-                "ECML live preview",
-                text::Style::new_heading(theme),
-                options(),
-            );
+            let heading = TextStyle::builder().variant(TextVariant::Heading).build(ui);
+            ui.add(Text::new("ECML live preview").style(heading));
             row(ui, Layout::right_to_left(Align::Center), |ui| {
-                toggle_theme = button::render(
-                    ui,
-                    state.theme_label(),
-                    button::Style::new_ghost_sm(theme),
-                    Default::default(),
-                )
-                .clicked();
+                let ghost = ButtonStyle::builder()
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .build(ui);
+                toggle_theme = ui
+                    .add(Button::new(state.theme_label()).style(ghost))
+                    .clicked();
             });
         });
     });
-    text::render(
-        ui,
-        "Edit and save counter.ecml while the app runs.",
-        small().color(theme.colors.fg.subtle),
-        options(),
-    );
-    text_edit::render(
-        ui,
-        &mut state.name,
-        text_edit::Style::new_outline_md(theme),
-        text_edit::Options::default().placeholder("Your name"),
-    );
-    text::render(ui, &format!("Hello, {}", state.name), normal(), options());
-    separator::render(ui, 1.0);
-    text::render(
-        ui,
-        "Count",
-        small().color(theme.colors.fg.subtle),
-        options(),
-    );
-    text::render(
-        ui,
-        &state.count.to_string(),
-        normal()
-            .size(theme.text_size.xl)
-            .font_weight(FontWeight::Bold),
-        options(),
-    );
+    ui.add(Text::new("Edit and save counter.ecml while the app runs.").style(subtle.clone()));
+    ui.add(TextEdit::singleline(&mut state.name).hint_text("Your name"));
+    ui.add(Text::new(format!("Hello, {}", state.name)).style(normal.clone()));
+    ui.add(Separator::new());
+    ui.add(Text::new("Count").style(subtle));
+    let count = TextStyle {
+        font: Font::new(theme.text_size.xl, FontWeight::Bold),
+        ..normal
+    };
+    ui.add(Text::new(state.count.to_string()).style(count));
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         row(ui, Layout::left_to_right(Align::Center), |ui| {
-            switch::render(
-                ui,
-                &mut state.enabled,
-                switch::Style::new_sm(theme),
-                switch::Options::default().aria_label("Enable increment"),
+            let switch = SwitchStyle::builder().size(SwitchSize::Sm).build(ui);
+            ui.add(
+                Switch::new(&mut state.enabled)
+                    .style(switch)
+                    .aria_label("Enable increment"),
             );
-            text::render(ui, "Enable increment", small(), options());
+            ui.add(Text::new("Enable increment").style(small));
             row(ui, Layout::right_to_left(Align::Center), |ui| {
-                let options = if state.can_increment() {
-                    button::Options::default()
-                } else {
-                    button::Options::default().state(button::ButtonState::Disable)
-                };
-                increment =
-                    button::render(ui, "Increment", button::Style::new_solid_md(theme), options)
-                        .clicked();
-                reset = button::render(
-                    ui,
-                    "Reset",
-                    button::Style::new_outline_md(theme),
-                    Default::default(),
-                )
-                .clicked();
+                increment = ui
+                    .add_enabled(state.can_increment(), Button::new("Increment"))
+                    .clicked();
+                let outline = ButtonStyle::builder()
+                    .variant(ButtonVariant::Outline)
+                    .build(ui);
+                reset = ui.add(Button::new("Reset").style(outline)).clicked();
             });
         });
     });
@@ -231,13 +218,13 @@ fn draw_contents(ui: &mut Ui, theme: &Theme, state: &mut State) {
     }
 }
 
-pub fn run(themes: &UiTheme) {
+pub fn run() {
     println!("\nECML Hello World");
     let mut rust = Counter::new(None);
     let mut ecml = Counter::new(Some(view()));
     for _ in 0..3 {
-        let (_, rust_output) = rust.frame(themes);
-        let (_, ecml_output) = ecml.frame(themes);
+        let (_, rust_output) = rust.frame();
+        let (_, ecml_output) = ecml.frame();
         assert_eq!(
             crate::painted_text(&rust_output),
             crate::painted_text(&ecml_output)
@@ -249,12 +236,12 @@ pub fn run(themes: &UiTheme) {
         "Counter, idle",
         400,
         || {
-            let (time, output) = rust.frame(themes);
+            let (time, output) = rust.frame();
             output.drop_without_applying_deltas();
             time
         },
         || {
-            let (time, output) = ecml.frame(themes);
+            let (time, output) = ecml.frame();
             output.drop_without_applying_deltas();
             time
         },

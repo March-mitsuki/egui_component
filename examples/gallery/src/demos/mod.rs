@@ -6,10 +6,13 @@
 //! code under the canvas is exactly the code that drew it.
 use crate::{demo_source::function_source, i18n::Locale, pages::Component, shell};
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke};
-use egui_component::{components::button as button_component, theme::Theme};
+use egui_component::{
+    components::button::{Button, ButtonStyle},
+    theme::{ButtonSize, ButtonVariant, Theme},
+};
 
 /// Draws one example.
-pub type Draw = fn(&mut egui::Ui, &Theme);
+pub type Draw = fn(&mut egui::Ui);
 
 macro_rules! demos {
     ($($component:ident => $module:ident),* $(,)?) => {
@@ -28,6 +31,7 @@ macro_rules! demos {
 
 demos! {
     Accordion => accordion,
+    Animation => animation,
     Avatar => avatar,
     Badge => badge,
     Button => button,
@@ -41,6 +45,8 @@ demos! {
     Divider => divider,
     Drawer => drawer,
     Field => field,
+    Font => font,
+    Form => form,
     Icon => icon,
     IconButton => icon_button,
     IconMenuButton => icon_menu_button,
@@ -118,12 +124,7 @@ pub fn show(
 }
 
 /// The demo on a dotted ground, centered by the size it took on the last pass.
-pub fn canvas(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    id: egui::Id,
-    draw: impl FnOnce(&mut egui::Ui, &Theme),
-) {
+pub fn canvas(ui: &mut egui::Ui, theme: &Theme, id: egui::Id, draw: impl FnOnce(&mut egui::Ui)) {
     const MIN_HEIGHT: f32 = 120.0;
     let dots = ui.painter().add(egui::Shape::Noop);
     let size_id = id.with("size");
@@ -151,7 +152,7 @@ pub fn canvas(
                         .layout(egui::Layout::top_down(egui::Align::Min)),
                     |ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
-                        draw(ui, theme)
+                        draw(ui)
                     },
                 )
                 .response
@@ -217,16 +218,19 @@ fn code_panel(
         .corner_radius(bottom_corners)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            shell::code_body(ui, theme, "rs", &shown, id.with("code"));
+            shell::code_body(ui, "rs", &shown, id.with("code"));
             if long && open {
                 ui.vertical_centered(|ui| {
-                    if button_component::render(
-                        ui,
-                        locale.text("demo:hideCode"),
-                        button_component::Style::new_ghost_sm(theme),
-                        Default::default(),
-                    )
-                    .clicked()
+                    if ui
+                        .add(
+                            Button::new(locale.text("demo:hideCode")).style(
+                                ButtonStyle::builder()
+                                    .variant(ButtonVariant::Ghost)
+                                    .size(ButtonSize::Sm)
+                                    .build(ui),
+                            ),
+                        )
+                        .clicked()
                     {
                         open = false;
                     }
@@ -254,7 +258,7 @@ fn code_panel(
         ui.painter().rect_filled(solid, bottom_corners, fill);
         let at = egui::Rect::from_center_size(
             egui::pos2(rect.center().x, rect.bottom() - 32.0),
-            egui::vec2(rect.width(), theme.button.sm.size),
+            egui::vec2(rect.width(), theme.button.sm.min_height),
         );
         let clicked = ui
             .scope_builder(
@@ -262,11 +266,13 @@ fn code_panel(
                     .max_rect(at)
                     .layout(egui::Layout::top_down(egui::Align::Center)),
                 |ui| {
-                    button_component::render(
-                        ui,
-                        locale.text("demo:viewCode"),
-                        button_component::Style::new_outline_sm(theme),
-                        Default::default(),
+                    ui.add(
+                        Button::new(locale.text("demo:viewCode")).style(
+                            ButtonStyle::builder()
+                                .variant(ButtonVariant::Outline)
+                                .size(ButtonSize::Sm)
+                                .build(ui),
+                        ),
                     )
                     .clicked()
                 },
@@ -278,14 +284,17 @@ fn code_panel(
     }
     let corner = egui::Rect::from_min_max(
         egui::pos2(rect.left(), rect.top() + 8.0),
-        egui::pos2(rect.right() - 8.0, rect.top() + 8.0 + theme.button.sm.size),
+        egui::pos2(
+            rect.right() - 8.0,
+            rect.top() + 8.0 + theme.button.sm.min_height,
+        ),
     );
     ui.scope_builder(
         egui::UiBuilder::new()
             .max_rect(corner)
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
         |ui| {
-            shell::copy_button(ui, theme, locale, source, id.with("copy"));
+            shell::copy_button(ui, locale, source, id.with("copy"));
         },
     );
     ui.data_mut(|d| d.insert_temp(open_id, open));
@@ -317,7 +326,7 @@ mod tests {
     fn a_demo_is_centered_on_its_first_frame() {
         const WIDTH: f32 = 120.0;
         let demo_id = || egui::Id::unique("centered-demo-rect");
-        fn fixed(ui: &mut egui::Ui, _: &Theme) {
+        fn fixed(ui: &mut egui::Ui) {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(WIDTH, 20.0), egui::Sense::hover());
             ui.data_mut(|d| d.insert_temp(egui::Id::unique("centered-demo-rect"), rect));
         }
@@ -340,16 +349,17 @@ mod tests {
 
     #[test]
     fn every_example_draws_in_both_modes() {
-        let ui_theme = crate::theme();
-        for theme in [&ui_theme.light, &ui_theme.dark] {
+        for mode in [egui::Theme::Light, egui::Theme::Dark] {
             let ctx = egui::Context::default();
+            egui_component::set_theme(&ctx, crate::theme());
+            ctx.set_theme(mode);
             egui_extras::install_image_loaders(&ctx);
             // Two frames: the second runs with the state the first stored.
             for _ in 0..2 {
                 let mut output = ctx.run_ui(Default::default(), |ui| {
                     for &component in Component::ALL {
                         for (name, draw) in examples(component).0 {
-                            ui.push_id((component.slug(), *name), |ui| draw(ui, theme));
+                            ui.push_id((component.slug(), *name), draw);
                         }
                     }
                 });

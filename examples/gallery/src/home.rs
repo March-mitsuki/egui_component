@@ -9,13 +9,19 @@ use crate::{
     versions::VERSIONS,
 };
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke, vec2};
+use egui_component::font::Font;
 use egui_component::{
     animation::{self, Spring},
-    components::{badge, button, icon, segmented_control, text},
-    consts::{DEFAULT_FONT_FAMILY_ALIAS, FONT_MANAGER},
-    font::weight::FontWeight,
+    components::{
+        badge::{Badge, BadgeStyle},
+        button::{Button, ButtonStyle},
+        icon::{Icon, IconStyle},
+        segmented_control::SegmentedControl,
+        text::{Text, TextStyle},
+    },
+    font::FontWeight,
     icon::lucide,
-    theme::{self, ButtonVariant, Theme},
+    theme::{self, BadgeVariant, ButtonSize, ButtonVariant, Theme},
 };
 
 /// The widest the home page runs.
@@ -168,14 +174,11 @@ impl Home {
     ) {
         title(ui, theme, locale);
         ui.add_space(14.0);
-        text::render(
-            ui,
-            locale.text("home:lead"),
-            text::Style::new(theme)
-                .size(18.0)
-                .color(theme.colors.fg.subtle),
-            Default::default(),
-        );
+        ui.add(Text::new(locale.text("home:lead")).style(TextStyle {
+            font: Font::new(18.0, FontWeight::Regular),
+            color: theme.colors.fg.subtle,
+            ..TextStyle::builder().build(ui)
+        }));
         ui.add_space(32.0);
         ui.spacing_mut().item_spacing.y = 4.0;
         formula_row(
@@ -198,33 +201,26 @@ impl Home {
             // Tall enough for the name, so the icon is centered on it.
             ui.set_min_height(52.0);
             ui.spacing_mut().item_spacing.x = 16.0;
-            icon::render(
-                ui,
-                lucide::EQUAL,
-                icon::Style::new(theme)
-                    .box_size(32.0)
-                    .icon_size(28.0)
-                    .color(theme.colors.primary.l6),
-                Default::default(),
-            );
-            text::render(
-                ui,
-                "egui_component",
-                text::Style::new(theme)
-                    .size(36.0)
-                    .font_weight(FontWeight::Bold),
-                Default::default(),
-            );
+            let style = IconStyle {
+                box_size: 32.0,
+                icon_size: 28.0,
+                color: theme.colors.primary.l6,
+                ..IconStyle::builder().build(ui)
+            };
+            ui.add(Icon::new(lucide::EQUAL).style(style));
+            ui.add(Text::new("egui_component").style(TextStyle {
+                font: Font::new(36.0, FontWeight::Bold),
+                ..TextStyle::builder().build(ui)
+            }));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if button::render(
-                    ui,
-                    locale.text("home:reset"),
-                    button::Style::new_ghost_sm(theme)
-                        .icon_left(button::ButtonIcon::Some(lucide::ROTATE_CCW)),
-                    Default::default(),
-                )
-                .clicked()
-                {
+                let ghost = ButtonStyle::builder()
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .build(ui);
+                let reset = Button::new(locale.text("home:reset"))
+                    .style(ghost)
+                    .icon_left(lucide::ROTATE_CCW);
+                if ui.add(reset).clicked() {
                     self.picked = PICKED;
                     *action = Some(HomeAction::Accent(0));
                 }
@@ -235,15 +231,11 @@ impl Home {
         ui.add_space(20.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
-            if button::render(
-                ui,
-                locale.text("home:getStarted"),
-                button::Style::new_solid_lg(theme)
-                    .icon_right(button::ButtonIcon::Some(lucide::ARROW_RIGHT)),
-                Default::default(),
-            )
-            .clicked()
-            {
+            let solid = ButtonStyle::builder().size(ButtonSize::Lg).build(ui);
+            let start = Button::new(locale.text("home:getStarted"))
+                .style(solid)
+                .icon_right(lucide::ARROW_RIGHT);
+            if ui.add(start).clicked() {
                 *action = Some(HomeAction::Go(Page::Doc(Section::Docs.first())));
             }
             let all = self.picked.iter().all(|p| *p);
@@ -252,13 +244,13 @@ impl Home {
             } else {
                 "home:selectAll"
             };
-            if button::render(
-                ui,
-                locale.text(label),
-                button::Style::new_ghost_lg(theme),
-                Default::default(),
-            )
-            .clicked()
+            let ghost = ButtonStyle::builder()
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Lg)
+                .build(ui);
+            if ui
+                .add(Button::new(locale.text(label)).style(ghost))
+                .clicked()
             {
                 self.picked = [!all; 4];
             }
@@ -379,43 +371,34 @@ impl Home {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.vertical(|ui| {
                 ui.set_width(left);
-                text::render(
-                    ui,
-                    locale.text("home:quickStart"),
-                    text::Style::new(theme)
-                        .size(34.0)
-                        .font_weight(FontWeight::Bold),
-                    Default::default(),
-                );
+                ui.add(Text::new(locale.text("home:quickStart")).style(TextStyle {
+                    font: Font::new(34.0, FontWeight::Bold),
+                    ..TextStyle::builder().build(ui)
+                }));
                 ui.add_space(14.0);
                 ui.spacing_mut().item_spacing.y = 12.0;
-                let body = text::Style::new(theme)
-                    .size(16.0)
-                    .color(theme.colors.fg.subtle);
-                text::render(
-                    ui,
-                    &locale.format(
+                let body = TextStyle {
+                    font: Font::new(16.0, FontWeight::Regular),
+                    color: theme.colors.fg.subtle,
+                    ..TextStyle::builder().build(ui)
+                };
+                ui.add(
+                    Text::new(locale.format(
                         "home:quickStartBody",
                         &[("version", VERSIONS.component), ("egui", VERSIONS.egui)],
-                    ),
-                    body.clone(),
-                    Default::default(),
+                    ))
+                    .style(body.clone()),
                 );
-                text::render(
-                    ui,
-                    locale.text("home:quickStartNote"),
-                    body,
-                    Default::default(),
-                );
+                ui.add(Text::new(locale.text("home:quickStartNote")).style(body));
                 ui.add_space(12.0);
-                guide = button::render(
-                    ui,
-                    locale.text("home:readGuide"),
-                    button::Style::new_outline_lg(theme)
-                        .icon_right(button::ButtonIcon::Some(lucide::ARROW_RIGHT)),
-                    Default::default(),
-                )
-                .clicked();
+                let outline = ButtonStyle::builder()
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Lg)
+                    .build(ui);
+                let read = Button::new(locale.text("home:readGuide"))
+                    .style(outline)
+                    .icon_right(lucide::ARROW_RIGHT);
+                guide = ui.add(read).clicked();
             });
             if wide {
                 ui.add_space(gap);
@@ -450,19 +433,13 @@ impl Home {
                     .inner_margin(Margin::symmetric(10, 8))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            segmented_control::render(
-                                ui,
-                                &mut self.install_tab,
-                                &[(0, "Terminal"), (1, "Cargo.toml")],
-                                segmented_control::Style::new(theme),
-                                Default::default(),
-                            );
+                            let choices = [(0, "Terminal"), (1, "Cargo.toml")];
+                            ui.add(SegmentedControl::new(&mut self.install_tab, choices));
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
                                     shell::copy_button(
                                         ui,
-                                        theme,
                                         locale,
                                         &source,
                                         egui::Id::unique("home-install-code"),
@@ -479,13 +456,7 @@ impl Home {
                 );
                 ui.scope(|ui| {
                     ui.set_min_height(112.0);
-                    shell::code_body(
-                        ui,
-                        theme,
-                        lang,
-                        &source,
-                        egui::Id::unique("home-install-body"),
-                    );
+                    shell::code_body(ui, lang, &source, egui::Id::unique("home-install-body"));
                 });
             });
     }
@@ -532,12 +503,7 @@ enum Term {
 /// The headline: two lines, with the accent words in the primary color. The size comes
 /// down until each line fits whole, so a line never breaks mid-phrase on a wide page.
 fn title(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
-    let family = FONT_MANAGER.get_egui_font_family(
-        ui.ctx(),
-        DEFAULT_FONT_FAMILY_ALIAS,
-        FontWeight::ExtraBold,
-        false,
-    );
+    let family = egui_component::font::egui_family(ui.ctx(), None, FontWeight::ExtraBold, false);
     // The accent words stand where the sentence puts `{accent}`.
     let (lead, tail) = locale
         .text("home:title")
@@ -619,7 +585,11 @@ fn formula_row(
     );
     child.spacing_mut().item_spacing.x = 16.0;
     // The box: the components' icon, or a plus drawn as a solid or outline button.
-    let box_style = icon::Style::new(theme).box_size(32.0).icon_size(18.0);
+    let box_style = IconStyle {
+        box_size: 32.0,
+        icon_size: 18.0,
+        ..IconStyle::builder().build(ui)
+    };
     let box_corner = CornerRadius::same(theme.corner_radius.lg as u8);
     let (fill, stroke, glyph, color) = match term {
         Term::Core => (
@@ -630,7 +600,7 @@ fn formula_row(
         ),
         Term::Added => {
             let palette = theme.colors.primary.to_button_palette(ButtonVariant::Solid);
-            let fill = lerp(palette.normal_bg, palette.hover_bg, hover);
+            let fill = lerp(palette.fill, palette.hover_fill, hover);
             (fill, Stroke::NONE, lucide::PLUS, palette.text_color)
         }
         Term::Left => {
@@ -649,7 +619,8 @@ fn formula_row(
         .rect(box_rect, box_corner, fill, stroke, egui::StrokeKind::Inside);
     if term == Term::Core {
         child.scope_builder(egui::UiBuilder::new().max_rect(box_rect), |ui| {
-            icon::render(ui, glyph, box_style.color(color), Default::default());
+            let style = IconStyle { color, ..box_style };
+            ui.add(Icon::new(glyph).style(style));
         });
     } else {
         // The plus is two minus bars. Hovering an added feature turns the upright bar
@@ -680,23 +651,21 @@ fn formula_row(
         FontWeight::Medium
     };
     child.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        badge::render(
-            ui,
-            tag,
-            badge::Style::new_outline(theme),
-            Default::default(),
-        );
+        let outline = BadgeStyle::builder()
+            .variant(BadgeVariant::Outline)
+            .build(ui);
+        ui.add(Badge::new(tag).style(outline));
         ui.add_space(8.0);
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            text::render(
-                ui,
-                label,
-                text::Style::new(theme)
-                    .size(18.0)
-                    .font_weight(weight)
-                    .color(color)
-                    .truncate(true),
-                text::Options::default().selectable(false),
+            ui.add(
+                Text::new(label)
+                    .style(TextStyle {
+                        font: Font::new(18.0, weight),
+                        color,
+                        truncate: true,
+                        ..TextStyle::builder().build(ui)
+                    })
+                    .selectable(false),
             );
         });
     });
@@ -726,25 +695,23 @@ fn install_box(ui: &mut egui::Ui, theme: &Theme, locale: Locale, wrapped: &str, 
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         // As tall as the button, so the icon centers on it.
-                        ui.set_min_height(theme.button.sm.size);
-                        icon::render(
-                            ui,
-                            lucide::TERMINAL,
-                            icon::Style::new(theme)
-                                .box_size(16.0)
-                                .icon_size(16.0)
-                                .color(theme.colors.fg.subtle),
-                            Default::default(),
-                        );
+                        ui.set_min_height(theme.button.sm.min_height);
+                        let style = IconStyle {
+                            box_size: 16.0,
+                            icon_size: 16.0,
+                            color: theme.colors.fg.subtle,
+                            ..IconStyle::builder().build(ui)
+                        };
+                        ui.add(Icon::new(lucide::TERMINAL).style(style));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            shell::copy_icon_button(ui, theme, locale, line, id);
+                            shell::copy_icon_button(ui, locale, line, id);
                         });
                     });
                 });
             // Monospace glyphs run about 0.62 em wide; the body has 20 points each side.
             let room = ui.available_width() - 40.0;
             let fits = line.chars().count() as f32 * SIZE * 0.62 <= room;
-            shell::code_body(ui, theme, "sh", if fits { line } else { wrapped }, id);
+            shell::code_body(ui, "sh", if fits { line } else { wrapped }, id);
         });
 }
 
@@ -779,13 +746,10 @@ fn footer(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
         .inner_margin(Margin::symmetric(24, 28))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            text::render(
-                ui,
-                locale.text("home:footer"),
-                text::Style::new(theme)
-                    .size(14.0)
-                    .color(theme.colors.fg.subtle),
-                Default::default(),
-            );
+            ui.add(Text::new(locale.text("home:footer")).style(TextStyle {
+                font: Font::new(14.0, FontWeight::Regular),
+                color: theme.colors.fg.subtle,
+                ..TextStyle::builder().build(ui)
+            }));
         });
 }

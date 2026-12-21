@@ -8,6 +8,6 @@ import MessageComposer from "egcpkg_message_scroll/message_composer.ecml"
         <Bubble :mine="m.mine"><text>{{ m.text }}</text></Bubble>
     </Message>
     <template #footer>
-        <MessageComposer :model="draft" :on_send="send" placeholder="Message" />
+        <MessageComposer :model="draft" :on_send="send" hint_text="Message" />
     </template>
 </MessageScroll>

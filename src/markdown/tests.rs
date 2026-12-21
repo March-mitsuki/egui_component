@@ -281,17 +281,13 @@ fn every_block_goes_to_the_mapping_first() {
     let ctx = egui::Context::default();
     let seen = RefCell::new(vec![]);
     run(&ctx, vec![], |ui| {
-        render(
-            ui,
-            "doc",
-            &doc,
-            Style::new(&theme),
-            Default::default(),
-            |_, element, _| {
+        Markdown::new("doc", &doc)
+            .style(MarkdownStyle::of(&theme))
+            .map(|_, element, _| {
                 seen.borrow_mut().push(element_name(element));
                 false
-            },
-        );
+            })
+            .show(ui);
     });
     assert_eq!(
         seen.into_inner(),
@@ -320,13 +316,9 @@ fn a_mapped_element_replaces_the_default_and_can_wrap_its_children() {
     let seen = RefCell::new(vec![]);
     let heading = RefCell::new(None);
     run(&ctx, vec![], |ui| {
-        render(
-            ui,
-            "doc",
-            &doc,
-            Style::new(&theme),
-            Default::default(),
-            |ui, element, children| {
+        Markdown::new("doc", &doc)
+            .style(MarkdownStyle::of(&theme))
+            .map(|ui, element, children| {
                 seen.borrow_mut().push(element_name(element));
                 match element {
                     Element::Heading { level, slug, text } => {
@@ -341,8 +333,8 @@ fn a_mapped_element_replaces_the_default_and_can_wrap_its_children() {
                     }
                     _ => false,
                 }
-            },
-        );
+            })
+            .show(ui);
     });
     assert_eq!(
         heading.into_inner(),
@@ -372,7 +364,10 @@ fn click_first_line(doc: &Doc, options: Options) -> Vec<Option<String>> {
             ]
         });
         run(&ctx, events, |ui| {
-            let r = render(ui, "doc", doc, Style::new(&theme), options, |_, _, _| false);
+            let r = Markdown::new("doc", doc)
+                .style(MarkdownStyle::of(&theme))
+                .options(options)
+                .show(ui);
             origin = r.response.rect.min;
             reported.push(r.clicked_link);
         });
@@ -383,14 +378,26 @@ fn click_first_line(doc: &Doc, options: Options) -> Vec<Option<String>> {
 #[test]
 fn a_clicked_link_is_reported() {
     let doc = md("[Example](https://example.com) and more text");
-    let reported = click_first_line(&doc, Options::default().open_urls(None));
+    let reported = click_first_line(
+        &doc,
+        Options {
+            open_urls: None,
+            ..Default::default()
+        },
+    );
     assert_eq!(
         reported,
         [None, None, Some("https://example.com".to_owned())]
     );
     // Text that is not a link reports nothing.
     let doc = md("Plain text, then [a link](https://example.com)");
-    let reported = click_first_line(&doc, Options::default().open_urls(None));
+    let reported = click_first_line(
+        &doc,
+        Options {
+            open_urls: None,
+            ..Default::default()
+        },
+    );
     assert_eq!(reported, [None, None, None]);
 }
 
@@ -415,14 +422,9 @@ fn a_link_shows_the_pointing_hand_over_selectable_text() {
                 ..Default::default()
             };
             let output = ctx.run_ui(input, |ui| {
-                let r = render(
-                    ui,
-                    "doc",
-                    &doc,
-                    Style::new(&theme),
-                    Options::default(),
-                    |_, _, _| false,
-                );
+                let r = Markdown::new("doc", &doc)
+                    .style(MarkdownStyle::of(&theme))
+                    .show(ui);
                 origin = r.response.rect.min;
             });
             cursor = output.platform_output.cursor_icon;
@@ -458,14 +460,9 @@ fn a_slug_link_and_scroll_to_heading_scroll_to_the_heading() {
             let out = egui::ScrollArea::vertical()
                 .max_height(200.0)
                 .show(ui, |ui| {
-                    let r = render(
-                        ui,
-                        "doc",
-                        &doc,
-                        Style::new(&theme),
-                        Default::default(),
-                        |_, _, _| false,
-                    );
+                    let r = Markdown::new("doc", &doc)
+                        .style(MarkdownStyle::of(&theme))
+                        .show(ui);
                     doc_id.set(r.response.id);
                 });
             offset.set(out.state.clamped_offset().y);
@@ -507,14 +504,9 @@ fn a_slug_link_and_scroll_to_heading_scroll_to_the_heading() {
             let out = egui::ScrollArea::vertical()
                 .max_height(200.0)
                 .show(ui, |ui| {
-                    render(
-                        ui,
-                        "doc",
-                        &doc,
-                        Style::new(&theme),
-                        Default::default(),
-                        |_, _, _| false,
-                    )
+                    Markdown::new("doc", &doc)
+                        .style(MarkdownStyle::of(&theme))
+                        .show(ui)
                 });
             if out.inner.clicked_link.is_some() {
                 assert_eq!(out.inner.clicked_link.as_deref(), Some("#target"));
@@ -539,11 +531,19 @@ fn every_kind_draws_without_a_mapping() {
     );
     let theme = theme();
     let ctx = egui::Context::default();
-    for options in [Options::default(), Options::default().selectable(false)] {
+    for options in [
+        Options::default(),
+        Options {
+            selectable: false,
+            ..Default::default()
+        },
+    ] {
         run(&ctx, vec![], |ui| {
-            let r = render(ui, "doc", &doc, Style::new(&theme), options, |_, _, _| {
-                false
-            });
+            let r = Markdown::new("doc", &doc)
+                .style(MarkdownStyle::of(&theme))
+                .options(options)
+                .map(|_, _, _| false)
+                .show(ui);
             assert!(r.response.rect.height() > 200.0);
         });
     }
@@ -578,9 +578,11 @@ fn offset_after_clicking_an_anchor(options: Options) -> f32 {
             let out = egui::ScrollArea::vertical()
                 .max_height(200.0)
                 .show(ui, |ui| {
-                    render(ui, "doc", &doc, Style::new(&theme), options, |_, _, _| {
-                        false
-                    })
+                    Markdown::new("doc", &doc)
+                        .style(MarkdownStyle::of(&theme))
+                        .options(options)
+                        .map(|_, _, _| false)
+                        .show(ui)
                 });
             offset = out.state.clamped_offset().y;
         });
@@ -590,9 +592,17 @@ fn offset_after_clicking_an_anchor(options: Options) -> f32 {
 
 #[test]
 fn anchors_and_urls_open_apart() {
-    assert!(offset_after_clicking_an_anchor(Options::default().open_urls(None)) > 100.0);
+    assert!(
+        offset_after_clicking_an_anchor(Options {
+            open_urls: None,
+            ..Default::default()
+        }) > 100.0
+    );
     assert_eq!(
-        offset_after_clicking_an_anchor(Options::default().open_anchors(false)),
+        offset_after_clicking_an_anchor(Options {
+            open_anchors: false,
+            ..Default::default()
+        }),
         0.0
     );
 }
@@ -605,14 +615,9 @@ fn a_line_of_inline_code_is_as_tall_as_a_line_of_text() {
         let doc = md(source);
         let mut height = 0.0;
         run(&ctx, vec![], |ui| {
-            let r = render(
-                ui,
-                "doc",
-                &doc,
-                Style::new(&theme),
-                Options::default(),
-                |_, _, _| false,
-            );
+            let r = Markdown::new("doc", &doc)
+                .style(MarkdownStyle::of(&theme))
+                .show(ui);
             height = r.response.rect.height();
         });
         height
@@ -626,7 +631,7 @@ fn a_line_of_inline_code_is_as_tall_as_a_line_of_text() {
 #[test]
 fn inline_code_has_a_rounded_background_per_span_and_row() {
     let theme = theme();
-    let style = Style::new(&theme);
+    let style = MarkdownStyle::of(&theme);
     let ctx = egui::Context::default();
     let backgrounds = |source: &str, width: f32| {
         let doc = md(source);
@@ -639,14 +644,7 @@ fn inline_code_has_a_rounded_background_per_span_and_row() {
                 ..Default::default()
             },
             |ui| {
-                render(
-                    ui,
-                    "doc",
-                    &doc,
-                    style.clone(),
-                    Options::default(),
-                    |_, _, _| false,
-                );
+                Markdown::new("doc", &doc).style(style.clone()).show(ui);
             },
         );
         output.textures_delta.clear();
@@ -655,7 +653,7 @@ fn inline_code_has_a_rounded_background_per_span_and_row() {
             .iter()
             .filter_map(|clipped| match &clipped.shape {
                 egui::Shape::Rect(rect)
-                    if rect.fill == style.code_bg
+                    if rect.fill == style.code_fill
                         && rect.corner_radius == style.code_corner_radius =>
                 {
                     Some(rect.rect)
@@ -682,7 +680,7 @@ fn inline_code_has_a_rounded_background_per_span_and_row() {
 #[test]
 fn tables_fill_the_width_and_stripe_every_second_row() {
     let theme = theme();
-    let style = Style::new(&theme);
+    let style = MarkdownStyle::of(&theme);
     let ctx = egui::Context::default();
     let doc = md("| a | b |\n|---|--:|\n| 1 | 2 |\n| 3 | 4 |\n| 5 | 6 |\n| 7 | 8 |\n");
     let frame = || {
@@ -698,14 +696,7 @@ fn tables_fill_the_width_and_stripe_every_second_row() {
             },
             |ui| {
                 width = ui.available_width();
-                render(
-                    ui,
-                    "doc",
-                    &doc,
-                    style.clone(),
-                    Options::default(),
-                    |_, _, _| false,
-                );
+                Markdown::new("doc", &doc).style(style.clone()).show(ui);
             },
         );
         output.textures_delta.clear();

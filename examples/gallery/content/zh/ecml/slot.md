@@ -27,7 +27,7 @@ define Slots {
 <frame fill="$theme.colors.bg.subtle" stroke.width="1.0" stroke.color="$theme.colors.gray.l2"
        corner_radius="8" inner_margin="12">
     <layout item_spacing.y="8.0">
-        <text font_weight="semi_bold">{{ title }}</text>
+        <text font.weight="semi_bold">{{ title }}</text>
         <slot />
         <slot name="footer">
             <text size="xs" color="$theme.colors.fg.subtle">No footer given</text>

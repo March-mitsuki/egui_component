@@ -19,7 +19,7 @@ description: 属性可以写常量，也可以加冒号写成绘制时求值的�
 
 加冒号时还可以写类型完全一致的 binding，例如 `:inner_margin.left="indent"`，其中 `indent` 注册为 `i8`；这样由 Rust 计算数值，模板直接使用。binding 的值超出 egui 允许的范围（例如负的宽度）时会被截断并报告。
 
-文字属性（`placeholder`、`aria_label`、`password_toggle_aria_label`）接受带引号的文字，插值方式与 `text` 元素相同，例如 `:placeholder="enabled ? 'Your name' : 'Typing is off'"`；引号内的单引号写成 `\'`。
+文字属性（`hint_text`、`aria_label`、`password_toggle_aria_label`，以及带字体的标签上的 `font.family`）接受带引号的文字，插值方式与 `text` 元素相同，例如 `:hint_text="enabled ? 'Your name' : 'Typing is off'"`；引号内的单引号写成 `\'`。
 
 不支持算术、比较和函数调用，这些计算放在 Rust 的 `bind` getter 里。同一元素上的常量属性和对应的 :属性 不能同时使用。
 

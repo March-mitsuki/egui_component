@@ -460,22 +460,18 @@ pub(super) fn card<S: 'static>(
     // Like a block element: in a vertical parent the card spans the width;
     // in a row it fits its content.
     let fill = ui.layout().main_dir().is_vertical();
-    let style = card::Style::new(theme, rt.value(access, size));
+    let style = card::CardStyle::of(theme, rt.value(access, size));
     let style = rt.style(access, theme, style, &style::CARD, &node.style);
-    let inner = card::render(
-        ui,
-        |ui| {
-            if fill {
-                ui.set_min_width(ui.available_width());
+    let inner = card::Card::new().style(style).show(ui, |ui| {
+        if fill {
+            ui.set_min_width(ui.available_width());
+        }
+        ui.vertical(|ui| {
+            for child in children {
+                render(child, ui, theme, rt, access);
             }
-            ui.vertical(|ui| {
-                for child in children {
-                    render(child, ui, theme, rt, access);
-                }
-            });
-        },
-        style,
-    );
+        });
+    });
     Some(inner.response)
 }
 pub(super) fn scroll_area<S: 'static>(
@@ -497,48 +493,47 @@ pub(super) fn scroll_area<S: 'static>(
     else {
         unreachable!()
     };
-    let options =
-        scroll_area::Options::default().stick_to_bottom(rt.boolean(access, stick_to_bottom));
-    let mut style = if *with_frame {
-        scroll_area::Style::new_with_frame(theme)
-    } else {
-        scroll_area::Style::new(theme)
+    let style = rt.style(
+        access,
+        theme,
+        scroll_area::ScrollAreaStyle::of(theme, *with_frame),
+        &style::SCROLL_AREA,
+        &node.style,
+    );
+    let mut area = match *scroll_axes {
+        "horizontal" => scroll_area::ScrollArea::horizontal(),
+        "both" => scroll_area::ScrollArea::both(),
+        _ => scroll_area::ScrollArea::vertical(),
     };
     if let Some(h) = max_height
         .as_ref()
         .and_then(|h| rt.optional_float(access, h))
     {
-        style = style.max_height(h);
+        area = area.max_height(h);
     }
     if let Some(h) = min_height
         .as_ref()
         .and_then(|h| rt.optional_float(access, h))
     {
-        style = style.min_height(h);
+        area = area.min_height(h);
     }
-    style = style.auto_shrink(auto_shrink.each_ref().map(|b| rt.boolean(access, b)));
-    let style = rt.style(access, theme, style, &style::SCROLL_AREA, &node.style);
-    let axes = match *scroll_axes {
-        "horizontal" => scroll_area::ScrollAxes::Horizontal,
-        "both" => scroll_area::ScrollAxes::Both,
-        _ => scroll_area::ScrollAxes::Vertical,
-    };
     // The element's identity keeps the scroll position with the element.
     let id = rt.instance.with(&node.key).with("ecml_scroll_area");
     // Its response keeps one id, so Rust can send it requests such as
     // `scroll_area::scroll_to_bottom`.
-    Some(scroll_area::render(
-        ui,
-        id,
-        axes,
-        |ui| {
+    let area = area
+        .id_salt(id)
+        .style(style)
+        .auto_shrink(auto_shrink.each_ref().map(|b| rt.boolean(access, b)))
+        .stick_to_bottom(rt.boolean(access, stick_to_bottom));
+    Some(
+        area.show(ui, |ui| {
             for child in children {
                 render(child, ui, theme, rt, access);
             }
-        },
-        style,
-        options,
-    ))
+        })
+        .response,
+    )
 }
 /// The innermost `<virtual_list>` being drawn.
 fn window<'a, S>(rt: &'a mut Runtime<'_, S>) -> &'a mut virtual_list::Window {
@@ -564,15 +559,18 @@ pub(super) fn virtual_list<S: 'static>(
     else {
         unreachable!()
     };
-    let mut options = virtual_list::Options::default().anchor(rt.boolean(access, anchor));
+    let mut options = virtual_list::Options {
+        anchor: rt.boolean(access, anchor),
+        ..Default::default()
+    };
     if let Some(overscan) = overscan.as_ref().and_then(|v| rt.optional_float(access, v)) {
-        options = options.overscan(overscan);
+        options.overscan = overscan.max(0.0);
     }
     if let Some(height) = estimated_height
         .as_ref()
         .and_then(|v| rt.optional_float(access, v))
     {
-        options = options.estimated_height(height);
+        options.estimated_height = height.max(0.0);
     }
     rt.windows.push(virtual_list::Window::begin(ui, options));
     rt.window_open = true;
@@ -595,7 +593,7 @@ pub(super) fn separator<S: 'static>(
         unreachable!()
     };
     let ratio = ratio.as_ref().map_or(1.0, |r| rt.float(access, r));
-    separator::render(ui, ratio);
+    ui.add(separator::Separator::new().ratio(ratio));
     None
 }
 

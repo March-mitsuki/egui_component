@@ -3,7 +3,7 @@
          nest a layout for spacing or another direction. -->
     <card size="sm">
         <layout item_spacing.y="8.0">
-            <text font_weight="semi_bold">size = sm</text>
+            <text font.weight="semi_bold">size = sm</text>
             <text size="sm" color="$theme.colors.fg.subtle">The theme sets the padding, corner radius, background and border.</text>
         </layout>
     </card>

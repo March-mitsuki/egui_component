@@ -4,8 +4,8 @@ define Props {
     label: String,
     value: &mut String,
     rule: Option<Validator>,
-    placeholder: Option<String>,
+    hint_text: Option<String>,
 }
 <field :label="label" validate="rule">
-    <text_edit e-model="value" :placeholder="placeholder" />
+    <text_edit e-model="value" :hint_text="hint_text" />
 </field>

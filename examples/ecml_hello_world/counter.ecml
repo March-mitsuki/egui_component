@@ -15,11 +15,11 @@
                     </layout>
                 </layout>
                 <text size="sm" color="$theme.colors.fg.subtle">Edit and save counter.ecml while the app runs.</text>
-                <text_edit id="name" e-model="name" placeholder="Your name" />
+                <text_edit id="name" e-model="name" hint_text="Your name" />
                 <text>Hello, {{ name }}</text>
                 <separator />
                 <text size="sm" color="$theme.colors.fg.subtle">Count</text>
-                <text size="xl" font_weight="bold">{{ count }}</text>
+                <text size="xl" font.weight="bold">{{ count }}</text>
                 <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
                     <switch id="enabled" size="sm" e-model="enabled" aria_label="Enable increment" />
                     <text size="sm">Enable increment</text>

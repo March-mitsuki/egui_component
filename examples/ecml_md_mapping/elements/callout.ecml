@@ -9,12 +9,12 @@ define Slots {
 <frame inner_margin="12" corner_radius="8"
        :fill="kind == Alert::Warning || kind == Alert::Caution ? $theme.colors.red.l1 : $theme.colors.bg.accent">
   <layout item_spacing.y="4.0" take_available_width>
-    <text e-if="kind == none" size="sm" font_weight="bold">quote</text>
-    <text e-else-if="kind == Alert::Note" size="sm" font_weight="bold">note</text>
-    <text e-else-if="kind == Alert::Tip" size="sm" font_weight="bold">tip</text>
-    <text e-else-if="kind == Alert::Important" size="sm" font_weight="bold">important</text>
-    <text e-else-if="kind == Alert::Warning" size="sm" font_weight="bold">warning</text>
-    <text e-else size="sm" font_weight="bold">caution</text>
+    <text e-if="kind == none" size="sm" font.weight="bold">quote</text>
+    <text e-else-if="kind == Alert::Note" size="sm" font.weight="bold">note</text>
+    <text e-else-if="kind == Alert::Tip" size="sm" font.weight="bold">tip</text>
+    <text e-else-if="kind == Alert::Important" size="sm" font.weight="bold">important</text>
+    <text e-else-if="kind == Alert::Warning" size="sm" font.weight="bold">warning</text>
+    <text e-else size="sm" font.weight="bold">caution</text>
     <slot />
   </layout>
 </frame>

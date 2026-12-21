@@ -7,13 +7,13 @@ description: A single or multiline text input bound to a String model.
 
 ## Usage
 
-`text_edit` edits a `String` model through `e-model` and accepts `size`, `variant` (subtle, `outline`, `flushed`), `color` (a color scale such as `$theme.colors.red`), `width`, `placeholder`, `disabled`, `read_only` and `is_invalid`. A read-only field can be focused, selected and copied but not edited, and fires no events.
+`text_edit` edits a `String` model through `e-model` and accepts `size`, `variant` (subtle, `outline`, `flushed`), `color` (a color scale such as `$theme.colors.red`), `width`, `hint_text`, `disabled`, `read_only` and `invalid`. A read-only field can be focused, selected and copied but not edited, and fires no events.
 
-`is_invalid` draws the red invalid border, as on select, and tells screen readers the value is invalid. `input_type="password"` hides the text and adds a show/hide toggle; `password_toggle_aria_label` localizes the toggle's screen-reader name (default "Show password"). `size`, `variant`, `color`, `disabled`, `read_only`, `is_invalid` and `input_type` also work with a colon.
+`invalid` draws the red invalid border, as on select, and tells screen readers the value is invalid. `password` hides the text and adds a show/hide toggle; `password_toggle_aria_label` localizes the toggle's screen-reader name (default "Show password"). `size`, `variant`, `color`, `disabled`, `read_only`, `invalid` and `password` also work with a colon.
 
 Placeholders and the toggle name support interpolation. Without a `width`, a `text_edit` uses the available `width`. It also supports `@submit`, `@cancel`, `@blur` and autofocus; see Events below.
 
-Add `multiline` for a multi-line field: rows sets the rows shown at least (default 4) and `max_rows` how far it grows before scrolling inside (default 5, `none` for no limit); `input_type` and `@submit` are single-line only. `aria_label` names the field for screen readers when no `visible` label does; a `placeholder` is not a name, since it disappears once there is text.
+Add `multiline` for a multi-line field: `desired_rows` sets the rows shown at least (default 4) and `max_rows` how far it grows before scrolling inside (default 5, `none` for no limit); `password` and `@submit` are single-line only. `aria_label` names the field for screen readers when no `visible` label does; a `hint_text` is not a name, since it disappears once there is text.
 
 Give editable controls an explicit `id` so focus and cursor survive template edits.
 

@@ -11,7 +11,7 @@
     <!-- e-for repeats a choice per row and :value takes the row's value, like <option v-for>.
          picked_project is an Option<String> model: None shows the placeholder. -->
     <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
-        <select e-model="picked_project" placeholder="Pick a project" width="240.0" :is_invalid="!has_picked_project">
+        <select e-model="picked_project" hint_text="Pick a project" width="240.0" :invalid="!has_picked_project">
             <choice e-for="p in projects" :value="p.name">{{ p.name }} ({{ p.open }} open)</choice>
         </select>
         <button size="sm" variant="ghost" :disabled="!has_picked_project" @click="clear_picked_project">Clear</button>

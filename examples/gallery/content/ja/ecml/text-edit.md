@@ -7,19 +7,19 @@ description: String の model にバインドする 1 行または複数行の�
 
 ## 使い方
 
-`text_edit` は `e-model` で `String` の `model` を編集し、`size`、`variant`（`subtle`、`outline`、`flushed`）、`color`（`$theme.colors.red` のようなカラースケール）、`width`、`placeholder`、`disabled`、`read_only`、`is_invalid` を受け付けます。
+`text_edit` は `e-model` で `String` の `model` を編集し、`size`、`variant`（`subtle`、`outline`、`flushed`）、`color`（`$theme.colors.red` のようなカラースケール）、`width`、`hint_text`、`disabled`、`read_only`、`invalid` を受け付けます。
 
-読み取り専用の入力欄はフォーカス、選択、コピーができますが、編集はできず、イベントも発火しません。`is_invalid` は `select` と同じく赤い無効状態の枠線を描き、値が無効であることをスクリーンリーダーに伝えます。
+読み取り専用の入力欄はフォーカス、選択、コピーができますが、編集はできず、イベントも発火しません。`invalid` は `select` と同じく赤い無効状態の枠線を描き、値が無効であることをスクリーンリーダーに伝えます。
 
-`input_type="password"` はテキストを隠し、表示切り替えボタンを追加します。`password_toggle_aria_label` でそのボタンのスクリーンリーダー向けの名前をローカライズできます（既定は "`Show` `password`"）。
+`password` はテキストを隠し、表示切り替えボタンを追加します。`password_toggle_aria_label` でそのボタンのスクリーンリーダー向けの名前をローカライズできます（既定は "`Show` `password`"）。
 
-`size`、`variant`、`color`、`disabled`、`read_only`、`is_invalid`、`input_type` はコロンを付けても使えます。`placeholder` と切り替えボタンの名前は補間に対応しています。`width` を指定しない場合は利用可能な幅を使います。
+`size`、`variant`、`color`、`disabled`、`read_only`、`invalid`、`password` はコロンを付けても使えます。`hint_text` と切り替えボタンの名前は補間に対応しています。`width` を指定しない場合は利用可能な幅を使います。
 
 `@submit`、`@cancel`、`@blur`、`autofocus` にも対応しています。下の「イベント」を参照してください。`multiline` を付けると複数行の入力欄になります。
 
-`rows` は最低限表示する行数（既定は 4）、`max_rows` は枠内でスクロールし始めるまでに伸びる行数です（既定は 5、`none` で無制限）。`input_type` と `@submit` は単一行のみです。見えるラベルがない場合は、`aria_label` でスクリーンリーダー向けの名前を付けます。
+`desired_rows` は最低限表示する行数（既定は 4）、`max_rows` は枠内でスクロールし始めるまでに伸びる行数です（既定は 5、`none` で無制限）。`password` と `@submit` は単一行のみです。見えるラベルがない場合は、`aria_label` でスクリーンリーダー向けの名前を付けます。
 
-`placeholder` は入力すると消えるので名前の代わりにはなりません。編集可能なコントロールには明示的な `id` を付けると、テンプレートを編集してもフォーカスとカーソルが保たれます。
+`hint_text` は入力すると消えるので名前の代わりにはなりません。編集可能なコントロールには明示的な `id` を付けると、テンプレートを編集してもフォーカスとカーソルが保たれます。
 
 ## イベント
 

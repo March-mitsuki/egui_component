@@ -2,20 +2,19 @@
 mod cjk_font;
 use crate::{composer, message, message_scroll};
 use egui::{Context, Event, Key, Modifiers, Pos2, RawInput, Rect, Ui, vec2};
-use egui_component::theme::{Theme, UiTheme};
+use egui_component::theme::UiTheme;
 use std::cell::Cell;
 
-fn theme() -> Theme {
-    UiTheme::from_json_bytes(include_bytes!("../examples/theme.json"))
-        .unwrap()
-        .light
+fn theme() -> UiTheme {
+    UiTheme::from_json_bytes(include_bytes!("../examples/theme.json")).unwrap()
 }
 
 const SCREEN: egui::Vec2 = egui::Vec2::new(400.0, 300.0);
 
 fn frame(ctx: &Context, events: Vec<Event>, run: impl FnMut(&mut Ui)) {
     let time = ctx.input(|i| i.time) + 1.0 / 60.0;
-    cjk_font::apply(ctx);
+    egui_component::set_theme(ctx, theme());
+    cjk_font::install(ctx);
     ctx.run_ui(
         RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)),
@@ -44,17 +43,9 @@ fn enter(shift: bool) -> Event {
 
 /// Runs a frame of a composer editing `text`, focused; returns whether it sent.
 fn compose(ctx: &Context, text: &mut String, events: Vec<Event>) -> bool {
-    let theme = theme();
     let mut sent = false;
     frame(ctx, events, |ui| {
-        let r = composer::render(
-            ui,
-            "composer",
-            text,
-            composer::Style::new(&theme),
-            Default::default(),
-            |_| {},
-        );
+        let r = composer::Composer::new("composer", text).show(ui, |_| {});
         r.response.request_focus();
         sent = r.sent;
     });
@@ -80,7 +71,6 @@ fn enter_sends_and_shift_enter_starts_a_new_line() {
 #[test]
 fn tab_goes_straight_to_the_editor() {
     let ctx = Context::default();
-    let theme = theme();
     let mut text = String::new();
     let mut editor = None;
     for events in [
@@ -95,14 +85,7 @@ fn tab_goes_straight_to_the_editor() {
         }],
     ] {
         frame(&ctx, events, |ui| {
-            let r = composer::render(
-                ui,
-                "composer",
-                &mut text,
-                composer::Style::new(&theme),
-                Default::default(),
-                |_| {},
-            );
+            let r = composer::Composer::new("composer", &mut text).show(ui, |_| {});
             editor = Some(r.response.id);
         });
     }
@@ -155,18 +138,13 @@ impl Chat {
             asked_jump: Cell::default(),
         }
     }
-    fn frame(&self, rows: u32, events: Vec<Event>) -> message_scroll::Response {
-        let theme = theme();
+    fn frame(&self, rows: u32, events: Vec<Event>) -> message_scroll::MessageScrollResponse {
         let mut out = None;
         self.asked_jump.set(false);
         frame(&self.ctx, events, |ui| {
-            let options = message_scroll::Options::default().jump_button(self.jump_button);
-            let r = message_scroll::render(
-                ui,
-                "chat",
-                message_scroll::Style::new(&theme),
-                options,
-                |ui, part| match part {
+            let r = message_scroll::MessageScroll::new("chat")
+                .jump_button(self.jump_button)
+                .show(ui, |ui, part| match part {
                     message_scroll::Part::Body => {
                         for _ in 0..rows {
                             ui.allocate_exact_size(vec2(100.0, 30.0), egui::Sense::hover());
@@ -174,8 +152,7 @@ impl Chat {
                     }
                     message_scroll::Part::Jump(_) => self.asked_jump.set(true),
                     _ => {}
-                },
-            );
+                });
             if let Some(id) = self.id.get() {
                 assert_eq!(id, r.response.id, "the id is the same every frame");
             }
@@ -184,7 +161,7 @@ impl Chat {
         });
         out.unwrap()
     }
-    fn wheel(&self, rows: u32, dy: f32) -> message_scroll::Response {
+    fn wheel(&self, rows: u32, dy: f32) -> message_scroll::MessageScrollResponse {
         self.frame(
             rows,
             vec![
@@ -258,9 +235,14 @@ fn scrolled_up_it_offers_the_way_back_and_takes_it() {
 #[test]
 fn a_message_is_mirrored_for_mine_and_keeps_the_avatar_column_when_continued() {
     let ctx = Context::default();
-    let theme = theme();
-    let style = message::Style::new(&theme);
-    let column = style.avatar_width + style.gap;
+    let style = message::MessageStyle {
+        avatar_width: 40.0,
+        item_spacing: 8.0,
+        footer_spacing: 4.0,
+        space: 16.0,
+        continued_space: 4.0,
+    };
+    let column = style.avatar_width + style.item_spacing;
     let mut content = [Rect::NOTHING; 3];
     let mut avatars = 0;
     let mut area = Rect::NOTHING;
@@ -268,15 +250,16 @@ fn a_message_is_mirrored_for_mine_and_keeps_the_avatar_column_when_continued() {
         avatars = 0;
         frame(&ctx, vec![], |ui| {
             area = ui.available_rect_before_wrap();
-            for (k, options) in [
-                message::Options::default().avatar(true),
-                message::Options::default().avatar(true).continued(true),
-                message::Options::default().avatar(true).mine(true),
-            ]
-            .into_iter()
-            .enumerate()
+            for (k, (continued, mine)) in [(false, false), (true, false), (false, true)]
+                .into_iter()
+                .enumerate()
             {
-                message::render(ui, k, style.clone(), options, |ui, part| match part {
+                let message = message::Message::new(k)
+                    .style(style.clone())
+                    .avatar(true)
+                    .continued(continued)
+                    .mine(mine);
+                message.show(ui, |ui, part| match part {
                     message::Part::Avatar => {
                         avatars += 1;
                         ui.allocate_exact_size(vec2(32.0, 32.0), egui::Sense::hover());

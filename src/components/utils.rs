@@ -1,44 +1,26 @@
 use egui::{Color32, CornerRadius, Frame, Margin, Shadow, Stroke, Ui};
-use egui_component_style_macros::FrameModifier;
 
 use crate::theme::{CardSize, Theme};
 
-#[derive(FrameModifier)]
-pub struct CardFrame {
-    pub frame: Frame,
-}
-impl From<CardFrame> for Frame {
-    fn from(card_frame: CardFrame) -> Self {
-        card_frame.frame
-    }
-}
-impl CardFrame {
-    pub fn new(theme: &Theme, size: CardSize) -> Self {
-        let margin = match size {
-            CardSize::Sm => Margin::same(12),
-            CardSize::Md => Margin::same(16),
-            CardSize::Lg => Margin::same(24),
-        };
-        let corner_radius = match size {
-            CardSize::Sm => CornerRadius::same(theme.corner_radius.lg as u8),
-            CardSize::Md => CornerRadius::same(theme.corner_radius.xl as u8),
-            CardSize::Lg => CornerRadius::same(theme.corner_radius.xl as u8),
-        };
-
-        Self {
-            frame: Frame::new()
-                .inner_margin(margin)
-                .outer_margin(Margin::same(0))
-                .corner_radius(corner_radius)
-                // A quiet border and no shadow, like shadcn/ui's card.
-                .fill(theme.colors.bg.base)
-                .stroke(Stroke::new(1.0_f32, surface_border(theme))),
-        }
-    }
-
-    pub fn show(&self, ui: &mut Ui, renderer: impl FnOnce(&mut Ui)) {
-        self.frame.show(ui, renderer);
-    }
+/// The theme's card frame for `size`; cards, dialogs and windows start from it.
+pub(crate) fn card_frame(theme: &Theme, size: CardSize) -> Frame {
+    let margin = match size {
+        CardSize::Sm => Margin::same(12),
+        CardSize::Md => Margin::same(16),
+        CardSize::Lg => Margin::same(24),
+    };
+    let corner_radius = match size {
+        CardSize::Sm => CornerRadius::same(theme.corner_radius.lg as u8),
+        CardSize::Md => CornerRadius::same(theme.corner_radius.xl as u8),
+        CardSize::Lg => CornerRadius::same(theme.corner_radius.xl as u8),
+    };
+    Frame::new()
+        .inner_margin(margin)
+        .outer_margin(Margin::same(0))
+        .corner_radius(corner_radius)
+        // A quiet border and no shadow, like shadcn/ui's card.
+        .fill(theme.colors.bg.base)
+        .stroke(Stroke::new(1.0_f32, surface_border(theme)))
 }
 
 // Shared defaults, after shadcn/ui's "nova" style: quiet borders, muted fills and

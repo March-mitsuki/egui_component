@@ -1,7 +1,6 @@
 //! Rust widgets: application egui code registered with `.widget(name, ...)` and drawn from
 //! templates as `<x-name>` (or `<x-alias.name>` for a row widget).
 use super::{BindingValue, Value, ValueKind};
-use crate::theme::Theme;
 use std::{
     any::{Any, TypeId},
     marker::PhantomData,
@@ -205,7 +204,6 @@ impl<S: 'static, T: 'static, K: 'static> RowWidgetBuilder<S, T, K> {
 /// What a drawing function can reach; implemented by the runtime.
 pub(super) trait Backend<S> {
     fn state(&self) -> &S;
-    fn theme(&self) -> &Theme;
     /// The value of the declared prop at `index` (`Value::None` for an unset optional one).
     fn prop(&self, index: usize) -> Value;
     fn props(&self) -> &[PropDecl];
@@ -225,7 +223,9 @@ pub(super) trait Backend<S> {
     fn invalid(&self) -> bool;
     fn id(&self) -> egui::Id;
 }
-/// Passed to a widget's drawing function: state, theme, props and slots.
+/// Passed to a widget's drawing function: state, props and slots. The theme is the
+/// `ui`'s, from [`theme::current`](crate::theme::current) or a component's
+/// `XStyle::builder()`.
 pub struct Cx<'c, S> {
     pub(super) inner: &'c mut dyn Backend<S>,
 }
@@ -233,10 +233,6 @@ impl<S: 'static> Cx<'_, S> {
     /// The state, read-only: change it with [`Cx::update`].
     pub fn state(&self) -> &S {
         self.inner.state()
-    }
-    /// The theme passed to `View::show`.
-    pub fn theme(&self) -> &Theme {
-        self.inner.theme()
     }
     /// The value the template passed for prop `name`, declared with
     /// [`WidgetBuilder::prop`] or [`WidgetBuilder::model`]. `T` must be the declared type.
@@ -336,9 +332,8 @@ impl<S: 'static> Cx<'_, S> {
         self.inner.has_slot(name)
     }
     /// Whether the widget is the control of a `<field validate="...">` that shows its
-    /// error, like the `invalid` that [`FormUi::field`](crate::form::FormUi::field)
-    /// passes to its closure: draw the control invalid, as `text_edit` does with
-    /// `Options::is_invalid`. Always `false` outside such a field.
+    /// error, like the `invalid` that [`FormField::show`](crate::form::FormField::show)
+    /// passes to its closure: draw the control invalid, as `TextEdit::invalid` does. Always `false` outside such a field.
     pub fn invalid(&self) -> bool {
         self.inner.invalid()
     }

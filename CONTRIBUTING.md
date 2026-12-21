@@ -211,29 +211,43 @@ support for an older form, include the migration in the release notes.
 
 ## Component API conventions
 
-Each component module exposes `render(ui, ..., style: Style, options: Options)`.
-A component with nothing but appearance to configure, such as `card` or
-`progress`, takes no `Options` until it gains a behavior setting:
+Components follow egui's own widgets, so one way of writing each thing:
 
-- `Style` holds appearance only: colors, sizes, spacing, fonts, frames,
-  alignment, animation timing, and how content is laid out (such as `truncate`
-  or `max_rows`). Theme-based constructors (`new_*`) and builders set it.
-- `Options` holds everything else: interaction (`disabled`, `read_only`,
-  `sense`, `selectable`, `step`, close behavior), state (`indeterminate`,
-  `is_invalid`, a loading button, the initial open state, position or scroll
-  offset), content text (`placeholder`, `title`, `description`), and semantics
-  and accessible names (`aria_label`, `current_kind`).
-- `Options` implements `Default` with the previous behavior and has builders, so
-  most calls pass `Default::default()`. Strings are borrowed `&'a str`; derive
-  `Clone, Copy, Debug` when the fields allow it.
-- The main `render` takes `Options`; another public function takes its own
-  `<Function>Options`, such as `HeaderOptions` for `render_header`. `Options`
-  comes after `style`, and before a trailing content closure.
-- A name that a control cannot do without, because it has no visible text, is a
-  positional parameter instead, as in `icon_button::render(ui, icon, aria_label,
-  style)`.
-- Use egui's names where egui has one (`sense`, `selectable`). In ECML, styling
-  attributes map to `Style` and the rest to `Options`.
+- A component is a builder: `X::new(..)` takes what it cannot do without, and
+  methods set the rest. A component that draws one thing implements
+  `egui::Widget` and is added with `ui.add`, returning a plain `egui::Response`.
+  One that holds other content follows `Frame` or `ComboBox` and ends with
+  `.show(ui, |ui| ..)`; a window, dialog or drawer follows `egui::Window` and
+  shows on the context.
+- A value the component edits is a `&mut` taken by `new`, as `Checkbox::new(&mut
+  checked, text)` or `TextEdit::singleline(&mut text)`. Text parameters take
+  `impl Into<String>` and icons `impl Into<ImageSource>`.
+- The look is one plain-data struct, `XStyle`, with public fields named as egui
+  names them: `fill`, `hover_fill`, `text_color`, `stroke`, `corner_radius`,
+  `inner_margin` (an `egui::Margin`) for the space inside an edge, `min_height`,
+  and `icon_spacing` or `item_spacing` for the space between parts, where the web
+  would say padding and gap. `XStyle::builder()` takes what picks a look, such as
+  `.variant(..)`, `.size(..)` and `.color(..)`, each with a default, and
+  `.build(ui)` resolves it against the theme in the context, light or dark as
+  `ui`'s visuals are; there is no other constructor. A style is passed whole with
+  `.style(style)`; the builder has no flat copies of its fields, apart from
+  `.font_family("Inter")` on every component with text, and there are no
+  per-variant constructors. A component's text font is one field, `font: Font`
+  (family, size, weight); its colors stay in the palette, which changes them by
+  state. Styles and builders are `Clone` and `Debug`, not `Copy`, so a later field
+  may hold a string or a `Vec` without a breaking change; small value types such as
+  palettes stay `Copy`.
+- Everything else is a builder method: content text (`hint_text`, `title`),
+  state (`loading(bool)`, `invalid(bool)`, `indeterminate(bool)`), interaction
+  (`sense`, `selectable`, `step`, close behavior) and accessible names
+  (`aria_label`). Disabled is egui's `ui.add_enabled`, with no option of its own.
+  A name a control cannot do without, because it shows no text, is an argument of
+  `new`, as in `IconButton::new(icon, aria_label)`.
+- Use egui's names where egui has one (`id_salt`, `sense`, `selectable`). A
+  component reads the theme with `crate::theme::with_current`; nothing takes a
+  `&Theme`. In ECML, styling attributes are the paths of the `XStyle` fields, such
+  as `palette.fill` or `metrics.min_height` on a button, and the rest are the builder
+  methods.
 
 ## Upgrading egui and eframe
 

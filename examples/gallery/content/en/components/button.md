@@ -1,6 +1,6 @@
 ---
 title: Button
-description: Starts an action. Four variants and three sizes, with disabled and loading states and an icon on either side.
+description: Starts an action. Four variants and four sizes, with disabled and loading states and an icon on either side.
 ---
 
 <x-demo of="Component::Button" />
@@ -19,22 +19,23 @@ An icon can sit on either side of the text.
 
 ## States
 
-Disabled and loading come from `Options`, so one `Style` serves every state.
+A disabled button is added with `ui.add_enabled(false, ..)`, and `.loading(true)` shows a spinner. Neither is part of the style, so one `ButtonStyle` serves every state.
 
 <x-demo of="Component::Button" example="states" />
 
 ## Variants
 
-Each variant has `xs`, `sm`, `md` and `lg` presets. They are neutral grays by default, and the `_color` presets, such as `new_solid_md_color(theme, theme.colors.primary)`, take a color scale from the theme.
+`ButtonStyle::builder()` takes a variant, a size and an optional color scale. The variants are neutral grays by default, and a scale from the theme, such as `colors.red`, colors them:
 
 ```rust
-let solid = button::Style::new_solid_md(theme);
-let outline = button::Style::new_outline_md(theme);
-let quiet = button::Style::new_ghost_sm(theme);
+let solid = ButtonStyle::builder().build(ui);
+let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
+let red = theme::current(ui).colors.red;
+let danger = ButtonStyle::builder().color(red).build(ui);
 ```
 
 > [!TIP]
-> `Style` is only the look. The state and the screen reader name go in `Options`, so one
-> `Style` serves a button while it loads, when it is disabled, and when it is ready.
+> `ButtonStyle` is only the look: its `palette` holds the colors and its `metrics` the
+> sizes. The text, icons, loading state and screen reader name are set on `Button`.
 
 <x-api of="button" />

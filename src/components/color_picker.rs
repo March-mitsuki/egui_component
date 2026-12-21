@@ -1,50 +1,40 @@
 //! A themed swatch with an HSV color plane and HEX/RGB(A) editors.
 use crate::{
     components::{button, text, text_edit},
-    theme::Theme,
+    theme::{ButtonSize, ButtonVariant, FocusRing, TextEditSize, TextEditVariant, Theme},
 };
 use egui::{
     Color32, ColorImage, CornerRadius, Id, Pos2, Rect, Response, Sense, Stroke, StrokeKind,
-    TextureHandle, TextureOptions, Ui, epaint::RectShape,
+    TextureHandle, TextureOptions, Ui, Widget, epaint::RectShape,
 };
-#[derive(Clone)]
-pub struct Style {
+/// How a [`ColorPicker`]'s swatch and popup frame look. The editor inside the popup
+/// follows the theme.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColorPickerStyle {
     pub width: f32,
     pub height: f32,
-    pub border_stroke: Stroke,
+    pub stroke: Stroke,
     pub corner_radius: CornerRadius,
-    pub theme: Theme,
+    pub focus_ring: FocusRing,
+    pub popup_frame: egui::Frame,
 }
-impl Style {
-    pub fn new(theme: &Theme) -> Self {
+style_builder! {
+    /// The theme's color picker: a swatch the size of a medium button.
+    ColorPickerStyle => ColorPickerStyleBuilder {
+    }
+    |theme, b| ColorPickerStyle::of(theme)
+}
+
+impl ColorPickerStyle {
+    pub(crate) fn of(theme: &Theme) -> Self {
         Self {
-            width: theme.button.md.size,
-            height: theme.button.md.size,
-            border_stroke: Stroke::new(1.0_f32, super::utils::control_border(theme)),
+            width: theme.button.md.min_height,
+            height: theme.button.md.min_height,
+            stroke: Stroke::new(1.0_f32, super::utils::control_border(theme)),
             corner_radius: theme.corner_radius.lg.into(),
-            theme: theme.clone(),
+            focus_ring: theme.focus_ring,
+            popup_frame: popup_frame(theme),
         }
-    }
-    pub fn size(mut self, size: f32) -> Self {
-        self.width = size;
-        self.height = size;
-        self
-    }
-    pub fn width(mut self, width: f32) -> Self {
-        self.width = width;
-        self
-    }
-    pub fn height(mut self, height: f32) -> Self {
-        self.height = height;
-        self
-    }
-    pub fn border_stroke(mut self, border_stroke: Stroke) -> Self {
-        self.border_stroke = border_stroke;
-        self
-    }
-    pub fn corner_radius(mut self, corner_radius: CornerRadius) -> Self {
-        self.corner_radius = corner_radius;
-        self
     }
 }
 /// The input responsible for a validation error.
@@ -106,58 +96,96 @@ pub fn rgba_to_hex([r, g, b, a]: [u8; 4]) -> String {
     format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
 }
 
-/// Behavior of [`render`], separate from visual styling.
+/// What the editor allows and says.
 #[derive(Default)]
-pub struct Options<'a> {
-    /// Edit and show the alpha channel. Defaults to `false`.
-    pub alpha: bool,
-    pub disabled: bool,
-    /// Called when a committed input is invalid. Without this, only an error outline is shown.
-    pub error_message: Option<&'a dyn Fn(&ColorInputError) -> String>,
-    pub aria_labels: AriaLabels<'a>,
+struct Config<'a> {
+    alpha: bool,
+    error_message: Option<&'a dyn Fn(&ColorInputError) -> String>,
+    aria_labels: AriaLabels,
 }
-impl<'a> Options<'a> {
+
+/// A swatch bound to a color that opens an editor with an HSV plane and HEX/RGB(A)
+/// fields. Incomplete HEX edits persist without changing the color; valid edits update
+/// it immediately; Enter or focus loss normalizes a field and reveals validation
+/// errors. Disable it with `ui.add_enabled`.
+///
+/// ```ignore
+/// ui.add(ColorPicker::new(&mut color).id_salt("brand").alpha(true));
+/// ```
+#[must_use = "add it with `ui.add(..)`"]
+pub struct ColorPicker<'a> {
+    color: &'a mut Color32,
+    id_salt: egui::IdSalt,
+    style: Option<ColorPickerStyle>,
+    config: Config<'a>,
+}
+impl<'a> ColorPicker<'a> {
+    pub fn new(color: &'a mut Color32) -> Self {
+        Self {
+            color,
+            id_salt: egui::IdSalt::new("color_picker"),
+            style: None,
+            config: Config::default(),
+        }
+    }
+
+    /// Tells color pickers in the same `Ui` apart. Defaults to `"color_picker"`.
+    pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
+        self.id_salt = egui::IdSalt::new(id_salt);
+        self
+    }
+
+    /// Defaults to `ColorPickerStyle::builder().build(ui)`.
+    pub fn style(mut self, style: ColorPickerStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    /// Edit and show the alpha channel. Defaults to `false`.
     pub fn alpha(mut self, alpha: bool) -> Self {
-        self.alpha = alpha;
+        self.config.alpha = alpha;
         self
     }
 
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-
+    /// Text for an invalid committed input. Without it only an error outline shows.
+    /// Borrowed for this frame; never stored in egui state.
     pub fn error_message(mut self, error_message: &'a dyn Fn(&ColorInputError) -> String) -> Self {
-        self.error_message = Some(error_message);
+        self.config.error_message = Some(error_message);
         self
     }
 
-    pub fn aria_labels(mut self, aria_labels: AriaLabels<'a>) -> Self {
-        self.aria_labels = aria_labels;
+    /// Screen-reader names of the editor's sliders. Defaults to English.
+    pub fn aria_labels(mut self, aria_labels: AriaLabels) -> Self {
+        self.config.aria_labels = aria_labels;
         self
+    }
+
+    /// The popup's id, for `egui::Popup::is_id_open` and the like.
+    pub fn popup_id(ui: &Ui, id_salt: impl egui::AsIdSalt) -> Id {
+        ui.make_persistent_id(egui::IdSalt::new(id_salt))
     }
 }
 
 /// Screen-reader names of the popup's sliders, like `aria-label`; never shown.
 /// Defaults to English.
-#[derive(Clone, Copy, Debug)]
-pub struct AriaLabels<'a> {
+#[derive(Clone, Debug, PartialEq)]
+pub struct AriaLabels {
     /// The saturation/brightness plane.
-    pub plane: &'a str,
+    pub plane: String,
     /// Prefixes of the plane's spoken value, read as "{saturation} 40%, {brightness} 80%".
-    pub saturation: &'a str,
-    pub brightness: &'a str,
-    pub hue: &'a str,
-    pub alpha: &'a str,
+    pub saturation: String,
+    pub brightness: String,
+    pub hue: String,
+    pub alpha: String,
 }
-impl Default for AriaLabels<'_> {
+impl Default for AriaLabels {
     fn default() -> Self {
         Self {
-            plane: "Saturation and brightness",
-            saturation: "Saturation",
-            brightness: "brightness",
-            hue: "Hue",
-            alpha: "Alpha",
+            plane: "Saturation and brightness".into(),
+            saturation: "Saturation".into(),
+            brightness: "brightness".into(),
+            hue: "Hue".into(),
+            alpha: "Alpha".into(),
         }
     }
 }
@@ -334,7 +362,7 @@ fn arrow_steps(ui: &Ui, response: &egui::Response) -> egui::Vec2 {
         step
     })
 }
-fn picker_ui(ui: &mut Ui, state: &mut Editor, theme: &Theme, options: &Options<'_>) -> bool {
+fn picker_ui(ui: &mut Ui, state: &mut Editor, theme: &Theme, options: &Config<'_>) -> bool {
     ui.set_width(280.0);
     let mut changed = false;
     let (plane, response) =
@@ -356,7 +384,7 @@ fn picker_ui(ui: &mut Ui, state: &mut Editor, theme: &Theme, options: &Options<'
         let mut info = egui::WidgetInfo::labeled(
             egui::Role::Slider,
             ui.is_enabled(),
-            options.aria_labels.plane,
+            &options.aria_labels.plane,
         );
         info.current_text_value = Some(format!(
             "{} {:.0}%, {} {:.0}%",
@@ -415,9 +443,9 @@ fn picker_ui(ui: &mut Ui, state: &mut Editor, theme: &Theme, options: &Options<'
                 }
                 // Hue in degrees, alpha in percent, like the text inputs.
                 let (label, value, max) = if alpha {
-                    (options.aria_labels.alpha, *channel as f64 * 100.0, 100.0)
+                    (&options.aria_labels.alpha, *channel as f64 * 100.0, 100.0)
                 } else {
-                    (options.aria_labels.hue, *channel as f64 * 360.0, 360.0)
+                    (&options.aria_labels.hue, *channel as f64 * 360.0, 360.0)
                 };
                 response.widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), value, label));
                 ui.ctx().accesskit_node_builder(response.id, |node| {
@@ -461,14 +489,8 @@ fn picker_ui(ui: &mut Ui, state: &mut Editor, theme: &Theme, options: &Options<'
         } else {
             "RGB"
         };
-        if button::render(
-            ui,
-            label,
-            button::Style::new_ghost_sm(theme),
-            Default::default(),
-        )
-        .clicked()
-        {
+        let style = button::ButtonStyle::of(theme, ButtonVariant::Ghost, None, ButtonSize::Sm);
+        if ui.add(button::Button::new(label).style(style)).clicked() {
             state.hex_mode = !state.hex_mode;
             state.refresh();
         }
@@ -486,13 +508,18 @@ fn picker_ui(ui: &mut Ui, state: &mut Editor, theme: &Theme, options: &Options<'
                     / count as f32;
                 for i in 0..count {
                     ui.push_id(i, |ui| {
-                        let response = text_edit::render(
-                            ui,
-                            &mut state.drafts[i],
-                            text_edit::Style::new_outline_sm(theme)
-                                .padding_x(5.0)
-                                .width(Some(width)),
-                            Default::default(),
+                        let style = text_edit::TextEditStyle {
+                            inner_margin: egui::Margin::symmetric(5, 0),
+                            width: Some(width),
+                            ..text_edit::TextEditStyle::of(
+                                theme,
+                                TextEditVariant::Outline,
+                                None,
+                                TextEditSize::Sm,
+                            )
+                        };
+                        let response = ui.add(
+                            text_edit::TextEdit::singleline(&mut state.drafts[i]).style(style),
                         );
                         let response = response.on_hover_text(if state.hex_mode {
                             "HEX"
@@ -527,14 +554,11 @@ fn picker_ui(ui: &mut Ui, state: &mut Editor, theme: &Theme, options: &Options<'
             if let (Some(error), Some(message)) =
                 (state.errors.iter().flatten().next(), options.error_message)
             {
-                text::render(
-                    ui,
-                    &message(error),
-                    text::Style::new(theme)
-                        .color(theme.colors.red.normal())
-                        .size(11.0),
-                    Default::default(),
-                );
+                ui.add(text::Text::new(message(error)).style(text::TextStyle {
+                    color: theme.colors.red.normal(),
+                    font: crate::font::Font::new(11.0, crate::font::FontWeight::Regular),
+                    ..text::TextStyle::of(theme, text::TextVariant::Body)
+                }));
             }
         });
     });
@@ -570,76 +594,69 @@ fn paint_checkerboard(ui: &Ui, rect: Rect, radius: CornerRadius, short_side: f32
         .add(RectShape::filled(rect, radius, Color32::WHITE).with_texture(texture.id(), uv));
 }
 
-/// The caller supplies a stable ID; incomplete HEX edits persist without
-/// changing the color. Valid edits update immediately;
-/// Enter or focus loss normalizes the field and reveals validation errors.
-/// The callback is borrowed for this frame and is never stored in egui state.
-pub fn render(
-    ui: &mut Ui,
-    id: Id,
-    color: &mut Color32,
-    style: Style,
-    options: Options<'_>,
-) -> Response {
-    let before = *color;
-    let theme = &style.theme;
-    let mut response = ui
-        .add_enabled_ui(!options.disabled, |ui| {
-            let (rect, response) =
-                ui.allocate_exact_size(egui::vec2(style.width, style.height), Sense::click());
-            let short_side = rect.width().min(rect.height());
-            let radius = style.corner_radius.at_most((short_side / 2.0) as u8);
-            let fill = if ui.is_enabled() {
-                *color
-            } else {
-                color.gamma_multiply(0.4)
-            };
-            if short_side > 0.0 && ui.is_rect_visible(rect) {
-                if fill.a() < 255 {
-                    paint_checkerboard(ui, rect, radius, short_side, theme);
-                }
-                ui.painter()
-                    .rect(rect, radius, fill, style.border_stroke, StrokeKind::Inside);
-            }
-            super::focus::ring(ui, &response, rect, radius, theme.focus_ring);
-            response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::ColorWell, ui.is_enabled(), color.to_hex())
-            });
-            ui.ctx().accesskit_node_builder(response.id, |node| {
-                node.set_has_popup(egui::accesskit::HasPopup::Dialog);
-            });
-            egui::Popup::menu(&response)
-                .id(id)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                .frame(menu_button_frame(theme))
-                .show(|ui| {
-                    // Sliders and fields, not menu items: a non-modal dialog,
-                    // as `aria-haspopup="dialog"` on the trigger says.
-                    let popup = super::utils::area_node(ui, &[egui::UiKind::Menu]);
-                    ui.ctx().accesskit_node_builder(popup, |node| {
-                        node.set_role(egui::Role::Dialog);
-                    });
-                    let key = id.with("editor");
-                    let mut state = ui
-                        .data_mut(|data| data.get_temp::<Editor>(key))
-                        .filter(|state| state.source == *color && state.alpha == options.alpha)
-                        .unwrap_or_else(|| Editor::new(*color, options.alpha));
-                    if picker_ui(ui, &mut state, theme, &options) {
-                        let [r, g, b, a] = state.rgba;
-                        *color = Color32::from_rgba_unmultiplied(r, g, b, a);
-                        state.source = *color;
-                    }
-                    ui.data_mut(|data| data.insert_temp(key, state));
+impl Widget for ColorPicker<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let ColorPicker {
+            color,
+            id_salt,
+            style,
+            config,
+        } = self;
+        let style = style.unwrap_or_else(|| ColorPickerStyle::builder().build(ui));
+        let id = ui.make_persistent_id(id_salt);
+        let before = *color;
+        let (rect, mut response) =
+            ui.allocate_exact_size(egui::vec2(style.width, style.height), Sense::click());
+        let short_side = rect.width().min(rect.height());
+        let radius = style.corner_radius.at_most((short_side / 2.0) as u8);
+        if short_side > 0.0 && ui.is_rect_visible(rect) {
+            if color.a() < 255 {
+                crate::theme::with_current(ui, |theme| {
+                    paint_checkerboard(ui, rect, radius, short_side, theme)
                 });
-            response
-        })
-        .inner;
-    if *color != before {
-        response.mark_changed();
+            }
+            // A disabled Ui's painter already fades.
+            ui.painter()
+                .rect(rect, radius, *color, style.stroke, StrokeKind::Inside);
+        }
+        super::focus::ring(ui, &response, rect, radius, style.focus_ring);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::ColorWell, ui.is_enabled(), color.to_hex())
+        });
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_has_popup(egui::accesskit::HasPopup::Dialog);
+        });
+        egui::Popup::menu(&response)
+            .id(id)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .frame(style.popup_frame)
+            .show(|ui| {
+                // Sliders and fields, not menu items: a non-modal dialog,
+                // as `aria-haspopup="dialog"` on the trigger says.
+                let popup = super::utils::area_node(ui, &[egui::UiKind::Menu]);
+                ui.ctx().accesskit_node_builder(popup, |node| {
+                    node.set_role(egui::Role::Dialog);
+                });
+                let key = id.with("editor");
+                let mut state = ui
+                    .data_mut(|data| data.get_temp::<Editor>(key))
+                    .filter(|state| state.source == *color && state.alpha == config.alpha)
+                    .unwrap_or_else(|| Editor::new(*color, config.alpha));
+                let theme = crate::theme::current(ui);
+                if picker_ui(ui, &mut state, &theme, &config) {
+                    let [r, g, b, a] = state.rgba;
+                    *color = Color32::from_rgba_unmultiplied(r, g, b, a);
+                    state.source = *color;
+                }
+                ui.data_mut(|data| data.insert_temp(key, state));
+            });
+        if *color != before {
+            response.mark_changed();
+        }
+        response
     }
-    response
 }
-fn menu_button_frame(theme: &Theme) -> egui::Frame {
+fn popup_frame(theme: &Theme) -> egui::Frame {
     egui::Frame::new()
         .fill(theme.colors.bg.base)
         .stroke(Stroke::new(1.0_f32, super::utils::surface_border(theme)))
@@ -772,7 +789,7 @@ mod tests {
                                 ui,
                                 &mut state,
                                 &theme.dark,
-                                &Options {
+                                &Config {
                                     error_message: Some(&message),
                                     ..Default::default()
                                 }
@@ -811,7 +828,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    picker_ui(ui, &mut state, &theme.light, &Options::default());
+                    picker_ui(ui, &mut state, &theme.light, &Config::default());
                 },
             );
             output.textures_delta.clear();
@@ -847,6 +864,7 @@ mod tests {
         let original = Color32::from_rgba_unmultiplied(107, 101, 245, 123);
         let mut color = original;
         let visuals = ctx.global_style().visuals.clone();
+        let mut popup = Id::NULL;
         let mut run = |events| {
             let mut rect = egui::Rect::NOTHING;
             ctx.run_ui(
@@ -855,14 +873,15 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    rect = render(
-                        ui,
-                        Id::unique("color"),
-                        &mut color,
-                        Style::new(&theme.dark),
-                        Options::default().alpha(true),
-                    )
-                    .rect;
+                    rect = ui
+                        .add(
+                            ColorPicker::new(&mut color)
+                                .id_salt("color")
+                                .style(ColorPickerStyle::of(&theme.dark))
+                                .alpha(true),
+                        )
+                        .rect;
+                    popup = ColorPicker::popup_id(ui, "color");
                 },
             )
             .textures_delta
@@ -884,6 +903,6 @@ mod tests {
             ]);
         }
         run(vec![]);
-        assert!(egui::Popup::is_id_open(&ctx, Id::unique("color")));
+        assert!(egui::Popup::is_id_open(&ctx, popup));
     }
 }
