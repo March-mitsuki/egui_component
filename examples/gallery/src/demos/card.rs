@@ -22,7 +22,7 @@ pub fn preview(ui: &mut egui::Ui) {
         let body = TextStyle::builder().build(ui);
         let title = TextStyle {
             font: Font::new(theme.text_size.lg, FontWeight::Medium),
-            ..body.clone()
+            ..body
         };
         ui.add(Text::new("Create a project").style(title));
         let muted = TextStyle {

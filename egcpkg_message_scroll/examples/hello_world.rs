@@ -75,10 +75,10 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         move |ui, _frame| {
-            cjk_font::install(ui.ctx());
             // The composer's send button and the button back to the latest are SVG icons.
             egui_extras::install_image_loaders(ui.ctx());
             if let Some(theme) = ui_theme.take() {
+                cjk_font::install(ui.ctx());
                 egui_component::set_theme(ui.ctx(), theme);
             }
             egui::CentralPanel::default().show(ui, |ui| show(ui, &mut state));

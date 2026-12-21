@@ -98,7 +98,6 @@ impl App {
     }
 
     fn show(&mut self, ui: &mut Ui) {
-        cjk_font::install(ui.ctx());
         egui::Panel::left("outline")
             .exact_size(220.0)
             .resizable(false)
@@ -206,6 +205,7 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(move |cc| {
+            cjk_font::install(&cc.egui_ctx);
             egui_component::set_theme(
                 &cc.egui_ctx,
                 UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap(),

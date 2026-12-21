@@ -51,10 +51,7 @@ impl Card {
     /// Like `egui::Frame::show`: returns the closure's value and the response for the
     /// whole card, frame included.
     pub fn show<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-        let style = self
-            .style
-            .clone()
-            .unwrap_or_else(|| CardStyle::builder().build(ui));
+        let style = self.style.unwrap_or_else(|| CardStyle::builder().build(ui));
         style.frame.show(ui, add_contents)
     }
 }

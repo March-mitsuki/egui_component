@@ -540,7 +540,7 @@ pub(in crate::ecml) enum ModalKind {
     },
 }
 pub(in crate::ecml) struct TextStyle {
-    /// `heading` also sets the heading preset's weight, which `font_weight` overrides.
+    /// `heading` also sets the heading preset's weight, which `font.weight` overrides.
     pub size: Option<Expr<TextSize>>,
     pub font_weight: Option<Expr<FontWeight>>,
     pub color: Option<Expr<ThemeColor>>,

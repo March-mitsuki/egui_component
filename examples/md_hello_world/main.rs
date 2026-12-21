@@ -21,7 +21,6 @@ impl eframe::App for App {
 
 /// Drawn in the default theme; `egui_component::set_theme` sets another.
 fn show(ui: &mut egui::Ui, doc: &markdown::Doc) {
-    cjk_font::install(ui.ctx());
     egui::CentralPanel::default().show(ui, |ui| {
         ScrollArea::vertical()
             .id_salt("page")
@@ -46,7 +45,10 @@ fn main() -> eframe::Result {
             viewport: egui::ViewportBuilder::default().with_inner_size([520.0, 720.0]),
             ..Default::default()
         },
-        Box::new(move |_| Ok(Box::new(app))),
+        Box::new(move |cc| {
+            cjk_font::install(&cc.egui_ctx);
+            Ok(Box::new(app))
+        }),
     )
 }
 

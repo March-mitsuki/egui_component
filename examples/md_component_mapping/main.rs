@@ -45,7 +45,6 @@ impl eframe::App for App {
 }
 
 fn show(ui: &mut Ui, doc: &markdown::Doc, clicks: &mut u32) {
-    cjk_font::install(ui.ctx());
     // A `Cell` over the state, so the `Fn` mapping can change it.
     let clicks = Cell::from_mut(clicks);
     markdown::Markdown::new("page", doc)
@@ -177,6 +176,7 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(move |cc| {
+            cjk_font::install(&cc.egui_ctx);
             egui_component::set_theme(
                 &cc.egui_ctx,
                 UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap(),

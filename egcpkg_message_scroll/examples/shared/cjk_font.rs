@@ -13,8 +13,8 @@ const PATH: &str = concat!(
 );
 
 /// Gives `ctx` the font, read once per process; egui's own fonts stay if the file
-/// cannot be read. Adding the same face again does nothing, so this is cheap to call
-/// every frame.
+/// cannot be read. Call it once when the app starts: the font stays in `ctx`, and
+/// components draw with it from the next pass.
 pub fn install(ctx: &egui::Context) {
     static FILE: OnceLock<Option<Blob>> = OnceLock::new();
     let file = FILE.get_or_init(|| match FontFace::from_path(PATH) {

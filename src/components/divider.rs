@@ -66,7 +66,7 @@ impl Divider {
 
             let inner_ui_rect = response.inner.response.rect;
             let text_rect = response.inner.inner.rect;
-            content_response = response.inner.inner.clone();
+            content_response = response.inner.inner;
 
             let x_start = inner_ui_rect.left();
             let x_end = inner_ui_rect.right();
@@ -107,7 +107,7 @@ impl Divider {
 
             let inner_ui_rect = response.inner.response.rect;
             let text_rect = response.inner.inner.rect;
-            content_response = response.inner.inner.clone();
+            content_response = response.inner.inner;
 
             let y_start = inner_ui_rect.top();
             let y_end = inner_ui_rect.bottom();

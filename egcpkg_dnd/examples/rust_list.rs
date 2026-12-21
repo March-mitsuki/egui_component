@@ -110,8 +110,8 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         move |ui, _frame| {
-            cjk_font::install(ui.ctx());
             if let Some(theme) = ui_theme.take() {
+                cjk_font::install(ui.ctx());
                 egui_component::set_theme(ui.ctx(), theme);
             }
             let theme = &egui_component::theme::current(ui);

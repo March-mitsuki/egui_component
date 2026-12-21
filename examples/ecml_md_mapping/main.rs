@@ -43,7 +43,6 @@ struct App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        cjk_font::install(ui.ctx());
         egui::CentralPanel::default().show(ui, |ui| {
             ScrollArea::vertical()
                 .id_salt("page")
@@ -85,6 +84,7 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(move |cc| {
+            cjk_font::install(&cc.egui_ctx);
             egui_component::set_theme(
                 &cc.egui_ctx,
                 UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap(),

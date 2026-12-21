@@ -150,7 +150,7 @@ fn draw_contents(ui: &mut Ui, state: &mut State) {
     let normal = TextStyle::builder().build(ui);
     let small = TextStyle {
         font: Font::new(theme.text_size.sm, FontWeight::Regular),
-        ..normal.clone()
+        ..normal
     };
     let subtle = TextStyle {
         color: theme.colors.fg.subtle,

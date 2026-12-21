@@ -65,7 +65,6 @@ impl eframe::App for App {
 }
 
 fn show(ui: &mut Ui, editor: &mut Editor) {
-    cjk_font::install(ui.ctx());
     egui::Panel::left("source")
         .resizable(true)
         .default_size(ui.available_width() / 2.0)
@@ -139,6 +138,7 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(move |cc| {
+            cjk_font::install(&cc.egui_ctx);
             egui_component::set_theme(
                 &cc.egui_ctx,
                 UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap(),

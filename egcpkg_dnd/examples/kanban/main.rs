@@ -139,7 +139,6 @@ struct App {
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        cjk_font::install(ui.ctx());
         // The panel takes the theme's background so the two never disagree.
         let page = egui_component::theme::current(ui).colors.bg.base;
         ui.ctx()
@@ -165,6 +164,7 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(move |cc| {
+            cjk_font::install(&cc.egui_ctx);
             egui_extras::install_image_loaders(&cc.egui_ctx);
             egui_component::set_theme(&cc.egui_ctx, theme());
             Ok(Box::new(app))

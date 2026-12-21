@@ -63,7 +63,6 @@ impl eframe::App for App {
 }
 
 fn show(ui: &mut Ui, doc: &markdown::Doc, demo: &mut Demo) {
-    cjk_font::install(ui.ctx());
     // The mapping is a `Fn`, so the state it changes goes in cells.
     let count = Cell::from_mut(&mut demo.count);
     let name = RefCell::new(&mut demo.name);
@@ -96,6 +95,7 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(move |cc| {
+            cjk_font::install(&cc.egui_ctx);
             egui_component::set_theme(
                 &cc.egui_ctx,
                 UiTheme::from_json_bytes(include_bytes!("../theme.json")).unwrap(),
