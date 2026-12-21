@@ -171,7 +171,9 @@ impl Player {
     pub fn new() -> Self {
         let notes = |about: &str, points: [&str; 2]| {
             format!(
-                "### About this track\n\n{about}\n\n- {}\n- {}\n\n<button size=\"sm\" \
+                "### About this track\n\n{about}\n\n- {}\n- {}\n\n\
+                 <!-- The button below is ECML. With ECML off, these notes are plain \
+                 Markdown, which leaves its line out. -->\n<button size=\"sm\" \
                  variant=\"outline\" @click=\"play_next\">Play next track</button>\n",
                 points[0], points[1]
             )
