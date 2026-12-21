@@ -6,6 +6,7 @@ use crate::{
     routes::Page,
 };
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke};
+use egui_component::font::Font;
 use egui_component::{
     components::{
         badge::{Badge, BadgeStyle},
@@ -58,8 +59,7 @@ pub fn header(
                         ui.add(
                             Text::new("egui_component")
                                 .style(TextStyle {
-                                    size: 16.0,
-                                    font_weight: FontWeight::SemiBold,
+                                    font: Font::new(16.0, FontWeight::SemiBold),
                                     ..TextStyle::builder().build(ui)
                                 })
                                 .selectable(false),
@@ -115,11 +115,11 @@ pub fn header(
                         action = Some(HeaderAction::Locale(chosen));
                     }
                     ui.add_space(12.0);
-                    let style = LinkStyle {
-                        font_weight: FontWeight::Medium,
+                    let mut style = LinkStyle {
                         underline: Underline::Never,
                         ..LinkStyle::builder().variant(LinkVariant::Subtle).build(ui)
                     };
+                    style.font.weight = FontWeight::Medium;
                     let github = Link::new("GitHub", GITHUB)
                         .style(style)
                         .icon_right(lucide::SQUARE_ARROW_OUT_UP_RIGHT)
@@ -160,8 +160,7 @@ fn nav_link(
         theme.colors.fg.subtle
     };
     let style = LinkStyle {
-        size: 14.0,
-        font_weight: FontWeight::Medium,
+        font: Font::new(14.0, FontWeight::Medium),
         color,
         hover_color: theme.colors.primary.l6,
         underline: Underline::Never,
@@ -193,13 +192,11 @@ fn language_menu(ui: &mut egui::Ui, locale: Locale) -> Option<Locale> {
             } else {
                 ButtonVariant::Ghost
             };
-            let style = ButtonStyle {
-                font_weight: FontWeight::Regular,
-                ..ButtonStyle::builder()
-                    .variant(variant)
-                    .size(ButtonSize::Sm)
-                    .build(ui)
-            };
+            let mut style = ButtonStyle::builder()
+                .variant(variant)
+                .size(ButtonSize::Sm)
+                .build(ui);
+            style.font.weight = FontWeight::Regular;
             let button = Button::new(option.native_name())
                 .style(style)
                 .width(ui.available_width())
@@ -240,8 +237,7 @@ pub fn eyebrow(ui: &mut egui::Ui, theme: &Theme, label: &str) {
     ui.add(
         Text::new(label)
             .style(TextStyle {
-                size: 12.0,
-                font_weight: FontWeight::SemiBold,
+                font: Font::new(12.0, FontWeight::SemiBold),
                 color: theme.colors.fg.subtle,
                 ..TextStyle::builder().build(ui)
             })
@@ -269,8 +265,7 @@ pub fn sidebar(
                 ui.add(
                     Text::new(locale.text(group))
                         .style(TextStyle {
-                            size: theme.text_size.md + 2.0,
-                            font_weight: FontWeight::SemiBold,
+                            font: Font::new(theme.text_size.md + 2.0, FontWeight::SemiBold),
                             color: theme.colors.fg.subtle,
                             ..TextStyle::builder().build(ui)
                         })
@@ -305,7 +300,7 @@ pub fn outline(
     eyebrow(ui, theme, locale.text("common:onThisPage"));
     ui.add_space(8.0);
     let mut style = NavigationItemStyle::builder().build(ui);
-    style.text.size = 13.0;
+    style.text.font.size = 13.0;
     style.min_height = 28.0;
     Navigation::new(locale.text("common:onThisPage")).show(ui, |ui| {
         let top = [(String::new(), locale.text("common:overview").to_owned())];
@@ -439,7 +434,7 @@ pub fn code_card(
                         ui.add(
                             Text::new(lang.unwrap_or("text"))
                                 .style(TextStyle {
-                                    size: 12.0,
+                                    font: Font::new(12.0, FontWeight::Regular),
                                     color: theme.colors.fg.subtle,
                                     ..TextStyle::builder().build(ui)
                                 })

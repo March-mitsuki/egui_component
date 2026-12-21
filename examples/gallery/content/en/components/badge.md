@@ -25,6 +25,6 @@ A loading badge shows a spinner in place of the icon on its side, at the start b
 
 > [!TIP]
 > Badges come in one size. For another, change the fields of its `BadgeStyle`, such as
-> `height` and `text_size`.
+> `min_height` and `font.size`.
 
 <x-api of="badge" />

@@ -26,7 +26,8 @@ pub struct ComposerStyle {
     pub focus_stroke: Stroke,
     pub corner_radius: CornerRadius,
     pub inner_margin: Margin,
-    pub text_size: f32,
+    /// The text's font, hint included; the theme's medium size, `Regular` weight.
+    pub font: font::Font,
     pub text_color: Color32,
     pub hint_text_color: Color32,
     /// It grows up to this many rows, then scrolls.
@@ -44,11 +45,20 @@ impl ComposerStyle {
 }
 
 /// From the theme `ui` draws with: a round solid send button.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[must_use]
-pub struct ComposerStyleBuilder {}
+pub struct ComposerStyleBuilder {
+    font_family: Option<std::borrow::Cow<'static, str>>,
+}
 
 impl ComposerStyleBuilder {
+    /// The font to draw with, as `egui_component::font::set_default` names one; the
+    /// default fonts unless set.
+    pub fn font_family(mut self, font_family: impl Into<std::borrow::Cow<'static, str>>) -> Self {
+        self.font_family = Some(font_family.into());
+        self
+    }
+
     /// The `ComposerStyle` from the theme set with `egui_component::set_theme`, light or dark as `ui` is.
     pub fn build(self, ui: &Ui) -> ComposerStyle {
         let theme = egui_component::theme::current(ui);
@@ -61,7 +71,10 @@ impl ComposerStyleBuilder {
             focus_stroke: Stroke::new(1.0, theme.colors.gray.l2),
             corner_radius: CornerRadius::same((theme.corner_radius.xl * 1.5) as u8),
             inner_margin: Margin::same(12),
-            text_size: theme.text_size.md,
+            font: font::Font {
+                family: self.font_family,
+                ..font::Font::new(theme.text_size.md, font::FontWeight::Regular)
+            },
             text_color: theme.colors.fg.base,
             hint_text_color: theme.colors.gray.l5,
             max_rows: 6,
@@ -138,10 +151,7 @@ impl<'a> Composer<'a> {
         let editor_id = id.with("editor");
         let enabled = ui.is_enabled();
         let enter = enter_pressed(ui, id) && ui.memory(|m| m.has_focus(editor_id));
-        let font = egui::FontId::new(
-            style.text_size,
-            font::egui_family(ui.ctx(), None, font::FontWeight::Regular, false),
-        );
+        let font = style.font.font_id(ui.ctx());
         let row_height = ui.fonts_mut(|f| f.row_height(&font));
         let focused = ui.memory(|m| m.has_focus(editor_id));
         let mut send_clicked = false;

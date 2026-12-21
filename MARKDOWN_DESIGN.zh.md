@@ -170,7 +170,7 @@ define Props { ..BlockQuote }
 define Slots { default }
 <frame inner_margin="12"
        :fill="kind == Alert::Warning ? $theme.colors.yellow.l1 : $theme.colors.bg.accent">
-  <text e-if="kind == none" font_weight="bold">Quote</text>
+  <text e-if="kind == none" font.weight="bold">Quote</text>
   <slot />
 </frame>
 ```

@@ -4,7 +4,7 @@ use egui::{ImageSource, Response, Sense, Ui, Widget};
 use crate::theme::{FocusRing, Theme};
 
 /// How an [`Icon`] looks.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct IconStyle {
     /// The square the icon takes in the layout; the icon is centered in it.
     pub box_size: f32,
@@ -79,7 +79,10 @@ impl<'a> Icon<'a> {
 }
 impl Widget for Icon<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let style = self.style.unwrap_or_else(|| IconStyle::builder().build(ui));
+        let style = self
+            .style
+            .clone()
+            .unwrap_or_else(|| IconStyle::builder().build(ui));
         draw(ui, self, &style)
     }
 }

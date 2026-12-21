@@ -1,3 +1,4 @@
+use egui_component::font::{Font, FontWeight};
 use super::Draw;
 use eframe::egui;
 use egui_component::components::{
@@ -11,7 +12,7 @@ pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview)];
 pub fn preview(ui: &mut egui::Ui) {
     ui.set_width(220.0);
     let heading = TextStyle {
-        size: egui_component::theme::current(ui).text_size.md,
+        font: Font::new(egui_component::theme::current(ui).text_size.md, FontWeight::Regular),
         ..TextStyle::builder().build(ui)
     };
     let framed = ScrollAreaStyle::builder().framed(true).build(ui);

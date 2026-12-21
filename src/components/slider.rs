@@ -4,7 +4,7 @@ use egui::{Color32, Response, Sense, Ui, Widget, WidgetInfo};
 use std::ops::RangeInclusive;
 
 /// How a [`Slider`] looks.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SliderStyle {
     /// Capped by the available width when drawn.
     pub width: f32,
@@ -92,6 +92,7 @@ impl Widget for Slider<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| SliderStyle::builder().build(ui));
         draw(ui, self, &style)
     }

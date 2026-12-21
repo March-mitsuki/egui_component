@@ -1,3 +1,4 @@
+use egui_component::font::Font;
 use super::Draw;
 use eframe::egui;
 use egui_component::{
@@ -15,8 +16,7 @@ pub fn preview(ui: &mut egui::Ui) {
         FontWeight::Bold,
     ] {
         let style = TextStyle {
-            font_weight: weight,
-            size: 18.0,
+            font: Font::new(18.0, weight),
             ..TextStyle::builder().build(ui)
         };
         ui.add(Text::new(format!("{weight:?}: The quick brown fox")).style(style));

@@ -27,7 +27,7 @@ impl FieldStyle {
             direction: FieldDirection::Horizontal,
             label_width: 120.0,
             label_style: text::TextStyle {
-                font_weight: crate::font::FontWeight::Medium,
+                font: crate::font::Font::new(theme.text_size.md, crate::font::FontWeight::Medium),
                 ..text::TextStyle::of(theme, text::TextVariant::Body)
             },
             frame: Frame::NONE,
@@ -77,6 +77,7 @@ impl Field {
     ) -> InnerResponse<Response> {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| FieldStyle::builder().build(ui));
         let frame = style.frame;
         let inner = frame.show(ui, |ui| draw(ui, &self.label, add_control, style));

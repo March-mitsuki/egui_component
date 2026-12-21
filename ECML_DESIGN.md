@@ -950,7 +950,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
   bindings; Rust bindings cannot return colors or variants yet.
 - Supported now, each as a constant or a `:` expression:
   - text `size` (the theme text sizes `xxs`–`xl`, or `heading`, the large bold
-    preset), `font_weight` (`thin` … `black`, overriding the preset's weight),
+    preset), `font.weight` (`thin` … `black`, overriding the preset's weight),
     `color`, `underline`, `strikethrough`, `truncate`, `selectable`;
   - button `size`, `variant`, `color`, `disabled`, `loading` (disabled wins when
     both hold), `spinner_side` (`start`, `end`, default `start`: where the loading
@@ -962,7 +962,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
   - select `size`, `color`, `disabled`, `invalid`; slider `disabled`;
   - icon_button `size`, `variant`, `color`;
   - switch `size`, `color`, `disabled`; checkbox `size`, `color`, `disabled`,
-    `indeterminate`, and `label_style.` with text's `size`, `font_weight`, `color`,
+    `indeterminate`, and `label_style.` with text's `size`, `font.weight`, `color`,
     `underline`, `strikethrough`; segmented_control `disabled`;
   - field `direction`, `label_width`, and `label_style.` with the same attributes as
     checkbox's plus `truncate`;
@@ -983,9 +983,10 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     `min`, `max`, `step`, `width`;
   - the text attributes `hint_text`, `aria_label`, tooltip's `text`,
     `password_toggle_aria_label`, field's `label`, avatar's `name` and `image`, link's `href`,
-    and text's `font_family`
-    (also `label_style.font_family`);
-  - every style field attribute (see Style fields).
+    and text's `font.family`
+    (also `label_style.font.family`);
+  - every style field attribute (see Style fields). A component's `font.family` is a
+    Rust field only: style fields take numbers, colors and names, not text.
 
   `color` on button, badge, icon_button, text_edit, switch and checkbox is a color scale, passed to
   the component's `XStyle::builder()` as `Some(scale)`. A `label_style.size` of `heading` sets the
@@ -996,7 +997,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
   `:hint_text="busy ? 'Saving {{ name }}' : 'Name'"` each quoted value is such
   text, and a bare name shows one binding as text. `\'` and `\\` write a quote and
   a backslash inside quotes; `&apos;` cannot, since the parser decodes entities
-  before the expression is read. `font_family` names a font as
+  before the expression is read. `font.family` names a font as
   `font::set_default` takes it; an unknown one draws in the default fonts, as in Rust,
   since fonts may be added after the template loads.
 - ECML has no `class` or style sheet, and none is planned. To reuse styling, wrap
@@ -1042,21 +1043,21 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
   - frame: all of `Frame`, over `Frame::new()`; card, field, dialog and drawer:
     `frame.*`; scroll_area: `outer_frame.*` and `inner_frame.*` (the content
     margin is `inner_frame.inner_margin`);
-  - button: `metrics.*` (`ButtonMetrics`: `min_height`, `inner_margin`, `text_size`,
+  - button: `metrics.*` (`ButtonMetrics`: `min_height`, `inner_margin`,
     `icon_size`, `corner_radius`, `icon_spacing`), `palette.*` (`ButtonPalette`: `fill`,
-    `hover_fill`, `active_fill`, `text_color`, `stroke`), `font_weight` and
-    `content_align`; badge: `min_height`, `inner_margin`, `text_size`,
+    `hover_fill`, `active_fill`, `text_color`, `stroke`), `font.size`, `font.weight` and
+    `content_align`; badge: `min_height`, `inner_margin`, `font.size`, `font.weight`,
     `icon_size`, `icon_spacing`, `corner_radius` and `palette.*` (`fill`, `text_color`,
     `stroke`); icon_button: `width`, `height`, `icon_size`,
     `corner_radius`, `palette.*`; segmented_control: `selected.*` and
     `unselected.*`, each a button's, `track_fill`, `track_stroke`,
     `track_corner_radius`, `track_inner_margin` and `item_spacing`, where a button's is
-    `metrics.*`, `palette.*` and `font_weight`;
-  - text_edit: `inner_margin`, `min_height`, `corner_radius`, `text_size`, `palette.*`
+    `metrics.*`, `palette.*`, `font.size` and `font.weight`;
+  - text_edit: `inner_margin`, `min_height`, `corner_radius`, `font.size`, `font.weight`, `palette.*`
     (`InputPalette`: `fill`, `hover_fill`, `focus_fill`, `text_color`,
     `hint_text_color`, `stroke`, `hover_stroke`, `focus_stroke`,
     `invalid_stroke`) and `password_toggle_style.*`, an icon_button's; select:
-    `min_height`, `inner_margin`, `corner_radius`, `text_size`, `icon_size`, `icon_spacing`,
+    `min_height`, `inner_margin`, `corner_radius`, `font.size`, `font.weight`, `icon_size`, `icon_spacing`,
     `palette.*` (an `InputPalette`, where focus is the open popup),
     `arrow_icon_size`, `arrow_icon_color`, `popup_gap`, `popup_frame.*`,
     `item_hover_fill` and `item_corner_radius`;
@@ -1404,8 +1405,8 @@ View::<State>::builder()
   per section, all on the same model.
 - Style fields are `min_height`, `inner_margin`, `corner_radius`, `selected_fill`,
   `hover_fill`, `selected_hover_fill` and `selected_text_color`; the item
-  text takes `<text>`'s attributes under `text.` (`text.size`, `text.font_weight`,
-  `text.color`, `text.font_family`), as `label_style.` does on field.
+  text takes `<text>`'s attributes under `text.` (`text.size`, `text.font.weight`,
+  `text.color`, `text.font.family`), as `label_style.` does on field.
 
 ## Segmented control
 

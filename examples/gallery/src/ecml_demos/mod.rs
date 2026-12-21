@@ -9,6 +9,7 @@ mod state;
 
 use crate::{i18n::Locale, shell};
 use eframe::egui::{self, CornerRadius, Margin, Stroke};
+use egui_component::font::{Font, FontWeight};
 use egui_component::{
     components::{
         button::{Button, ButtonStyle},
@@ -204,7 +205,7 @@ fn editor(
                         ui.add(
                             Text::new(format!("{name}.ecml"))
                                 .style(TextStyle {
-                                    size: 12.0,
+                                    font: Font::new(12.0, FontWeight::Regular),
                                     color: theme.colors.fg.subtle,
                                     ..TextStyle::builder().build(ui)
                                 })
@@ -213,7 +214,7 @@ fn editor(
                         ui.add(
                             Text::new(locale.text("ecml:editable"))
                                 .style(TextStyle {
-                                    size: 12.0,
+                                    font: Font::new(12.0, FontWeight::Regular),
                                     color: theme.colors.primary.l6,
                                     ..TextStyle::builder().build(ui)
                                 })
@@ -270,13 +271,13 @@ fn editor(
                     if let Some(error) = error {
                         ui.add_space(12.0);
                         ui.add(Text::new(error).style(TextStyle {
-                            size: 12.5,
+                            font: Font::new(12.5, FontWeight::Regular),
                             color: theme.colors.red.l6,
                             ..TextStyle::builder().build(ui)
                         }));
                         ui.add(
                             Text::new(locale.text("ecml:keptLastValid")).style(TextStyle {
-                                size: 12.5,
+                                font: Font::new(12.5, FontWeight::Regular),
                                 color: theme.colors.fg.subtle,
                                 ..TextStyle::builder().build(ui)
                             }),

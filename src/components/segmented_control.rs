@@ -23,7 +23,7 @@ use egui::{Color32, CornerRadius, Margin, Response, Sense, Stroke, StrokeKind, U
 
 /// How a segmented control looks: a button look for the selected choice and one for
 /// the others, on a track.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SegmentedControlStyle {
     /// The selected choice. Its background and border are drawn as the indicator, which
     /// slides to the choice the user picks; its text color is the selected text's.
@@ -48,8 +48,18 @@ style_builder! {
     SegmentedControlStyle => SegmentedControlStyleBuilder {
         ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
         color: Color,
+        ~ /// The font to draw the choices with, as [`set_default`](crate::font::set_default)
+        /// names one; the default fonts unless set.
+        font_family: std::borrow::Cow<'static, str>,
     }
-    |theme, b| SegmentedControlStyle::of(theme, b.color)
+    |theme, b| {
+        let mut style = SegmentedControlStyle::of(theme, b.color);
+        if let Some(family) = b.font_family {
+            style.selected.font.family = Some(family.clone());
+            style.unselected.font.family = Some(family);
+        }
+        style
+    }
 }
 
 impl SegmentedControlStyle {
@@ -61,7 +71,7 @@ impl SegmentedControlStyle {
         let item = |variant, color| {
             let mut style = ButtonStyle::of(theme, variant, color, ButtonSize::Sm);
             style.metrics.min_height = height;
-            style.metrics.text_size = theme.button.md.text_size;
+            style.font.size = theme.button.md.text_size;
             style.metrics.icon_size = theme.button.md.icon_size;
             style.metrics.corner_radius = CornerRadius::same(theme.corner_radius.md as u8);
             style
@@ -168,6 +178,7 @@ impl<T: Copy + PartialEq> Widget for SegmentedControl<'_, T> {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| SegmentedControlStyle::builder().build(ui));
         group(ui, self.value, &self.choices, &style)
     }
@@ -207,9 +218,9 @@ fn group<T: Copy + PartialEq>(
                     let label = choice.label.as_str();
                     let selected = *value == choice.value;
                     let mut look = if selected {
-                        style.selected
+                        style.selected.clone()
                     } else {
-                        style.unselected
+                        style.unselected.clone()
                     };
                     if selected {
                         // The indicator draws the background and border, and the text
@@ -225,6 +236,7 @@ fn group<T: Copy + PartialEq>(
                     let start = ui
                         .ctx()
                         .graphics(|g| g.get(layer).map_or(0, |list| list.next_idx().0));
+                    let side = look.metrics.min_height;
                     let mut button = Button::new(if choice.icon_only { "" } else { label })
                         .style(look)
                         .aria_label(label)
@@ -234,7 +246,7 @@ fn group<T: Copy + PartialEq>(
                     }
                     // An icon-only choice is a square that shows the icon alone.
                     if choice.icon_only {
-                        button = button.width(look.metrics.min_height);
+                        button = button.width(side);
                     }
                     let response = ui.add(button);
                     let end = ui
@@ -680,7 +692,7 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                ui.add(SegmentedControl::new(&mut { value }, choices).style(*style));
+                ui.add(SegmentedControl::new(&mut { value }, choices).style(style.clone()));
             },
         );
         output.textures_delta.clear();
@@ -773,7 +785,7 @@ mod tests {
             },
             |ui| {
                 place(ui, &mut |ui| {
-                    ui.add(SegmentedControl::new(&mut 2, choices).style(*style));
+                    ui.add(SegmentedControl::new(&mut 2, choices).style(style.clone()));
                 })
             },
         );
@@ -896,7 +908,7 @@ mod tests {
                                 Choice::icon_only(1, icon.clone(), "Grid"),
                             ],
                         )
-                        .style(style),
+                        .style(style.clone()),
                     )
                     .rect;
             });
@@ -945,7 +957,7 @@ mod tests {
         let mut shapes = Vec::new();
         for _ in 0..3 {
             let mut output = ctx.run_ui(RawInput::default(), |ui| {
-                ui.add(SegmentedControl::new(&mut 2, choices.clone()).style(style));
+                ui.add(SegmentedControl::new(&mut 2, choices.clone()).style(style.clone()));
             });
             output.textures_delta.clear();
             shapes = output.shapes;

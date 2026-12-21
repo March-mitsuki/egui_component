@@ -5,7 +5,7 @@ use crate::theme::Theme;
 
 /// How a menu's popup looks and where it sits. Start from [`MenuStyle::builder`].
 /// Also used by [`IconMenuButton`](super::icon_menu_button::IconMenuButton).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MenuStyle {
     pub align: egui::RectAlign,
     pub gap: f32,
@@ -81,6 +81,7 @@ impl<'a> MenuButton<'a> {
         let id = self.id.unwrap_or_else(|| Popup::default_response_id(resp));
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| crate::theme::with_ctx(ctx, MenuStyle::of));
         let expanded = Popup::is_id_open(ctx, id);
         ctx.accesskit_node_builder(resp.id, |node| node.set_expanded(expanded));

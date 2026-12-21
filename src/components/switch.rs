@@ -10,7 +10,7 @@ use egui::{
 use crate::theme::{Color, FocusRing, SwitchSize, Theme};
 
 /// How a [`Switch`] looks.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SwitchStyle {
     pub width: f32,
     pub height: f32,
@@ -91,6 +91,7 @@ impl Widget for Switch<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| SwitchStyle::builder().build(ui));
         draw(ui, self, &style)
     }
@@ -198,7 +199,7 @@ mod tests {
                 events,
                 ..Default::default()
             },
-            |ui| out = Some(ui.add(Switch::new(on).style(*style))),
+            |ui| out = Some(ui.add(Switch::new(on).style(style.clone()))),
         )
         .textures_delta
         .clear();

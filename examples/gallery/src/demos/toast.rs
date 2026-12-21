@@ -17,7 +17,7 @@ pub fn preview(ui: &mut egui::Ui) {
             ("Warning", ToastKind::Warning, "Storage is almost full"),
             ("Error", ToastKind::Error, "Something went wrong"),
         ] {
-            if ui.add(Button::new(label).style(outline)).clicked() {
+            if ui.add(Button::new(label).style(outline.clone())).clicked() {
                 Toast::new(kind, message).show(ui.ctx());
             }
         }

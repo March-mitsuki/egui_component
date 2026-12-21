@@ -53,9 +53,7 @@ aria_label = 给屏幕阅读器读的名称，类似 `aria-label`；不会绘制
 corner_radius = 圆角。
 height = 高度。
 width = 宽度。
-text_size = 文字大小。
-font_weight = 文字字重。
-font_family = 字体名，同 `font::set_default`；`None` 为默认字体。
+font = 文字的字体：`family`（字体名，同 `font::set_default`；`None` 为默认字体）、`size` 和 `weight`。
 icon_size = 图标大小。
 icon_spacing = 图标和文字之间的间距。
 inner_margin = 边缘和内容之间的空白；上下两边只在让它高于 `min_height` 时才起作用。
@@ -344,7 +342,6 @@ icon_right = 文字后的图标，例如离开应用的链接用的箭头。
 open = 在哪里打开 URL；`None` 什么都不打开，用于应用内自己处理的链接。
 color = 文字颜色。
 hover_color = 指针悬停时的文字颜色。
-size = 文字大小。
 underline = 什么时候给文字加下划线。
 icon_spacing = 文字和图标之间的间距。
 a11y.role = 链接。
@@ -491,7 +488,6 @@ Text.new = 要显示的文字。
 builder = 前景色的正文或标题文字。
 truncate = 保持一行，以省略号结尾。
 color = 文字颜色。
-size = 文字大小。
 selectable = 能否选中复制；默认可以。
 sense = 响应哪些输入；可点击时能获得焦点。
 a11y.role = 文字，照原样读出。
@@ -627,12 +623,12 @@ ratio = `0.0` 到 `1.0` | `1.0` | 长度占可用空间的比例。
 
 [ecml text]
 size = `xxs`、`xs`、`sm`、`md`、`lg`、`xl`、`heading` | `md` | 文字大小；`heading` 是大号粗体预设。
-font_weight = `thin` 到 `black`，例如 `medium` | 随字号 | 文字字重。
+font.weight = `thin` 到 `black`，例如 `medium` | 随字号 | 文字字重。
 color = `$theme` 颜色 | 文字颜色 | 文字颜色。
 underline = `bool` | `false` | 文字下划线。
 strikethrough = `bool` | `false` | 文字删除线。
 truncate = `bool` | `false` | 保持在一行，超出部分以省略号结尾。
-font_family = 字体名，同 `font::set_default` | 默认字体 | 字体族。
+font.family = 字体名，同 `font::set_default` | 默认字体 | 字体族。
 selectable = `bool` | `true` | 可以选中和复制；带事件的文字始终不可选。
 @double_click = 被双击，在第二次点击的 `@click` 之后触发。
 
@@ -697,9 +693,9 @@ e-model = `String` | 当前项的 `value`；点击某项时写入它的值。
 aria_label = 文字，可插值 | 必填 | 导航地标的名称。
 current_kind = `page`、`location`、`step` | `page` | 屏幕阅读器如何读出当前项。
 text.size = 字号，同 `text` | `md` | 导航项的文字大小。
-text.font_weight = `thin` 到 `black` | 随字号 | 导航项文字的字重。
+text.font.weight = `thin` 到 `black` | 随字号 | 导航项文字的字重。
 text.color = `$theme` 颜色 | 文字颜色 | 导航项文字的颜色。
-text.font_family = 字体名，同 `font::set_default` | 默认字体 | 导航项的字体。
+text.font.family = 字体名，同 `font::set_default` | 默认字体 | 导航项的字体。
 
 [ecml nav_item]
 value = 文字 | 必填 | 点击时 model 取的值。
@@ -746,11 +742,11 @@ color = 色阶 | `primary` | 选中时方框的颜色。
 indeterminate = `bool` | `false` | 为部分选中的分组显示横线；点击后变为选中。
 aria_label = 文字，可插值 | 标签文字 | 代替文字给屏幕阅读器读出的名称。
 label_style.size = 字号，同 `text` | `md` | 标签文字大小。
-label_style.font_weight = `thin` 到 `black` | 随字号 | 标签字重。
+label_style.font.weight = `thin` 到 `black` | 随字号 | 标签字重。
 label_style.color = `$theme` 颜色 | 文字颜色 | 标签颜色。
 label_style.underline = `bool` | `false` | 标签下划线。
 label_style.strikethrough = `bool` | `false` | 标签删除线。
-label_style.font_family = 字体名，同 `font::set_default` | 默认字体 | 标签字体。
+label_style.font.family = 字体名，同 `font::set_default` | 默认字体 | 标签字体。
 
 [ecml form]
 submit_on_enter = `bool` | `true` | 在单行输入框里按 Enter 提交。
@@ -763,12 +759,12 @@ direction = `horizontal`、`vertical` | `horizontal` | 标签在左侧还是上�
 label_width = 长度（`f32`） | `120.0` | 左侧标签的宽度。
 validate = 校验函数名，循环内可写 `alias.name` | 无 | 在 Rust 注册的校验函数，字段显示它返回的错误。
 label_style.size = 字号，同 `text` | `md` | 标签文字大小。
-label_style.font_weight = `thin` 到 `black` | 随字号 | 标签字重。
+label_style.font.weight = `thin` 到 `black` | 随字号 | 标签字重。
 label_style.color = `$theme` 颜色 | 文字颜色 | 标签颜色。
 label_style.underline = `bool` | `false` | 标签下划线。
 label_style.strikethrough = `bool` | `false` | 标签删除线。
 label_style.truncate = `bool` | `false` | 标签过长时以省略号结尾。
-label_style.font_family = 字体名，同 `font::set_default` | 默认字体 | 标签字体。
+label_style.font.family = 字体名，同 `font::set_default` | 默认字体 | 标签字体。
 
 [ecml tooltip]
 text = 文字，可插值 | 必填 | 包裹的元素被悬停或聚焦时显示。

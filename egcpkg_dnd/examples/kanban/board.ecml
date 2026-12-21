@@ -7,7 +7,7 @@ import DragHandle from "egcpkg_dnd/drag_handle.ecml"
 import Droppable from "egcpkg_dnd/droppable.ecml"
 import Sortable from "egcpkg_dnd/sortable.ecml"
 <layout item_spacing.y="12.0">
-    <text size="lg" font_weight="semi_bold">Board</text>
+    <text size="lg" font.weight="semi_bold">Board</text>
     <layout main_dir="left_to_right" item_spacing.x="12.0">
         <!-- The columns frame themselves, as their card lists. -->
         <Sortable group="columns" frame="false" :dropped="dropped" :index="index" :on_drop="move_column">
@@ -21,7 +21,7 @@ import Sortable from "egcpkg_dnd/sortable.ecml"
                                     <icon :icon="grip" box_size="16.0" icon_size="16.0"
                                           color="$theme.colors.fg.subtle" />
                                 </DragHandle>
-                                <text font_weight="semi_bold">{{ column.title }} ({{ column.count }})</text>
+                                <text font.weight="semi_bold">{{ column.title }} ({{ column.count }})</text>
                             </layout>
                             <layout item_spacing.y="6.0" min_height="160.0">
                                 <Draggable e-for="card in column.cards" group="cards" :payload="card.payload">

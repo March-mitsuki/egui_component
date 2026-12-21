@@ -6,6 +6,7 @@ mod cjk_font;
 #[path = "chat/state.rs"]
 mod state;
 
+use egui_component::font::{Font, FontWeight};
 use std::{cell::RefCell, collections::HashMap};
 
 use egcpkg_message_scroll::{
@@ -92,7 +93,7 @@ fn header(ui: &mut Ui, state: &mut State) {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 let title = TextStyle {
-                    size: 16.0,
+                    font: Font::new(16.0, FontWeight::Regular),
                     ..TextStyle::builder().build(ui)
                 };
                 ui.add(Text::new("New Chat").style(title));
@@ -131,7 +132,7 @@ fn messages(ui: &mut Ui, state: &State, docs: &Docs) {
         ui.add_space(72.0);
         ui.vertical_centered(|ui| {
             let style = TextStyle {
-                size: 20.0,
+                font: Font::new(20.0, FontWeight::Regular),
                 ..TextStyle::builder().build(ui)
             };
             ui.add(Text::new("Good morning!").style(style));

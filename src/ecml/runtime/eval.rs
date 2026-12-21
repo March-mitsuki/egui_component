@@ -631,22 +631,22 @@ impl<S: 'static> Runtime<'_, S> {
         if let Some(size) = &style.size {
             let sizes = &theme.text_size;
             match self.value(access, size) {
-                // The heading preset's size and weight; font_weight below overrides it.
+                // The heading preset's size and weight; font.weight below overrides it.
                 TextSize::Heading => {
                     let heading = text::TextStyle::of(theme, text::TextVariant::Heading);
-                    base.size = heading.size;
-                    base.font_weight = heading.font_weight;
+                    base.font.size = heading.font.size;
+                    base.font.weight = heading.font.weight;
                 }
-                TextSize::Xxs => base.size = sizes.xxs,
-                TextSize::Xs => base.size = sizes.xs,
-                TextSize::Sm => base.size = sizes.sm,
-                TextSize::Md => base.size = sizes.md,
-                TextSize::Lg => base.size = sizes.lg,
-                TextSize::Xl => base.size = sizes.xl,
+                TextSize::Xxs => base.font.size = sizes.xxs,
+                TextSize::Xs => base.font.size = sizes.xs,
+                TextSize::Sm => base.font.size = sizes.sm,
+                TextSize::Md => base.font.size = sizes.md,
+                TextSize::Lg => base.font.size = sizes.lg,
+                TextSize::Xl => base.font.size = sizes.xl,
             }
         }
         if let Some(weight) = &style.font_weight {
-            base.font_weight = self.value(access, weight);
+            base.font.weight = self.value(access, weight);
         }
         if self.boolean(access, &style.truncate) {
             base.truncate = true;
@@ -655,7 +655,7 @@ impl<S: 'static> Runtime<'_, S> {
             base.color = self.value(access, color).get(theme);
         }
         if let Some(family) = self.optional_text(access, style.font_family.as_ref()) {
-            base.font_family = Some(family.into());
+            base.font.family = Some(family.into());
         }
         // Lines take the text's color, as egui's RichText decorations do.
         let line = egui::Stroke::new(1.0, base.color);

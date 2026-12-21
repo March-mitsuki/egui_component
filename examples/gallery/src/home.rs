@@ -9,6 +9,7 @@ use crate::{
     versions::VERSIONS,
 };
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke, vec2};
+use egui_component::font::Font;
 use egui_component::{
     animation::{self, Spring},
     components::{
@@ -174,7 +175,7 @@ impl Home {
         title(ui, theme, locale);
         ui.add_space(14.0);
         ui.add(Text::new(locale.text("home:lead")).style(TextStyle {
-            size: 18.0,
+            font: Font::new(18.0, FontWeight::Regular),
             color: theme.colors.fg.subtle,
             ..TextStyle::builder().build(ui)
         }));
@@ -208,8 +209,7 @@ impl Home {
             };
             ui.add(Icon::new(lucide::EQUAL).style(style));
             ui.add(Text::new("egui_component").style(TextStyle {
-                size: 36.0,
-                font_weight: FontWeight::Bold,
+                font: Font::new(36.0, FontWeight::Bold),
                 ..TextStyle::builder().build(ui)
             }));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -372,14 +372,13 @@ impl Home {
             ui.vertical(|ui| {
                 ui.set_width(left);
                 ui.add(Text::new(locale.text("home:quickStart")).style(TextStyle {
-                    size: 34.0,
-                    font_weight: FontWeight::Bold,
+                    font: Font::new(34.0, FontWeight::Bold),
                     ..TextStyle::builder().build(ui)
                 }));
                 ui.add_space(14.0);
                 ui.spacing_mut().item_spacing.y = 12.0;
                 let body = TextStyle {
-                    size: 16.0,
+                    font: Font::new(16.0, FontWeight::Regular),
                     color: theme.colors.fg.subtle,
                     ..TextStyle::builder().build(ui)
                 };
@@ -661,8 +660,7 @@ fn formula_row(
             ui.add(
                 Text::new(label)
                     .style(TextStyle {
-                        size: 18.0,
-                        font_weight: weight,
+                        font: Font::new(18.0, weight),
                         color,
                         truncate: true,
                         ..TextStyle::builder().build(ui)
@@ -749,7 +747,7 @@ fn footer(ui: &mut egui::Ui, theme: &Theme, locale: Locale) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.add(Text::new(locale.text("home:footer")).style(TextStyle {
-                size: 14.0,
+                font: Font::new(14.0, FontWeight::Regular),
                 color: theme.colors.fg.subtle,
                 ..TextStyle::builder().build(ui)
             }));

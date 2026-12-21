@@ -33,9 +33,41 @@ mod catalog;
 mod face;
 mod weight;
 
+use std::borrow::Cow;
+
 use catalog::{Catalog, Name};
 pub use face::{Blob, FontBytes, FontFace};
 pub use weight::FontWeight;
+
+/// What a component's text draws in: a font, a size and a weight, as egui's `FontId`
+/// with a weight. Every component with text has one in its style, as `font`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Font {
+    /// A font name, as [`set_default`] takes; `None` for the default fonts. A name not
+    /// loaded draws with the default fonts.
+    pub family: Option<Cow<'static, str>>,
+    pub size: f32,
+    pub weight: FontWeight,
+}
+
+impl Font {
+    /// The default fonts at `size` and `weight`.
+    pub fn new(size: f32, weight: FontWeight) -> Self {
+        Self {
+            family: None,
+            size,
+            weight,
+        }
+    }
+
+    /// The egui font to lay text out with, from `ctx`'s fonts. Call during a pass.
+    pub fn font_id(&self, ctx: &egui::Context) -> egui::FontId {
+        egui::FontId::new(
+            self.size,
+            egui_family(ctx, self.family.as_deref(), self.weight, false),
+        )
+    }
+}
 
 fn catalog(ctx: &egui::Context) -> egui::plugin::TypedPluginHandle<Catalog> {
     ctx.plugin_or_default::<Catalog>()

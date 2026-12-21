@@ -4,7 +4,7 @@ use egui::{InnerResponse, Response, Ui};
 use crate::theme::Theme;
 
 /// How a [`Tooltip`] looks and where it sits. Start from [`TooltipStyle::builder`].
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TooltipStyle {
     pub align: egui::RectAlign,
     pub gap: f32,
@@ -72,6 +72,7 @@ impl<'a> Tooltip<'a> {
         let target = self.target;
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| crate::theme::with_ctx(&target.ctx, TooltipStyle::of));
         render(target, content, &style, self.close_behavior)
     }

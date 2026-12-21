@@ -392,20 +392,46 @@ fn a_family_added_mid_pass_is_used_from_the_next_pass() {
 }
 
 #[test]
-fn text_and_link_style_builders_take_a_font_name() {
+fn every_text_style_builder_takes_a_font_name() {
     use crate::components::{link::LinkStyle, text::TextStyle};
     use std::borrow::Cow;
     let ctx = Context::default();
     ctx.run_ui(Default::default(), |ui| {
         let text = TextStyle::builder().font_family("Inter").build(ui);
-        assert!(matches!(text.font_family, Some(Cow::Borrowed("Inter"))));
+        assert!(matches!(text.font.family, Some(Cow::Borrowed("Inter"))));
         let owned = TextStyle::builder()
             .font_family(String::from("Noto"))
             .build(ui);
-        assert_eq!(owned.font_family.as_deref(), Some("Noto"));
-        assert_eq!(TextStyle::builder().build(ui).font_family, None);
+        assert_eq!(owned.font.family.as_deref(), Some("Noto"));
+        assert_eq!(TextStyle::builder().build(ui).font.family, None);
         let link = LinkStyle::builder().font_family("Inter").build(ui);
-        assert_eq!(link.font_family.as_deref(), Some("Inter"));
+        assert_eq!(link.font.family.as_deref(), Some("Inter"));
+        use crate::components::{
+            accordion::AccordionStyle, badge::BadgeStyle, button::ButtonStyle,
+            calendar::CalendarStyle, segmented_control::SegmentedControlStyle, select::SelectStyle,
+            text_edit::TextEditStyle,
+        };
+        let inter = Some("Inter");
+        let button = ButtonStyle::builder().font_family("Inter").build(ui);
+        assert_eq!(button.font.family.as_deref(), inter);
+        assert_eq!(button.font.weight, FontWeight::Medium);
+        let badge = BadgeStyle::builder().font_family("Inter").build(ui);
+        assert_eq!(badge.font.family.as_deref(), inter);
+        let select = SelectStyle::builder().font_family("Inter").build(ui);
+        assert_eq!(select.font.family.as_deref(), inter);
+        let edit = TextEditStyle::builder().font_family("Inter").build(ui);
+        assert_eq!(edit.font.family.as_deref(), inter);
+        let accordion = AccordionStyle::builder().font_family("Inter").build(ui);
+        assert_eq!(accordion.font.family.as_deref(), inter);
+        let calendar = CalendarStyle::builder().font_family("Inter").build(ui);
+        assert_eq!(calendar.font.family.as_deref(), inter);
+        assert_eq!(calendar.caption_text.font.family.as_deref(), inter);
+        assert_eq!(calendar.caption_select.font.family.as_deref(), inter);
+        let segments = SegmentedControlStyle::builder()
+            .font_family("Inter")
+            .build(ui);
+        assert_eq!(segments.selected.font.family.as_deref(), inter);
+        assert_eq!(segments.unselected.font.family.as_deref(), inter);
     })
     .textures_delta
     .clear();

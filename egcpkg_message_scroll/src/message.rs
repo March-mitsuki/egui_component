@@ -29,7 +29,7 @@ pub enum Part {
 }
 
 /// How a [`Message`] is laid out.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MessageStyle {
     pub avatar_width: f32,
     /// Between the avatar, the content and the aside.
@@ -49,7 +49,7 @@ impl MessageStyle {
 }
 
 /// From the theme `ui` draws with: the avatar column is a medium avatar wide.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[must_use]
 pub struct MessageStyleBuilder {}
 
@@ -118,6 +118,7 @@ impl Message {
         let id = ui.make_persistent_id(self.id_salt);
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| MessageStyle::builder().build(ui));
         let options = &self;
         ui.add_space(if options.continued {

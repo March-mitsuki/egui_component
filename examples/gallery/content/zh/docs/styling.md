@@ -23,12 +23,12 @@ ui.add(Button::new("Cancel").style(ghost));
 
 <x-demo of="Component::Button" example="custom" />
 
-按钮的颜色在 `palette` 里，尺寸在 `metrics` 里，所以也可以整个替换其中一个：
+按钮的颜色在 `palette` 里，尺寸在 `metrics` 里，文字的字体在 `font` 里，所以也可以整个替换其中任何一个：
 
 ```rust
 let mut style = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
 style.metrics.min_height = 40.0;
-style.font_weight = FontWeight::SemiBold;
+style.font.weight = FontWeight::SemiBold;
 ```
 
 ## 做成自己的样式
@@ -37,10 +37,9 @@ style.font_weight = FontWeight::SemiBold;
 
 ```rust
 fn toolbar_button(ui: &egui::Ui) -> ButtonStyle {
-    ButtonStyle {
-        font_weight: FontWeight::Regular,
-        ..ButtonStyle::builder().variant(ButtonVariant::Ghost).size(ButtonSize::Sm).build(ui)
-    }
+    let mut style = ButtonStyle::builder().variant(ButtonVariant::Ghost).size(ButtonSize::Sm).build(ui);
+    style.font.weight = FontWeight::Regular;
+    style
 }
 ```
 

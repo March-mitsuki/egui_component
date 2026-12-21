@@ -230,9 +230,13 @@ Components follow egui's own widgets, so one way of writing each thing:
   `.variant(..)`, `.size(..)` and `.color(..)`, each with a default, and
   `.build(ui)` resolves it against the theme in the context, light or dark as
   `ui`'s visuals are; there is no other constructor. A style is passed whole with
-  `.style(style)`; the builder has no flat copies of its fields, apart from the
-  font name of `TextStyle` and `LinkStyle` (`.font_family("Inter")`), and there are
-  no per-variant constructors. Builders are `Clone` and `Debug`, not `Copy`.
+  `.style(style)`; the builder has no flat copies of its fields, apart from
+  `.font_family("Inter")` on every component with text, and there are no
+  per-variant constructors. A component's text font is one field, `font: Font`
+  (family, size, weight); its colors stay in the palette, which changes them by
+  state. Styles and builders are `Clone` and `Debug`, not `Copy`, so a later field
+  may hold a string or a `Vec` without a breaking change; small value types such as
+  palettes stay `Copy`.
 - Everything else is a builder method: content text (`hint_text`, `title`),
   state (`loading(bool)`, `invalid(bool)`, `indeterminate(bool)`), interaction
   (`sense`, `selectable`, `step`, close behavior) and accessible names

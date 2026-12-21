@@ -12,6 +12,7 @@
 #[path = "../shared/cjk_font.rs"]
 mod cjk_font;
 use egui::Ui;
+use egui_component::font::{Font, FontWeight};
 use egui_component::{
     components::{
         navigation::{Current, Navigation, NavigationItem, NavigationItemStyle},
@@ -119,7 +120,7 @@ impl App {
         ui.add_space(16.0);
         let theme = egui_component::theme::current(ui);
         let label = TextStyle {
-            size: theme.text_size.sm,
+            font: Font::new(theme.text_size.sm, FontWeight::Regular),
             color: theme.colors.fg.subtle,
             ..TextStyle::builder().build(ui)
         };

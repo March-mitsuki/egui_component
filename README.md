@@ -221,7 +221,7 @@ In CJK font collections such as Noto Sans CJK, individual faces cover the same c
 | 3 | Traditional Chinese |
 | 4 | Hong Kong |
 
-Add the face that matches your UI language. Add faces for other languages under separate names and select them through the text style's `font_family` field when needed.
+Add the face that matches your UI language. Add faces for other languages under separate names and select them through the text style's `font.family` field when needed.
 
 egui vertically centers the entire line box, from ascender to descender. CJK fonts often have considerably more whitespace above Latin letters than below them, which can make the letters appear too low when placed alongside icons or other fonts. `FontFace::y_offset(factor)` shifts a face's glyphs downward by `factor` times the font size, or upward when negative, without affecting line height or layout. For Noto Sans CJK, a value of approximately `-0.07` helps visually center uppercase Latin letters.
 

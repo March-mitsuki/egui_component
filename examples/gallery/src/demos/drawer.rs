@@ -13,7 +13,7 @@ pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview)];
 pub fn preview(ui: &mut egui::Ui) {
     let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
     with_state(ui, false, |ui, open: &mut bool| {
-        if ui.add(Button::new("Open filters").style(outline)).clicked() {
+        if ui.add(Button::new("Open filters").style(outline.clone())).clicked() {
             *open = true;
         }
         Drawer::new(ui.scope_id().with("drawer"))
@@ -24,7 +24,7 @@ pub fn preview(ui: &mut egui::Ui) {
                     if ui.add(Button::new("Apply")).clicked() {
                         ui.close();
                     }
-                    if ui.add(Button::new("Reset").style(outline)).clicked() {
+                    if ui.add(Button::new("Reset").style(outline.clone())).clicked() {
                         ui.close();
                     }
                 });

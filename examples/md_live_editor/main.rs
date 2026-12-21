@@ -11,6 +11,7 @@
 #[path = "../shared/cjk_font.rs"]
 mod cjk_font;
 use egui::Ui;
+use egui_component::font::Font;
 use egui_component::{
     components::{
         scroll_area::ScrollArea,
@@ -90,7 +91,7 @@ fn source(ui: &mut Ui, editor: &mut Editor) {
             // As tall as its text: the scroll area scrolls it, not the editor.
             let rows = editor.source.lines().count() + 1;
             let style = TextEditStyle {
-                text_size: 13.0,
+                font: Font::new(13.0, egui_component::font::FontWeight::Regular),
                 max_rows: None,
                 ..TextEditStyle::builder().size(TextEditSize::Sm).build(ui)
             };
@@ -112,8 +113,7 @@ fn preview(ui: &mut Ui, editor: &Editor) {
     if let Some(title) = editor.doc.front_matter_value("title") {
         let theme = egui_component::theme::current(ui);
         let style = TextStyle {
-            size: theme.text_size.sm,
-            font_weight: FontWeight::Bold,
+            font: Font::new(theme.text_size.sm, FontWeight::Bold),
             color: theme.colors.fg.subtle,
             ..TextStyle::builder().build(ui)
         };

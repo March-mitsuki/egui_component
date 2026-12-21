@@ -12,6 +12,7 @@ mod cjk_font;
 use std::cell::Cell;
 
 use egui::Ui;
+use egui_component::font::Font;
 use egui_component::{
     components::{
         button::{Button, ButtonStyle},
@@ -98,7 +99,7 @@ fn code_block(ui: &mut Ui, lang: Option<&str>, source: &str) {
                     let size = egui::vec2(ui.available_width(), 24.0);
                     ui.allocate_ui_with_layout(size, row, |ui| {
                         let label = TextStyle {
-                            size: theme.text_size.sm,
+                            font: Font::new(theme.text_size.sm, FontWeight::Regular),
                             color: theme.colors.fg.subtle,
                             ..TextStyle::builder().build(ui)
                         };
@@ -137,11 +138,11 @@ fn callout(ui: &mut Ui, children: &mut Children<'_>) {
         .inner_margin(12)
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            let title = TextStyle {
-                font_weight: FontWeight::Bold,
+            let mut title = TextStyle {
                 color: theme.colors.yellow.l8,
                 ..TextStyle::builder().build(ui)
             };
+            title.font.weight = FontWeight::Bold;
             ui.add(Text::new("Heads up").style(title));
             children.show(ui);
         });

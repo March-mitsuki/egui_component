@@ -23,10 +23,9 @@
 //! an invalid endpoint leaves the start pending. Clicking a completed range
 //! starts a new selection. Calendar does not clear selection automatically.
 use super::{icon_button, select, text};
+use crate::font::{Font, FontWeight};
 use crate::theme::{ButtonSize, ButtonVariant, FocusRing, SelectSize, Theme};
-use egui::{
-    Align2, Color32, FontId, Id, Key, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, Widget,
-};
+use egui::{Align2, Color32, Id, Key, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, Widget};
 pub use time::{Date, Month, Weekday};
 
 /// A validated Gregorian year and month.
@@ -312,7 +311,8 @@ pub struct CalendarStyle {
     /// Spacing between header controls, including navigation and the caption.
     pub header_spacing: f32,
     pub inner_margin: egui::Margin,
-    pub text_size: f32,
+    /// The font of the weekdays and the day numbers; 14 points, `Regular` weight.
+    pub font: Font,
     pub corner_radius: egui::CornerRadius,
     pub fill: Color32,
     pub text_color: Color32,
@@ -331,8 +331,19 @@ pub struct CalendarStyle {
 style_builder! {
     /// The theme's calendar.
     CalendarStyle => CalendarStyleBuilder {
+        ~ /// The font to draw the days, the caption and its selects with, as
+        /// [`set_default`](crate::font::set_default) names one; the default fonts unless set.
+        font_family: std::borrow::Cow<'static, str>,
     }
-    |theme, b| CalendarStyle::of(theme)
+    |theme, b| {
+        let mut style = CalendarStyle::of(theme);
+        if let Some(family) = b.font_family {
+            style.font.family = Some(family.clone());
+            style.caption_text.font.family = Some(family.clone());
+            style.caption_select.font.family = Some(family);
+        }
+        style
+    }
 }
 
 impl CalendarStyle {
@@ -351,7 +362,7 @@ impl CalendarStyle {
                 SelectSize::Sm,
             ),
             caption_text: text::TextStyle {
-                size: text_size + 2.0,
+                font: Font::new(text_size + 2.0, FontWeight::Regular),
                 color: theme.colors.fg.base,
                 ..text::TextStyle::of(theme, text::TextVariant::Body)
             },
@@ -361,7 +372,7 @@ impl CalendarStyle {
             month_spacing: 24.0,
             header_spacing: 4.0,
             inner_margin: egui::Margin::same(12),
-            text_size,
+            font: Font::new(text_size, FontWeight::Regular),
             corner_radius: egui::CornerRadius::same(theme.corner_radius.md as u8),
             fill: theme.colors.bg.base,
             text_color: theme.colors.fg.base,
@@ -420,6 +431,7 @@ impl Widget for Calendar<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| CalendarStyle::builder().build(ui));
         let id = ui.make_persistent_id(self.id_salt);
         let mut state = State::new(*self.month);
@@ -626,7 +638,7 @@ pub(crate) fn render(
                                             ),
                                             Sense::hover(),
                                         );
-                                        let font = FontId::proportional(style.text_size);
+                                        let font = style.font.font_id(ui.ctx());
                                         let mut weekday = options.first_weekday;
                                         for col in 0..7 {
                                             let center = rect.min
@@ -813,7 +825,7 @@ pub(crate) fn render(
             cell_rect.center(),
             Align2::CENTER_CENTER,
             options.label(Label::DayNumber(d)),
-            FontId::proportional(style.text_size),
+            style.font.font_id(ui.ctx()),
             color,
         );
         super::focus::ring(
@@ -851,7 +863,9 @@ fn navigation_button(
     });
     let response = ui
         .add_enabled_ui(enabled, |ui| {
-            ui.add(icon_button::IconButton::new(icon, label.as_str()).style(style.nav_button))
+            ui.add(
+                icon_button::IconButton::new(icon, label.as_str()).style(style.nav_button.clone()),
+            )
         })
         .inner;
     response.on_hover_text(label)

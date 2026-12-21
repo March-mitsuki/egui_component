@@ -58,7 +58,7 @@ pub fn icons(ui: &mut egui::Ui) {
 pub fn states(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
-        ui.add_enabled(false, Button::new("Disabled").style(outline));
+        ui.add_enabled(false, Button::new("Disabled").style(outline.clone()));
         ui.add(Button::new("Saving").loading(true));
         // The spinner can go at the end instead, in place of the icon there.
         let sending = Button::new("Sending")

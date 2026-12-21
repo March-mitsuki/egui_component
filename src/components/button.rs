@@ -27,19 +27,20 @@ use egui::{Align, Color32, ImageSource, Response, StrokeKind, Ui, Widget};
 use super::content::{Row, Side, Slot};
 use super::focus;
 use crate::{
-    font::FontWeight,
+    font::{Font, FontWeight},
     theme::{ButtonMetrics, ButtonPalette, ButtonSize, ButtonVariant, Color, FocusRing, Theme},
 };
 
 /// Everything about how a button looks: its colors, sizes, focus ring and text
 /// weight. Plain data, so one value can style many buttons, and components drawn as
 /// buttons (such as a segmented control's choices) take one.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ButtonStyle {
     pub palette: ButtonPalette,
     pub metrics: ButtonMetrics,
     pub focus_ring: FocusRing,
-    pub font_weight: FontWeight,
+    /// The text's font; the theme's size for the button's `size`, `Medium` weight.
+    pub font: Font,
 }
 
 style_builder! {
@@ -52,8 +53,15 @@ style_builder! {
         size: ButtonSize = ButtonSize::Md,
         ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
         color: Color,
+        ~ /// The font to draw with, as [`set_default`](crate::font::set_default) names
+        /// one; the default fonts unless set.
+        font_family: std::borrow::Cow<'static, str>,
     }
-    |theme, b| ButtonStyle::of(theme, b.variant, b.color, b.size)
+    |theme, b| {
+        let mut style = ButtonStyle::of(theme, b.variant, b.color, b.size);
+        style.font.family = b.font_family;
+        style
+    }
 }
 
 impl ButtonStyle {
@@ -68,7 +76,7 @@ impl ButtonStyle {
             palette: ButtonPalette::of(theme, variant, color),
             metrics: ButtonMetrics::of(theme, size),
             focus_ring: theme.focus_ring,
-            font_weight: FontWeight::Medium,
+            font: Font::new(theme.button.get(size).text_size, FontWeight::Medium),
         }
     }
 }
@@ -193,6 +201,7 @@ impl Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| ButtonStyle::builder().build(ui));
         draw(ui, &self, &style)
     }
@@ -237,8 +246,7 @@ fn draw(ui: &mut Ui, button: &Button<'_>, style: &ButtonStyle) -> Response {
     let text_color = palette.text_color;
 
     let galley = {
-        let font_family = crate::font::egui_family(ui.ctx(), None, style.font_weight, false);
-        let font_id = egui::FontId::new(metrics.text_size, font_family);
+        let font_id = style.font.font_id(ui.ctx());
 
         let full_galley =
             ui.painter()

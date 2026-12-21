@@ -52,7 +52,7 @@ use crate::theme::Theme;
 /// How a field's error message looks: small text in the theme's red.
 pub(crate) fn error_style(theme: &Theme) -> TextStyle {
     TextStyle {
-        size: theme.text_size.sm,
+        font: crate::font::Font::new(theme.text_size.sm, crate::font::FontWeight::Regular),
         color: theme.colors.red.normal(),
         ..TextStyle::of(theme, TextVariant::Body)
     }

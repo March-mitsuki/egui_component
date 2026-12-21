@@ -334,8 +334,8 @@ impl Children<'_> {
                         color: style.heading_color,
                     },
                     None => Base {
-                        size: style.text.size,
-                        weight: style.text.font_weight,
+                        size: style.text.font.size,
+                        weight: style.text.font.weight,
                         color: self.cx.color,
                     },
                 };
@@ -550,8 +550,8 @@ impl<'a> Renderer<'a> {
             links: vec![],
         };
         let base = Base {
-            size: style.text.size,
-            weight: style.text.font_weight,
+            size: style.text.font.size,
+            weight: style.text.font.weight,
             color: style.alert_colors.get(kind),
         };
         self.inlines(ui, &text, base, true);
@@ -568,7 +568,7 @@ impl<'a> Renderer<'a> {
         let spacing = ui.spacing().item_spacing;
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            let height = style.text.size * 1.3;
+            let height = style.text.font.size * 1.3;
             ui.allocate_ui_with_layout(
                 egui::vec2(style.list_indent, height),
                 egui::Layout::left_to_right(Align::Center),
@@ -582,12 +582,12 @@ impl<'a> Renderer<'a> {
                         );
                     } else if let Some(marker) = marker {
                         let text = egui::RichText::new(marker)
-                            .size(style.text.size)
+                            .size(style.text.font.size)
                             .color(style.marker_color)
                             .family(crate::font::egui_family(
                                 ui.ctx(),
-                                style.text.font_family.as_deref(),
-                                style.text.font_weight,
+                                style.text.font.family.as_deref(),
+                                style.text.font.weight,
                                 false,
                             ));
                         ui.add(egui::Label::new(text).selectable(false));
@@ -654,8 +654,8 @@ impl<'a> Renderer<'a> {
     ) -> EguiResponse {
         let style = self.style;
         let body = Base {
-            size: style.text.size,
-            weight: style.text.font_weight,
+            size: style.text.font.size,
+            weight: style.text.font.weight,
             color: cx.color,
         };
         let header = Base {
@@ -829,7 +829,7 @@ impl<'a> Renderer<'a> {
                 base.size,
                 crate::font::egui_family(
                     &ctx,
-                    style.text.font_family.as_deref(),
+                    style.text.font.family.as_deref(),
                     base.weight,
                     false,
                 ),
@@ -852,7 +852,7 @@ impl<'a> Renderer<'a> {
                     };
                     let family = crate::font::egui_family(
                         &ctx,
-                        style.text.font_family.as_deref(),
+                        style.text.font.family.as_deref(),
                         weight,
                         false,
                     );

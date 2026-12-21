@@ -10,7 +10,7 @@ use crate::icon::ICONS;
 use crate::theme::Theme;
 
 /// How an [`IconMenuButton`] looks. Start from [`IconMenuButtonStyle::builder`].
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct IconMenuButtonStyle {
     /// The main action, and each action in the menu.
     pub button: icon_button::IconButtonStyle,
@@ -125,6 +125,7 @@ impl<'a> IconMenuButton<'a> {
     pub fn show(self, ui: &mut Ui) -> InnerResponse<Option<usize>> {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| IconMenuButtonStyle::builder().build(ui));
         let id = self.id_salt.map(|salt| ui.make_persistent_id(salt));
         render(
@@ -210,7 +211,7 @@ fn render(
             .paint_at(ui, icon_rect);
 
         tooltip::Tooltip::new(&response)
-            .style(style.tooltip)
+            .style(style.tooltip.clone())
             .show(|ui| {
                 ui.add(text::Text::new(&icon_with_tooltip.tooltip));
             });
@@ -269,10 +270,10 @@ fn render(
                             icon_with_tooltip.icon.clone(),
                             icon_with_tooltip.tooltip.as_str(),
                         )
-                        .style(style.button),
+                        .style(style.button.clone()),
                     );
                     tooltip::Tooltip::new(&btn_resp)
-                        .style(style.tooltip)
+                        .style(style.tooltip.clone())
                         .show(|ui| {
                             ui.add(text::Text::new(&icon_with_tooltip.tooltip));
                         });

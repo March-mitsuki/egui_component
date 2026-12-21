@@ -2005,8 +2005,8 @@ fn text_takes_theme_sizes_weight_truncate_and_selectable() {
         r#"<layout>
             <text size="sm">Small</text>
             <text :size="enabled ? 'xl' : 'xs'">Toggled</text>
-            <text font_weight="bold">Bold</text>
-            <text size="heading" font_weight="regular">Light heading</text>
+            <text font.weight="bold">Bold</text>
+            <text size="heading" font.weight="regular">Light heading</text>
             <text truncate="true">{long}</text>
             <text id="plain">Plain</text>
             <text id="fixed" selectable="false">Fixed</text>
@@ -2158,7 +2158,7 @@ fn new_attribute_errors_have_source_locations() {
             "<text selectable=\"true\" @click=\"increment\" />",
             "never selectable",
         ),
-        ("<text font_weight=\"heavy\" />", "must be one of"),
+        ("<text font.weight=\"heavy\" />", "must be one of"),
         ("<text size=\"huge\" />", "must be one of"),
         (
             "<text_edit e-model=\"name\" password=\"maybe\" />",
@@ -3542,7 +3542,7 @@ fn segmented_control_choices_mix_icons_and_text() {
     egui_extras::install_image_loaders(&ctx);
     let mut v = board_view(
         r#"<segmented_control id="view" e-model="filter" color="$theme.colors.red"
-                animation="none" selected.font_weight="bold">
+                animation="none" selected.font.weight="bold">
             <choice value="all" :icon="on">All</choice>
             <choice value="active" :icon="off" aria_label="Active only" />
             <choice value="completed">Done</choice>
@@ -3605,7 +3605,7 @@ fn choice_icon_and_segmented_control_attribute_errors() {
             "must be one of",
         ),
         (
-            r#"<button font_weight="heavy">Save</button>"#,
+            r#"<button font.weight="heavy">Save</button>"#,
             "must be one of",
         ),
     ] {
@@ -3618,8 +3618,8 @@ fn choice_icon_and_segmented_control_attribute_errors() {
     // The animation presets, and a font weight on buttons and badges, load.
     for source in [
         r#"<segmented_control e-model="filter" :animation="dark ? 'bouncy' : 'smooth'"><choice value="a">A</choice></segmented_control>"#,
-        r#"<segmented_control e-model="filter" animation="snappy" unselected.font_weight="regular"><choice value="a">A</choice></segmented_control>"#,
-        r#"<layout><button font_weight="semi_bold">Save</button><badge font_weight="bold">New</badge></layout>"#,
+        r#"<segmented_control e-model="filter" animation="snappy" unselected.font.weight="regular"><choice value="a">A</choice></segmented_control>"#,
+        r#"<layout><button font.weight="semi_bold">Save</button><badge font.weight="bold">New</badge></layout>"#,
     ] {
         board_view(source).unwrap_or_else(|e| panic!("{source}: {e}"));
     }
@@ -4992,7 +4992,7 @@ fn navigation_marks_the_model_item_current_and_writes_the_clicked_one() {
     ctx.enable_accesskit();
     let mut v = picks(
         r#"<layout main_dir="left_to_right">
-            <navigation id="nav" e-model="choice" aria_label="Pages" text.font_weight="bold" min_height="40.0">
+            <navigation id="nav" e-model="choice" aria_label="Pages" text.font.weight="bold" min_height="40.0">
                 <nav_item value="none">Home</nav_item>
                 <template e-for="item in items">
                     <nav_item e-if="item.active" :value="item.id">{{ item.name }}</nav_item>
@@ -5460,7 +5460,7 @@ fn field_direction_label_width_and_label_style() {
         r#"<layout>
             <field id="wide" label="Wide"><text_edit id="wide_input" e-model="name" /></field>
             <field id="narrow" label="N" label_width="40.0"><text_edit id="narrow_input" e-model="name" /></field>
-            <field id="above" label="Above" direction="vertical" label_style.size="sm" label_style.font_weight="bold">
+            <field id="above" label="Above" direction="vertical" label_style.size="sm" label_style.font.weight="bold">
                 <text_edit id="above_input" e-model="name" />
             </field>
             <checkbox e-model="notify" label_style.size="lg">Remember</checkbox>
@@ -5848,7 +5848,7 @@ fn style_fields_apply_over_the_preset_in_schema_order() {
             <scroll_area inner_frame.inner_margin="6" outer_frame.fill="$theme.colors.green.l1">
                 <text>Scrolled</text>
             </scroll_area>
-            <text font_family="NotRegistered">Fallback</text>
+            <text font.family="NotRegistered">Fallback</text>
         </layout>"#,
     );
     let t = theme();
@@ -5960,7 +5960,7 @@ fn style_attributes_list_each_tags_fields() {
     let at = |name| button.iter().position(|n| *n == name).unwrap();
     assert!(at("metrics.corner_radius") < at("metrics.corner_radius.nw"));
     assert!(style_attributes("text_edit").contains(&"password_toggle_style.palette.hover_fill"));
-    assert!(style_attributes("segmented_control").contains(&"unselected.metrics.text_size"));
+    assert!(style_attributes("segmented_control").contains(&"unselected.font.size"));
     assert!(style_attributes("frame").contains(&"inner_margin.left"));
     assert!(style_attributes("text").is_empty());
 }

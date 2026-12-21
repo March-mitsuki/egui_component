@@ -54,9 +54,7 @@ aria_label = スクリーンリーダーが読む名前。`aria-label` と同じ
 corner_radius = 角丸。
 height = 高さ。
 width = 幅。
-text_size = 文字サイズ。
-font_weight = 文字の太さ。
-font_family = `font::set_default` と同じフォント名。`None` は既定のフォント。
+font = 文字のフォント：`family`（`font::set_default` と同じフォント名。`None` は既定のフォント）、`size`、`weight`。
 icon_size = アイコンのサイズ。
 icon_spacing = アイコンと文字の間隔。
 inner_margin = 端と中身の間の余白。上下は `min_height` より高くなるときだけ効く。
@@ -345,7 +343,6 @@ icon_right = 文字の後のアイコン。アプリの外へ出るリンクの�
 open = URL を開く場所。`None` なら何も開かず、アプリ内で扱うリンクになる。
 color = 文字色。
 hover_color = ポインターが乗ったときの文字色。
-size = 文字サイズ。
 underline = 文字に下線を引くタイミング。
 icon_spacing = 文字とアイコンの間隔。
 a11y.role = リンク。
@@ -492,7 +489,6 @@ Text.new = 表示する文字。
 builder = 前景色の本文か見出しの文字。
 truncate = 1 行に収め、省略記号で終える。
 color = 文字色。
-size = 文字サイズ。
 selectable = 選択してコピーできるか。既定でできる。
 sense = 反応する入力。クリックを受けるとフォーカスできる。
 a11y.role = テキストとしてそのまま読まれます。
@@ -628,12 +624,12 @@ ratio = `0.0`〜`1.0` | `1.0` | 使える空間に対する長さの割合。
 
 [ecml text]
 size = `xxs`、`xs`、`sm`、`md`、`lg`、`xl`、`heading` | `md` | 文字サイズ。`heading` は大きな太字のプリセット。
-font_weight = `thin`〜`black`、`medium` など | サイズによる | 文字の太さ。
+font.weight = `thin`〜`black`、`medium` など | サイズによる | 文字の太さ。
 color = `$theme` の色 | 文字色 | 文字色。
 underline = `bool` | `false` | 文字の下線。
 strikethrough = `bool` | `false` | 文字の取り消し線。
 truncate = `bool` | `false` | 1 行に収め、末尾を省略記号にする。
-font_family = `font::set_default` と同じフォント名 | 既定のフォント | フォントファミリー。
+font.family = `font::set_default` と同じフォント名 | 既定のフォント | フォントファミリー。
 selectable = `bool` | `true` | 選択してコピーできる。イベントのある文字は選択できない。
 @double_click = ダブルクリックされたとき。2 回目のクリックの `@click` の後に発生する。
 
@@ -698,9 +694,9 @@ e-model = `String` | 現在の項目の `value`。項目をクリックすると
 aria_label = 文字、補間可 | 必須 | ナビゲーションランドマークの名前。
 current_kind = `page`、`location`、`step` | `page` | スクリーンリーダーが現在の項目をどう読むか。
 text.size = `text` と同じ文字サイズ | `md` | 項目の文字サイズ。
-text.font_weight = `thin`〜`black` | サイズによる | 項目の文字の太さ。
+text.font.weight = `thin`〜`black` | サイズによる | 項目の文字の太さ。
 text.color = `$theme` の色 | 文字色 | 項目の文字色。
-text.font_family = `font::set_default` と同じフォント名 | 既定のフォント | 項目のフォント。
+text.font.family = `font::set_default` と同じフォント名 | 既定のフォント | 項目のフォント。
 
 [ecml nav_item]
 value = 文字 | 必須 | クリックされたときにモデルが取る値。
@@ -747,11 +743,11 @@ color = カラースケール | `primary` | チェック中のボックスの色
 indeterminate = `bool` | `false` | 一部だけチェックされたグループに横線を表示する。クリックでチェックになる。
 aria_label = 文字、補間可 | ラベルの文字 | 文字の代わりにスクリーンリーダーが読む名前。
 label_style.size = `text` と同じ文字サイズ | `md` | ラベルの文字サイズ。
-label_style.font_weight = `thin`〜`black` | サイズによる | ラベルの太さ。
+label_style.font.weight = `thin`〜`black` | サイズによる | ラベルの太さ。
 label_style.color = `$theme` の色 | 文字色 | ラベルの色。
 label_style.underline = `bool` | `false` | ラベルの下線。
 label_style.strikethrough = `bool` | `false` | ラベルの取り消し線。
-label_style.font_family = `font::set_default` と同じフォント名 | 既定のフォント | ラベルのフォント。
+label_style.font.family = `font::set_default` と同じフォント名 | 既定のフォント | ラベルのフォント。
 
 [ecml form]
 submit_on_enter = `bool` | `true` | 1 行の入力欄で Enter を押すと送信する。
@@ -764,12 +760,12 @@ direction = `horizontal`、`vertical` | `horizontal` | ラベルを左に置く�
 label_width = 長さ（`f32`） | `120.0` | 左に置くラベルの幅。
 validate = バリデーター名。ループ内では `alias.name` | なし | Rust で登録したバリデーター。そのエラーをフィールドに表示する。
 label_style.size = `text` と同じ文字サイズ | `md` | ラベルの文字サイズ。
-label_style.font_weight = `thin`〜`black` | サイズによる | ラベルの太さ。
+label_style.font.weight = `thin`〜`black` | サイズによる | ラベルの太さ。
 label_style.color = `$theme` の色 | 文字色 | ラベルの色。
 label_style.underline = `bool` | `false` | ラベルの下線。
 label_style.strikethrough = `bool` | `false` | ラベルの取り消し線。
 label_style.truncate = `bool` | `false` | 長いラベルの末尾を省略記号にする。
-label_style.font_family = `font::set_default` と同じフォント名 | 既定のフォント | ラベルのフォント。
+label_style.font.family = `font::set_default` と同じフォント名 | 既定のフォント | ラベルのフォント。
 
 [ecml tooltip]
 text = 文字、補間可 | 必須 | 包んだ要素にホバーまたはフォーカスしている間表示する。

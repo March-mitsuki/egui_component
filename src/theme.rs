@@ -87,7 +87,6 @@ pub struct ButtonMetrics {
     /// the sides; top and bottom count only when they make the button taller than
     /// `min_height`.
     pub inner_margin: egui::Margin,
-    pub text_size: f32,
     pub icon_size: f32,
     pub corner_radius: egui::CornerRadius,
     /// Space between an icon and the text.
@@ -95,18 +94,16 @@ pub struct ButtonMetrics {
 }
 
 impl ButtonMetrics {
-    /// The sizes of a `size` button.
+    /// The sizes of a `size` button. Its text size is in the button style's `font`.
     pub(crate) fn of(theme: &Theme, size: ButtonSize) -> Self {
-        let (style, radius) = match size {
-            ButtonSize::Xs => (theme.button.xs, theme.corner_radius.md),
-            ButtonSize::Sm => (theme.button.sm, theme.corner_radius.md),
-            ButtonSize::Md => (theme.button.md, theme.corner_radius.lg),
-            ButtonSize::Lg => (theme.button.lg, theme.corner_radius.lg),
+        let style = theme.button.get(size);
+        let radius = match size {
+            ButtonSize::Xs | ButtonSize::Sm => theme.corner_radius.md,
+            ButtonSize::Md | ButtonSize::Lg => theme.corner_radius.lg,
         };
         Self {
             min_height: style.min_height,
             inner_margin: style.inner_margin,
-            text_size: style.text_size,
             icon_size: style.icon_size,
             corner_radius: egui::CornerRadius::same(radius as u8),
             icon_spacing: style.icon_spacing,
@@ -371,6 +368,18 @@ pub struct ButtonTokens {
     pub sm: ButtonToken,
     pub md: ButtonToken,
     pub lg: ButtonToken,
+}
+
+impl ButtonTokens {
+    /// The sizes of a `size` button.
+    pub(crate) fn get(&self, size: ButtonSize) -> ButtonToken {
+        match size {
+            ButtonSize::Xs => self.xs,
+            ButtonSize::Sm => self.sm,
+            ButtonSize::Md => self.md,
+            ButtonSize::Lg => self.lg,
+        }
+    }
 }
 
 /// The theme's size for an avatar of one size.

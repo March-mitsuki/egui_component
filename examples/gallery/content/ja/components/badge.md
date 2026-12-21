@@ -24,7 +24,7 @@ description: 状態や件数、バージョンを示す小さな角丸ラベル�
 <x-demo of="Component::Badge" example="colors" />
 
 > [!TIP]
-> バッジのサイズは 1 つだけです。別のサイズにするには、`BadgeStyle` の `height` や
-> `text_size` などのフィールドを変えます。
+> バッジのサイズは 1 つだけです。別のサイズにするには、`BadgeStyle` の `min_height` や
+> `font.size` などのフィールドを変えます。
 
 <x-api of="badge" />

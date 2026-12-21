@@ -1,3 +1,4 @@
+use egui_component::font::Font;
 use std::time::Duration;
 
 use egui::{Align, CentralPanel, Context, FullOutput, InnerResponse, Layout, Ui, vec2};
@@ -148,7 +149,7 @@ fn draw_contents(ui: &mut Ui, state: &mut State) {
     let theme = egui_component::theme::current(ui);
     let normal = TextStyle::builder().build(ui);
     let small = TextStyle {
-        size: theme.text_size.sm,
+        font: Font::new(theme.text_size.sm, FontWeight::Regular),
         ..normal.clone()
     };
     let subtle = TextStyle {
@@ -181,8 +182,7 @@ fn draw_contents(ui: &mut Ui, state: &mut State) {
     ui.add(Separator::new());
     ui.add(Text::new("Count").style(subtle));
     let count = TextStyle {
-        size: theme.text_size.xl,
-        font_weight: FontWeight::Bold,
+        font: Font::new(theme.text_size.xl, FontWeight::Bold),
         ..normal
     };
     ui.add(Text::new(state.count.to_string()).style(count));

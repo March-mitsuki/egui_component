@@ -18,7 +18,7 @@ pub fn preview(ui: &mut egui::Ui) {
         ..TextStyle::builder().build(ui)
     };
     with_state(ui, false, |ui, open: &mut bool| {
-        if ui.add(Button::new("Edit profile").style(outline)).clicked() {
+        if ui.add(Button::new("Edit profile").style(outline.clone())).clicked() {
             *open = true;
         }
         Dialog::new(ui.scope_id().with("dialog"))
@@ -30,7 +30,7 @@ pub fn preview(ui: &mut egui::Ui) {
                     if ui.add(Button::new("Save")).clicked() {
                         ui.close();
                     }
-                    if ui.add(Button::new("Cancel").style(outline)).clicked() {
+                    if ui.add(Button::new("Cancel").style(outline.clone())).clicked() {
                         ui.close();
                     }
                 });

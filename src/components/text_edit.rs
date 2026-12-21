@@ -3,12 +3,11 @@ use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui, Widget};
 
 use crate::{
     components::icon_button,
-    font,
     theme::{Color, InputPalette, TextEditSize, TextEditVariant, Theme},
 };
 
 /// How a [`TextEdit`] looks.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TextEditStyle {
     /// Single-line only: the input's height, or more when the text and `inner_margin`
     /// need it.
@@ -17,7 +16,8 @@ pub struct TextEditStyle {
     /// bottom only when they make the input taller than `min_height`.
     pub inner_margin: egui::Margin,
     pub corner_radius: CornerRadius,
-    pub text_size: f32,
+    /// The text's font, hint included; `Regular` weight.
+    pub font: crate::font::Font,
     pub palette: InputPalette,
     /// A fixed width; `None` fills the available width.
     pub width: Option<f32>,
@@ -40,8 +40,15 @@ style_builder! {
         size: TextEditSize = TextEditSize::Md,
         ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
         color: Color,
+        ~ /// The font to draw with, as [`set_default`](crate::font::set_default) names
+        /// one; the default fonts unless set.
+        font_family: std::borrow::Cow<'static, str>,
     }
-    |theme, b| TextEditStyle::of(theme, b.variant, b.color, b.size)
+    |theme, b| {
+        let mut style = TextEditStyle::of(theme, b.variant, b.color, b.size);
+        style.font.family = b.font_family;
+        style
+    }
 }
 
 impl TextEditStyle {
@@ -71,7 +78,7 @@ impl TextEditStyle {
         Self {
             min_height: height,
             inner_margin: egui::Margin::symmetric(padding_x.round() as i8, 0),
-            text_size,
+            font: crate::font::Font::new(text_size, crate::font::FontWeight::Regular),
             corner_radius,
             palette: palette(theme, color, variant),
             width: None,
@@ -196,6 +203,7 @@ impl Widget for TextEdit<'_> {
     fn ui(self, ui: &mut Ui) -> egui::Response {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| TextEditStyle::builder().build(ui));
         match self.options.multiline {
             Some(rows) => render_multiline(ui, self.text, rows, style, self.options),
@@ -230,10 +238,7 @@ fn render_singleline(
     style: TextEditStyle,
     options: Options,
 ) -> egui::Response {
-    let font_id = egui::FontId::new(
-        style.text_size,
-        font::egui_family(ui.ctx(), None, font::FontWeight::Regular, false),
-    );
+    let font_id = style.font.font_id(ui.ctx());
     let width = style.width.unwrap_or_else(|| ui.available_width());
     let row_height = ui.ctx().fonts_mut(|f| f.row_height(&font_id));
     let height = style
@@ -322,7 +327,7 @@ fn render_singleline(
         let toggle = button_ui
             .add(
                 icon_button::IconButton::new(icon, options.password_toggle_aria_label.as_str())
-                    .style(style.password_toggle_style),
+                    .style(style.password_toggle_style.clone()),
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         // A toggle button: pressed while the password is visible.
@@ -482,10 +487,7 @@ fn render_multiline(
     options: Options,
 ) -> egui::Response {
     ui.scope(|ui| {
-        let font_id = egui::FontId::new(
-            style.text_size,
-            font::egui_family(ui.ctx(), None, font::FontWeight::Regular, false),
-        );
+        let font_id = style.font.font_id(ui.ctx());
         // egui lays out the hint separately from the editable text.
         let hint = egui::RichText::new(options.placeholder.as_str()).font(font_id.clone());
         let visuals = ui.visuals_mut();
@@ -626,7 +628,7 @@ mod tests {
                         } else {
                             TextEdit::singleline(&mut text)
                         };
-                        let edit = edit.style(style).read_only(read_only);
+                        let edit = edit.style(style.clone()).read_only(read_only);
                         let response = ui.add_enabled(!disabled, edit);
                         assert_eq!(response.enabled(), !disabled);
                         assert_eq!(response.sense.is_focusable(), !disabled);
@@ -669,7 +671,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let response = ui.add(TextEdit::singleline(&mut text).style(style));
+                    let response = ui.add(TextEdit::singleline(&mut text).style(style.clone()));
                     response.request_focus();
                     assert_eq!(response.rect.size(), egui::vec2(200.0, style.min_height));
                 },
@@ -700,12 +702,16 @@ mod tests {
             crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
                 .unwrap();
         let style = outline_md(&theme);
-        let expected = egui::FontId::proportional(style.text_size);
+        let expected = egui::FontId::proportional(style.font.size);
         let mut output = ctx.run_ui(Default::default(), |ui| {
             ui.style_mut().override_font_id = Some(egui::FontId::monospace(20.0));
             assert!(ui.fonts_mut(|fonts| fonts.has_glyph(&expected, '中')));
             let mut text = String::new();
-            ui.add(TextEdit::multiline(&mut text).style(style).hint_text("中"));
+            ui.add(
+                TextEdit::multiline(&mut text)
+                    .style(style.clone())
+                    .hint_text("中"),
+            );
         });
         output.textures_delta.clear();
 
@@ -789,10 +795,10 @@ mod tests {
                 |ui| {
                     let a = ui.add(
                         TextEdit::singleline(&mut secret)
-                            .style(style)
+                            .style(style.clone())
                             .password(true),
                     );
-                    let b = ui.add(TextEdit::singleline(&mut next).style(style));
+                    let b = ui.add(TextEdit::singleline(&mut next).style(style.clone()));
                     if focus_password {
                         a.request_focus();
                     }
@@ -860,8 +866,13 @@ mod tests {
                 ..Default::default()
             };
             ctx.run_ui(input, |ui| {
-                let scope =
-                    ui.scope(|ui| ui.add(TextEdit::multiline(text).desired_rows(2).style(style)));
+                let scope = ui.scope(|ui| {
+                    ui.add(
+                        TextEdit::multiline(text)
+                            .desired_rows(2)
+                            .style(style.clone()),
+                    )
+                });
                 if focus {
                     scope.inner.request_focus();
                 }
@@ -871,7 +882,7 @@ mod tests {
             .clear();
             rects.unwrap()
         };
-        let row = outline_md(&theme).text_size;
+        let row = outline_md(&theme).font.size;
 
         let ctx = egui::Context::default();
         let (unbounded, _) = frame(&ctx, vec![], None, &mut text, false);
@@ -920,7 +931,7 @@ mod tests {
             max_rows: Some(12),
             ..outline_md(&theme)
         };
-        let row = style.text_size;
+        let row = style.font.size;
         let mut text = (1..=10)
             .map(|i| format!("line {i}"))
             .collect::<Vec<_>>()
@@ -945,7 +956,11 @@ mod tests {
                         // Measure the visible frame, not the scrolled text inside it.
                         height = columns[0]
                             .scope(|ui| {
-                                ui.add(TextEdit::multiline(&mut text).desired_rows(10).style(style))
+                                ui.add(
+                                    TextEdit::multiline(&mut text)
+                                        .desired_rows(10)
+                                        .style(style.clone()),
+                                )
                             })
                             .response
                             .rect

@@ -185,7 +185,7 @@ fn header(ui: &mut Ui, style: &ModalHeaderStyle, title: &str, close_aria_label: 
                         crate::icon::ICONS.close.clone(),
                         close_aria_label,
                     )
-                    .style(style.close_button),
+                    .style(style.close_button.clone()),
                 )
                 .clicked();
         });

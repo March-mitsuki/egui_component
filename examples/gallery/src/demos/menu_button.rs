@@ -16,17 +16,15 @@ pub const EXAMPLES: &[(&str, Draw)] = &[("preview", preview), ("icon", icon)];
 
 pub fn preview(ui: &mut egui::Ui) {
     let outline = ButtonStyle::builder().variant(ButtonVariant::Outline).build(ui);
-    let item = ButtonStyle {
-        font_weight: FontWeight::Regular,
-        ..ButtonStyle::builder().variant(ButtonVariant::Ghost).size(ButtonSize::Sm).build(ui)
-    };
+    let mut item = ButtonStyle::builder().variant(ButtonVariant::Ghost).size(ButtonSize::Sm).build(ui);
+    item.font.weight = FontWeight::Regular;
     let actions = ui.add(Button::new("Actions").style(outline).icon_right(lucide::CHEVRON_DOWN));
     MenuButton::new(&actions).show(|ui| {
         ui.set_width(180.0);
         ui.spacing_mut().item_spacing.y = 0.0;
         for action in ["New file", "Duplicate", "Archive"] {
             let button = Button::new(action)
-                .style(item)
+                .style(item.clone())
                 .width(ui.available_width())
                 .content_align(egui::Align::Min);
             if ui.add(button).clicked() {
@@ -45,7 +43,7 @@ pub fn icon(ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.y = 0.0;
         for (label, image) in [("Edit", lucide::PENCIL), ("Share", lucide::SHARE), ("Delete", lucide::TRASH)] {
             let button = Button::new(label)
-                .style(item)
+                .style(item.clone())
                 .width(ui.available_width())
                 .content_align(egui::Align::Min)
                 .icon_left(image);

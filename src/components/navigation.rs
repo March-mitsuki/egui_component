@@ -151,11 +151,11 @@ impl Widget for NavigationItem {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| NavigationItemStyle::builder().build(ui));
         let (label, current) = (self.label.as_str(), self.current);
-        let row_height = ui
-            .ctx()
-            .fonts_mut(|f| f.row_height(&egui::FontId::proportional(style.text.size)));
+        let font_id = style.text.font.font_id(ui.ctx());
+        let row_height = ui.ctx().fonts_mut(|f| f.row_height(&font_id));
         let height = style
             .min_height
             .max(row_height + style.inner_margin.sum().y);

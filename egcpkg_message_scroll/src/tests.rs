@@ -255,7 +255,7 @@ fn a_message_is_mirrored_for_mine_and_keeps_the_avatar_column_when_continued() {
                 .enumerate()
             {
                 let message = message::Message::new(k)
-                    .style(style)
+                    .style(style.clone())
                     .avatar(true)
                     .continued(continued)
                     .mine(mine);

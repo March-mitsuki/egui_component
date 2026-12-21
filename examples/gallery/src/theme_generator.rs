@@ -3,6 +3,7 @@
 //! any field adjustable and the result as `theme.json`.
 use crate::i18n::Locale;
 use eframe::egui::{self, Color32};
+use egui_component::font::Font;
 use egui_component::{
     components::{
         accordion::Accordion,
@@ -317,8 +318,7 @@ impl Generator {
     fn page_header(&mut self, ui: &mut egui::Ui, shell: &Theme, locale: Locale) {
         ui.add(
             Text::new(locale.text("nav:themeGenerator")).style(TextStyle {
-                size: 40.0,
-                font_weight: FontWeight::Bold,
+                font: Font::new(40.0, FontWeight::Bold),
                 ..TextStyle::builder().build(ui)
             }),
         );
@@ -326,7 +326,7 @@ impl Generator {
         ui.add(
             Text::new(locale.text("generator:startWithABrandColorBuildAThemeForEveryComponent"))
                 .style(TextStyle {
-                    size: 18.0,
+                    font: Font::new(18.0, FontWeight::Regular),
                     color: shell.colors.fg.subtle,
                     ..TextStyle::builder().build(ui)
                 }),
@@ -649,7 +649,7 @@ impl Generator {
         ui.horizontal(|ui| {
             ui.add(
                 Text::new(locale.text("generator:livePreview")).style(TextStyle {
-                    size: 18.0,
+                    font: Font::new(18.0, FontWeight::Bold),
                     ..TextStyle::builder().variant(TextVariant::Heading).build(ui)
                 }),
             );
@@ -713,7 +713,7 @@ impl Generator {
                             ui.set_min_width((ui.available_width() - 1.0).max(0.0));
                             ui.add(Text::new(locale.text("generator:projectSettings")).style(
                                 TextStyle {
-                                    size: 24.0,
+                                    font: Font::new(24.0, FontWeight::Bold),
                                     ..TextStyle::builder().variant(TextVariant::Heading).build(ui)
                                 },
                             ));
@@ -975,7 +975,7 @@ fn audit_report(ui: &mut egui::Ui, t: &Theme, issues: &[theme_gen::ContrastCheck
             };
             ui.add(Icon::new(icon_source).style(style));
             ui.add(Text::new(label).style(TextStyle {
-                size: 13.0,
+                font: Font::new(13.0, FontWeight::Regular),
                 ..TextStyle::builder().build(ui)
             }));
         });
@@ -1016,7 +1016,7 @@ fn audit_report(ui: &mut egui::Ui, t: &Theme, issues: &[theme_gen::ContrastCheck
                     issue.ratio, issue.required
                 ))
                 .style(TextStyle {
-                    size: 12.0,
+                    font: Font::new(12.0, FontWeight::Regular),
                     color: t.colors.fg.subtle,
                     ..TextStyle::builder().build(ui)
                 }),
@@ -1057,7 +1057,7 @@ fn contrast_row(ui: &mut egui::Ui, t: &Theme, label: &str, value: f32, min: f32)
         };
         ui.add(Icon::new(icon).style(style));
         ui.add(Text::new(label).style(TextStyle {
-            size: 13.0,
+            font: Font::new(13.0, FontWeight::Regular),
             ..TextStyle::builder().build(ui)
         }));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1068,7 +1068,7 @@ fn contrast_row(ui: &mut egui::Ui, t: &Theme, label: &str, value: f32, min: f32)
                 format!("{value:.2}:1")
             };
             ui.add(Text::new(value).style(TextStyle {
-                size: 13.0,
+                font: Font::new(13.0, FontWeight::Regular),
                 color: t.colors.fg.subtle,
                 ..TextStyle::builder().build(ui)
             }));
@@ -1140,8 +1140,7 @@ fn section(
             };
             ui.add(Icon::new(icon_source).style(style));
             ui.add(Text::new(title).style(TextStyle {
-                size: 15.0,
-                font_weight: FontWeight::SemiBold,
+                font: Font::new(15.0, FontWeight::SemiBold),
                 ..TextStyle::builder().build(ui)
             }));
         });
@@ -1152,7 +1151,7 @@ fn section(
 }
 fn field_label(ui: &mut egui::Ui, label: &str, theme: &Theme) -> egui::Response {
     ui.add(Text::new(label).style(TextStyle {
-        size: 13.0,
+        font: Font::new(13.0, FontWeight::Regular),
         color: theme.colors.fg.subtle,
         ..TextStyle::builder().build(ui)
     }))
@@ -1333,7 +1332,7 @@ fn edit_value(
                     };
                     if value.is_object() {
                         ui.add(Text::new(label).style(TextStyle {
-                            size: 14.0,
+                            font: Font::new(14.0, FontWeight::Bold),
                             ..TextStyle::builder().variant(TextVariant::Heading).build(ui)
                         }));
                         ui.indent(&key, |ui| {
@@ -1433,7 +1432,7 @@ fn focus_ring_contrast(ui: &mut egui::Ui, t: &Theme, shell: &Theme, locale: Loca
             ui.add(Icon::new(icon_source).style(style));
             ui.add(
                 Text::new(format!("{label} {:.2}:1", check.ratio)).style(TextStyle {
-                    size: 12.0,
+                    font: Font::new(12.0, FontWeight::Regular),
                     color: shell.colors.fg.subtle,
                     ..TextStyle::builder().build(ui)
                 }),

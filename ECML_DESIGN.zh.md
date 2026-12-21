@@ -484,13 +484,13 @@ define Props { ..BadgeProps, count: u64 }
 - `$theme` 是保留关键字，路径与 Rust 的 `Theme` 字段一致：`$theme.colors.<色阶>.<foreground|l0..l9>` 和 `$theme.colors.<bg|fg>.<base|subtle|accent>` 是颜色，`$theme.colors.<色阶>` 是整个色阶（用于 button 的 `color`）。色阶有 primary、gray、red、green、blue、yellow、orange。路径在编译模板时与一张固定的表匹配（不做反射），绘制时在 `Ui` 使用的主题里取值，所以切换明暗主题不需要重新编译。其他 `Theme` 字段暂未开放。
 - 每个值都在编译期按属性检查类型：单词必须是该属性的可选值之一，颜色必须是颜色路径，色阶必须是色阶路径，数字必须是属性对应的 egui 类型，binding 的类型必须与属性的值类型一致。图标、数值和文字可以来自 binding；Rust 绑定暂时不能返回颜色或 variant。
 - 目前支持以下属性，均可写常量或 `:` 表达式：
-  - text 的 `size`（主题字号 `xxs`–`xl`，或大号加粗的预设 `heading`）、`font_weight`（`thin` … `black`，会覆盖预设的字重）、`color`、`underline`、`strikethrough`、`truncate`、`selectable`；
+  - text 的 `size`（主题字号 `xxs`–`xl`，或大号加粗的预设 `heading`）、`font.weight`（`thin` … `black`，会覆盖预设的字重）、`color`、`underline`、`strikethrough`、`truncate`、`selectable`；
   - button 的 `size`、`variant`、`color`、`disabled`、`loading`（两者同时成立时以 disabled 为准）、`spinner_side`（`start`、`end`，默认 `start`：加载转圈放在哪一侧，替换那一侧的图标）；
   - badge 的 `variant`（`solid`、`surface`、`outline`，默认 `solid`）、`color`、`loading`、`spinner_side`，与 button 相同；badge 只有一个尺寸；
   - text_edit 的 `size`、`variant`、`color`、`disabled`、`read_only`、`invalid`、`password`，多行时还有 `desired_rows`、`max_rows`；
   - select 的 `size`、`color`、`disabled`、`invalid`；slider 的 `disabled`；
   - icon_button 的 `size`、`variant`、`color`；
-  - switch 的 `size`、`color`、`disabled`；checkbox 的 `size`、`color`、`disabled`、`indeterminate`，以及 `label_style.` 加 text 的 `size`、`font_weight`、`color`、`underline`、`strikethrough`；segmented_control 的 `disabled`；
+  - switch 的 `size`、`color`、`disabled`；checkbox 的 `size`、`color`、`disabled`、`indeterminate`，以及 `label_style.` 加 text 的 `size`、`font.weight`、`color`、`underline`、`strikethrough`；segmented_control 的 `disabled`；
   - field 的 `direction`、`label_width`，以及 `label_style.` 加与 checkbox 相同的属性和 `truncate`；
   - dialog 和 drawer 的 `close_on_escape`、`close_on_backdrop`、`backdrop_color`，以及 `frame.` 加 frame 的属性；dialog 的 `width`、`height`；drawer 的 `side`、`width`、`animation_duration`；
   - icon 的 `color`，与 text 一样是主题颜色；
@@ -498,10 +498,10 @@ define Props { ..BadgeProps, count: u64 }
   - link 的 `open`（`same_tab`、`new_tab`、`none`，默认 `same_tab`）、`variant`（`text`、`subtle`，或按钮的 `solid`、`surface`、`outline`、`ghost`，默认 `text`）、色阶 `color`，以及按钮外观时的 `size`；
   - layout 的 `main_wrap`、`main_justify`、`cross_justify`、`take_available_width`、`take_available_height` 和 `disabled`；
   - 数值属性：layout 的尺寸、`item_spacing.x`、`item_spacing.y` 和 `opacity`；frame 的边距、`corner_radius` 和 `stroke.width`；button 和 text_edit 的 `width`；separator 的 `ratio`；progress 的 `value`、`width`、`height`；icon 的 `box_size`、`icon_size`；select 的 `width`、`popup_max_height`；slider 的 `min`、`max`、`step`、`width`；field 的 `label_width`；
-  - 文字属性 `hint_text`、`aria_label`、tooltip 的 `text`、`password_toggle_aria_label`、field 的 `label`、avatar 的 `name` 和 `image`、link 的 `href`，以及 text 的 `font_family`（也可写 `label_style.font_family`）；
-  - 所有样式字段属性（见“Style 字段”）。
+  - 文字属性 `hint_text`、`aria_label`、tooltip 的 `text`、`password_toggle_aria_label`、field 的 `label`、avatar 的 `name` 和 `image`、link 的 `href`，以及 text 的 `font.family`（也可写 `label_style.font.family`）；
+  - 所有样式字段属性（见“Style 字段”）。组件的 `font.family` 只在 Rust 里能设：样式字段只接受数字、颜色和名字，不接受文字。
 
-  button、badge、icon_button、text_edit、switch 和 checkbox 的 `color` 是色阶，作为 `Some(色阶)` 传给组件的 `XStyle::builder()`。`label_style.size` 为 `heading` 时与 text 一样，取 heading 预设的字号和字重。text 的线宽为 1 点，颜色取文字颜色，对应 `TextStyle::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:hint_text="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。`font_family` 是字体名，和 `font::set_default` 用的一样；与 Rust 一样，没加载的字体用默认字体绘制，因为字体可能在模板加载之后才加入。
+  button、badge、icon_button、text_edit、switch 和 checkbox 的 `color` 是色阶，作为 `Some(色阶)` 传给组件的 `XStyle::builder()`。`label_style.size` 为 `heading` 时与 text 一样，取 heading 预设的字号和字重。text 的线宽为 1 点，颜色取文字颜色，对应 `TextStyle::underline`/`strikethrough`。`main_dir`、`main_align` 和 `cross_align` 只接受常量。文字属性的静态值按原样作为文字，支持 `{{ }}` 插值，所以可以以 `$` 或数字开头；在 `:hint_text="busy ? 'Saving {{ name }}' : 'Name'"` 中，每个带引号的值都是这样的文字，不带引号的名字把一个 binding 显示为文字。引号内用 `\'` 和 `\\` 表示单引号和反斜杠；`&apos;` 不行，因为解析器在读取表达式之前就已经解码了实体。`font.family` 是字体名，和 `font::set_default` 用的一样；与 Rust 一样，没加载的字体用默认字体绘制，因为字体可能在模板加载之后才加入。
 - ECML 没有 `class` 或样式表，也不打算加。要复用样式，就把带样式的元素封装成组件再导入：prop 传值，`&mut` prop 传 model，`fn()` prop 传处理函数，slot 传内容，所以组件能覆盖 class 的用途，而且一个元素的样式只来自它自己的属性或它所在的组件。全应用的默认样式属于用 `egui_component::set_theme` 设置的 Rust `Theme`，不属于模板。
 - 表达式在每次绘制元素时求值，读取规则与 `:disabled` 相同：在循环内，缓冲的写入在下一个 pass 才可见。样式不会改变身份。
 
@@ -520,8 +520,8 @@ define Props { ..BadgeProps, count: u64 }
 - 每个组件开放哪些字段在 `src/ecml/style.rs` 中显式列出，`ecml::style_attributes(tag)` 返回该列表；Rust 新增的字段要加到这里才会开放。有意不开放的：`focus_ring`，由主题统一设置以保证无障碍；select 的 `popup_align`；`Frame::shadow`；text 的 `underline` 和 `strikethrough`，保持 bool；以及标签已用同名属性按其他规则接受的字段，如 button 的 `width`、`icon_left`、`variant`。button 的 `content_align` 在 Rust 中是 builder 方法，这里和它的样式字段写在一起。
 - 各标签接受的字段：
   - frame：`Frame` 的全部字段，基于 `Frame::new()`；card、field、dialog 和 drawer：`frame.*`；scroll_area：`outer_frame.*` 和 `inner_frame.*`（内容的边距是 `inner_frame.inner_margin`）；
-  - button：`metrics.*`（`ButtonMetrics`：`min_height`、`inner_margin`、`text_size`、`icon_size`、`corner_radius`、`icon_spacing`）、`palette.*`（`ButtonPalette`：`fill`、`hover_fill`、`active_fill`、`text_color`、`stroke`）、`font_weight` 和 `content_align`；badge：`min_height`、`inner_margin`、`text_size`、`icon_size`、`icon_spacing`、`corner_radius` 和 `palette.*`（`fill`、`text_color`、`stroke`）；icon_button：`width`、`height`、`icon_size`、`corner_radius`、`palette.*`；segmented_control：`selected.*` 和 `unselected.*`（各是一套 button 的字段：`metrics.*`、`palette.*` 和 `font_weight`）、`track_fill`、`track_stroke`、`track_corner_radius`、`track_inner_margin` 和 `item_spacing`；
-  - text_edit：`inner_margin`、`min_height`、`corner_radius`、`text_size`、`palette.*`（`InputPalette`：`fill`、`hover_fill`、`focus_fill`、`text_color`、`hint_text_color`、`stroke`、`hover_stroke`、`focus_stroke`、`invalid_stroke`）和 `password_toggle_style.*`（一套 icon_button 的字段）；select：`min_height`、`inner_margin`、`corner_radius`、`text_size`、`icon_size`、`icon_spacing`、`palette.*`（`InputPalette`，弹层打开视为聚焦）、`arrow_icon_size`、`arrow_icon_color`、`popup_gap`、`popup_frame.*`、`item_hover_fill` 和 `item_corner_radius`；
+  - button：`metrics.*`（`ButtonMetrics`：`min_height`、`inner_margin`、`icon_size`、`corner_radius`、`icon_spacing`）、`palette.*`（`ButtonPalette`：`fill`、`hover_fill`、`active_fill`、`text_color`、`stroke`）、`font.size`、`font.weight` 和 `content_align`；badge：`min_height`、`inner_margin`、`font.size`、`font.weight`、`icon_size`、`icon_spacing`、`corner_radius` 和 `palette.*`（`fill`、`text_color`、`stroke`）；icon_button：`width`、`height`、`icon_size`、`corner_radius`、`palette.*`；segmented_control：`selected.*` 和 `unselected.*`（各是一套 button 的字段：`metrics.*`、`palette.*`、`font.size` 和 `font.weight`）、`track_fill`、`track_stroke`、`track_corner_radius`、`track_inner_margin` 和 `item_spacing`；
+  - text_edit：`inner_margin`、`min_height`、`corner_radius`、`font.size`、`font.weight`、`palette.*`（`InputPalette`：`fill`、`hover_fill`、`focus_fill`、`text_color`、`hint_text_color`、`stroke`、`hover_stroke`、`focus_stroke`、`invalid_stroke`）和 `password_toggle_style.*`（一套 icon_button 的字段）；select：`min_height`、`inner_margin`、`corner_radius`、`font.size`、`font.weight`、`icon_size`、`icon_spacing`、`palette.*`（`InputPalette`，弹层打开视为聚焦）、`arrow_icon_size`、`arrow_icon_color`、`popup_gap`、`popup_frame.*`、`item_hover_fill` 和 `item_corner_radius`；
   - avatar：`fill`、`text_color`；progress：`track_fill`、`fill`；slider：`height`、`track_height`、`thumb_radius`、`track_fill`、`fill`、`thumb_fill`、`thumb_stroke`；switch：`height`、`width`、`on_fill`、`off_fill`、`knob_color`；checkbox：`icon_width`、`corner_radius`、`checked_fill`、`stroke`、`check_color`、`icon_spacing`。
 - Style 字段不是样式表，只作用于所写的元素。复用请封装成组件（见“动态样式”），应用级的默认值放在 `Theme` 里。
 
@@ -692,7 +692,7 @@ View::<State>::builder()
 - `e-model` 与 select 一样接受 `String` model。`value` 等于 model 的那一项是当前项；点击其他项会写入它的 value。路由在 model 的 Rust setter 里处理。`current_kind`（`page`，默认，`location` 或 `step`）映射到 `NavigationItem::current_kind`，读法与 HTML 的 `aria-current` 相同。
 - `<nav_item>` 遵循“选项（choice）”的规则：`value` 或 `:value`，元素内的文字是标签（必填），可以写 `e-for`、`e-if`、用 `<template>` 分组，也检查重复值。它和 `<choice>` 是两个标签，因为导航项读作链接而不是表单选项，并且只能写在 navigation 里。
 - 分组标题不是导航项：标题写成 `<text>`，每组写一个 `<navigation>`，几组共用同一个 model。
-- 样式字段是 `min_height`、`inner_margin`、`corner_radius`、`selected_fill`、`hover_fill`、`selected_hover_fill` 和 `selected_text_color`；导航项的文字在 `text.` 下接受 `<text>` 的属性（`text.size`、`text.font_weight`、`text.color`、`text.font_family`），与 field 的 `label_style.` 相同。
+- 样式字段是 `min_height`、`inner_margin`、`corner_radius`、`selected_fill`、`hover_fill`、`selected_hover_fill` 和 `selected_text_color`；导航项的文字在 `text.` 下接受 `<text>` 的属性（`text.size`、`text.font.weight`、`text.color`、`text.font.family`），与 field 的 `label_style.` 相同。
 
 ## Segmented control
 

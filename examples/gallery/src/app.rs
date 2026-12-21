@@ -8,6 +8,7 @@ use crate::{
     shell::{self, HeaderAction},
 };
 use eframe::egui::{self, Margin};
+use egui_component::font::Font;
 use egui_component::{
     components::{
         button::{Button, ButtonStyle},
@@ -382,15 +383,14 @@ impl GalleryApp {
                 column(ui, shell::CONTENT_WIDTH, |ui| {
                     ui.add_space(96.0);
                     ui.add(Text::new(locale.text("error:title")).style(TextStyle {
-                        size: 40.0,
-                        font_weight: FontWeight::Bold,
+                        font: Font::new(40.0, FontWeight::Bold),
                         ..TextStyle::builder().build(ui)
                     }));
                     ui.add_space(8.0);
                     ui.add(
                         Text::new(locale.format("error:notFound", &[("path", path)])).style(
                             TextStyle {
-                                size: 17.0,
+                                font: Font::new(17.0, FontWeight::Regular),
                                 color: theme.colors.fg.subtle,
                                 ..TextStyle::builder().build(ui)
                             },
@@ -514,8 +514,7 @@ fn page_header(ui: &mut egui::Ui, theme: &Theme, locale: Locale, pages: &mut Pag
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.add(Text::new(title).style(TextStyle {
-            size: 40.0,
-            font_weight: FontWeight::Bold,
+            font: Font::new(40.0, FontWeight::Bold),
             ..TextStyle::builder().build(ui)
         }));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -538,7 +537,7 @@ fn page_header(ui: &mut egui::Ui, theme: &Theme, locale: Locale, pages: &mut Pag
     });
     ui.add_space(8.0);
     ui.add(Text::new(description).style(TextStyle {
-        size: 18.0,
+        font: Font::new(18.0, FontWeight::Regular),
         color: theme.colors.fg.subtle,
         ..TextStyle::builder().build(ui)
     }));
@@ -553,7 +552,7 @@ fn error_note(ui: &mut egui::Ui, theme: &Theme, message: &str) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.add(Text::new(message).style(TextStyle {
-                size: 13.0,
+                font: Font::new(13.0, FontWeight::Regular),
                 color: theme.colors.red.l7,
                 ..TextStyle::builder().build(ui)
             }));

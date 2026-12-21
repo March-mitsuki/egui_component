@@ -5,7 +5,7 @@ use crate::theme::Theme;
 use egui::{Color32, Response, Sense, Ui, Widget};
 
 /// How a [`Progress`] bar looks.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ProgressStyle {
     /// Capped by the available width when drawn; `f32::INFINITY` fills the row.
     pub width: f32,
@@ -71,6 +71,7 @@ impl Widget for Progress {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| ProgressStyle::builder().build(ui));
         draw(ui, self, &style)
     }

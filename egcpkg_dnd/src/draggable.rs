@@ -13,7 +13,7 @@ use std::sync::Arc;
 use crate::Lifted;
 
 /// How a [`Draggable`] looks while lifted.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DraggableStyle {
     /// How much larger the content grows while lifted.
     pub lift_scale: f32,
@@ -36,7 +36,7 @@ impl DraggableStyle {
 }
 
 /// From the theme `ui` draws with: the shadow's corners are the theme's medium ones.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[must_use]
 pub struct DraggableStyleBuilder {}
 
@@ -127,6 +127,7 @@ impl<P: Send + Sync + 'static> Draggable<P> {
     ) -> DraggableResponse<R> {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| DraggableStyle::builder().build(ui));
         let options = Options {
             group: &self.group,

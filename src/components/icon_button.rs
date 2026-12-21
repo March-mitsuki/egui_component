@@ -24,7 +24,7 @@ use crate::theme::{ButtonPalette, ButtonSize, ButtonVariant, Color, FocusRing, T
 use super::focus;
 
 /// How an icon button looks.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct IconButtonStyle {
     pub palette: ButtonPalette,
     pub width: f32,
@@ -104,6 +104,7 @@ impl Widget for IconButton<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| IconButtonStyle::builder().build(ui));
         let Self {
             icon, aria_label, ..

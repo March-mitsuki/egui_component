@@ -10,7 +10,7 @@ import EmptyState from "./empty_state.ecml"
         <!-- Header: title and summary on the left, the theme toggle at the end of the row. -->
         <layout main_dir="left_to_right" item_spacing.x="16.0">
             <layout item_spacing.y="6.0">
-                <text size="heading" font_weight="bold">Todos</text>
+                <text size="heading" font.weight="bold">Todos</text>
                 <text size="sm" color="$theme.colors.fg.subtle">{{ summary }}</text>
             </layout>
             <!-- right_to_left pushes its children to the end of the row. The button flips a

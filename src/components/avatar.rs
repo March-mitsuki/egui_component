@@ -3,7 +3,7 @@ use crate::theme::{AvatarSize, FocusRing, Theme};
 use egui::{Color32, ImageSource, Response, Sense, Ui, Widget};
 
 /// How an [`Avatar`] looks.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AvatarStyle {
     /// The circle's diameter.
     pub size: f32,
@@ -89,6 +89,7 @@ impl Widget for Avatar<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| AvatarStyle::builder().build(ui));
         draw(ui, self, &style)
     }

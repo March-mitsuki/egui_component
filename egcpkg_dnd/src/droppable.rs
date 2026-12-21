@@ -3,7 +3,7 @@ use egui::{CornerRadius, Margin, Stroke, Ui};
 use std::sync::Arc;
 
 /// How a [`Droppable`] looks.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DroppableStyle {
     pub inner_margin: Margin,
     pub corner_radius: CornerRadius,
@@ -23,7 +23,7 @@ impl DroppableStyle {
 
 /// From the theme `ui` draws with: outlined in the primary color while something it
 /// accepts is dragged.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[must_use]
 pub struct DroppableStyleBuilder {}
 
@@ -99,6 +99,7 @@ impl Droppable {
     {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| DroppableStyle::builder().build(ui));
         let options = Options {
             group: &self.group,

@@ -14,7 +14,7 @@ import CircleDrawer from "./circle_drawer.ecml"
     <layout max_width="640.0" item_spacing.y="20.0">
         <layout main_dir="left_to_right" item_spacing.x="16.0">
             <layout item_spacing.y="6.0">
-                <text size="heading" font_weight="bold">7GUIs</text>
+                <text size="heading" font.weight="bold">7GUIs</text>
                 <text size="sm" color="$theme.colors.fg.subtle">{{ task_summary }}</text>
             </layout>
             <layout main_dir="right_to_left">

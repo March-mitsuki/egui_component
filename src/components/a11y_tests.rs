@@ -644,7 +644,7 @@ fn icon_aria_label_picks_button_image_or_decorative() {
     let theme = theme();
     let nodes = nodes(&ctx, |ui| {
         let style = icon::IconStyle::of(&theme);
-        let icon = || icon::Icon::new(ICONS.close.clone()).style(style);
+        let icon = || icon::Icon::new(ICONS.close.clone()).style(style.clone());
         ui.add(icon().aria_label("Status"));
         ui.add(icon().aria_label("Reorder").sense(egui::Sense::drag()));
         ui.add(icon());

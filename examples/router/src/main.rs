@@ -131,7 +131,8 @@ impl eframe::App for App {
                     "Choose a page from the header to continue.",
                 ),
             };
-            let title_style = TextStyle { size: 32.0, ..heading(ui) };
+            let mut title_style = heading(ui);
+            title_style.font.size = 32.0;
             ui.add(Text::new(title).style(title_style));
             ui.add_space(12.0);
             ui.add(Text::new(body));

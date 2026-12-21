@@ -22,7 +22,7 @@
 //! # }
 //! ```
 use egui::{
-    Color32, CornerRadius, FontId, ImageSource, Response, Sense, Stroke, Ui, Widget, WidgetInfo,
+    Color32, CornerRadius, ImageSource, Response, Sense, Stroke, Ui, Widget, WidgetInfo,
     text::{LayoutJob, TextFormat},
 };
 use std::borrow::Cow;
@@ -32,8 +32,7 @@ use super::{
     focus,
 };
 use crate::{
-    font,
-    font::FontWeight,
+    font::{Font, FontWeight},
     theme::{FocusRing, Theme},
 };
 
@@ -78,9 +77,7 @@ pub struct LinkStyle {
     pub color: Color32,
     /// The color while the pointer is over the link or it has keyboard focus.
     pub hover_color: Color32,
-    pub size: f32,
-    pub font_family: Option<Cow<'static, str>>,
-    pub font_weight: FontWeight,
+    pub font: Font,
     pub underline: Underline,
     /// Space between the text and an icon after it.
     pub icon_spacing: f32,
@@ -93,13 +90,16 @@ style_builder! {
     LinkStyle => LinkStyleBuilder {
         /// Which variant; `LinkVariant::Text` unless set.
         variant: LinkVariant = LinkVariant::Text,
-        ~ /// The font to draw with, as [`font::set_default`] names
+        ~ /// The font to draw with, as [`set_default`](crate::font::set_default) names
         /// one; the default fonts unless set.
         font_family: Cow<'static, str>,
     }
-    |theme, b| LinkStyle {
-        font_family: b.font_family,
-        ..LinkStyle::of(theme, b.variant)
+    |theme, b| {
+        let mut style = LinkStyle::of(theme, b.variant);
+        if b.font_family.is_some() {
+            style.font.family = b.font_family;
+        }
+        style
     }
 }
 
@@ -121,9 +121,7 @@ impl LinkStyle {
         Self {
             color,
             hover_color,
-            size: theme.text_size.md,
-            font_family: None,
-            font_weight: FontWeight::Regular,
+            font: Font::new(theme.text_size.md, FontWeight::Regular),
             underline,
             icon_spacing: 4.0,
             focus_ring: theme.focus_ring,
@@ -246,13 +244,7 @@ impl Widget for Link<'_> {
 
 fn text_link(ui: &mut Ui, link: &Link<'_>, style: &LinkStyle) -> Response {
     let text = link.text.as_str();
-    let family = font::egui_family(
-        ui.ctx(),
-        style.font_family.as_deref(),
-        style.font_weight,
-        false,
-    );
-    let font_id = FontId::new(style.size, family);
+    let font_id = style.font.font_id(ui.ctx());
     let layout = |ui: &Ui, color: Color32, underline: bool| {
         let mut job = LayoutJob::default();
         let format = TextFormat {
@@ -269,7 +261,7 @@ fn text_link(ui: &mut Ui, link: &Link<'_>, style: &LinkStyle) -> Response {
         ui.fonts_mut(|fonts| fonts.layout_job(job))
     };
     let galley = layout(ui, style.color, style.underline == Underline::Always);
-    let icon_size = style.size;
+    let icon_size = style.font.size;
     let icon_width = if link.icon_right.is_some() {
         style.icon_spacing + icon_size
     } else {
@@ -385,7 +377,7 @@ mod tests {
         let (_, opened) = click(|ui| {
             ui.add(
                 Link::new("Docs", "https://example.com")
-                    .button(style)
+                    .button(style.clone())
                     .open(Some(Target::NewTab)),
             )
         });

@@ -41,7 +41,7 @@ impl BubbleStyle {
 }
 
 /// From the theme `ui` draws with.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[must_use]
 pub struct BubbleStyleBuilder {}
 
@@ -100,6 +100,7 @@ impl Bubble {
         let id = ui.make_persistent_id(self.id_salt);
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| BubbleStyle::builder().build(ui));
         let (fill, stroke) = if self.mine {
             (style.mine_fill, style.mine_stroke)

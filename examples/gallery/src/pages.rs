@@ -561,13 +561,14 @@ fn package() -> Package<DocState> {
                     "warning" | "caution" => theme.colors.orange.l6,
                     _ => theme.colors.primary.l6,
                 };
+                let mut style = TextStyle {
+                    color,
+                    ..TextStyle::builder().build(ui)
+                };
+                style.font.weight = FontWeight::SemiBold;
                 ui.add(
                     Text::new(cx.state().locale.text(&format!("alert:{name}")))
-                        .style(TextStyle {
-                            font_weight: FontWeight::SemiBold,
-                            color,
-                            ..TextStyle::builder().build(ui)
-                        })
+                        .style(style)
                         .selectable(false),
                 )
             })

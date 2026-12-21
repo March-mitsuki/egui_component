@@ -3,6 +3,7 @@
 //! with ECML its title is a template, with Markdown each track has notes, and the
 //! card's code panel edits both while the track plays on.
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke, vec2};
+use egui_component::font::Font;
 use egui_component::{
     animation::{self, Spring},
     components::{
@@ -33,7 +34,7 @@ const CORNER: u8 = 24;
 const TEMPLATE: &str = r#"<!-- ECML hot reload: edit this template, and the
      title redraws while the track keeps playing. -->
 <layout item_spacing.y="2.0">
-    <text size="xl" font_weight="bold" truncate="true">{{ title }}</text>
+    <text size="xl" font.weight="bold" truncate="true">{{ title }}</text>
     <text size="sm" color="$theme.colors.fg.subtle">Chiyo Sounds · {{ genre }}</text>
 </layout>
 "#;
@@ -339,14 +340,9 @@ impl Player {
                 };
                 ui.add(Icon::new(lucide::AUDIO_WAVEFORM).style(style));
             }
-            ui.add(
-                Text::new("Live preview")
-                    .style(TextStyle {
-                        font_weight: FontWeight::SemiBold,
-                        ..TextStyle::builder().build(ui)
-                    })
-                    .selectable(false),
-            );
+            let mut style = TextStyle::builder().build(ui);
+            style.font.weight = FontWeight::SemiBold;
+            ui.add(Text::new("Live preview").style(style).selectable(false));
             if !features.markdown {
                 return;
             }
@@ -453,8 +449,7 @@ impl Player {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 let track = self.track();
                 ui.add(Text::new(track.title).style(TextStyle {
-                    size: theme.text_size.lg,
-                    font_weight: FontWeight::Bold,
+                    font: Font::new(theme.text_size.lg, FontWeight::Bold),
                     truncate: true,
                     ..TextStyle::builder().build(ui)
                 }));
@@ -465,7 +460,7 @@ impl Player {
                         clock(track.length)
                     ))
                     .style(TextStyle {
-                        size: 13.0,
+                        font: Font::new(13.0, FontWeight::Regular),
                         color: theme.colors.fg.subtle,
                         ..TextStyle::builder().build(ui)
                     }),
@@ -487,7 +482,7 @@ impl Player {
                     }
                 } else if let Some(doc) = &track.doc {
                     let mut style = MarkdownStyle::builder().build(ui);
-                    style.text.size = 14.0;
+                    style.text.font.size = 14.0;
                     Markdown::new(("player-notes-doc", current), doc)
                         .style(style)
                         .show(ui);
@@ -516,14 +511,13 @@ impl Player {
                     }
                     _ => {
                         ui.add(Text::new(track.title).style(TextStyle {
-                            size: theme.text_size.xl,
-                            font_weight: FontWeight::Bold,
+                            font: Font::new(theme.text_size.xl, FontWeight::Bold),
                             truncate: true,
                             ..TextStyle::builder().build(ui)
                         }));
                         ui.add(Text::new(format!("Chiyo Sounds · {}", track.genre)).style(
                             TextStyle {
-                                size: theme.text_size.sm,
+                                font: Font::new(theme.text_size.sm, FontWeight::Regular),
                                 color: theme.colors.fg.subtle,
                                 ..TextStyle::builder().build(ui)
                             },
@@ -571,7 +565,7 @@ impl Player {
         ui.add(slider);
         ui.horizontal(|ui| {
             let time = TextStyle {
-                size: 13.0,
+                font: Font::new(13.0, FontWeight::Regular),
                 color: theme.colors.fg.subtle,
                 ..TextStyle::builder().build(ui)
             };
@@ -597,7 +591,7 @@ impl Player {
             .variant(ButtonVariant::Surface)
             .color(primary)
             .build(ui);
-        let toggled = |on: bool| if on { surface } else { ghost };
+        let toggled = |on: bool| if on { surface.clone() } else { ghost.clone() };
         let mut play_style = IconButtonStyle::builder()
             .color(primary)
             .size(ButtonSize::Lg)
@@ -633,7 +627,7 @@ impl Player {
                     }
                     let (glyph, label, style) = match i {
                         0 => (lucide::SHUFFLE, "Shuffle", toggled(self.shuffle)),
-                        1 => (lucide::SKIP_BACK, "Previous", ghost),
+                        1 => (lucide::SKIP_BACK, "Previous", ghost.clone()),
                         2 => (
                             if self.playing {
                                 lucide::PAUSE
@@ -641,19 +635,19 @@ impl Player {
                                 lucide::PLAY
                             },
                             play,
-                            play_style,
+                            play_style.clone(),
                         ),
-                        3 => (lucide::SKIP_FORWARD, "Next", ghost),
+                        3 => (lucide::SKIP_FORWARD, "Next", ghost.clone()),
                         _ => (lucide::REPEAT, "Repeat", toggled(self.repeat)),
                     };
                     pressed[i] = if features.icons {
                         ui.add(IconButton::new(glyph, label).style(style)).clicked()
                     } else {
                         let style = match i {
-                            2 => text_play,
-                            0 if self.shuffle => text_on,
-                            4 if self.repeat => text_on,
-                            _ => text_ghost,
+                            2 => text_play.clone(),
+                            0 if self.shuffle => text_on.clone(),
+                            4 if self.repeat => text_on.clone(),
+                            _ => text_ghost.clone(),
                         };
                         let short = match i {
                             0 => "Mix",
@@ -722,7 +716,7 @@ impl Player {
                         ui.add(
                             Text::new(name)
                                 .style(TextStyle {
-                                    size: 12.0,
+                                    font: Font::new(12.0, FontWeight::Regular),
                                     color: theme.colors.fg.subtle,
                                     ..TextStyle::builder().build(ui)
                                 })
@@ -765,7 +759,7 @@ impl Player {
                 };
                 if let Some(error) = error {
                     ui.add(Text::new(error).style(TextStyle {
-                        size: 12.0,
+                        font: Font::new(12.0, FontWeight::Regular),
                         color: theme.colors.red.l6,
                         ..TextStyle::builder().build(ui)
                     }));
@@ -853,8 +847,7 @@ pub fn accent_card(
             ui.add(
                 Text::new("Accent")
                     .style(TextStyle {
-                        size: 14.0,
-                        font_weight: FontWeight::Medium,
+                        font: Font::new(14.0, FontWeight::Medium),
                         ..TextStyle::builder().build(ui)
                     })
                     .selectable(false),

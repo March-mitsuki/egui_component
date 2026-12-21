@@ -12,7 +12,7 @@ use std::sync::Arc;
 use crate::Lifted;
 
 /// How a [`Sortable`] looks and moves.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SortableStyle {
     /// Seconds a gap takes to open or close. `0.0` moves the items at once.
     pub animation_time: f32,
@@ -42,7 +42,7 @@ impl SortableStyle {
 /// From the theme `ui` draws with. `framed`: a framed list, outlined like a
 /// [`droppable`](crate::droppable) so the user sees where an item can go; without, a
 /// list with no frame or outline, such as a row of columns that are framed themselves.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[must_use]
 pub struct SortableStyleBuilder {
     framed: bool,
@@ -180,6 +180,7 @@ impl Sortable {
     {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| SortableStyle::builder().framed(true).build(ui));
         let options = Options {
             group: &self.group,

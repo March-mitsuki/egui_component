@@ -400,7 +400,10 @@ fn render_toast_ui(
                     content(ui);
                 } else {
                     ui.add(text::Text::new(&toast.message).style(text::TextStyle {
-                        size: theme.text_size.sm,
+                        font: crate::font::Font::new(
+                            theme.text_size.sm,
+                            crate::font::FontWeight::Regular,
+                        ),
                         ..text::TextStyle::of(theme, text::TextVariant::Body)
                     }));
                 }

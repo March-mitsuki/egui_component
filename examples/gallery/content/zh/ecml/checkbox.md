@@ -11,6 +11,6 @@ description: 开关一个选项，可以带标签。
 
 `indeterminate` 用一条横线表示部分选中，与 HTML 相同：它不改变值，点击会勾选。元素内的文字会作为标签显示，并支持插值；没有文字时只绘制复选框本身。`aria_label` 会替代标签作为读屏器读出的名称，例如用 `todo` 的标题为没有文字的行内复选框命名，见[动态样式](dynamic-styling.md)的示例。
 
-`label_style.size`、`font_weight`、`color`、`underline`、`strikethrough` 和 `font_family` 用 `text` 的取值设置文字样式。
+`label_style.size`、`font.weight`、`color`、`underline`、`strikethrough` 和 `font.family` 用 `text` 的取值设置文字样式。
 
 <x-attrs of="checkbox" />

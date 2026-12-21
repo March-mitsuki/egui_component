@@ -18,7 +18,8 @@ pub struct SelectStyle {
     /// they make it taller than `min_height`.
     pub inner_margin: egui::Margin,
     pub corner_radius: CornerRadius,
-    pub text_size: f32,
+    /// The trigger's and the items' font; the button size's, `Regular` weight.
+    pub font: crate::font::Font,
     pub icon_size: f32,
     pub icon_spacing: f32,
     /// Trigger width; `None` fills the available width.
@@ -49,8 +50,15 @@ style_builder! {
         size: SelectSize = SelectSize::Md,
         ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
         color: Color,
+        ~ /// The font to draw with, as [`set_default`](crate::font::set_default) names
+        /// one; the default fonts unless set.
+        font_family: std::borrow::Cow<'static, str>,
     }
-    |theme, b| SelectStyle::of(theme, b.color, b.size)
+    |theme, b| {
+        let mut style = SelectStyle::of(theme, b.color, b.size);
+        style.font.family = b.font_family;
+        style
+    }
 }
 
 impl SelectStyle {
@@ -69,7 +77,7 @@ impl SelectStyle {
             min_height: button.min_height,
             inner_margin: button.inner_margin,
             corner_radius: CornerRadius::same(radius as u8),
-            text_size: button.text_size,
+            font: crate::font::Font::new(button.text_size, crate::font::FontWeight::Regular),
             icon_size: button.icon_size,
             icon_spacing: button.icon_spacing,
             width: None,
@@ -191,6 +199,7 @@ impl Select {
     ) -> InnerResponse<Option<R>> {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| SelectStyle::builder().build(ui));
         let id = ui.make_persistent_id(self.id_salt);
         let response = render_trigger(
@@ -274,9 +283,8 @@ pub(crate) fn render_trigger(
 ) -> Response {
     // 1. Allocate exact size
     let width = style.width.unwrap_or(ui.available_width());
-    let row_height = ui
-        .ctx()
-        .fonts_mut(|f| f.row_height(&egui::FontId::proportional(style.text_size)));
+    let font_id = style.font.font_id(ui.ctx());
+    let row_height = ui.ctx().fonts_mut(|f| f.row_height(&font_id));
     let height = style
         .min_height
         .max(row_height + style.inner_margin.sum().y);
@@ -349,9 +357,7 @@ pub(crate) fn render_trigger(
     };
 
     // Layout text
-    let font_family =
-        crate::font::egui_family(ui.ctx(), None, crate::font::FontWeight::Regular, false);
-    let font_id = egui::FontId::new(style.text_size, font_family);
+    let font_id = style.font.font_id(ui.ctx());
     let text_width =
         (rect.width() - style.inner_margin.sum().x - style.arrow_icon_size - style.icon_spacing)
             .max(0.0);
@@ -439,7 +445,7 @@ impl SelectItem {
 
 impl Widget for SelectItem {
     fn ui(self, ui: &mut Ui) -> Response {
-        let style = self.style.unwrap_or_else(|| {
+        let style = self.style.clone().unwrap_or_else(|| {
             ui.data(|d| d.get_temp::<SelectStyle>(item_style_id()))
                 .unwrap_or_else(|| SelectStyle::builder().build(ui))
         });
@@ -469,9 +475,7 @@ fn draw_item(ui: &mut Ui, text: &str, selected: bool, style: &SelectStyle) -> Re
     }
 
     let text_color = style.palette.text_color;
-    let font_family =
-        crate::font::egui_family(ui.ctx(), None, crate::font::FontWeight::Regular, false);
-    let font_id = egui::FontId::new(style.text_size, font_family);
+    let font_id = style.font.font_id(ui.ctx());
     let galley = ui
         .painter()
         .layout_no_wrap(text.to_string(), font_id, text_color);
@@ -529,7 +533,7 @@ mod tests {
             let style = SelectStyle::of(&theme, None, size);
             assert_eq!(style.min_height, button.min_height);
             assert_eq!(style.inner_margin, button.inner_margin);
-            assert_eq!(style.text_size, button.text_size);
+            assert_eq!(style.font.size, button.text_size);
             assert_eq!(style.arrow_icon_size, button.icon_size);
             assert_eq!(style.icon_spacing, button.icon_spacing);
         }

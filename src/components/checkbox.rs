@@ -57,7 +57,7 @@ impl CheckboxStyle {
             stroke: Stroke::new(1.0, theme.colors.gray.l4),
             check_color: color.foreground,
             label_style: text::TextStyle {
-                size: text_size,
+                font: crate::font::Font::new(text_size, crate::font::FontWeight::Regular),
                 ..text::TextStyle::of(theme, text::TextVariant::Body)
             },
             icon_spacing: 8.0,

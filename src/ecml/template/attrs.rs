@@ -499,14 +499,14 @@ impl<'r> Compiler<'r> {
             )?,
             font_weight: self.optional(
                 e,
-                &name("font_weight"),
-                &words(&name("font_weight"), FONT_WEIGHTS),
+                &name("font.weight"),
+                &words(&name("font.weight"), FONT_WEIGHTS),
             )?,
             color: self.optional(e, &name("color"), &|l| self.color(l))?,
             underline: self.flag(e, &name("underline"))?,
             strikethrough: self.flag(e, &name("strikethrough"))?,
             truncate: self.flag(e, &name("truncate"))?,
-            font_family: self.text_attr(e, &name("font_family"), false)?,
+            font_family: self.text_attr(e, &name("font.family"), false)?,
         })
     }
     /// A bool attribute that defaults to `default` when unwritten.

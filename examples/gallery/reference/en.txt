@@ -54,9 +54,7 @@ aria_label = Screen reader name, like `aria-label`; never drawn.
 corner_radius = Corner rounding.
 height = Height.
 width = Width.
-text_size = Text size.
-font_weight = Weight of the text.
-font_family = Font name, as `font::set_default` takes; `None` for the default fonts.
+font = The text's font: `family` (a font name as `font::set_default` takes, `None` for the default fonts), `size` and `weight`.
 icon_size = Size of the icons.
 icon_spacing = Space between the icon and the text.
 inner_margin = Space between the edge and the content; top and bottom count only when they make it taller than `min_height`.
@@ -345,7 +343,6 @@ icon_right = Icon after the text, such as an arrow for a link that leaves the ap
 open = Where the URL opens; `None` opens nothing, for a link handled in the app.
 color = Text color.
 hover_color = Text color under the pointer.
-size = Text size.
 underline = When to underline the text.
 icon_spacing = Space between the text and the icon.
 a11y.role = A link.
@@ -492,7 +489,6 @@ Text.new = Text to show.
 builder = Body or heading text in the foreground color.
 truncate = Keeps it on one line and ends it with an ellipsis.
 color = Text color.
-size = Text size.
 selectable = Can be selected and copied; on by default.
 sense = Input it reacts to; a click makes it focusable.
 a11y.role = Text, read as it is.
@@ -628,12 +624,12 @@ ratio = `0.0` to `1.0` | `1.0` | Length as a share of the space available.
 
 [ecml text]
 size = `xxs`, `xs`, `sm`, `md`, `lg`, `xl`, `heading` | `md` | Text size; `heading` is the large bold preset.
-font_weight = `thin` to `black`, such as `medium` | the size's | Weight of the text.
+font.weight = `thin` to `black`, such as `medium` | the size's | Weight of the text.
 color = `$theme` color | the text color | Text color.
 underline = `bool` | `false` | Line under the text.
 strikethrough = `bool` | `false` | Line through the text.
 truncate = `bool` | `false` | Keeps it on one line and ends it with an ellipsis.
-font_family = font name, as `font::set_default` takes | the default fonts | Font family.
+font.family = font name, as `font::set_default` takes | the default fonts | Font family.
 selectable = `bool` | `true` | Can be selected and copied; text with an event never is.
 @double_click = It is double-clicked, after `@click` for the second click.
 
@@ -698,9 +694,9 @@ e-model = `String` | The current item's `value`; clicking an item writes its val
 aria_label = text, interpolated | required | Name of the navigation landmark.
 current_kind = `page`, `location`, `step` | `page` | How screen readers announce the current item.
 text.size = text sizes, as on `text` | `md` | Text size of the items.
-text.font_weight = `thin` to `black` | the size's | Weight of the items' text.
+text.font.weight = `thin` to `black` | the size's | Weight of the items' text.
 text.color = `$theme` color | the text color | Color of the items' text.
-text.font_family = font name, as `font::set_default` takes | the default fonts | Font of the items.
+text.font.family = font name, as `font::set_default` takes | the default fonts | Font of the items.
 
 [ecml nav_item]
 value = text | required | What the model takes when the item is clicked.
@@ -747,11 +743,11 @@ color = color scale | `primary` | Box color while checked.
 indeterminate = `bool` | `false` | Shows a dash for a partly checked group; a click checks it.
 aria_label = text, interpolated | the text | Screen reader name in place of the text.
 label_style.size = text sizes, as on `text` | `md` | Text size of the label.
-label_style.font_weight = `thin` to `black` | the size's | Weight of the label.
+label_style.font.weight = `thin` to `black` | the size's | Weight of the label.
 label_style.color = `$theme` color | the text color | Color of the label.
 label_style.underline = `bool` | `false` | Line under the label.
 label_style.strikethrough = `bool` | `false` | Line through the label.
-label_style.font_family = font name, as `font::set_default` takes | the default fonts | Font of the label.
+label_style.font.family = font name, as `font::set_default` takes | the default fonts | Font of the label.
 
 [ecml form]
 submit_on_enter = `bool` | `true` | Enter in a single-line field submits.
@@ -764,12 +760,12 @@ direction = `horizontal`, `vertical` | `horizontal` | Label on the left or above
 label_width = length (`f32`) | `120.0` | Width of a label on the left.
 validate = validator name, or `alias.name` in a loop | none | Validator registered in Rust whose error the field shows.
 label_style.size = text sizes, as on `text` | `md` | Text size of the label.
-label_style.font_weight = `thin` to `black` | the size's | Weight of the label.
+label_style.font.weight = `thin` to `black` | the size's | Weight of the label.
 label_style.color = `$theme` color | the text color | Color of the label.
 label_style.underline = `bool` | `false` | Line under the label.
 label_style.strikethrough = `bool` | `false` | Line through the label.
 label_style.truncate = `bool` | `false` | Ends a long label with an ellipsis.
-label_style.font_family = font name, as `font::set_default` takes | the default fonts | Font of the label.
+label_style.font.family = font name, as `font::set_default` takes | the default fonts | Font of the label.
 
 [ecml tooltip]
 text = text, interpolated | required | Shown while the wrapped element is hovered or focused.

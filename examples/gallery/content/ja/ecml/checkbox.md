@@ -13,6 +13,6 @@ description: 1 つのオプションをオン・オフします。ラベルも�
 
 `aria_label` はラベルの代わりにスクリーンリーダー向けの名前を付けます。たとえばテキストのない行のボックスに `todo` のタイトルで名前を付けられます。[動的スタイル](dynamic-styling.md)のデモを参照してください。
 
-`label_style.size`、`font_weight`、`color`、`underline`、`strikethrough`、`font_family` は `text` と同じ値でテキストのスタイルを設定します。
+`label_style.size`、`font.weight`、`color`、`underline`、`strikethrough`、`font.family` は `text` と同じ値でテキストのスタイルを設定します。
 
 <x-attrs of="checkbox" />

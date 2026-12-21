@@ -24,7 +24,7 @@ description: 小巧的圆角标签，用来显示状态、数量或版本。三�
 <x-demo of="Component::Badge" example="colors" />
 
 > [!TIP]
-> Badge 只有一个尺寸。需要别的尺寸时改 `BadgeStyle` 的字段即可，比如 `height` 和
-> `text_size`。
+> Badge 只有一个尺寸。需要别的尺寸时改 `BadgeStyle` 的字段即可，比如 `min_height` 和
+> `font.size`。
 
 <x-api of="badge" />

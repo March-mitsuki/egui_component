@@ -16,7 +16,7 @@ use crate::components::{
     scroll_area, select, slider, switch, text_edit,
 };
 use crate::components::{button::ButtonStyle, segmented_control::SegmentedControlStyle};
-use crate::font::FontWeight;
+use crate::font::{Font, FontWeight};
 use crate::theme::{BadgePalette, ButtonMetrics, ButtonPalette, InputPalette};
 
 /// The value type of a field, which decides how its attribute is written.
@@ -261,11 +261,16 @@ pub(super) static SCROLL_AREA: LazyLock<Schema<scroll_area::ScrollAreaStyle>> =
             .nested("outer_frame", |s| &mut s.outer_frame, &FRAME)
             .nested("inner_frame", |s| &mut s.inner_frame, &FRAME)
     });
+/// A [`Font`]'s size and weight. Its family, a text, is not a style field.
+static FONT: LazyLock<Schema<Font>> = LazyLock::new(|| {
+    Schema::<Font>::new()
+        .length("size", |f| &mut f.size)
+        .font_weight("weight", |f| &mut f.weight)
+});
 static BUTTON_METRICS: LazyLock<Schema<ButtonMetrics>> = LazyLock::new(|| {
     Schema::<ButtonMetrics>::new()
         .length("min_height", |m| &mut m.min_height)
         .nested("inner_margin", |m| &mut m.inner_margin, &MARGIN)
-        .length("text_size", |m| &mut m.text_size)
         .length("icon_size", |m| &mut m.icon_size)
         .nested("corner_radius", |m| &mut m.corner_radius, &CORNER_RADIUS)
         .length("icon_spacing", |m| &mut m.icon_spacing)
@@ -274,7 +279,7 @@ static BUTTON_STYLE: LazyLock<Schema<ButtonStyle>> = LazyLock::new(|| {
     Schema::<ButtonStyle>::new()
         .nested("palette", |s| &mut s.palette, &BUTTON_PALETTE)
         .nested("metrics", |s| &mut s.metrics, &BUTTON_METRICS)
-        .font_weight("font_weight", |s| &mut s.font_weight)
+        .nested("font", |s| &mut s.font, &FONT)
 });
 /// A `<button>`'s style attributes: its [`ButtonStyle`], and where its content sits,
 /// which the Rust API sets with `Button::content_align`.
@@ -287,7 +292,7 @@ pub(super) static BUTTON: LazyLock<Schema<ButtonLook>> = LazyLock::new(|| {
     Schema::<ButtonLook>::new()
         .nested("palette", |s| &mut s.style.palette, &BUTTON_PALETTE)
         .nested("metrics", |s| &mut s.style.metrics, &BUTTON_METRICS)
-        .font_weight("font_weight", |s| &mut s.style.font_weight)
+        .nested("font", |s| &mut s.style.font, &FONT)
         .align("content_align", |s| &mut s.content_align)
 });
 static BADGE_PALETTE: LazyLock<Schema<BadgePalette>> = LazyLock::new(|| {
@@ -300,8 +305,7 @@ pub(super) static BADGE: LazyLock<Schema<badge::BadgeStyle>> = LazyLock::new(|| 
     Schema::<badge::BadgeStyle>::new()
         .length("min_height", |s| &mut s.min_height)
         .nested("inner_margin", |s| &mut s.inner_margin, &MARGIN)
-        .length("text_size", |s| &mut s.text_size)
-        .font_weight("font_weight", |s| &mut s.font_weight)
+        .nested("font", |s| &mut s.font, &FONT)
         .length("icon_size", |s| &mut s.icon_size)
         .length("icon_spacing", |s| &mut s.icon_spacing)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
@@ -336,7 +340,7 @@ pub(super) static TEXT_EDIT: LazyLock<Schema<text_edit::TextEditStyle>> = LazyLo
         .nested("inner_margin", |s| &mut s.inner_margin, &MARGIN)
         .length("min_height", |s| &mut s.min_height)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
-        .length("text_size", |s| &mut s.text_size)
+        .nested("font", |s| &mut s.font, &FONT)
         .nested("palette", |s| &mut s.palette, &INPUT_PALETTE)
         .nested(
             "password_toggle_style",
@@ -349,7 +353,7 @@ pub(super) static SELECT: LazyLock<Schema<select::SelectStyle>> = LazyLock::new(
         .length("min_height", |s| &mut s.min_height)
         .nested("inner_margin", |s| &mut s.inner_margin, &MARGIN)
         .nested("corner_radius", |s| &mut s.corner_radius, &CORNER_RADIUS)
-        .length("text_size", |s| &mut s.text_size)
+        .nested("font", |s| &mut s.font, &FONT)
         .length("icon_size", |s| &mut s.icon_size)
         .length("icon_spacing", |s| &mut s.icon_spacing)
         .nested("palette", |s| &mut s.palette, &INPUT_PALETTE)

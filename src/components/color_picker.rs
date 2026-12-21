@@ -556,7 +556,7 @@ fn picker_ui(ui: &mut Ui, state: &mut Editor, theme: &Theme, options: &Config<'_
             {
                 ui.add(text::Text::new(message(error)).style(text::TextStyle {
                     color: theme.colors.red.normal(),
-                    size: 11.0,
+                    font: crate::font::Font::new(11.0, crate::font::FontWeight::Regular),
                     ..text::TextStyle::of(theme, text::TextVariant::Body)
                 }));
             }

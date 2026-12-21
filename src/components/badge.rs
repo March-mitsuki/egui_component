@@ -6,12 +6,12 @@ use super::focus;
 use egui::{Color32, CornerRadius, ImageSource, Response, Sense, Stroke, StrokeKind, Ui, Widget};
 
 use crate::{
-    font::FontWeight,
+    font::{Font, FontWeight},
     theme::{BadgePalette, BadgeVariant, Color, FocusRing, Theme},
 };
 
 /// How a [`Badge`] looks.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct BadgeStyle {
     pub palette: BadgePalette,
     /// Height of the badge, or more when the content and `inner_margin` need it.
@@ -19,9 +19,8 @@ pub struct BadgeStyle {
     /// Space between the edge and the content; top and bottom count only when they
     /// make the badge taller than `min_height`.
     pub inner_margin: egui::Margin,
-    pub text_size: f32,
-    /// The text's weight; `Medium` by default.
-    pub font_weight: FontWeight,
+    /// The text's font; 12 points, `Medium` weight by default.
+    pub font: Font,
     pub icon_size: f32,
     /// Space between the icons, the spinner and the text.
     pub icon_spacing: f32,
@@ -39,8 +38,15 @@ style_builder! {
         variant: BadgeVariant = BadgeVariant::Surface,
         ? /// A color scale from the theme, such as `colors.red`, or `None`; without one it uses the foreground and grays.
         color: Color,
+        ~ /// The font to draw with, as [`set_default`](crate::font::set_default) names
+        /// one; the default fonts unless set.
+        font_family: std::borrow::Cow<'static, str>,
     }
-    |theme, b| BadgeStyle::of(theme, b.variant, b.color)
+    |theme, b| {
+        let mut style = BadgeStyle::of(theme, b.variant, b.color);
+        style.font.family = b.font_family;
+        style
+    }
 }
 
 impl BadgeStyle {
@@ -49,8 +55,7 @@ impl BadgeStyle {
             palette: palette(theme, color, variant),
             min_height: 20.0,
             inner_margin: egui::Margin::symmetric(8, 0),
-            text_size: 12.0,
-            font_weight: FontWeight::Medium,
+            font: Font::new(12.0, FontWeight::Medium),
             icon_size: 12.0,
             icon_spacing: 4.0,
             corner_radius: CornerRadius::same(255),
@@ -160,6 +165,7 @@ impl Widget for Badge<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| BadgeStyle::builder().build(ui));
         draw(ui, &self, &style)
     }
@@ -185,12 +191,9 @@ fn draw(ui: &mut Ui, badge: &Badge<'_>, style: &BadgeStyle) -> Response {
         gap: style.icon_spacing,
     };
     let text_color = style.palette.text_color;
-    let font_family = crate::font::egui_family(ui.ctx(), None, style.font_weight, false);
-    let galley = ui.painter().layout_no_wrap(
-        text.to_string(),
-        egui::FontId::new(style.text_size, font_family),
-        text_color,
-    );
+    let galley =
+        ui.painter()
+            .layout_no_wrap(text.to_string(), style.font.font_id(ui.ctx()), text_color);
     let content_width = row.width(has_text.then(|| galley.size().x));
     let content_height = galley.size().y.max(style.icon_size);
     let size = egui::vec2(

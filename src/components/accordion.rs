@@ -6,12 +6,15 @@ use egui::{
 };
 
 /// How an [`Accordion`] looks. Start from [`AccordionStyle::builder`] and change fields.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AccordionStyle {
     pub focus_ring: crate::theme::FocusRing,
     pub fill: Color32,
     pub hover_fill: Color32,
     pub text_color: Color32,
+    /// The title's font; the theme's medium text size, `Medium` weight. Its family is
+    /// also the body's.
+    pub font: crate::font::Font,
     pub stroke: Stroke,
     pub corner_radius: egui::CornerRadius,
     /// Vertical padding on each side of the title. Negative values are treated as zero.
@@ -24,8 +27,15 @@ pub struct AccordionStyle {
 style_builder! {
     /// The look of the theme set with [`crate::set_theme`], for the current light or dark mode.
     AccordionStyle => AccordionStyleBuilder {
+        ~ /// The font to draw with, as [`set_default`](crate::font::set_default) names
+        /// one; the default fonts unless set.
+        font_family: std::borrow::Cow<'static, str>,
     }
-    |theme, b| AccordionStyle::of(theme)
+    |theme, b| {
+        let mut style = AccordionStyle::of(theme);
+        style.font.family = b.font_family;
+        style
+    }
 }
 
 impl AccordionStyle {
@@ -35,6 +45,7 @@ impl AccordionStyle {
             fill: Color32::TRANSPARENT,
             hover_fill: Color32::TRANSPARENT,
             text_color: theme.colors.fg.base,
+            font: crate::font::Font::new(theme.text_size.md, FontWeight::Medium),
             stroke: Stroke::NONE,
             corner_radius: egui::CornerRadius::same(theme.corner_radius.md as u8),
             header_padding_y: 10,
@@ -110,6 +121,7 @@ impl<'a> Accordion<'a> {
     pub fn show<R>(self, ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> CollapsingResponse<R> {
         let style = self
             .style
+            .clone()
             .unwrap_or_else(|| AccordionStyle::builder().build(ui));
         render(
             ui,
@@ -136,7 +148,12 @@ fn render<R>(
     default_open: bool,
 ) -> CollapsingResponse<R> {
     ui.scope(|ui| {
-        let family = crate::font::egui_family(ui.ctx(), None, FontWeight::Regular, false);
+        let family = crate::font::egui_family(
+            ui.ctx(),
+            style.font.family.as_deref(),
+            FontWeight::Regular,
+            false,
+        );
         for (text_style, font) in &mut ui.style_mut().text_styles {
             if *text_style != egui::TextStyle::Monospace {
                 font.family = family.clone();
@@ -164,8 +181,8 @@ fn render<R>(
         header_spacing.button_padding.y = f32::from(style.header_padding_y.max(0));
         let (title, underline_color) = match title {
             WidgetText::Text(text) => {
-                let family = crate::font::egui_family(ui.ctx(), None, FontWeight::Medium, false);
-                (RichText::new(text).family(family).into(), style.text_color)
+                let font = style.font.font_id(ui.ctx());
+                (RichText::new(text).font(font).into(), style.text_color)
             }
             WidgetText::RichText(ref text) => {
                 let color = text.color_override().unwrap_or(style.text_color);

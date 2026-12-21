@@ -15,7 +15,10 @@ use egui::{
     Color32, FontSelection, Label, Response, RichText, Sense, Stroke, Ui, Widget, WidgetText,
 };
 
-use crate::{font, font::FontWeight, theme::Theme};
+use crate::{
+    font::{Font, FontWeight},
+    theme::Theme,
+};
 
 /// The kinds of text a theme draws.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -31,9 +34,7 @@ pub enum TextVariant {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextStyle {
     pub color: Color32,
-    pub size: f32,
-    pub font_family: Option<Cow<'static, str>>,
-    pub font_weight: FontWeight,
+    pub font: Font,
     /// A line under the text, as in egui's `TextFormat`. `Stroke::NONE` draws none.
     pub underline: Stroke,
     /// A line through the text, as in egui's `TextFormat`. `Stroke::NONE` draws none.
@@ -49,28 +50,31 @@ style_builder! {
     TextStyle => TextStyleBuilder {
         /// Which variant; `TextVariant::Body` unless set.
         variant: TextVariant = TextVariant::Body,
-        ~ /// The font to draw with, as [`font::set_default`] names
+        ~ /// The font to draw with, as [`set_default`](crate::font::set_default) names
         /// one; the default fonts unless set.
         font_family: Cow<'static, str>,
     }
-    |theme, b| TextStyle {
-        font_family: b.font_family,
-        ..TextStyle::of(theme, b.variant)
-    }
+    |theme, b| TextStyle::of(theme, b.variant).with_family(b.font_family)
 }
 
 impl TextStyle {
+    /// Sets the font name when one is given.
+    fn with_family(mut self, family: Option<Cow<'static, str>>) -> Self {
+        if family.is_some() {
+            self.font.family = family;
+        }
+        self
+    }
+
     /// [`TextStyle::builder`] for an explicit `theme`.
     pub(crate) fn of(theme: &Theme, variant: TextVariant) -> Self {
-        let (size, font_weight) = match variant {
+        let (size, weight) = match variant {
             TextVariant::Body => (theme.text_size.md, FontWeight::Regular),
             TextVariant::Heading => (theme.text_size.lg, FontWeight::Bold),
         };
         Self {
             color: theme.colors.fg.base,
-            size,
-            font_family: None,
-            font_weight,
+            font: Font::new(size, weight),
             underline: Stroke::NONE,
             strikethrough: Stroke::NONE,
             truncate: false,
@@ -147,14 +151,8 @@ impl Widget for Text {
 /// text is built as a `LayoutJob`.
 pub(crate) fn rich_text(ui: &Ui, text: &str, style: &TextStyle) -> WidgetText {
     let rich = RichText::new(text)
-        .family(font::egui_family(
-            ui.ctx(),
-            style.font_family.as_deref(),
-            style.font_weight,
-            false,
-        ))
-        .color(style.color)
-        .size(style.size);
+        .font(style.font.font_id(ui.ctx()))
+        .color(style.color);
     if style.underline.is_empty() && style.strikethrough.is_empty() {
         return rich.into();
     }

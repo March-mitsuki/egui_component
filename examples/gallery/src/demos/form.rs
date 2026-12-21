@@ -37,7 +37,7 @@ pub fn preview(ui: &mut egui::Ui) {
                     Field::new("Name")
                         .style(vertical.clone())
                         .show(ui, |ui| {
-                            ui.add(TextEdit::singleline(name).style(full_width).invalid(invalid))
+                            ui.add(TextEdit::singleline(name).style(full_width.clone()).invalid(invalid))
                         })
                         .inner
                 });
@@ -54,7 +54,7 @@ pub fn preview(ui: &mut egui::Ui) {
                         .style(vertical.clone())
                         .show(ui, |ui| {
                             let input = TextEdit::singleline(email)
-                                .style(full_width)
+                                .style(full_width.clone())
                                 .hint_text("you@example.com")
                                 .invalid(invalid);
                             ui.add(input)

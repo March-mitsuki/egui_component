@@ -69,7 +69,7 @@ impl MessageScrollStyle {
 }
 
 /// From the theme `ui` draws with: a round button in the page's colors.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[must_use]
 pub struct MessageScrollStyleBuilder {}
 

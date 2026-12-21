@@ -3,7 +3,7 @@ use egui::{InnerResponse, Ui};
 use crate::theme::{CardSize, Theme};
 
 /// How a [`Card`] looks.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CardStyle {
     /// Fill, border, corner radius and padding.
     pub frame: egui::Frame,
@@ -32,7 +32,7 @@ impl CardStyle {
 ///     ui.label("Inside a card");
 /// });
 /// ```
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[must_use = "show it with `.show(ui, |ui| ..)`"]
 pub struct Card {
     style: Option<CardStyle>,
@@ -51,7 +51,10 @@ impl Card {
     /// Like `egui::Frame::show`: returns the closure's value and the response for the
     /// whole card, frame included.
     pub fn show<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-        let style = self.style.unwrap_or_else(|| CardStyle::builder().build(ui));
+        let style = self
+            .style
+            .clone()
+            .unwrap_or_else(|| CardStyle::builder().build(ui));
         style.frame.show(ui, add_contents)
     }
 }
