@@ -13,7 +13,7 @@ cargo add egui_component
 
 ```toml
 [dependencies]
-egui_component = "0.5.1"
+egui_component = "0.6.0"
 ```
 
 To follow the latest changes, depend on the main branch instead:
@@ -29,6 +29,7 @@ Each release builds on one version of egui. Use the same egui in your app.
 
 | egui_component | egui |
 | --- | --- |
+| 0.6.x | 0.37 |
 | 0.5.x | 0.37 |
 | 0.4.x | 0.37 |
 | 0.3.x | 0.34 |
@@ -39,7 +40,7 @@ Each release builds on one version of egui. Use the same egui in your app.
 The core components need no features. Turn on the ones you use:
 
 ```toml
-egui_component = { version = "0.5.1", features = ["calendar", "lucide_icon"] }
+egui_component = { version = "0.6.0", features = ["calendar", "lucide_icon"] }
 ```
 
 | Feature | Adds | Extra dependency |

@@ -1108,7 +1108,7 @@ dependencies = [
 
 [[package]]
 name = "egui_component"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -1134,7 +1134,7 @@ dependencies = [
 
 [[package]]
 name = "egui_component_router"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "form_urlencoded",
  "percent-encoding",
@@ -1144,7 +1144,7 @@ dependencies = [
 
 [[package]]
 name = "egui_component_style_macros"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "proc-macro2",
  "quote",

@@ -8,7 +8,7 @@ description: Markdown 文書をテーマに沿って描画し、MDX のように
 Markdown は `markdown` feature で有効になります：
 
 ```toml
-egui_component = { version = "0.5.1", features = ["markdown"] }
+egui_component = { version = "0.6.0", features = ["markdown"] }
 ```
 
 CommonMark に加えて、GitHub の表、タスクリスト、取り消し線、`> [!TIP]` のようなアラートを読み取ります。

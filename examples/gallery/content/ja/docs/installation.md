@@ -13,7 +13,7 @@ cargo add egui_component
 
 ```toml
 [dependencies]
-egui_component = "0.5.1"
+egui_component = "0.6.0"
 ```
 
 最新の変更を追いたい場合は、main ブランチに依存します：
@@ -29,6 +29,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 
 | egui_component | egui |
 | --- | --- |
+| 0.6.x | 0.37 |
 | 0.5.x | 0.37 |
 | 0.4.x | 0.37 |
 | 0.3.x | 0.34 |
@@ -39,7 +40,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 コアのコンポーネントに feature は要りません。使うものだけ有効にします：
 
 ```toml
-egui_component = { version = "0.5.1", features = ["calendar", "lucide_icon"] }
+egui_component = { version = "0.6.0", features = ["calendar", "lucide_icon"] }
 ```
 
 | Feature | 追加されるもの | 追加の依存 |
