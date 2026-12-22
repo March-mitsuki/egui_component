@@ -4,6 +4,8 @@ use crate::theme::{Theme, UiTheme};
 use egui::{Event, PointerButton, Pos2, RawInput};
 use std::collections::HashMap;
 
+mod bind;
+
 #[derive(Default)]
 struct State {
     name: String,

@@ -10,14 +10,21 @@ use egui_component::{ecml, theme::UiTheme};
 const GREETING: &str =
     "Hello! Send me a message.\n你好！给我发条消息吧。\nこんにちは！メッセージを送ってください。";
 
+#[derive(ecml::Bind)]
 struct Message {
+    #[key]
     id: usize,
+    #[bind]
     mine: bool,
+    #[bind]
     text: String,
 }
 
+#[derive(ecml::Bind)]
 struct State {
+    #[list]
     messages: Vec<Message>,
+    #[model]
     draft: String,
 }
 
@@ -34,7 +41,9 @@ impl Default for State {
     }
 }
 
+#[ecml::bind]
 impl State {
+    #[on]
     fn send(&mut self) {
         self.messages.push(Message {
             id: self.messages.len(),
@@ -47,18 +56,7 @@ impl State {
 fn view() -> ecml::View<State> {
     ecml::View::<State>::builder()
         .package(egcpkg_message_scroll::package())
-        .model("draft", |s| s.draft.clone(), |s, v| s.draft = v)
-        .on("send", State::send)
-        .list(
-            "messages",
-            |s| Box::new(s.messages.iter()),
-            |s, id| s.messages.iter_mut().find(|m| m.id == *id),
-            |m| m.id,
-            |m| {
-                m.bind("mine", |_, m| m.mine)
-                    .bind("text", |_, m| m.text.clone())
-            },
-        )
+        .derived()
         .load(ecml::source!("examples/ecml_chat_hello_world/hello.ecml"))
         .expect("the template is valid")
 }

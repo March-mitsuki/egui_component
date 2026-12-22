@@ -11,14 +11,16 @@ mod template;
 mod tests;
 mod widget;
 
-pub use egui_component_style_macros::EcmlEnum as Enum;
+pub use egui_component_style_macros::{EcmlBind as Bind, EcmlEnum as Enum, ecml_bind as bind};
 pub use egui_component_style_macros::{
     ecml_package as package, ecml_source as source, ecml_sources as sources,
 };
 pub use package::Package;
 pub use runtime::{
-    BindingValue, Builder, Enum, EnumInfo, Error, RowBuilder, Value, ValueKind, View,
+    Bind, BindingValue, Builder, Enum, EnumInfo, Error, Row, RowBuilder, Value, ValueKind, View,
 };
+#[doc(hidden)]
+pub use runtime::{NoMethods, Registrations};
 pub use source::{Source, Sources};
 pub use style::{style_attributes, style_fields};
 pub use template::tag_attributes;

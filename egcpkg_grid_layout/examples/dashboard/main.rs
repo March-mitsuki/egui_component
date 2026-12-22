@@ -5,20 +5,32 @@ mod cjk_font;
 use egcpkg_grid_layout::{Layout, Placement};
 use egui_component::{ecml, theme::UiTheme};
 
+#[derive(ecml::Bind)]
 struct Panel {
-    key: &'static str,
-    title: &'static str,
-    body: &'static str,
+    #[key]
+    #[bind]
+    key: String,
+    #[bind]
+    title: String,
+    #[bind]
+    body: String,
 }
+#[derive(ecml::Bind)]
 struct State {
+    #[list]
     panels: Vec<Panel>,
     /// The JSON of a `Layout`.
+    #[model]
     layout: String,
+    #[bind]
     columns: i32,
+    #[bind]
     saves: i32,
 }
+#[ecml::bind]
 impl State {
     /// Where an application would write `layout` to its settings.
+    #[on]
     fn save(&mut self) {
         self.saves += 1;
     }
@@ -27,26 +39,15 @@ impl State {
 fn builder() -> ecml::Builder<State> {
     ecml::View::<State>::builder()
         .package(egcpkg_grid_layout::package())
-        .model("layout", |s| s.layout.clone(), |s, v| s.layout = v)
-        .bind("columns", |s| s.columns)
-        .bind("saves", |s| s.saves)
-        .on("save", State::save)
-        .list(
-            "panels",
-            |s| Box::new(s.panels.iter()),
-            |s, key| s.panels.iter_mut().find(|p| p.key == *key),
-            |p| p.key,
-            |panel| {
-                panel
-                    .bind("key", |_, p| p.key.to_owned())
-                    .bind("title", |_, p| p.title.to_owned())
-                    .bind("body", |_, p| p.body.to_owned())
-            },
-        )
+        .derived()
 }
 
 fn initial_state() -> State {
-    let panel = |key, title, body| Panel { key, title, body };
+    let panel = |key: &str, title: &str, body: &str| Panel {
+        key: key.into(),
+        title: title.into(),
+        body: body.into(),
+    };
     State {
         panels: vec![
             panel("cpu", "CPU", "12 % of 16 cores"),

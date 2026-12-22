@@ -32,23 +32,31 @@ Create `ui/counter.ecml` next to your `Cargo.toml`. A template has one root elem
 
 ## Register state and load the view
 
-Rust owns the state. `model` registers a value the template may read and write, `bind` a read-only value, and `on` a handler; a template can use nothing else. `source!` resolves the path relative to your `Cargo.toml`: native debug builds read the file and reload it when you save, while release and WASM builds embed it.
+Rust owns the state. Mark a field `#[model]` for a value the template may read and write, or `#[bind]` for a read-only one; mark a method of the `#[ecml::bind]` block `#[on]` for a handler. `derived` registers them, and a template can use nothing else. `source!` resolves the path relative to your `Cargo.toml`: native debug builds read the file and reload it when you save, while release and WASM builds embed it.
 
 `load` checks the template against the registrations and returns an error with the file, line and column.
 
 ```rust
 use egui_component::ecml;
 
-#[derive(Default)]
+#[derive(Default, ecml::Bind)]
 struct State {
+    #[model]
     name: String,
+    #[bind]
     count: i64,
 }
 
+#[ecml::bind]
+impl State {
+    #[on]
+    fn increment(&mut self) {
+        self.count += 1;
+    }
+}
+
 let view = ecml::View::<State>::builder()
-    .model("name", |s| s.name.clone(), |s, value| s.name = value)
-    .bind("count", |s| s.count)
-    .on("increment", |s| s.count += 1)
+    .derived()
     .load(ecml::source!("ui/counter.ecml"))?;
 ```
 

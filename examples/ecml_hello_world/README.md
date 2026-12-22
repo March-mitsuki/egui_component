@@ -69,10 +69,28 @@ state in your application rather than recreating them each frame:
 ```rust
 use egui_component::{ecml, theme::Theme};
 
-#[derive(Default)]
+#[derive(Default, ecml::Bind)]
 struct State {
+    #[model] // readable and writable
     name: String,
+    #[bind] // read-only
     count: i32,
+}
+
+#[ecml::bind]
+impl State {
+    #[bind]
+    fn can_increment(&self) -> bool {
+        self.count < 10
+    }
+    #[on]
+    fn increment(&mut self) {
+        self.count += 1;
+    }
+    #[on]
+    fn reset(&mut self) {
+        self.count = 0;
+    }
 }
 
 struct Counter {
@@ -83,11 +101,7 @@ struct Counter {
 impl Counter {
     fn new() -> Result<Self, ecml::Error> {
         let view = ecml::View::<State>::builder()
-            .model("name", |s| s.name.clone(), |s, value| s.name = value)
-            .bind("count", |s| s.count)
-            .bind("can_increment", |s| s.count < 10)
-            .on("increment", |s| s.count += 1)
-            .on("reset", |s| s.count = 0)
+            .derived() // everything marked
             .load(ecml::source!("ui/counter.ecml"))?;
         Ok(Self { state: State::default(), view })
     }

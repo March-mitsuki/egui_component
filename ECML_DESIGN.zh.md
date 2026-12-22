@@ -22,6 +22,8 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 | `src/ecml/runtime/mod.rs` | `Error`、`Builder::load` 和 View 生命周期（每个 pass 的 show、执行 handler、错误窗口） |
 | `src/ecml/runtime/value.rs` | 公开的值类型：`Value`、`ValueKind`、`BindingValue` |
 | `src/ecml/runtime/builder.rs` | 注册项（binding、handler、validator、列表）及 `Builder`、`RowBuilder` |
+| `src/ecml/runtime/bind.rs` | `Bind` 和 `Row`，由 `#[derive(ecml::Bind)]` 和 `#[ecml::bind]`（`style_macros/src/bind.rs`）实现 |
+| `src/ecml/runtime/late.rs` | 用路径指明列表行的注册项，加载时并入各自的列表 |
 | `src/ecml/runtime/eval.rs` | 一个 pass 的解释器状态：读取 binding 和属性表达式、循环内缓冲 model 写回、handler 排队 |
 | `src/ecml/runtime/render.rs` | 遍历节点树：分支、片段、循环和布局容器 |
 | `src/ecml/runtime/controls.rs` | 内置控件，每个标签一个函数 |
@@ -46,7 +48,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 | `src/ecml/template/markdown.rs` | 开启 `markdown` 时：编译 `.md` 根文件中的 ECML 和映射组件的实例 |
 | `src/ecml/runtime/markdown.rs` | 开启 `markdown` 时：绘制文档，并在原位绘制其中的 ECML |
 | `style_macros/src/ecml.rs` | `ecml::source!`、`ecml::sources!` 和 `ecml::package!`：编译期找到文件，在 release 和 WASM 构建中嵌入 |
-| `src/ecml/tests.rs` | 语法、绑定、布局、交互、身份及热更新回归测试 |
+| `src/ecml/tests.rs` | 语法、绑定、布局、交互、身份及热更新回归测试；derive 的测试在 `tests/bind.rs` |
 
 流程为：来源 → 解析文件（根文件及其引入的全部文件）→ 展开组件并做 schema/绑定校验 → 可渲染节点 → 现有组件调用。仅在加载或替换模板时解析，不逐帧解析。校验时将 binding 和 handler 名称解析为索引，绘制时直接使用。重组内部文件时应保留公开的 `egui_component::ecml::*` 路径。
 
@@ -266,6 +268,67 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 - 模板必须写明注册名：`{{ item.label }}`，而不是 `{{ item }}`。
 - `别名.列表` 可以引用作用域内任意别名，不限于最内层。内层循环仍可访问外层别名（如在 item 循环内使用 `group.name`）；内层别名不得与外层别名重名。
 - 最外层循环内任意位置的写回都缓冲到该循环结束。重复 key 只在同一父行的子行之间检查，同一子 key 可出现在不同父行下。行身份逐层叠加：循环身份 + 外层 key 哈希 + 内层循环身份 + 内层 key 哈希。
+
+## 派生注册
+
+`#[derive(ecml::Bind)]` 加上类型 `impl` 块上的 `#[ecml::bind]`，让模板能用的东西就写在类型旁边。`.derived()` 一次全部注册；builder 只剩组装 View：包、控件、enum 和 `load`。
+
+```rust
+#[derive(Default, ecml::Bind)]
+#[bind(trash = lucide::TRASH)] // 常量，例如图标
+struct State {
+    #[model]
+    draft: String,
+    #[list(filter = Self::shows)]
+    todos: Vec<Todo>,
+    next_id: u64, // 没有标注，模板看不到
+}
+
+#[ecml::bind]
+impl State {
+    #[bind]
+    fn can_add(&self) -> bool { !self.draft.trim().is_empty() }
+    #[model(set = Self::set_all_done)]
+    fn all_done(&self) -> bool { self.todos.iter().all(|t| t.done) }
+    #[on]
+    fn add(&mut self) { /* ... */ }
+    #[on("todos.remove")] // 模板里的 todo.remove
+    fn remove(&mut self, id: &u64) { self.todos.retain(|t| t.id != *id) }
+
+    fn shows(&self, todo: &Todo) -> bool { /* ... */ }
+    fn set_all_done(&mut self, done: bool) { /* ... */ }
+}
+
+#[derive(ecml::Bind)]
+struct Todo {
+    #[key]
+    id: u64,
+    #[model]
+    done: bool,
+    editing: Option<String>,
+}
+
+#[ecml::bind]
+impl Todo {
+    #[bind]
+    fn editing(&self) -> bool { self.editing.is_some() }
+    #[on]
+    fn cancel(&mut self) { self.editing = None }
+}
+
+ecml::View::<State>::builder()
+    .derived()
+    .load(ecml::source!("todos.ecml"))?;
+```
+
+- 只注册标注过的内容，所以模板仍然只能访问 Rust 点名的东西。标注与 builder 的方法同名：字段用 `#[model]`、`#[bind]`、`#[list]`；方法用 `#[model(set = f)]`、`#[bind]`、`#[on]`、`#[validator]`；struct 本身用 `#[bind(名字 = 常量)]`。一个字段或方法最多一个标注，其中的字符串（`#[model("title")]`）是注册时用的另一个名字。字段的 `#[model]` 上写 `set = f`，会用它代替直接赋值。
+- 方法的 `self` 就是 `impl` 所属的类型。在行类型里，`self` 是那一行：`#[on]` 方法只改自己这一行，pass 结束后按 key 找到它，和 model 写回一样。如果那时行已被删除，handler 不会执行。
+- 行的方法需要的不止这一行时，写在持有列表的类型上，并用路径指明：`#[on("todos.remove")] fn(&mut self, &Key)`、`#[bind("todos.selected")] fn(&self, &Todo) -> V` 和 `#[validator("todos.title_ok")]`。持有列表的也可以是行类型。状态可以直达更深的行，如 `"projects.tasks.remove"`，handler 收到 key 路径 `&(ProjectKey, TaskKey)`；行类型只能指向自己列表里的行。
+- 路径在加载模板时解析，那时所有注册都已完成，所以也能指向手写注册的列表，写在 `.derived()` 之前或之后都行。路径没有对应的列表，或方法接收的行类型、key 类型不同，都会在加载时报错。
+- `#[key]` 标注用来识别一行的字段，并实现 `ecml::Row`；不作为列表的行的类型不需要它。它本身不是注册项，要让模板读取就再加 `#[bind]`。它不能同时是 `#[model]`，因为改了 key 就成了另一行。由多个字段组成的 key 请手写 `ecml::Row` 实现。
+- `#[list]` 字段是 `Vec`，或任何 `iter()` 和 `iter_mut()` 产出行的类型。model 写回时从第一行起逐行比较 key 来定位。`filter = f`（`f: fn(&Self, &Row) -> bool`）选出要显示的行；在嵌套列表里 `Self` 是父行。需要排序，或行不在同一个字段里时，用 `.list()` 加 `|row| row.derived()`。行类型不能包含自己的列表。
+- derive 接受字段具名的结构体，两个宏都不支持泛型。一个类型只能有一个 `#[ecml::bind]` 块，其他 `impl` 块不受限制。嵌套结构体里的字段不会注册，请为它写一个方法。
+- 两者如何对上：`#[ecml::bind]` 块会加一个关联函数 `__ecml_bind_block`，由 derive 调用；没有这个块时，这个名字解析到 trait `NoMethods`，什么也不注册。
 
 ## 条件分支（e-if）与 template
 

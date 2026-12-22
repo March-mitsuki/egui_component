@@ -98,6 +98,10 @@ mod sealed {
 /// and `Option` of any of them. Each keeps its own type: there are no coercions, so a numeric attribute
 /// takes only its egui field's type. An `Option` binding is accepted only where the
 /// attribute itself is optional, and `None` means the attribute is not written.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not one of ECML's value types",
+    note = "they are String, bool, i8, u8, i32, i64, u64, f32, egui::ImageSource<'static> and enums deriving `ecml::Enum`, and `Option` of any of them; for another type, bind a computed value of one of these"
+)]
 pub trait BindingValue: sealed::Sealed + Sized + 'static {
     const KIND: ValueKind;
     /// Whether this is an `Option`, which only optional attributes accept.

@@ -1,13 +1,41 @@
 use egui_component::{ecml, theme::UiTheme};
 
-#[derive(Default)]
+/// The template sees only the marked fields and methods.
+#[derive(Default, ecml::Bind)]
 struct State {
+    #[model]
     name: String,
+    #[bind]
     count: i32,
+    #[model]
     enabled: bool,
     dark: bool,
     /// Space above the card, computed by the host each frame to center it vertically.
+    #[bind]
     top_space: f32,
+}
+#[ecml::bind]
+impl State {
+    #[bind]
+    fn can_increment(&self) -> bool {
+        self.enabled && self.count < 10
+    }
+    #[bind]
+    fn theme_label(&self) -> String {
+        if self.dark { "Light mode" } else { "Dark mode" }.to_owned()
+    }
+    #[on]
+    fn increment(&mut self) {
+        self.count += 1;
+    }
+    #[on]
+    fn reset(&mut self) {
+        self.count = 0;
+    }
+    #[on]
+    fn toggle_theme(&mut self) {
+        self.dark = !self.dark;
+    }
 }
 struct App {
     state: State,
@@ -48,17 +76,7 @@ impl eframe::App for App {
 }
 fn main() -> eframe::Result {
     let view = ecml::View::<State>::builder()
-        .model("name", |s| s.name.clone(), |s, value| s.name = value)
-        .model("enabled", |s| s.enabled, |s, value| s.enabled = value)
-        .bind("count", |s| s.count)
-        .bind("top_space", |s| s.top_space)
-        .bind("can_increment", |s| s.enabled && s.count < 10)
-        .bind("theme_label", |s| {
-            if s.dark { "Light mode" } else { "Dark mode" }.to_owned()
-        })
-        .on("increment", |s| s.count += 1)
-        .on("reset", |s| s.count = 0)
-        .on("toggle_theme", |s| s.dark = !s.dark)
+        .derived()
         .load(ecml::source!("examples/ecml_hello_world/counter.ecml"))
         .expect("initial ECML template must be valid");
     let app = App {

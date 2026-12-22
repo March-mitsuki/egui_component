@@ -4,6 +4,7 @@ Breaking changes and migration instructions are recorded here.
 
 ## 0.6.1
 
+- `#[derive(ecml::Bind)]` and `#[ecml::bind]` register a type's own fields and methods for ECML templates, next to where they are written: mark fields `#[model]`, `#[bind]`, `#[list]` or `#[key]`, and methods of an `#[ecml::bind] impl` block `#[bind]`, `#[model(set = f)]`, `#[on]` or `#[validator]`, then call `.derived()` on the builder. In a list's row type `self` is the row, and `#[on("todos.remove")]` names a row's handler from the type holding the list. Existing registrations keep working; see "Deriving registrations" in ECML_DESIGN.md.
 - `animation::set`, `set_pos2`, `set_vec2` and `set_rect` put an animated value somewhere at once, for the next `animate` to move it from there.
 
 ### Fixed

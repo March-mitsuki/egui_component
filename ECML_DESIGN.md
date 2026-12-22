@@ -41,6 +41,8 @@ arbitrary fields or callable Rust functions through strings.
 | `src/ecml/runtime/mod.rs` | `Error`, `Builder::load` and the View lifecycle (show per pass, running handlers, the error window) |
 | `src/ecml/runtime/value.rs` | Public value types: `Value`, `ValueKind`, `BindingValue` |
 | `src/ecml/runtime/builder.rs` | Registrations (bindings, handlers, validators, lists) and `Builder`, `RowBuilder` |
+| `src/ecml/runtime/bind.rs` | `Bind` and `Row`, which `#[derive(ecml::Bind)]` and `#[ecml::bind]` (`style_macros/src/bind.rs`) implement |
+| `src/ecml/runtime/late.rs` | Registrations naming a list's rows by path, joined to their lists on load |
 | `src/ecml/runtime/eval.rs` | One pass's interpreter state: reading bindings and attribute expressions, buffering model writes in loops, queuing handlers |
 | `src/ecml/runtime/render.rs` | The tree walk: branches, fragments, loops and layout containers |
 | `src/ecml/runtime/controls.rs` | Built-in controls, one function per tag |
@@ -65,7 +67,7 @@ arbitrary fields or callable Rust functions through strings.
 | `src/ecml/template/markdown.rs` | With `markdown`: compiling a `.md` root's ECML and the instances of mapped components |
 | `src/ecml/runtime/markdown.rs` | With `markdown`: drawing the document with its ECML in place |
 | `style_macros/src/ecml.rs` | `ecml::source!`, `ecml::sources!` and `ecml::package!`: find the files at compile time and embed them in release and WASM builds |
-| `src/ecml/tests.rs` | Grammar, binding, layout, interaction, identity and reload regression tests |
+| `src/ecml/tests.rs` | Grammar, binding, layout, interaction, identity and reload regression tests; `tests/bind.rs` has the derive's |
 
 The pipeline is source → parsed files (a bundle: the root and everything it
 imports) → schema/binding validation with components expanded → renderable nodes →
@@ -503,6 +505,94 @@ to that registration exactly as `group.name` resolves to a row binding.
   finishes. Duplicate keys are checked among the rows of one parent row; the
   same child key may appear under different parents. Row identity chains: loop
   identity + outer key hash + inner loop identity + inner key hash.
+
+## Deriving registrations
+
+`#[derive(ecml::Bind)]` with an `#[ecml::bind]` block on the type's `impl` puts what
+templates can use next to the type itself. `.derived()` registers it all; the builder is
+left with putting the view together: packages, widgets, enums and `load`.
+
+```rust
+#[derive(Default, ecml::Bind)]
+#[bind(trash = lucide::TRASH)] // constants, such as icons
+struct State {
+    #[model]
+    draft: String,
+    #[list(filter = Self::shows)]
+    todos: Vec<Todo>,
+    next_id: u64, // not marked, so templates do not see it
+}
+
+#[ecml::bind]
+impl State {
+    #[bind]
+    fn can_add(&self) -> bool { !self.draft.trim().is_empty() }
+    #[model(set = Self::set_all_done)]
+    fn all_done(&self) -> bool { self.todos.iter().all(|t| t.done) }
+    #[on]
+    fn add(&mut self) { /* ... */ }
+    #[on("todos.remove")] // todo.remove in the template
+    fn remove(&mut self, id: &u64) { self.todos.retain(|t| t.id != *id) }
+
+    fn shows(&self, todo: &Todo) -> bool { /* ... */ }
+    fn set_all_done(&mut self, done: bool) { /* ... */ }
+}
+
+#[derive(ecml::Bind)]
+struct Todo {
+    #[key]
+    id: u64,
+    #[model]
+    done: bool,
+    editing: Option<String>,
+}
+
+#[ecml::bind]
+impl Todo {
+    #[bind]
+    fn editing(&self) -> bool { self.editing.is_some() }
+    #[on]
+    fn cancel(&mut self) { self.editing = None }
+}
+
+ecml::View::<State>::builder()
+    .derived()
+    .load(ecml::source!("todos.ecml"))?;
+```
+
+- Only what is marked is registered, so a template still reaches nothing Rust did not
+  name. The marks are the builder's methods: `#[model]`, `#[bind]` and `#[list]` on
+  fields; `#[model(set = f)]`, `#[bind]`, `#[on]` and `#[validator]` on methods; and
+  `#[bind(name = CONSTANT)]` on the struct. A field or method has at most one, and its
+  string, `#[model("title")]`, is another name to register it under. `set = f` on a
+  field's `#[model]` replaces the assignment.
+- A method's `self` is what its `impl` is for. In a row type's, it is the row: an `#[on]`
+  method there changes only its row, which is found by key once the pass is over, as
+  model writes find theirs. If the row was removed by then, the handler does not run.
+- A row's method that needs more than its row goes on the type holding the list, named
+  by path: `#[on("todos.remove")] fn(&mut self, &Key)`,
+  `#[bind("todos.selected")] fn(&self, &Todo) -> V`, and `#[validator("todos.title_ok")]`.
+  That type can be a row type too. The state reaches rows of rows,
+  `"projects.tasks.remove"`, whose handler receives the key path `&(ProjectKey, TaskKey)`;
+  a row type reaches its own lists' rows only.
+- Paths are resolved when the template loads, after every registration, so a list
+  registered by hand can be named too, before or after `.derived()`. A path to no list,
+  or a method that takes another row or key type, is a load error.
+- `#[key]` marks what identifies a row and implements `ecml::Row`; a type that is not a
+  list's row needs none. It is not a registration: add `#[bind]` for templates to read it.
+  It cannot be a `#[model]`, as editing it would make it another row. For a key made of
+  several fields, implement `ecml::Row` by hand.
+- A `#[list]` field is a `Vec`, or anything else whose `iter()` and `iter_mut()` yield its
+  rows. Model writes find the row by comparing keys from the first row on.
+  `filter = f`, with `f: fn(&Self, &Row) -> bool`, picks the rows to show; in a nested list
+  `Self` is the parent row. For sorted rows, or rows that are not in one field, use
+  `.list()` with `|row| row.derived()`. A row type cannot hold a list of itself.
+- The derive takes a struct with named fields, and both take types without generics. A
+  type has one `#[ecml::bind]` block and any number of others. A field of a nested struct
+  is not registered; give it a method.
+- How the two find each other: the block adds an associated function
+  `__ecml_bind_block`, which the derive calls. Without a block, that name resolves to the
+  trait `NoMethods`, which registers nothing.
 
 ## Conditionals (e-if) and templates
 

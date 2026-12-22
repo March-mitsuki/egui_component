@@ -32,23 +32,31 @@ cargo add eframe egui
 
 ## 注册状态并加载 View
 
-状态由 Rust 持有。`model` 注册模板可以读写的值，`bind` 注册只读的值，`on` 注册 handler；模板不能使用其他任何东西。`source!` 相对于 `Cargo.toml` 解析路径：原生 debug 构建读取文件，并在保存后重新加载；release 和 WASM 构建会把它嵌入程序。
+状态由 Rust 持有。用 `#[model]` 标注模板可以读写的字段，用 `#[bind]` 标注只读的字段；`#[ecml::bind]` 块里用 `#[on]` 标注的方法是 handler。`derived` 注册它们，模板不能使用其他任何东西。`source!` 相对于 `Cargo.toml` 解析路径：原生 debug 构建读取文件，并在保存后重新加载；release 和 WASM 构建会把它嵌入程序。
 
 `load` 会对照注册内容检查模板，出错时返回带文件、行和列的错误。
 
 ```rust
 use egui_component::ecml;
 
-#[derive(Default)]
+#[derive(Default, ecml::Bind)]
 struct State {
+    #[model]
     name: String,
+    #[bind]
     count: i64,
 }
 
+#[ecml::bind]
+impl State {
+    #[on]
+    fn increment(&mut self) {
+        self.count += 1;
+    }
+}
+
 let view = ecml::View::<State>::builder()
-    .model("name", |s| s.name.clone(), |s, value| s.name = value)
-    .bind("count", |s| s.count)
-    .on("increment", |s| s.count += 1)
+    .derived()
     .load(ecml::source!("ui/counter.ecml"))?;
 ```
 

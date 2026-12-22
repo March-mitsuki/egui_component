@@ -5,10 +5,12 @@
 //! Setters must only assign state; external effects belong in handlers. Each frame's first
 //! show submits edits immediately and then handlers in tree order. Later passes render the
 //! resulting state without resubmitting interactions. This is not rollback/transaction semantics.
+mod bind;
 mod builder;
 mod controls;
 mod eval;
 mod form;
+mod late;
 #[cfg(feature = "markdown")]
 mod markdown;
 mod modal;
@@ -20,6 +22,7 @@ use super::Source;
 use super::template::Node;
 use super::widget::Widget;
 use super::{source, template};
+pub use bind::{Bind, NoMethods, Registrations, Row};
 pub(super) use builder::{Action, Binding, List, Validator};
 pub use builder::{Builder, RowBuilder};
 use eval::{Access, Event, Runtime};
@@ -163,6 +166,9 @@ impl<S: 'static> Builder<S> {
                 Some(path),
             ),
         };
+        let mut lists = self.lists;
+        late::attach(&mut lists, self.late, None)
+            .map_err(|message| Error::at(&file, "", 0, message))?;
         let mut widgets = self.widgets;
         #[allow(unused_mut)]
         let mut flat = super::package::flatten(self.packages, &mut widgets)
@@ -188,7 +194,7 @@ impl<S: 'static> Builder<S> {
             &self.bindings,
             &self.actions,
             &self.validators,
-            &self.lists,
+            &lists,
             &widgets,
             &self.enums,
             &flat.scopes,
@@ -209,7 +215,7 @@ impl<S: 'static> Builder<S> {
             bindings: self.bindings,
             actions: self.actions,
             validators: self.validators,
-            lists: self.lists,
+            lists,
             widgets,
             enums: self.enums,
             package_scopes: flat.scopes,
@@ -300,6 +306,7 @@ impl<S: 'static> View<S> {
             widgets: vec![],
             packages: vec![],
             enums: vec![],
+            late: vec![],
             error_window: true,
             #[cfg(feature = "markdown")]
             markdown_elements: vec![],
@@ -479,13 +486,12 @@ impl<S: 'static> View<S> {
         for event in events {
             match event {
                 Event::Root(action) => (self.actions[action].handler)(state),
-                Event::Row { lists, action, key } => {
-                    let mut list = &mut self.lists[lists[0]];
-                    for i in &lists[1..] {
-                        list = &mut list.lists[*i];
-                    }
-                    (list.actions[action].handler)(state, &*key)
-                }
+                Event::Row {
+                    lists,
+                    action,
+                    path,
+                    keys,
+                } => eval::run_row_handler(&mut self.lists, state, &lists, action, &*path, &keys),
                 Event::Update(update) => update(state),
             }
         }
