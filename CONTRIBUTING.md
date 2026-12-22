@@ -118,6 +118,7 @@ cargo check --workspace --all-targets --all-features
 cargo test --workspace --all-features
 cargo test -p egui-component-gallery
 cargo test -p egcpkg_dnd --all-targets
+cargo test -p egcpkg_grid_layout --all-targets
 cargo test -p egcpkg_message_scroll --all-targets
 ```
 
@@ -125,7 +126,7 @@ The `egcpkg_*` packages are not published with the main crate, but they use it t
 way an app does. Their example tests drive whole apps, such as the chat returning to
 its latest message while a scroll's momentum is still running, and catch main-crate
 regressions its own tests miss. `cargo test --workspace` runs only the packages'
-library tests, so run the last two commands for their examples too, and always before
+library tests, so run the last three commands for their examples too, and always before
 a release. These examples and their tests use the CJK font in
 `examples/assets/NotoSansCJK-VF.otf.ttc`, so they lay out text as the running apps do;
 without the file, they fall back to egui's fonts.

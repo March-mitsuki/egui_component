@@ -2,6 +2,25 @@
 
 Breaking changes and migration instructions are recorded here.
 
+## Unreleased
+
+### Breaking changes
+
+- `egcpkg_dnd`: the items of a `Sortable` are `sortable::SortableItem`s, `<SortableItem>` in ECML; a `Draggable` inside a list is no longer one of its items. Rename the ones that are.
+- `egcpkg_dnd`: `DroppableResponse::dropped` is a `drag::Over`, with the payload in `.payload`, and `over: Option<Over<P>>` replaces `hovered: bool`.
+- `egcpkg_dnd`: of targets inside one another that accept a payload, only the innermost gets it.
+- `egcpkg_dnd`: gaps and landings are springs. `SortableStyle::animation_time` is `animation: Option<Spring>`, and `DraggableStyle::landing_time` is `landing: Option<Spring>`; `None` replaces `0.0`.
+
+### Added
+
+- `animation::set`, `set_pos2`, `set_vec2` and `set_rect` put an animated value somewhere at once, for the next `animate` to move it from there.
+- `egcpkg_grid_layout`: a grid of panels that the user moves and resizes, from Rust and ECML.
+- `egcpkg_dnd::drag`: the layer the components are built on, for containers of your own: `current`, `cancel`, `DropTarget` and `auto_scroll`. `Draggable` has `.place(..)`, and its response tells how a drag `stopped`.
+
+### Fixed
+
+- `egcpkg_dnd`: content whose drag is ended by Escape glides back to its place instead of jumping, and content can be caught again while it glides.
+
 ## 0.6.0
 
 ### Breaking changes

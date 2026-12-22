@@ -59,7 +59,7 @@ fn view() -> ecml::View<State> {
                     .bind("text", |_, m| m.text.clone())
             },
         )
-        .load(ecml::source!("examples/ecml_hello_world/hello.ecml"))
+        .load(ecml::source!("examples/ecml_chat_hello_world/hello.ecml"))
         .expect("the template is valid")
 }
 
@@ -72,7 +72,7 @@ fn main() -> eframe::Result {
     let mut view = view();
     let mut ui_theme = Some(theme());
     eframe::run_ui_native(
-        "egcpkg_message_scroll: ECML hello world — edit examples/ecml_hello_world/hello.ecml",
+        "egcpkg_message_scroll: ECML hello world — edit examples/ecml_chat_hello_world/hello.ecml",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default().with_inner_size([420.0, 600.0]),
             ..Default::default()

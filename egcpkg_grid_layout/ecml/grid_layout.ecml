@@ -1,0 +1,21 @@
+<!-- A grid as wide as the space available, whose <GridItem>s the user moves and resizes.
+     `layout` is a String that holds where each item is, as JSON: keep it with the
+     application's data, and start with "" to have the items placed one after another. It
+     is written when the user lets go of an item in a new place, or when an item it does
+     not know is drawn; then `on_change` runs. Items rise into the free room above them
+     unless `compact` is false. Draw nothing but <GridItem>s straight inside it. -->
+define Props {
+    layout: &mut String,
+    on_change: Option<fn()>,
+    columns: i32 = 12,
+    row_height: f32 = 40.0,
+    gap: f32 = 8.0,
+    compact: bool = true,
+    disabled: bool = false,
+}
+define Slots {
+    default,
+}
+<x-grid_layout :layout="layout" :on_change="on_change" :columns="columns" :row_height="row_height" :gap="gap" :compact="compact" :disabled="disabled">
+    <slot />
+</x-grid_layout>

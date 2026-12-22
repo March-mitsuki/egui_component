@@ -1,4 +1,4 @@
-//! The ECML package: `Draggable`, `Droppable` and `Sortable` over the Rust modules, with
+//! The ECML package: `Draggable`, `Droppable`, `Sortable` and `SortableItem` over the Rust modules, with
 //! `String` payloads.
 use crate::{draggable, droppable, sortable};
 use egui_component::ecml::{self, Package};
@@ -16,21 +16,24 @@ use egui_component::ecml::{self, Package};
 /// import DragHandle from "egcpkg_dnd/drag_handle.ecml"
 /// import Droppable from "egcpkg_dnd/droppable.ecml"
 /// import Sortable from "egcpkg_dnd/sortable.ecml"
+/// import SortableItem from "egcpkg_dnd/sortable_item.ecml"
 /// ```
 ///
 /// `disabled` on any of them works as egui's `add_enabled_ui(false, ..)`.
 ///
 /// - `<Draggable payload="..." group="" disabled>`: its content can be dragged, carrying
 ///   the String `payload`.
-/// - `<DragHandle>`: inside a Draggable, only its content starts a drag, so the rest
-///   of the Draggable may hold other Draggables.
+/// - `<DragHandle>`: inside a Draggable or SortableItem, only its content starts a drag,
+///   so the rest may hold other Draggables.
 /// - `<Droppable :dropped="..." :on_drop="..." group="" disabled>`: a drop writes the
 ///   payload to the `&mut String` `dropped`, then runs the `fn()` `on_drop`.
 /// - `<Sortable :dropped="..." :index="..." :on_drop="..." group="" frame disabled>`:
-///   its Draggables of the same group are its items. It is framed and outlined like a
+///   its SortableItems of the same group are its items. It is framed and outlined like a
 ///   Droppable unless `frame` is false. A drop writes the payload to `dropped`
 ///   and where it goes to the `&mut i32` `index` (counted without the item, as
 ///   [`sortable::Move::index`]), then runs `on_drop`.
+/// - `<SortableItem payload="..." group="" disabled>`: a Draggable that the Sortable around
+///   it makes room for.
 pub fn package<S: 'static>() -> Package<S> {
     ecml::package!("ecml")
         .widget("draggable", |w| {
@@ -57,11 +60,22 @@ pub fn package<S: 'static>() -> Package<S> {
                     let r = droppable::Droppable::new()
                         .group(cx.prop::<String>("group"))
                         .show::<String, _>(ui, |ui| cx.slot("default", ui));
-                    if let Some(payload) = r.dropped {
-                        cx.set("dropped", (*payload).clone());
+                    if let Some(dropped) = r.dropped {
+                        cx.set("dropped", (*dropped.payload).clone());
                         cx.call("on_drop");
                     }
                     r.response
+                })
+        })
+        .widget("sortable_item", |w| {
+            w.prop::<String>("payload")
+                .prop::<String>("group")
+                .slots(["default"])
+                .show(|ui, cx| {
+                    sortable::SortableItem::new(cx.id(), cx.prop::<String>("payload"))
+                        .group(cx.prop::<String>("group"))
+                        .show(ui, |ui| cx.slot("default", ui))
+                        .response
                 })
         })
         .widget("sortable", |w| {

@@ -18,6 +18,9 @@
 //! # });
 //! ```
 //!
+//! [`set`] and its siblings put such a value somewhere without moving it there, as where a
+//! drag let go of it.
+//!
 //! [`SpringState`] is the same motion without egui, to keep in your own state.
 
 mod spring;
@@ -58,6 +61,32 @@ pub fn animate_rect(ctx: &Context, id: Id, target: Rect, spring: Spring) -> Rect
     Rect::from_min_max(Pos2::new(left, top), Pos2::new(right, bottom))
 }
 
+/// Puts the value of [`animate`] at `value`, at rest: the next `animate` moves it from there.
+///
+/// Use it while something else moves the value, such as the pointer dragging it.
+pub fn set(ctx: &Context, id: Id, value: f32) {
+    set_n(ctx, id, [value]);
+}
+
+/// [`set`] for a point, moved by [`animate_pos2`].
+pub fn set_pos2(ctx: &Context, id: Id, value: Pos2) {
+    set_n(ctx, id, [value.x, value.y]);
+}
+
+/// [`set`] for a vector, moved by [`animate_vec2`].
+pub fn set_vec2(ctx: &Context, id: Id, value: Vec2) {
+    set_n(ctx, id, [value.x, value.y]);
+}
+
+/// [`set`] for a rectangle, moved by [`animate_rect`].
+pub fn set_rect(ctx: &Context, id: Id, value: Rect) {
+    set_n(
+        ctx,
+        id,
+        [value.min.x, value.min.y, value.max.x, value.max.y],
+    );
+}
+
 /// What [`animate_n`] keeps between frames.
 #[derive(Clone, Copy)]
 struct Animated<const N: usize> {
@@ -65,9 +94,19 @@ struct Animated<const N: usize> {
     time: f64,
 }
 
+fn memory_id(id: Id) -> Id {
+    id.with("egui_component_spring")
+}
+
+fn set_n<const N: usize>(ctx: &Context, id: Id, value: [f32; N]) {
+    let time = ctx.input(|i| i.time);
+    let states = value.map(SpringState::new);
+    ctx.data_mut(|d| d.insert_temp(memory_id(id), Animated { states, time }));
+}
+
 fn animate_n<const N: usize>(ctx: &Context, id: Id, target: [f32; N], spring: Spring) -> [f32; N] {
     let (time, predicted_dt) = ctx.input(|i| (i.time, i.predicted_dt));
-    let id = id.with("egui_component_spring");
+    let id = memory_id(id);
     let (values, moving) = ctx.data_mut(|d| {
         let animated = d.get_temp_mut_or_insert_with(id, || Animated {
             states: target.map(SpringState::new),

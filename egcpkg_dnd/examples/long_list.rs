@@ -2,9 +2,16 @@
 //! or bottom edge and the list scrolls toward it. Runs without the `ecml` feature.
 #[path = "shared/cjk_font.rs"]
 mod cjk_font;
-use egcpkg_dnd::{draggable, sortable};
+use egcpkg_dnd::sortable;
 use egui::{Id, Ui};
-use egui_component::theme::{Theme, UiTheme};
+use egui_component::{
+    components::{
+        card::{Card, CardStyle},
+        scroll_area::ScrollArea,
+        text::Text,
+    },
+    theme::{CardSize, UiTheme},
+};
 
 const SIZE: [f32; 2] = [360.0, 480.0];
 
@@ -21,21 +28,22 @@ impl Default for State {
 
 /// Draws the list in a scroll area, and applies a drop.
 fn show(ui: &mut Ui, state: &mut State) {
-    let theme = &egui_component::theme::current(ui);
-    ui.label("Drag a task near the top or bottom edge to scroll.");
-    let moved = egui::ScrollArea::vertical()
-        .auto_shrink(false)
+    ui.add(Text::new(
+        "Drag a task near the top or bottom edge to scroll.",
+    ));
+    let moved = ScrollArea::vertical()
+        .auto_shrink([false, false])
         .show(ui, |ui| {
             sortable::Sortable::new(Id::unique("tasks"))
                 .show::<usize, _>(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
                     for (index, task) in state.tasks.iter().enumerate() {
-                        draggable::Draggable::new(Id::unique(("task", task)), index).show(
+                        sortable::SortableItem::new(Id::unique(("task", task)), index).show(
                             ui,
                             |ui| {
-                                item_frame(theme).show(ui, |ui| {
+                                item_card(ui).show(ui, |ui| {
                                     ui.set_width(ui.available_width());
-                                    ui.label(task);
+                                    ui.add(Text::new(task));
                                 })
                             },
                         );
@@ -49,13 +57,11 @@ fn show(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// An item: a bar with rounded corners, matching the draggable's shadow.
-fn item_frame(theme: &Theme) -> egui::Frame {
-    egui::Frame::new()
-        .fill(theme.colors.bg.base)
-        .stroke(egui::Stroke::new(1.0, theme.colors.gray.border()))
-        .corner_radius(theme.corner_radius.md as u8)
-        .inner_margin(egui::Margin::symmetric(10, 8))
+/// An item: a small card, with the draggable's shadow around it.
+fn item_card(ui: &Ui) -> Card {
+    let mut style = CardStyle::builder().size(CardSize::Sm).build(ui);
+    style.frame = style.frame.inner_margin(egui::Margin::symmetric(10, 8));
+    Card::new().style(style)
 }
 
 fn theme() -> UiTheme {
@@ -165,13 +171,13 @@ mod tests {
         let ctx = egui::Context::default();
         let mut state = State::default();
         let rest = frame(&ctx, &mut state, vec![]);
-        assert!(at(&rest, "Task 40").is_none(), "Task 40 starts out of view");
+        assert!(at(&rest, "Task 35").is_none(), "Task 35 starts out of view");
         let from = at(&rest, "Task 1").unwrap();
         let bottom = Pos2::new(from.x, SIZE[1] - 12.0);
         hold(&ctx, &mut state, from, bottom, 120);
         let scrolled = frame(&ctx, &mut state, vec![]);
         assert!(at(&scrolled, "Task 2").is_none(), "the top scrolled away");
-        assert!(at(&scrolled, "Task 40").is_some(), "the list scrolled down");
+        assert!(at(&scrolled, "Task 35").is_some(), "the list scrolled down");
 
         frame(&ctx, &mut state, vec![button(bottom, false)]);
         frame(&ctx, &mut state, vec![]);

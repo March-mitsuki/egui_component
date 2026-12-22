@@ -103,12 +103,13 @@ cargo check --workspace --all-targets --all-features
 cargo test --workspace --all-features
 cargo test -p egui-component-gallery
 cargo test -p egcpkg_dnd --all-targets
+cargo test -p egcpkg_grid_layout --all-targets
 cargo test -p egcpkg_message_scroll --all-targets
 ```
 
 `egcpkg_*` 包不随主 crate 发布，但它们像应用一样使用主 crate。它们的示例测试驱动完整的应用，
 例如在滚动惯性尚未结束时让聊天回到最新消息，能发现主 crate 自身测试遗漏的回归。
-`cargo test --workspace` 只运行这些包的库测试，因此还需运行最后两条命令测试它们的示例，
+`cargo test --workspace` 只运行这些包的库测试，因此还需运行最后三条命令测试它们的示例，
 发布前必须运行。这些示例及其测试使用 `examples/assets/NotoSansCJK-VF.otf.ttc` 中的 CJK 字体，
 从而与实际运行的应用以相同方式排版文字；缺少该文件时回退到 egui 自带字体。
 

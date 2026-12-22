@@ -1,0 +1,9 @@
+<!-- Inside a <GridItem>: only this content starts a drag, such as the panel's title. The
+     rest of the panel stays usable. It is egcpkg_dnd's <DragHandle>. -->
+import DragHandle from "egcpkg_dnd/drag_handle.ecml"
+define Slots {
+    default,
+}
+<DragHandle>
+    <slot />
+</DragHandle>

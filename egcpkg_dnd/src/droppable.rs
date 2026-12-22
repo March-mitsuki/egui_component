@@ -1,6 +1,7 @@
 //! An area that receives a payload dropped on it from a [`draggable`](crate::draggable).
 use egui::{CornerRadius, Margin, Stroke, Ui};
-use std::sync::Arc;
+
+use crate::drag::{DropTarget, Over};
 
 /// How a [`Droppable`] looks.
 #[derive(Clone, Debug, PartialEq)]
@@ -42,33 +43,27 @@ impl DroppableStyleBuilder {
     }
 }
 
-/// What the builder passes to the drawing below.
-#[derive(Clone, Copy, Debug, Default)]
-struct Options<'a> {
-    /// Accepts payloads of this group only. Default `""`.
-    group: &'a str,
-    /// Accepts nothing, and keeps the idle outline.
-    disabled: bool,
-}
-
 /// What a [`Droppable`] did this frame.
 pub struct DroppableResponse<P, R> {
     pub inner: R,
     pub response: egui::Response,
-    /// Something it accepts is over it.
-    pub hovered: bool,
-    /// The payload dropped on it this frame.
-    pub dropped: Option<Arc<P>>,
+    /// Something it accepts is being dragged, here or elsewhere.
+    pub active: bool,
+    /// What it accepts and is over it, the frame it is dropped in included.
+    pub over: Option<Over<P>>,
+    /// What was dropped on it this frame.
+    pub dropped: Option<Over<P>>,
 }
 
 /// An outlined area, as wide as the space available, that accepts a `P` of its
 /// [`group`](Self::group). The outline shows when such a payload is dragged and when it
 /// is over the area. In a disabled `Ui`, as with `ui.add_enabled_ui(false, ..)`, it
-/// accepts nothing and keeps the idle outline.
+/// accepts nothing and keeps the idle outline. For an area that looks different, use a
+/// [`DropTarget`].
 ///
 /// ```ignore
-/// let r = Droppable::new().group("cards").show::<u64, _>(ui, |ui| ui.label("Done"));
-/// if let Some(card) = r.dropped { done.push(*card); }
+/// let r = Droppable::new().group("cards").show::<u64, _>(ui, |ui| ui.add(Text::new("Done")));
+/// if let Some(card) = r.dropped { done.push(*card.payload); }
 /// ```
 #[derive(Default)]
 pub struct Droppable {
@@ -99,54 +94,34 @@ impl Droppable {
     {
         let style = self
             .style
-            .clone()
             .unwrap_or_else(|| DroppableStyle::builder().build(ui));
-        let options = Options {
-            group: &self.group,
-            disabled: !ui.is_enabled(),
+        let egui::InnerResponse { inner, response } = egui::Frame::new()
+            .inner_margin(style.inner_margin)
+            .corner_radius(style.corner_radius)
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                add_contents(ui)
+            });
+        let target = DropTarget::new(response.id)
+            .group(self.group)
+            .show::<P>(ui, response.rect);
+        let stroke = match (target.active, &target.over) {
+            (_, Some(_)) => style.hover_stroke,
+            (true, None) => style.active_stroke,
+            (false, None) => style.stroke,
         };
-        render(ui, style, options, add_contents)
-    }
-}
-
-fn render<P, R>(
-    ui: &mut Ui,
-    style: DroppableStyle,
-    options: Options<'_>,
-    add_contents: impl FnOnce(&mut Ui) -> R,
-) -> DroppableResponse<P, R>
-where
-    P: Send + Sync + 'static,
-{
-    let egui::InnerResponse { inner, response } = egui::Frame::new()
-        .inner_margin(style.inner_margin)
-        .corner_radius(style.corner_radius)
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            add_contents(ui)
-        });
-    let dragged = (!options.disabled)
-        .then(|| crate::Dragged::<P>::current(ui.ctx(), options.group))
-        .flatten();
-    let hovered = dragged.is_some() && response.contains_pointer();
-    let stroke = match (&dragged, hovered) {
-        (_, true) => style.hover_stroke,
-        (Some(_), false) => style.active_stroke,
-        (None, false) => style.stroke,
-    };
-    ui.painter().rect_stroke(
-        response.rect,
-        style.corner_radius,
-        stroke,
-        egui::StrokeKind::Inside,
-    );
-    let dropped = dragged
-        .filter(|_| hovered && crate::released(ui.ctx()))
-        .map(|dragged| dragged.value.clone());
-    DroppableResponse {
-        inner,
-        response,
-        hovered,
-        dropped,
+        ui.painter().rect_stroke(
+            response.rect,
+            style.corner_radius,
+            stroke,
+            egui::StrokeKind::Inside,
+        );
+        DroppableResponse {
+            inner,
+            response,
+            active: target.active,
+            over: target.over,
+            dropped: target.dropped,
+        }
     }
 }

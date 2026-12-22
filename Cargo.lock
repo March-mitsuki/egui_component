@@ -996,6 +996,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "egcpkg_grid_layout"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egcpkg_dnd",
+ "egui",
+ "egui_component",
+ "egui_extras",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "egcpkg_message_scroll"
 version = "0.1.0"
 dependencies = [

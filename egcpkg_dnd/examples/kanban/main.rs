@@ -394,7 +394,7 @@ mod tests {
             let pos = from + (to - from) * (step as f32 / 10.0);
             frame(&ctx, &mut view, &mut state, vec![Event::PointerMoved(pos)]);
         }
-        for _ in 0..30 {
+        for _ in 0..90 {
             frame(&ctx, &mut view, &mut state, vec![]);
         }
         let held = frame(&ctx, &mut view, &mut state, vec![]);

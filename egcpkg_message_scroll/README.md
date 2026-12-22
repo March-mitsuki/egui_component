@@ -32,11 +32,11 @@ yourself, or replace the button back to the latest message.
 
 ## From Rust
 
-[examples/hello_world.rs](examples/hello_world.rs) is the smallest chat, from the
+[examples/chat_hello_world.rs](examples/chat_hello_world.rs) is the smallest chat, from the
 parts as they come: a list of bubbles and a composer.
 
 ```sh
-cargo run -p egcpkg_message_scroll --example hello_world --no-default-features
+cargo run -p egcpkg_message_scroll --example chat_hello_world --no-default-features
 ```
 
 The parts follow `egui_component`'s convention: a builder, `X::new(id_salt)`, with
@@ -102,11 +102,11 @@ cargo run -p egcpkg_message_scroll --example rust_chat --no-default-features
 
 ## From ECML
 
-[examples/ecml_hello_world/](examples/ecml_hello_world/hello.ecml) is the same smallest
+[examples/ecml_chat_hello_world/](examples/ecml_chat_hello_world/hello.ecml) is the same smallest
 chat in a template of a dozen lines.
 
 ```sh
-cargo run -p egcpkg_message_scroll --example ecml_hello_world
+cargo run -p egcpkg_message_scroll --example ecml_chat_hello_world
 ```
 
 ```rust,ignore

@@ -1,0 +1,37 @@
+[package]
+name = "egcpkg_grid_layout"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "A grid of panels for egui_component that the user moves and resizes, from Rust and from ECML templates."
+repository = "https://github.com/March-mitsuki/egui_component"
+# Publishing waits for an egui_component release with ecml::Package.
+publish = false
+
+[features]
+default = ["ecml"]
+# The ECML package: `package()` and the files under ecml/.
+ecml = ["egui_component/ecml", "egcpkg_dnd/ecml"]
+
+[dependencies]
+egcpkg_dnd = { path = "../egcpkg_dnd", default-features = false }
+egui_component = { path = ".." }
+egui = "0.37"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+egui_component = { path = "..", features = ["lucide_icon"] }
+egui_extras = { version = "0.37", features = ["svg"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+eframe = "0.37"
+
+[[example]]
+name = "rust_dashboard"
+path = "examples/rust_dashboard.rs"
+
+[[example]]
+name = "dashboard"
+path = "examples/dashboard/main.rs"
+required-features = ["ecml"]
