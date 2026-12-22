@@ -987,7 +987,7 @@ dependencies = [
 
 [[package]]
 name = "egcpkg_dnd"
-version = "0.1.0"
+version = "0.6.0"
 dependencies = [
  "eframe",
  "egui",
@@ -997,7 +997,7 @@ dependencies = [
 
 [[package]]
 name = "egcpkg_grid_layout"
-version = "0.1.0"
+version = "0.6.0"
 dependencies = [
  "eframe",
  "egcpkg_dnd",
@@ -1010,7 +1010,7 @@ dependencies = [
 
 [[package]]
 name = "egcpkg_message_scroll"
-version = "0.1.0"
+version = "0.6.0"
 dependencies = [
  "eframe",
  "egui",

@@ -1,5 +1,8 @@
 """Prepare and manually publish the three crates at a shared version.
 
+The egcpkg_* packages share the version too: bump and check cover them, but they are
+not published yet.
+
 Run from the repository root:
     uv run publish.py bump                       # interactive version selection
     uv run publish.py bump 0.1.0-alpha.3         # or supply the version
@@ -40,6 +43,7 @@ CWD = Path.cwd()
 CARGO_TOML_EGUI_COMPONENT = CWD / "Cargo.toml"
 CARGO_TOML_STYLE_MACROS = CWD / "style_macros" / "Cargo.toml"
 CARGO_TOML_ROUTER = CWD / "router" / "Cargo.toml"
+CARGO_TOML_PACKAGES = sorted(CWD.glob("egcpkg_*/Cargo.toml"))
 ERROR_RE = re.compile(r"\b(error|err)\b", re.IGNORECASE)
 WARN_RE = re.compile(r"\b(warning|warn)\b", re.IGNORECASE)
 VERSION_RE = re.compile(
@@ -117,9 +121,9 @@ def get_version_in_readme(path: Path, install_section_match: str):
     return versions.pop()
 
 
-def get_versions(main: dict, macros: dict, router: dict):
+def get_versions(main: dict, others: list[dict]):
     version = main["package"]["version"]
-    for manifest in (macros, router):
+    for manifest in others:
         package = manifest["package"]
         if package["version"] != version:
             raise ValueError(f"Version mismatch: {package['name']}={package['version']}, expected {version}")
@@ -130,8 +134,8 @@ def get_versions(main: dict, macros: dict, router: dict):
 
 
 def current_version():
-    return get_versions(load_toml(CARGO_TOML_EGUI_COMPONENT),
-                        load_toml(CARGO_TOML_STYLE_MACROS), load_toml(CARGO_TOML_ROUTER))
+    others = [CARGO_TOML_STYLE_MACROS, CARGO_TOML_ROUTER, *CARGO_TOML_PACKAGES]
+    return get_versions(load_toml(CARGO_TOML_EGUI_COMPONENT), [load_toml(path) for path in others])
 
 
 def replace_toml_value(path: Path, section: str, key: str, value: str):
@@ -196,7 +200,8 @@ def bump_version(next_version: str):
     if not match or (match[4] and any(part.isdigit() and len(part) > 1 and part[0] == "0"
                                      for part in match[4].split("."))):
         raise ValueError(f"Invalid SemVer version: {next_version}")
-    for path in (CARGO_TOML_STYLE_MACROS, CARGO_TOML_ROUTER, CARGO_TOML_EGUI_COMPONENT):
+    for path in (CARGO_TOML_STYLE_MACROS, CARGO_TOML_ROUTER, *CARGO_TOML_PACKAGES,
+                 CARGO_TOML_EGUI_COMPONENT):
         bump_cargo_toml_version(path, next_version)
     bump_readme_version(CWD / "README.md", README_EN_INSTALL_MATCH, next_version)
     bump_readme_version(CWD / "README.zh.md", README_ZH_INSTALL_MATCH, next_version)
@@ -207,7 +212,7 @@ def bump_version(next_version: str):
 
 class Cli:
     def bump(self, next_version: str | None = None):
-        """Update all three crates, internal dependencies, READMEs and Cargo.lock."""
+        """Update the three crates and the egcpkg_* packages, internal dependencies, READMEs and Cargo.lock."""
         require_proj_root()
         logger.info(f"Current version: {current_version()}")
         if next_version is None:

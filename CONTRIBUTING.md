@@ -52,6 +52,11 @@ commit and the release tag are the same commit:
    git push origin v0.6.0
    ```
 
+The `egcpkg_*` packages always have the main crate's version, and are released with it
+even when nothing in them changed, so the version alone tells which `egui_component`
+and egui a package is for. `publish.py bump` sets it. Their changes are recorded in a
+changelog in their own folder once they are published, not in the main one.
+
 Do not publish or tag from the release branch: the squash merge gives `main` a
 new commit, so the crates.io release (its `.cargo_vcs_info.json` records the
 commit) and the tag would point at a commit that is not on `main`.

@@ -1,6 +1,6 @@
 [package]
 name = "egcpkg_grid_layout"
-version = "0.1.0"
+version = "0.6.0"
 edition = "2024"
 license = "MIT"
 description = "A grid of panels for egui_component that the user moves and resizes, from Rust and from ECML templates."

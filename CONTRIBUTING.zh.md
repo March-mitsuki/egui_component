@@ -44,6 +44,10 @@
    git push origin v0.6.0
    ```
 
+`egcpkg_*` 包的版本号始终与主 crate 相同，即使包本身没有变更也随主 crate 一起发新版本，
+这样只看版本号就知道一个包对应哪个版本的 `egui_component` 和 egui。版本号由 `publish.py bump` 统一更新。
+包发布后，变更记在包自己文件夹的 changelog 里，不写进主 changelog。
+
 不要在发版分支上发布或打 tag：squash 合并会在 `main` 上生成新的提交，
 crates.io 上的版本（其 `.cargo_vcs_info.json` 记录了提交）和 tag
 都会指向一个不在 `main` 上的提交。

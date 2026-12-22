@@ -1,6 +1,6 @@
 [package]
 name = "egcpkg_message_scroll"
-version = "0.1.0"
+version = "0.6.0"
 edition = "2024"
 license = "MIT"
 description = "A chat for egui_component: a message list that follows the bottom, messages, bubbles and a composer, from Rust and from ECML templates."
