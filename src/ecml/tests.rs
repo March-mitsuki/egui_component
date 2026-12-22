@@ -8873,3 +8873,69 @@ import type { Alert } from "egui_component"
     }
     use other::Size as OtherSize;
 }
+
+/// `files` components in a chain, each nesting `levels` layouts around the next.
+fn deep(files: usize, levels: usize) -> Source {
+    let nested = |inner: &str| {
+        let (open, close) = ("<layout>".repeat(levels), "</layout>".repeat(levels));
+        format!("{open}{inner}{close}")
+    };
+    let mut source = Source::inline(
+        "root.ecml",
+        format!("import C1 from \"./c1.ecml\"\n{}", nested("<C1 />")),
+    );
+    for i in 1..files {
+        let next = i + 1;
+        let text = if next < files {
+            format!(
+                "import C{next} from \"./c{next}.ecml\"\n{}",
+                nested(&format!("<C{next} />"))
+            )
+        } else {
+            nested("<text>Deep</text>")
+        };
+        source = source.with_import(format!("c{i}.ecml"), text);
+    }
+    source
+}
+/// Windows gives the main thread 1 MB, and debug builds use far more stack than release
+/// ones; the threads tests run on have 2 MB.
+fn on_a_small_stack(f: impl FnOnce() + Send + 'static) {
+    let thread = std::thread::Builder::new().stack_size(1024 * 1024);
+    thread.spawn(f).unwrap().join().unwrap();
+}
+
+#[test]
+fn templates_nested_to_the_limit_load_and_draw_on_a_small_stack() {
+    on_a_small_stack(|| {
+        // One file at the parser's own limit: 63 layouts and the text.
+        let one = format!(
+            "{}<text>Deep</text>{}",
+            "<layout>".repeat(63),
+            "</layout>".repeat(63)
+        );
+        // The instance and the text are elements too: 63 + 1 + 63 + 1 is 128.
+        for source in [Source::inline("one.ecml", one), deep(2, 63)] {
+            let mut view = View::<()>::builder().load(source).unwrap();
+            let ctx = egui::Context::default();
+            let output = ctx.run_ui(RawInput::default(), |ui| view.show(ui, &mut ()));
+            assert!(view.last_error().is_none());
+            let drawn = format!("{:?}", output.shapes).contains("Deep");
+            output.drop_without_applying_deltas();
+            assert!(drawn);
+        }
+    });
+}
+
+#[test]
+fn nesting_past_the_limit_is_an_error_not_a_crash() {
+    on_a_small_stack(|| {
+        let error = View::<()>::builder().load(deep(30, 60)).err().unwrap();
+        let message = error.to_string();
+        assert!(
+            message.contains("elements nest more than 128 deep"),
+            "{message}"
+        );
+        assert!(message.starts_with("c2.ecml:"), "{message}");
+    });
+}

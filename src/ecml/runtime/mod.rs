@@ -330,7 +330,7 @@ impl<S: 'static> View<S> {
     /// outline, and its front matter, such as a page title. `None` for an ECML root.
     #[cfg(feature = "markdown")]
     pub fn markdown(&self) -> Option<&crate::markdown::Doc> {
-        match &self.root.kind {
+        match &*self.root.kind {
             template::Kind::Markdown(markdown) => Some(&markdown.doc),
             _ => None,
         }

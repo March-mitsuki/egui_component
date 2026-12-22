@@ -185,7 +185,8 @@ pub(in crate::ecml) struct Node {
     /// The `Style` field attributes of a built-in tag (see [`style`]), applied over its
     /// preset; empty for everything else.
     pub style: StyleSets,
-    pub kind: Kind,
+    /// Boxed: it is large, and compiling moves nodes through deeply nested calls.
+    pub kind: Box<Kind>,
 }
 /// A `Style` field attribute's value, by the field's [`Ty`].
 pub(in crate::ecml) enum StyleExpr {

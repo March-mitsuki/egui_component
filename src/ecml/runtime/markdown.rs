@@ -34,7 +34,7 @@ pub(super) fn render_markdown<S: 'static>(
     rt: &mut Runtime<'_, S>,
     access: &mut Access<'_, S>,
 ) -> egui::Response {
-    let Kind::Markdown(markdown) = &node.kind else {
+    let Kind::Markdown(markdown) = &*node.kind else {
         unreachable!()
     };
     let id = doc_id(rt);
@@ -73,7 +73,7 @@ pub(super) fn render_content<S: 'static>(
     rt: &mut Runtime<'_, S>,
     access: &mut Access<'_, S>,
 ) -> egui::Response {
-    let Kind::MarkdownContent(content) = &node.kind else {
+    let Kind::MarkdownContent(content) = &*node.kind else {
         unreachable!()
     };
     let id = doc_id(rt);
@@ -104,7 +104,7 @@ pub(super) fn render_text<S: 'static>(
     rt: &mut Runtime<'_, S>,
     access: &mut Access<'_, S>,
 ) -> egui::Response {
-    let Kind::MarkdownText(text) = &node.kind else {
+    let Kind::MarkdownText(text) = &*node.kind else {
         unreachable!()
     };
     let id = rt.instance.with(&node.key).with("ecml_markdown");

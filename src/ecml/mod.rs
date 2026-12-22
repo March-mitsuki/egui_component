@@ -4,6 +4,7 @@ mod package;
 mod parser;
 mod runtime;
 mod source;
+mod stack;
 mod style;
 mod template;
 #[cfg(test)]

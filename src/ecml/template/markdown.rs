@@ -18,10 +18,10 @@ impl<'r> Compiler<'r> {
             explicit_id: None,
             visible: None,
             style: vec![],
-            kind: Kind::Markdown(Box::new(MarkdownNode {
+            kind: Box::new(Kind::Markdown(Box::new(MarkdownNode {
                 doc: markdown.doc.clone(),
                 scope,
-            })),
+            }))),
         })
     }
 
@@ -213,7 +213,7 @@ impl<'r> Compiler<'r> {
                 explicit_id: None,
                 visible: None,
                 style: vec![],
-                kind: Kind::MarkdownSlot,
+                kind: Box::new(Kind::MarkdownSlot),
             };
         }
         let block: usize = e.attrs["block"]
@@ -229,7 +229,7 @@ impl<'r> Compiler<'r> {
             explicit_id: None,
             visible: None,
             style: vec![],
-            kind: Kind::MarkdownContent(Box::new(content)),
+            kind: Box::new(Kind::MarkdownContent(Box::new(content))),
         }
     }
 }

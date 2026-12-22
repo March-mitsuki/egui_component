@@ -6,6 +6,10 @@ Breaking changes and migration instructions are recorded here.
 
 - `animation::set`, `set_pos2`, `set_vec2` and `set_rect` put an animated value somewhere at once, for the next `animate` to move it from there.
 
+### Fixed
+
+- An ECML template that nests components in each other no longer overflows the stack, as it could in debug builds on Windows, whose main thread has 1 MB. Elements may nest 128 deep once components are expanded, on any thread's stack, and deeper is a load error. On the Web, debug builds may need a larger stack for more than about 70 levels; see ECML_DESIGN.md. The `ecml` feature now depends on `stacker`, except on the Web.
+
 ## 0.6.0
 
 ### Breaking changes

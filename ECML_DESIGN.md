@@ -742,6 +742,12 @@ define Props {
   uses its caller's chain, so a caller may nest a component inside its own slot.
   Recursive components wait for recursive list registrations, since registered
   list depth is finite. Expansion is bounded to 32 nested and 4096 instances.
+- Nesting is bounded, and past a bound is a load error, never a stack overflow: 64
+  levels in one file, and 128 in all once components are expanded. Compiling and
+  drawing recurse per level and move to a new piece of stack (`stacker`) when little is
+  left. The Web cannot grow its stack: release builds hold 128 levels in the default
+  1 MB, but debug builds overflow at about 70 to 90. Give those more with
+  `-C link-arg=-zstack-size=4194304` in the target's `rustflags`.
 - Errors inside a component point at its file and append each enclosing instance:
   `(in <TodoRow> at todos.ecml:12:9)`. Components no file draws are compiled once
   with placeholder props, so their mistakes surface before first use.

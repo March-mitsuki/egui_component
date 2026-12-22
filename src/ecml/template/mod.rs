@@ -5,6 +5,7 @@ use super::{
     parser::{Element, Prop, PropEntry, PropType},
     runtime::{Action, Binding, List, Validator},
     source::{Bundle, TypeSource, Unit},
+    stack,
     style::{self, StyleNames, Ty},
     widget::{PropAccess, Widget},
 };

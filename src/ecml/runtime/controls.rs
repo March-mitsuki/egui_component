@@ -27,7 +27,7 @@ pub(super) fn text<S: 'static>(
         selectable,
         click,
         double_click,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -74,7 +74,7 @@ pub(super) fn button<S: 'static>(
         spinner_side,
         aria_label,
         click,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -138,7 +138,7 @@ pub(super) fn badge<S: 'static>(
         spinner_side,
         aria_label,
         click,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -193,7 +193,7 @@ pub(super) fn icon_button<S: 'static>(
         color,
         aria_label,
         click,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -228,7 +228,7 @@ pub(super) fn icon<S: 'static>(
         icon_size,
         color,
         aria_label,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -265,7 +265,7 @@ pub(super) fn link<S: 'static>(
         icon_right,
         aria_label,
         click,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -329,7 +329,7 @@ pub(super) fn avatar<S: 'static>(
         url,
         size,
         click,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -365,7 +365,7 @@ pub(super) fn progress<S: 'static>(
         width,
         height,
         aria_label,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -400,7 +400,7 @@ pub(super) fn segmented_control<S: 'static>(
         file,
         line,
         column,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -464,7 +464,7 @@ pub(super) fn select<S: 'static>(
         file,
         line,
         column,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -541,7 +541,7 @@ pub(super) fn navigation<S: 'static>(
         file,
         line,
         column,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -610,7 +610,7 @@ pub(super) fn text_edit<S: 'static>(
         submit,
         cancel,
         blur,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -732,7 +732,7 @@ pub(super) fn slider<S: 'static>(
         file,
         line,
         column,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -796,7 +796,7 @@ pub(super) fn switch<S: 'static>(
         color,
         disabled,
         aria_label,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -837,7 +837,7 @@ pub(super) fn checkbox<S: 'static>(
         disabled,
         indeterminate,
         aria_label,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -883,7 +883,7 @@ pub(super) fn field<S: 'static>(
         label_width,
         label_style,
         control,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };

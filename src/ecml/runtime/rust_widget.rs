@@ -24,7 +24,7 @@ pub(super) fn render<S: 'static>(
         click,
         double_click,
         secondary_click,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -96,7 +96,7 @@ impl<S> WidgetBackend<'_, '_, '_, S> {
 /// hold nothing, such as a component's `<slot>` its own caller left unfilled, and
 /// `e-if` chains whose branch for the current values, if any, holds nothing.
 fn unfilled<S: 'static>(nodes: &[Node], rt: &Runtime<'_, S>, access: &Access<'_, S>) -> bool {
-    nodes.iter().all(|n| match &n.kind {
+    nodes.iter().all(|n| match &*n.kind {
         Kind::Fragment { children } => unfilled(children, rt, access),
         Kind::If { branches } => branches
             .iter()

@@ -8,6 +8,10 @@
 
 - `animation::set`、`set_pos2`、`set_vec2` 和 `set_rect`：把动画中的值直接放到某处，之后的 `animate` 从那里开始移动。
 
+### 修复
+
+- 组件层层嵌套的 ECML 模板不再栈溢出；此前在 Windows 的 debug 构建里可能发生，因为主线程只有 1 MB 栈。组件展开后元素最多嵌套 128 层，在任何线程的栈上都能加载，更深则加载报错。Web 的 debug 构建超过大约 70 层时可能需要更大的栈，见 ECML_DESIGN.zh.md。`ecml` feature 现在依赖 `stacker`，Web 除外。
+
 ## 0.6.0
 
 ### 不兼容变更

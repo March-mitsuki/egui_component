@@ -46,7 +46,7 @@ default = []
 # Enables every optional feature.
 full = ["lucide_icon", "ecml", "calendar", "code", "markdown"]
 lucide_icon = []
-ecml = []
+ecml = ["dep:stacker"]
 # Instrumentation for the repository's ECML benchmarks.
 ecml-bench = ["ecml"]
 # Calendar and date picker components; pulls in the `time` date library.
@@ -89,6 +89,8 @@ serde_json = "1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 font-kit = "0.14"
+# Lets ECML nest to its limit on any thread's stack. The Web cannot grow its stack.
+stacker = { version = "0.1", optional = true }
 
 # Where font-kit reads system fonts through fontconfig, load it with dlopen as
 # eframe does: eframe's fontique turns on yeslogic-fontconfig-sys's `dlopen`,

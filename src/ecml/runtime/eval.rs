@@ -543,7 +543,7 @@ impl<S: 'static> Runtime<'_, S> {
         duplicate: &mut Option<String>,
     ) {
         for node in nodes {
-            match &node.kind {
+            match &*node.kind {
                 Kind::Choice {
                     value,
                     label,
