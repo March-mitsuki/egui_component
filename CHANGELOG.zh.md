@@ -2,24 +2,11 @@
 
 在此记录 breaking changes 及对应的迁移方式。
 
-## 未发布
-
-### 不兼容变更
-
-- `egcpkg_dnd`：`Sortable` 的列表项改用 `sortable::SortableItem`，ECML 中为 `<SortableItem>`；列表里的 `Draggable` 不再自动成为列表项，请把作为列表项的改名。
-- `egcpkg_dnd`：`DroppableResponse::dropped` 改为 `drag::Over`，payload 在 `.payload` 中；`hovered: bool` 由 `over: Option<Over<P>>` 取代。
-- `egcpkg_dnd`：多个可接受同一 payload 的目标嵌套时，只有最内层会收到。
-- `egcpkg_dnd`：空隙和落位改用弹簧动画。`SortableStyle::animation_time` 改为 `animation: Option<Spring>`，`DraggableStyle::landing_time` 改为 `landing: Option<Spring>`；用 `None` 代替 `0.0`。
+## 0.6.1
 
 ### 新增
 
 - `animation::set`、`set_pos2`、`set_vec2` 和 `set_rect`：把动画中的值直接放到某处，之后的 `animate` 从那里开始移动。
-- `egcpkg_grid_layout`：可由用户移动和缩放面板的网格，支持 Rust 和 ECML。
-- `egcpkg_dnd::drag`：各组件所依赖的底层，可用来编写自己的容器：`current`、`cancel`、`DropTarget` 和 `auto_scroll`。`Draggable` 新增 `.place(..)`，返回值的 `stopped` 说明拖动如何结束。
-
-### 修复
-
-- `egcpkg_dnd`：按 Esc 结束拖动时，内容会滑回原位，不再直接跳回；滑动途中也可以再次抓住。
 
 ## 0.6.0
 
