@@ -1,6 +1,7 @@
 //! Registrations that name a list's rows by path, as `#[on("todos.remove")]` does. They
 //! join their list when the view loads, once every list is registered.
 use super::builder::{List, RowAction, RowBinding, RowValidator};
+use crate::ecml::widget::Widget;
 use std::any::{TypeId, type_name};
 
 /// A type, and its name for messages.
@@ -16,8 +17,11 @@ impl Type {
             name: type_name::<T>(),
         }
     }
+    pub(super) fn is<T: 'static>(self) -> bool {
+        self.id == TypeId::of::<T>()
+    }
     /// The name without its path, unless it has type arguments.
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self.name.rsplit_once("::") {
             Some((_, name)) if !self.name.contains(['<', '(']) => name,
             _ => self.name,
@@ -47,6 +51,10 @@ pub(super) enum LateItem<S> {
     Action(RowAction<S>, Type),
     /// With the row type it takes.
     Validator(RowValidator<S>, Type),
+    /// With the row type and the key type of its `RowCx`.
+    Widget(Widget<S>, Type, Type),
+    /// A mark that cannot be registered where it is, and why.
+    Wrong(String),
 }
 pub(super) struct Late<S> {
     /// The lists leading to the rows, then the name: `todos.remove`.
@@ -67,6 +75,8 @@ pub(super) fn attach<S>(
             LateItem::Binding(..) => "bind",
             LateItem::Action(..) => "on",
             LateItem::Validator(..) => "validator",
+            LateItem::Widget(..) => "widget",
+            LateItem::Wrong(message) => return Err(message.clone()),
         };
         let at = format!("#[{mark}(\"{path}\")] on {}", of.name());
         let (to, _) = path.rsplit_once('.').expect("a path has a list");
@@ -77,22 +87,34 @@ pub(super) fn attach<S>(
         }
         let list = find(lists, to).map_err(|message| format!("{at}: {message}"))?;
         let own = &list.row_type;
-        let (what, takes, given) = match &item {
-            LateItem::Binding(_, takes) | LateItem::Validator(_, takes) => ("rows", takes, own.row),
-            LateItem::Action(_, takes) if row.is_some() => ("keys", takes, own.own_key),
-            LateItem::Action(_, takes) => ("keys", takes, own.key_path),
+        let key = if row.is_some() {
+            own.own_key
+        } else {
+            own.key_path
         };
-        if takes.id != given.id {
-            return Err(format!(
-                "{at} takes &{}, but the {what} of '{to}' are {}",
-                takes.name(),
-                given.name()
-            ));
+        let (rows, keys) = match &item {
+            LateItem::Binding(_, row) | LateItem::Validator(_, row) => (Some(row), None),
+            LateItem::Action(_, key) => (None, Some(key)),
+            LateItem::Widget(_, row, key) => (Some(row), Some(key)),
+            LateItem::Wrong(_) => (None, None),
+        };
+        for (what, takes, given) in [("rows", rows, own.row), ("keys", keys, key)] {
+            if let Some(takes) = takes
+                && takes.id != given.id
+            {
+                return Err(format!(
+                    "{at} takes {}, but the {what} of '{to}' are {}",
+                    takes.name(),
+                    given.name()
+                ));
+            }
         }
         match item {
             LateItem::Binding(binding, _) => list.bindings.push(binding),
             LateItem::Action(action, _) => list.actions.push(action),
             LateItem::Validator(validator, _) => list.validators.push(validator),
+            LateItem::Widget(widget, ..) => list.widgets.push(widget),
+            LateItem::Wrong(_) => {}
         }
     }
     for list in lists {

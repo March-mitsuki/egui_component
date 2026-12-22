@@ -1,7 +1,8 @@
+use eframe::egui::{Frame, Response, Slider, Ui};
 use egui_component::{ecml, icon::lucide};
 
-/// Application state stays in Rust; templates see only the marked fields and methods, and
-/// what [`builder`] registers. Icons are values too: templates choose among them by name.
+/// Application state stays in Rust; templates see only the marked fields and methods. Icons
+/// are values too: templates choose among them by name.
 #[derive(Default, ecml::Bind)]
 #[bind(
     heart = lucide::HEART,
@@ -68,7 +69,9 @@ pub struct State {
     /// The navigation demo's current page.
     #[model]
     pub page: String,
-    /// The virtual_list demo's rows: many more than fit in view.
+    /// The virtual_list demo's rows: many more than fit in view, and only those are drawn.
+    /// They are plain numbers without marks, so the list says what their key is.
+    #[list(key = |n| *n)]
     pub rows: Vec<u32>,
 }
 #[derive(ecml::Bind)]
@@ -101,7 +104,7 @@ pub struct Todo {
     #[model]
     pub done: bool,
 }
-/// Read-only values and calculations, validators, and the handlers of events.
+/// Read-only values and calculations, validators, handlers of events, and Rust widgets.
 #[ecml::bind]
 impl State {
     #[bind]
@@ -272,53 +275,47 @@ impl State {
         self.count = 0;
         self.dialog_open = false;
     }
+
+    // Values of the virtual_list demo's rows, named by their list.
+    #[bind("rows.number")]
+    fn row_number(&self, n: &u32) -> i64 {
+        i64::from(*n)
+    }
+    #[bind("rows.detailed")]
+    fn row_detailed(&self, n: &u32) -> bool {
+        n.is_multiple_of(4)
+    }
+
+    // A Rust widget: egui code drawn as <x-volume>. It reads state and queues changes.
+    #[widget("volume")]
+    fn volume_slider(ui: &mut Ui, cx: &mut ecml::Cx<Self>) -> Response {
+        let mut volume = cx.state().volume;
+        let response = ui.add(Slider::new(&mut volume, 0.0..=1.0).show_value(false));
+        if response.changed() {
+            cx.update(move |s| s.volume = volume);
+        }
+        response
+    }
+    // A container widget: Rust draws the frame and places the template's slot content. Its
+    // parameters after `cx` are its props.
+    #[widget(slots("default"))]
+    fn group(ui: &mut Ui, cx: &mut ecml::Cx<Self>, title: Option<String>) -> Response {
+        Frame::group(ui.style())
+            .show(ui, |ui| {
+                if let Some(title) = title {
+                    ui.strong(title);
+                }
+                cx.slot("default", ui);
+            })
+            .response
+    }
 }
 fn check(ok: bool, error: &str) -> Result<(), String> {
     if ok { Ok(()) } else { Err(error.into()) }
 }
 
 pub fn builder() -> ecml::Builder<State> {
-    ecml::View::<State>::builder()
-        .derived()
-        // A Rust widget: egui code drawn as <x-volume>. It reads state and queues changes.
-        .widget("volume", |w| {
-            w.show(|ui, cx| {
-                let mut volume = cx.state().volume;
-                let response =
-                    ui.add(eframe::egui::Slider::new(&mut volume, 0.0..=1.0).show_value(false));
-                if response.changed() {
-                    cx.update(move |s| s.volume = volume);
-                }
-                response
-            })
-        })
-        // A container widget: Rust draws the frame and places the template's slot content.
-        .widget("group", |w| {
-            w.prop::<Option<String>>("title")
-                .slots(["default"])
-                .show(|ui, cx| {
-                    eframe::egui::Frame::group(ui.style())
-                        .show(ui, |ui| {
-                            if let Some(title) = cx.prop::<Option<String>>("title") {
-                                ui.strong(title);
-                            }
-                            cx.slot("default", ui);
-                        })
-                        .response
-                })
-        })
-        // Ten thousand rows for the virtual_list demo; only those in view are drawn. They
-        // are plain numbers, so the list says how to read, find and key them itself.
-        .list(
-            "rows",
-            |s| Box::new(s.rows.iter()),
-            |s, n| s.rows.iter_mut().find(|r| **r == *n),
-            |n| *n,
-            |row| {
-                row.bind("number", |_, n| *n as i64)
-                    .bind("detailed", |_, n| n % 4 == 0)
-            },
-        )
+    ecml::View::<State>::derived()
 }
 
 /// The state the examples start from: a few todos and projects, and many rows.

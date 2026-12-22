@@ -9,6 +9,7 @@ enum Mood {
 }
 #[derive(Default, Bind)]
 #[bind(heart = crate::icon::lucide::HEART, limit = 3)]
+#[view(enum_type = Mood)]
 struct Board {
     #[model]
     title: String,
@@ -148,7 +149,7 @@ fn column(name: &str, cards: Vec<Card>) -> Column {
     }
 }
 fn board() -> Builder<Board> {
-    View::<Board>::builder().enum_type::<Mood>().derived()
+    View::<Board>::derived()
 }
 fn load(source: &str) -> View<Board> {
     board()
@@ -360,16 +361,12 @@ fn hand_written_lists_use_their_rows_marks_and_take_registrations_by_path() {
     /// A key of several fields.
     #[derive(Bind)]
     struct Seat {
+        #[key]
         row: u8,
+        #[key]
         number: u8,
         #[model]
         taken: bool,
-    }
-    impl Row for Seat {
-        type Key = (u8, u8);
-        fn key(&self) -> (u8, u8) {
-            (self.row, self.number)
-        }
     }
     #[derive(Bind)]
     struct Hall {
@@ -383,15 +380,14 @@ fn hand_written_lists_use_their_rows_marks_and_take_registrations_by_path() {
         }
     }
     let ctx = light_ctx();
-    // The list may come after what names it.
-    let mut view = View::<Hall>::builder()
-        .derived()
+    // The list comes after what names it.
+    let mut view = View::<Hall>::derived()
         .list(
             "seats",
             |s| Box::new(s.all.iter().rev()),
             |s, key| s.all.iter_mut().find(|seat| seat.key() == *key),
             Seat::key,
-            |row| row.derived(),
+            Bind::register,
         )
         .load(Source::inline(
             "seats.ecml",
@@ -439,8 +435,7 @@ fn wrong_paths_and_repeated_names_are_errors_when_loading() {
             impl Wrong {
                 $(#[$mark])* fn $($method)*
             }
-            View::<Wrong>::builder()
-                .derived()
+            View::<Wrong>::derived()
                 .load(Source::inline("x", "<text/>"))
                 .err()
                 .expect("an error")
@@ -466,7 +461,7 @@ fn wrong_paths_and_repeated_names_are_errors_when_loading() {
             #[on("cards.x")]
             fn f(&mut self, _: &String) {}
         ),
-        "#[on(\"cards.x\")] on Wrong takes &String, but the keys of 'cards' are u32"
+        "#[on(\"cards.x\")] on Wrong takes String, but the keys of 'cards' are u32"
     );
     // The state's handlers take the key path.
     let message = error!(
@@ -475,7 +470,7 @@ fn wrong_paths_and_repeated_names_are_errors_when_loading() {
     );
     assert!(
         message.ends_with(
-            "takes &u32, but the keys of 'columns.cards' are (alloc::string::String, u32)"
+            "takes u32, but the keys of 'columns.cards' are (alloc::string::String, u32)"
         ),
         "{message}"
     );
@@ -486,7 +481,7 @@ fn wrong_paths_and_repeated_names_are_errors_when_loading() {
                 true
             }
         ),
-        "#[bind(\"cards.x\")] on Wrong takes &Column, but the rows of 'cards' are Card"
+        "#[bind(\"cards.x\")] on Wrong takes Column, but the rows of 'cards' are Card"
     );
     assert_eq!(
         error!(
@@ -495,7 +490,7 @@ fn wrong_paths_and_repeated_names_are_errors_when_loading() {
                 Ok(())
             }
         ),
-        "#[validator(\"cards.x\")] on Wrong takes &Column, but the rows of 'cards' are Card"
+        "#[validator(\"cards.x\")] on Wrong takes Column, but the rows of 'cards' are Card"
     );
     let message = error!(
         #[bind("cards.done")]
@@ -526,26 +521,405 @@ fn wrong_paths_and_repeated_names_are_errors_when_loading() {
         deep: Vec<Deep>,
     }
     let text = || Source::inline("x", "<text/>");
-    assert!(View::<Deep>::builder().derived().load(text()).is_ok());
-    let error = View::<Root>::builder()
-        .derived()
-        .load(text())
-        .err()
-        .unwrap();
+    assert!(View::<Deep>::derived().load(text()).is_ok());
+    let error = View::<Root>::derived().load(text()).err().unwrap();
     assert!(
         error
             .message
             .contains("on Deep reaches past its own lists' rows"),
         "{error}"
     );
-    for (builder, message) in [
-        (board().bind("title", |_| 1), "duplicate binding 'title'"),
-        (
-            View::<Board>::builder().derived(),
-            "add .enum_type::<Mood>()",
-        ),
-    ] {
-        let error = builder.load(text()).err().expect(message);
-        assert!(error.message.contains(message), "{error}");
+    #[derive(Bind)]
+    struct Moody {
+        #[bind]
+        mood: Mood,
     }
+    let error = |loaded: Result<(), Error>| loaded.expect_err("an error").message;
+    let duplicate = board().bind("title", |_| 1).load(text()).map(|_| ());
+    let unknown = View::<Moody>::derived().load(text()).map(|_| ());
+    for (loaded, message) in [
+        (duplicate, "duplicate binding 'title'"),
+        (unknown, "add .enum_type::<Mood>()"),
+    ] {
+        let error = error(loaded);
+        assert!(error.contains(message), "{error}");
+    }
+}
+
+/// Computed lists, and rows without marks.
+#[derive(Default, Bind)]
+struct Shelf {
+    books: Vec<Book>,
+    hidden: Option<u32>,
+    #[list(key = |n| *n, filter = |_, n| *n != 2)]
+    pages: Vec<u32>,
+    #[list(find = Self::find_picked)]
+    picked: Vec<Book>,
+    looked_up: std::cell::Cell<u32>,
+}
+#[bind]
+impl Shelf {
+    #[list("books", find = Self::find_book)]
+    fn sorted(&self) -> impl Iterator<Item = &Book> {
+        let mut books: Vec<_> = self.books.iter().collect();
+        books.sort_by(|a, b| a.title.cmp(&b.title));
+        books.into_iter()
+    }
+    fn find_book(&mut self, id: &u32) -> Option<&mut Book> {
+        self.books.iter_mut().find(|b| b.id == *id)
+    }
+    // Any collection of references does, and the state itself is a second argument here too.
+    #[list(find = Self::find_book, key = |book| book.id)]
+    fn unmarked<'a>(&'a self, state: &'a Shelf) -> Vec<&'a Book> {
+        state.books.iter().filter(|b| b.id > 1).collect()
+    }
+    fn find_picked(&mut self, id: &u32) -> Option<&mut Book> {
+        self.looked_up.set(*id);
+        self.picked.iter_mut().find(|b| b.id == *id)
+    }
+    #[bind("pages.number")]
+    fn number(&self, page: &u32) -> i64 {
+        i64::from(*page)
+    }
+    #[on("pages.tear")]
+    fn tear(&mut self, page: &u32) {
+        self.pages.retain(|p| p != page);
+    }
+}
+#[derive(Bind)]
+struct Book {
+    #[key]
+    id: u32,
+    #[model]
+    title: String,
+    #[model]
+    read: bool,
+    notes: Vec<Card>,
+}
+#[bind]
+impl Book {
+    // A row's list can read the state.
+    #[list(find = Self::find_note)]
+    fn notes(&self, shelf: &Shelf) -> impl Iterator<Item = &Card> {
+        self.notes
+            .iter()
+            .filter(move |note| Some(note.id) != shelf.hidden)
+    }
+    fn find_note(&mut self, id: &u32) -> Option<&mut Card> {
+        self.notes.iter_mut().find(|n| n.id == *id)
+    }
+}
+fn book(id: u32, title: &str) -> Book {
+    Book {
+        id,
+        title: title.into(),
+        read: false,
+        notes: vec![card(id * 10, "a", false), card(id * 10 + 1, "b", false)],
+    }
+}
+
+#[test]
+fn lists_are_computed_by_methods_and_keyed_by_functions() {
+    let ctx = light_ctx();
+    let mut view = View::<Shelf>::derived()
+        .load(Source::inline(
+            "shelf.ecml",
+            r#"<layout>
+                <layout e-for="book in books" id="book">
+                    <checkbox id="read" e-model="book.read">{{ book.title }}</checkbox>
+                    <layout e-for="note in book.notes" id="note">
+                        <checkbox id="done" e-model="note.done">{{ note.label }}</checkbox>
+                    </layout>
+                </layout>
+                <layout e-for="book in picked" id="p">
+                    <checkbox id="picked" e-model="book.read">{{ book.title }}</checkbox>
+                </layout>
+                <layout e-for="book in unmarked" id="u"><text id="unmarked">x</text></layout>
+                <layout e-for="page in pages" id="page">
+                    <button id="tear" @click="page.tear">{{ page.number }}</button>
+                </layout>
+            </layout>"#,
+        ))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let mut state = Shelf {
+        books: vec![book(1, "b"), book(2, "a")],
+        picked: vec![book(3, "c")],
+        hidden: Some(10),
+        pages: vec![1, 2, 3],
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    let at = |view: &View<Shelf>, id: &str, key: u32| {
+        view.row_response(id, &key).map(|r| r.rect.center())
+    };
+    assert!(at(&view, "read", 2).unwrap().y < at(&view, "read", 1).unwrap().y);
+    assert!(at(&view, "done", 10).is_none() && at(&view, "done", 11).is_some());
+    assert!(at(&view, "unmarked", 1).is_none() && at(&view, "unmarked", 2).is_some());
+    assert!(at(&view, "tear", 2).is_none() && at(&view, "tear", 3).is_some());
+    for (id, key) in [("read", 1), ("done", 11), ("picked", 3), ("tear", 1)] {
+        let pos = at(&view, id, key).unwrap();
+        click_at(&ctx, &mut view, &mut state, pos);
+    }
+    assert!(state.books[0].read && !state.books[1].read);
+    assert!(state.books[0].notes[1].done);
+    assert!(state.picked[0].read && state.looked_up.get() == 3);
+    assert_eq!(state.pages, [2, 3]);
+    assert!(view.last_error().is_none());
+}
+
+/// Widgets, and what `#[view]` sets.
+#[derive(Default, Bind)]
+#[view(package = Package::inline("egcpkg_p").with_file("hi.ecml", "<text>Hi</text>"))]
+#[view(enum_type = Mood, error_window = false)]
+struct Desk {
+    #[model]
+    volume: f32,
+    #[list]
+    cards: Vec<Card>,
+    #[list]
+    columns: Vec<Column>,
+    #[bind]
+    mood: Mood,
+    seen: Vec<String>,
+}
+#[bind]
+impl Desk {
+    #[on]
+    fn pick(&mut self) {
+        self.seen.push("pick".into());
+    }
+    #[widget]
+    fn bump(ui: &mut egui::Ui, cx: &mut Cx<Desk>) -> egui::Response {
+        let volume = cx.state().volume;
+        cx.update(move |s| s.seen.push(format!("bump {volume}")));
+        ui.label("bump")
+    }
+    #[widget("knob", slots("default", "header"), handlers(on_pick: fn(), on_top: Option<fn()>))]
+    fn draw_knob(
+        ui: &mut egui::Ui,
+        cx: &mut Cx<Self>,
+        max: f32,
+        r#type: Option<String>,
+        #[model] value: f32,
+        mood: Mood,
+    ) -> egui::Response {
+        cx.slot("header", ui);
+        cx.slot("default", ui);
+        let top = cx.has_handler("on_top");
+        cx.update(move |s| {
+            s.seen
+                .push(format!("knob {max} {type:?} {value} {mood:?} {top}"))
+        });
+        let response = ui.button("knob");
+        if response.clicked() {
+            cx.set("value", max);
+            cx.call("on_pick");
+        }
+        response
+    }
+    #[widget("cards.badge")]
+    fn badge(ui: &mut egui::Ui, cx: &mut RowCx<Self, Card, u32>, large: bool) -> egui::Response {
+        let seen = format!("badge {} {} {large}", cx.key(), cx.row().text);
+        cx.update(move |s| s.seen.push(seen));
+        ui.label("badge")
+    }
+    #[widget("columns.cards.badge")]
+    fn inner_badge(ui: &mut egui::Ui, cx: &mut RowCx<Self, Card, (String, u32)>) -> egui::Response {
+        let seen = format!("inner {:?}", cx.key());
+        cx.update(move |s| s.seen.push(seen));
+        ui.label("inner")
+    }
+}
+
+#[test]
+fn widgets_take_their_props_as_parameters() {
+    let ctx = light_ctx();
+    let mut view = View::<Desk>::derived()
+        .load(Source::inline(
+            "desk.ecml",
+            r#"import Hi from "egcpkg_p/hi.ecml"
+            <layout>
+                <Hi />
+                <x-bump />
+                <x-knob id="knob" max="2.0" type="round" :value="volume" :mood="mood" :on_pick="pick">
+                    <template #header><text>head</text></template>
+                    <text>body</text>
+                </x-knob>
+                <layout e-for="card in cards"><x-card.badge :large="card.done" /></layout>
+                <layout e-for="column in columns">
+                    <layout e-for="card in column.cards"><x-card.badge /></layout>
+                </layout>
+            </layout>"#,
+        ))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let mut state = Desk {
+        volume: 1.0,
+        mood: Mood::Busy,
+        cards: vec![card(1, "a", true)],
+        columns: vec![column("c", vec![card(2, "b", false)])],
+        ..Default::default()
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert_eq!(
+        state.seen,
+        [
+            "bump 1",
+            "knob 2 Some(\"round\") 1 Busy false",
+            "badge 1 a true",
+            "inner (\"c\", 2)",
+        ]
+    );
+    let pos = view.response("knob").unwrap().rect.center();
+    click_at(&ctx, &mut view, &mut state, pos);
+    assert_eq!(state.volume, 2.0);
+    assert!(state.seen.contains(&"pick".to_owned()));
+    assert!(view.last_error().is_none());
+    // A parameter without a default is a prop every tag must pass.
+    let missing = Source::inline("bad.ecml", "<x-knob />");
+    let error = View::<Desk>::derived().load(missing).err().unwrap();
+    assert!(error.message.contains("needs prop 'max' (f32)"), "{error}");
+}
+
+#[test]
+fn what_only_the_state_can_register_is_an_error_on_a_row() {
+    #[derive(Bind)]
+    struct Holder<T: Bind + Row> {
+        #[list]
+        items: Vec<T>,
+    }
+    #[bind]
+    impl<T: Bind + Row> Holder<T> {}
+    fn message<T: Bind + Row>() -> String {
+        let text = Source::inline("x", "<text/>");
+        let error = View::<Holder<T>>::derived().load(text).err();
+        error.expect("an error").message
+    }
+    #[derive(Bind)]
+    #[view(error_window = false)]
+    struct Window {
+        #[key]
+        id: u32,
+    }
+    #[derive(Bind)]
+    struct Drawn {
+        #[key]
+        id: u32,
+    }
+    #[bind]
+    impl Drawn {
+        #[widget]
+        fn face(ui: &mut egui::Ui, _: &mut Cx<Self>) -> egui::Response {
+            ui.label("face")
+        }
+    }
+    #[derive(Bind)]
+    struct Lost {
+        #[key]
+        id: u32,
+        cards: Vec<Card>,
+    }
+    #[bind]
+    impl Lost {
+        #[list(find = Self::find)]
+        fn shown(&self, _: &Board) -> impl Iterator<Item = &Card> {
+            self.cards.iter()
+        }
+        fn find(&mut self, id: &u32) -> Option<&mut Card> {
+            self.cards.iter_mut().find(|c| c.id == *id)
+        }
+    }
+    let window = message::<Window>();
+    assert!(
+        window.starts_with("#[view] on Window: only the state can"),
+        "{window}"
+    );
+    let face = message::<Drawn>();
+    assert!(
+        face.starts_with("#[widget] 'face' on Drawn: only the state"),
+        "{face}"
+    );
+    let shown = message::<Lost>();
+    assert!(
+        shown.starts_with("#[list] 'shown' on Lost takes &Board, but the state is"),
+        "{shown}"
+    );
+    // On its own, each is a state.
+    let text = || Source::inline("x", "<text/>");
+    assert!(View::<Window>::derived().load(text()).is_ok());
+    assert!(View::<Drawn>::derived().load(text()).is_ok());
+}
+
+#[test]
+fn generic_types_register_their_fields_and_methods() {
+    #[derive(Bind)]
+    struct Pair<V: BindingValue, const N: usize>
+    where
+        V: Clone + Default,
+    {
+        #[model]
+        value: V,
+        #[list]
+        rows: [Entry<V>; N],
+    }
+    #[bind]
+    impl<V: BindingValue + Clone + Default, const N: usize> Pair<V, N> {
+        #[bind]
+        fn size(&self) -> i32 {
+            N as i32
+        }
+        #[on]
+        fn clear(&mut self) {
+            self.value = V::default();
+        }
+    }
+    #[derive(Bind)]
+    struct Entry<V: BindingValue + Clone> {
+        #[key]
+        id: u32,
+        #[bind]
+        value: V,
+    }
+    #[bind]
+    impl<V: BindingValue + Clone> Entry<V> {}
+    let ctx = light_ctx();
+    let mut view = View::<Pair<String, 2>>::derived()
+        .load(Source::inline(
+            "pair.ecml",
+            r#"<layout>
+                <button id="clear" @click="clear">{{ value }} {{ size }}</button>
+                <layout e-for="row in rows" id="row"><text id="cell">{{ row.value }}</text></layout>
+            </layout>"#,
+        ))
+        .unwrap();
+    let entry = |id| Entry {
+        id,
+        value: "x".to_owned(),
+    };
+    let mut state = Pair {
+        value: "v".to_owned(),
+        rows: [entry(1), entry(2)],
+    };
+    frame(&ctx, &mut view, &mut state, vec![], false);
+    assert!(view.row_response("cell", &2u32).is_some());
+    let pos = view.response("clear").unwrap().rect.center();
+    click_at(&ctx, &mut view, &mut state, pos);
+    assert_eq!(state.value, "");
+}
+
+#[cfg(feature = "markdown")]
+#[test]
+fn a_view_mark_sets_what_the_builder_sets_for_markdown() {
+    use crate::markdown::{ElementKind, Options};
+    #[derive(Default, Bind)]
+    #[view(
+        markdown_element = (ElementKind::Rule, Source::inline("rule.ecml", "<text>my rule</text>")),
+        markdown_options = Options { open_urls: None, ..Default::default() }
+    )]
+    struct Page {}
+    let ctx = light_ctx();
+    let mut view = View::<Page>::derived()
+        .load_markdown(Source::inline("page.md", "One\n\n---\n\nTwo\n"))
+        .unwrap();
+    let out = output(&ctx, &mut view, &mut Page {}, vec![]);
+    assert!(text_shapes(&out).contains_key("my rule"));
 }

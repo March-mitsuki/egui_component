@@ -22,7 +22,7 @@ use super::Source;
 use super::template::Node;
 use super::widget::Widget;
 use super::{source, template};
-pub use bind::{Bind, NoMethods, Registrations, Row};
+pub use bind::{Bind, NoMethods, Registrations, Row, by_key, filtered};
 pub(super) use builder::{Action, Binding, List, Validator};
 pub use builder::{Builder, RowBuilder};
 use eval::{Access, Event, Runtime};
@@ -313,6 +313,13 @@ impl<S: 'static> View<S> {
             #[cfg(feature = "markdown")]
             markdown_options: Default::default(),
         }
+    }
+    /// A builder with everything `S` marks for `#[derive(ecml::Bind)]`; see [`Bind`].
+    pub fn derived() -> Builder<S>
+    where
+        S: Bind,
+    {
+        S::register(Self::builder())
     }
     /// The current template error, otherwise a problem found while drawing the last pass.
     pub fn last_error(&self) -> Option<&Error> {

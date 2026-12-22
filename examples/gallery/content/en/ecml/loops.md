@@ -7,7 +7,7 @@ description: Repeat an element for each row of a list that Rust registers.
 
 ## Usage
 
-`e-for="todo in todos"` repeats an element once per row of a list that Rust registers, and is allowed on any element except the root. Mark a field `#[list]` and the row's identifying field `#[key]`; `filter` picks the rows to show. Methods marked on the row's type act on the row itself; a handler that changes more, such as one removing the row, goes on the state as `#[on("todos.remove")]` and receives the row's key. To sort rows, or build them from several fields, register the list with `.list` instead, whose read accessor returns any iterator. Rows are identified by their key rather than by position, so focus and edits follow a row when rows are added, removed or reordered.
+`e-for="todo in todos"` repeats an element once per row of a list that Rust registers, and is allowed on any element except the root. Mark a field `#[list]` and the row's identifying field `#[key]`; `filter` picks the rows to show. Methods marked on the row's type act on the row itself; a handler that changes more, such as one removing the row, goes on the state as `#[on("todos.remove")]` and receives the row's key. To sort rows, or gather them from several fields, mark a method that returns an iterator instead, and say how to find a row to write to: `#[list(find = Self::find_todo)]`. The builder's `.list` takes the same as closures. Rows are identified by their key rather than by position, so focus and edits follow a row when rows are added, removed or reordered.
 
 Inside the loop, `todo.name` reaches only the row's own registrations, and row events are written `@click="todo.remove"`; the handler receives that row's key. Model edits inside a loop are applied when the loop finishes, so later controls in the same row show the new value on the next pass. Only the first row with each key is shown, and duplicates are reported.
 
@@ -47,7 +47,7 @@ struct Todo {
     done: bool,
 }
 
-ecml::View::<State>::builder().derived()
+ecml::View::<State>::derived()
 
 // The same list by hand: the rows to show, a lookup by key, the key, and the row.
 ecml::View::<State>::builder().list(

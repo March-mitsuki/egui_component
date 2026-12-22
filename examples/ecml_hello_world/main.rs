@@ -75,8 +75,7 @@ impl eframe::App for App {
     }
 }
 fn main() -> eframe::Result {
-    let view = ecml::View::<State>::builder()
-        .derived()
+    let view = ecml::View::<State>::derived()
         .load(ecml::source!("examples/ecml_hello_world/counter.ecml"))
         .expect("initial ECML template must be valid");
     let app = App {

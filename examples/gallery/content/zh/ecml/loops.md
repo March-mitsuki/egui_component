@@ -11,7 +11,7 @@ description: 按 Rust 注册的列表逐行重复一个元素。
 
 标注在行类型上的方法作用于这一行本身；要改动更多内容的 handler（例如删除这一行）写在状态上，标注 `#[on("todos.remove")]`，会收到这一行的 key。
 
-需要排序，或者行来自多个字段时，改用 `.list` 注册，它的读取函数可以返回任意迭代器。每一行由 key 标识，而不是按位置，因此增删或重排行时，焦点和编辑状态会跟着行走。
+需要排序，或者行来自多个字段时，改为标注一个返回迭代器的方法，并说明如何找到要写回的行：`#[list(find = Self::find_todo)]`。`builder` 的 `.list` 以闭包接收同样的内容。每一行由 key 标识，而不是按位置，因此增删或重排行时，焦点和编辑状态会跟着行走。
 
 循环内的 `todo.name` 只能访问该行自己的注册项，行事件写作 `@click="todo.remove"`，handler 会收到这一行的 key。循环内的 `model` 编辑在循环结束时才写回，所以同一行里后面的控件要到下一个 pass 才显示新值。相同 key 只显示第一行，重复的会被报告。
 
@@ -51,7 +51,7 @@ struct Todo {
     done: bool,
 }
 
-ecml::View::<State>::builder().derived()
+ecml::View::<State>::derived()
 
 // The same list by hand: the rows to show, a lookup by key, the key, and the row.
 ecml::View::<State>::builder().list(

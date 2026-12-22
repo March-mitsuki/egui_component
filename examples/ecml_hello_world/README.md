@@ -100,8 +100,7 @@ struct Counter {
 
 impl Counter {
     fn new() -> Result<Self, ecml::Error> {
-        let view = ecml::View::<State>::builder()
-            .derived() // everything marked
+        let view = ecml::View::<State>::derived() // a builder with everything marked
             .load(ecml::source!("ui/counter.ecml"))?;
         Ok(Self { state: State::default(), view })
     }

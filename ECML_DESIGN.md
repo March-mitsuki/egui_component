@@ -509,8 +509,12 @@ to that registration exactly as `group.name` resolves to a row binding.
 ## Deriving registrations
 
 `#[derive(ecml::Bind)]` with an `#[ecml::bind]` block on the type's `impl` puts what
-templates can use next to the type itself. `.derived()` registers it all; the builder is
-left with putting the view together: packages, widgets, enums and `load`.
+templates can use next to the type itself. `View::<State>::derived()` returns a `Builder`
+with it all registered.
+
+The derive is a layer over the builder: whatever the builder can register, a mark can, and
+the builder has nothing for the derive's sake. What the marks cannot say, the builder it
+returns still can.
 
 ```rust
 #[derive(Default, ecml::Bind)]
@@ -555,17 +559,16 @@ impl Todo {
     fn cancel(&mut self) { self.editing = None }
 }
 
-ecml::View::<State>::builder()
-    .derived()
+ecml::View::<State>::derived()
     .load(ecml::source!("todos.ecml"))?;
 ```
 
 - Only what is marked is registered, so a template still reaches nothing Rust did not
   name. The marks are the builder's methods: `#[model]`, `#[bind]` and `#[list]` on
-  fields; `#[model(set = f)]`, `#[bind]`, `#[on]` and `#[validator]` on methods; and
-  `#[bind(name = CONSTANT)]` on the struct. A field or method has at most one, and its
-  string, `#[model("title")]`, is another name to register it under. `set = f` on a
-  field's `#[model]` replaces the assignment.
+  fields; `#[model(set = f)]`, `#[bind]`, `#[on]`, `#[validator]`, `#[list(find = f)]` and
+  `#[widget]` on methods; and `#[bind(name = CONSTANT)]` and `#[view(...)]` on the struct.
+  A field or method has at most one, and its string, `#[model("title")]`, is another name
+  to register it under. `set = f` on a field's `#[model]` replaces the assignment.
 - A method's `self` is what its `impl` is for. In a row type's, it is the row: an `#[on]`
   method there changes only its row, which is found by key once the pass is over, as
   model writes find theirs. If the row was removed by then, the handler does not run.
@@ -576,23 +579,42 @@ ecml::View::<State>::builder()
   `"projects.tasks.remove"`, whose handler receives the key path `&(ProjectKey, TaskKey)`;
   a row type reaches its own lists' rows only.
 - Paths are resolved when the template loads, after every registration, so a list
-  registered by hand can be named too, before or after `.derived()`. A path to no list,
-  or a method that takes another row or key type, is a load error.
+  registered by hand can be named too. A path to no list, or a method that takes another
+  row or key type, is a load error.
 - `#[key]` marks what identifies a row and implements `ecml::Row`; a type that is not a
-  list's row needs none. It is not a registration: add `#[bind]` for templates to read it.
-  It cannot be a `#[model]`, as editing it would make it another row. For a key made of
-  several fields, implement `ecml::Row` by hand.
+  list's row needs none. Several fields make a tuple, in their order. It is not a
+  registration: add `#[bind]` for templates to read it. It cannot be a `#[model]`, as
+  editing it would make it another row.
 - A `#[list]` field is a `Vec`, or anything else whose `iter()` and `iter_mut()` yield its
-  rows. Model writes find the row by comparing keys from the first row on.
-  `filter = f`, with `f: fn(&Self, &Row) -> bool`, picks the rows to show; in a nested list
-  `Self` is the parent row. For sorted rows, or rows that are not in one field, use
-  `.list()` with `|row| row.derived()`. A row type cannot hold a list of itself.
-- The derive takes a struct with named fields, and both take types without generics. A
-  type has one `#[ecml::bind]` block and any number of others. A field of a nested struct
-  is not registered; give it a method.
+  rows. Model writes find the row by comparing keys from the first row on, unless `find = f`
+  finds it another way. `filter = f`, with `f: fn(&Self, &Row) -> bool`, picks the rows to
+  show; in a nested list `Self` is the parent row. A row type cannot hold a list of itself.
+- A `#[list(find = f)]` method, `fn(&self) -> impl Iterator<Item = &Row>`, is a list that
+  is sorted or not in one field; any `IntoIterator` of references does. `f` is a
+  `fn(&mut self, &Key) -> Option<&mut Row>`. A row type's may also take the state,
+  `fn(&self, &State)`, which must be the view's own, or loading fails.
+- `key = f` on a list is for rows that have no marks, such as numbers: `f: fn(&Row) -> Key`
+  is their key, and their values are marked by path, `#[bind("numbers.even")]`.
+- A `#[widget]` is a `fn(ui: &mut Ui, cx: &mut Cx<Self>, ...) -> Response` without `self`:
+  it changes the state through `cx.update`, as every Rust widget does. The parameters after
+  `cx` are its props, so each is named and typed once; `#[model]` marks one the widget
+  writes with `cx.set`. Slots and handlers have no value to pass, so the mark lists them:
+  `#[widget(slots("default"), handlers(on_pick: fn()))]`. With a path,
+  `#[widget("todos.avatar")]`, it takes a `RowCx<Self, Todo, Key>`. Row widgets go on the
+  state's type as well, since a row type does not know the state it is in.
+- `#[view(package = ..., enum_type = ..., error_window = ...)]`, with `markdown_options` and
+  `markdown_element = (kind, source)`, are the builder's methods for the whole view.
+- Only the state can register widgets and `#[view]`. On a type that is a list's row they
+  are a load error, rather than ignored.
+- The derive takes a struct with named fields. A type has one `#[ecml::bind]` block and any
+  number of others. A field of a nested struct is not registered; give it a method.
+- A method captures nothing, so a handler that needs more than the state, such as a
+  channel, keeps it in the state, or is registered with `.on()`.
 - How the two find each other: the block adds an associated function
   `__ecml_bind_block`, which the derive calls. Without a block, that name resolves to the
-  trait `NoMethods`, which registers nothing.
+  trait `NoMethods`, which registers nothing. A block with bounds its struct lacks would be
+  passed over the same way, without an error, so a type with generic parameters does not
+  get that fallback: it needs a block, if only an empty one, and its bounds on the struct.
 
 ## Conditionals (e-if) and templates
 

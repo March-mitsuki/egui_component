@@ -92,20 +92,24 @@ pub fn ecml_enum_derive(input: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Implements `egui_component::ecml::Bind` for a struct: `Builder::derived` then registers
-/// the fields marked `#[model]`, `#[bind]` or `#[list]`, and a field marked `#[key]` makes
-/// the struct a list's row, `egui_component::ecml::Row`. Use it as
+/// Implements `egui_component::ecml::Bind` for a struct: `View::derived` then registers the
+/// fields marked `#[model]`, `#[bind]` or `#[list]`, and fields marked `#[key]` make the
+/// struct a list's row, `egui_component::ecml::Row`. Use it as
 /// `#[derive(egui_component::ecml::Bind)]`.
-#[proc_macro_derive(EcmlBind, attributes(model, bind, list, key, on, validator))]
+#[proc_macro_derive(
+    EcmlBind,
+    attributes(model, bind, list, key, on, validator, widget, view)
+)]
 pub fn ecml_bind_derive(input: TokenStream) -> TokenStream {
     bind::derive(parse_macro_input!(input as DeriveInput))
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }
 
-/// Registers the methods an `impl` block marks `#[bind]`, `#[model(set = f)]`, `#[on]` or
-/// `#[validator]`, with the fields of the type, which derives `egui_component::ecml::Bind`.
-/// Use it as `#[egui_component::ecml::bind]`; that trait documents the marks.
+/// Registers the methods an `impl` block marks `#[bind]`, `#[model(set = f)]`, `#[on]`,
+/// `#[validator]`, `#[list(find = f)]` or `#[widget]`, with the fields of the type, which
+/// derives `egui_component::ecml::Bind`. Use it as `#[egui_component::ecml::bind]`; that
+/// trait documents the marks.
 #[proc_macro_attribute]
 pub fn ecml_bind(args: TokenStream, input: TokenStream) -> TokenStream {
     bind::methods(args.into(), parse_macro_input!(input as syn::ItemImpl)).into()

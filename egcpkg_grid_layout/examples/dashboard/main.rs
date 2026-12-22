@@ -16,6 +16,7 @@ struct Panel {
     body: String,
 }
 #[derive(ecml::Bind)]
+#[view(package = egcpkg_grid_layout::package())]
 struct State {
     #[list]
     panels: Vec<Panel>,
@@ -37,9 +38,7 @@ impl State {
 }
 
 fn builder() -> ecml::Builder<State> {
-    ecml::View::<State>::builder()
-        .package(egcpkg_grid_layout::package())
-        .derived()
+    ecml::View::<State>::derived()
 }
 
 fn initial_state() -> State {

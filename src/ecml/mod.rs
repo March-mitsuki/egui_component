@@ -19,8 +19,11 @@ pub use package::Package;
 pub use runtime::{
     Bind, BindingValue, Builder, Enum, EnumInfo, Error, Row, RowBuilder, Value, ValueKind, View,
 };
+/// What the code written by `#[derive(ecml::Bind)]` and `#[ecml::bind]` calls.
 #[doc(hidden)]
-pub use runtime::{NoMethods, Registrations};
+pub mod derive {
+    pub use super::runtime::{NoMethods, Registrations, by_key, filtered};
+}
 pub use source::{Source, Sources};
 pub use style::{style_attributes, style_fields};
 pub use template::tag_attributes;

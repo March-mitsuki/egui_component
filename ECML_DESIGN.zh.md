@@ -271,7 +271,9 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 
 ## 派生注册
 
-`#[derive(ecml::Bind)]` 加上类型 `impl` 块上的 `#[ecml::bind]`，让模板能用的东西就写在类型旁边。`.derived()` 一次全部注册；builder 只剩组装 View：包、控件、enum 和 `load`。
+`#[derive(ecml::Bind)]` 加上类型 `impl` 块上的 `#[ecml::bind]`，让模板能用的东西就写在类型旁边。`View::<State>::derived()` 返回一个已经全部注册好的 `Builder`。
+
+derive 是 builder 之上的一层：builder 能注册的，标注都能写；builder 不为 derive 增加任何东西。标注表达不了的，仍可在它返回的 builder 上手写。
 
 ```rust
 #[derive(Default, ecml::Bind)]
@@ -316,19 +318,24 @@ impl Todo {
     fn cancel(&mut self) { self.editing = None }
 }
 
-ecml::View::<State>::builder()
-    .derived()
+ecml::View::<State>::derived()
     .load(ecml::source!("todos.ecml"))?;
 ```
 
-- 只注册标注过的内容，所以模板仍然只能访问 Rust 点名的东西。标注与 builder 的方法同名：字段用 `#[model]`、`#[bind]`、`#[list]`；方法用 `#[model(set = f)]`、`#[bind]`、`#[on]`、`#[validator]`；struct 本身用 `#[bind(名字 = 常量)]`。一个字段或方法最多一个标注，其中的字符串（`#[model("title")]`）是注册时用的另一个名字。字段的 `#[model]` 上写 `set = f`，会用它代替直接赋值。
+- 只注册标注过的内容，所以模板仍然只能访问 Rust 点名的东西。标注与 builder 的方法同名：字段用 `#[model]`、`#[bind]`、`#[list]`；方法用 `#[model(set = f)]`、`#[bind]`、`#[on]`、`#[validator]`、`#[list(find = f)]`、`#[widget]`；struct 本身用 `#[bind(名字 = 常量)]` 和 `#[view(...)]`。一个字段或方法最多一个标注，其中的字符串（`#[model("title")]`）是注册时用的另一个名字。字段的 `#[model]` 上写 `set = f`，会用它代替直接赋值。
 - 方法的 `self` 就是 `impl` 所属的类型。在行类型里，`self` 是那一行：`#[on]` 方法只改自己这一行，pass 结束后按 key 找到它，和 model 写回一样。如果那时行已被删除，handler 不会执行。
 - 行的方法需要的不止这一行时，写在持有列表的类型上，并用路径指明：`#[on("todos.remove")] fn(&mut self, &Key)`、`#[bind("todos.selected")] fn(&self, &Todo) -> V` 和 `#[validator("todos.title_ok")]`。持有列表的也可以是行类型。状态可以直达更深的行，如 `"projects.tasks.remove"`，handler 收到 key 路径 `&(ProjectKey, TaskKey)`；行类型只能指向自己列表里的行。
-- 路径在加载模板时解析，那时所有注册都已完成，所以也能指向手写注册的列表，写在 `.derived()` 之前或之后都行。路径没有对应的列表，或方法接收的行类型、key 类型不同，都会在加载时报错。
-- `#[key]` 标注用来识别一行的字段，并实现 `ecml::Row`；不作为列表的行的类型不需要它。它本身不是注册项，要让模板读取就再加 `#[bind]`。它不能同时是 `#[model]`，因为改了 key 就成了另一行。由多个字段组成的 key 请手写 `ecml::Row` 实现。
-- `#[list]` 字段是 `Vec`，或任何 `iter()` 和 `iter_mut()` 产出行的类型。model 写回时从第一行起逐行比较 key 来定位。`filter = f`（`f: fn(&Self, &Row) -> bool`）选出要显示的行；在嵌套列表里 `Self` 是父行。需要排序，或行不在同一个字段里时，用 `.list()` 加 `|row| row.derived()`。行类型不能包含自己的列表。
-- derive 接受字段具名的结构体，两个宏都不支持泛型。一个类型只能有一个 `#[ecml::bind]` 块，其他 `impl` 块不受限制。嵌套结构体里的字段不会注册，请为它写一个方法。
-- 两者如何对上：`#[ecml::bind]` 块会加一个关联函数 `__ecml_bind_block`，由 derive 调用；没有这个块时，这个名字解析到 trait `NoMethods`，什么也不注册。
+- 路径在加载模板时解析，那时所有注册都已完成，所以也能指向手写注册的列表。路径没有对应的列表，或方法接收的行类型、key 类型不同，都会在加载时报错。
+- `#[key]` 标注用来识别一行的字段，并实现 `ecml::Row`；不作为列表的行的类型不需要它。标注多个字段时，key 是按字段顺序组成的元组。它本身不是注册项，要让模板读取就再加 `#[bind]`。它不能同时是 `#[model]`，因为改了 key 就成了另一行。
+- `#[list]` 字段是 `Vec`，或任何 `iter()` 和 `iter_mut()` 产出行的类型。model 写回时从第一行起逐行比较 key 来定位，也可以用 `find = f` 换一种查找方式。`filter = f`（`f: fn(&Self, &Row) -> bool`）选出要显示的行；在嵌套列表里 `Self` 是父行。行类型不能包含自己的列表。
+- 需要排序，或行不在同一个字段里时，把 `#[list(find = f)]` 标在方法 `fn(&self) -> impl Iterator<Item = &Row>` 上，返回任何产出引用的 `IntoIterator` 都行；`f` 是 `fn(&mut self, &Key) -> Option<&mut Row>`。行类型的方法还可以多接收状态：`fn(&self, &State)`，类型必须就是这个 View 的状态，否则加载时报错。
+- 行没有自己的标注时（例如数字），由列表用 `key = f`（`f: fn(&Row) -> Key`）给出 key，行的值按路径标注：`#[bind("numbers.even")]`。
+- `#[widget]` 标在不带 `self` 的 `fn(ui: &mut Ui, cx: &mut Cx<Self>, ...) -> Response` 上：和所有 Rust 控件一样，它用 `cx.update` 修改状态。`cx` 之后的参数就是 prop，名字和类型只写一次；控件要用 `cx.set` 写入的参数标 `#[model]`。插槽和 handler 没有值可传，所以列在标注里：`#[widget(slots("default"), handlers(on_pick: fn()))]`。带路径时（`#[widget("todos.avatar")]`）接收 `RowCx<Self, Todo, Key>`。行控件也写在状态类型上，因为行类型不知道自己属于哪个状态。
+- `#[view(package = ..., enum_type = ..., error_window = ...)]` 以及其中的 `markdown_options` 和 `markdown_element = (kind, source)`，对应 builder 上作用于整个 View 的方法。
+- 只有状态能注册控件和 `#[view]`。写在作为列表行的类型上会在加载时报错，不会被忽略。
+- derive 接受字段具名的结构体。一个类型只能有一个 `#[ecml::bind]` 块，其他 `impl` 块不受限制。嵌套结构体里的字段不会注册，请为它写一个方法。
+- 方法不能捕获外部变量。handler 需要状态以外的东西（例如 channel）时，把它存进状态，或用 `.on()` 注册。
+- 两者如何对上：`#[ecml::bind]` 块会加一个关联函数 `__ecml_bind_block`，由 derive 调用；没有这个块时，这个名字解析到 trait `NoMethods`，什么也不注册。如果块的约束比 struct 多，它同样会被无声跳过，所以带泛型参数的类型没有这条退路：必须有一个块（可以是空的），约束也要写在 struct 上。
 
 ## 条件分支（e-if）与 template
 

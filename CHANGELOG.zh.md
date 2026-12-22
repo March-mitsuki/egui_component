@@ -6,7 +6,7 @@
 
 ### 新增
 
-- `#[derive(ecml::Bind)]` 和 `#[ecml::bind]`：就在类型旁边把它的字段和方法注册给 ECML 模板。字段标注 `#[model]`、`#[bind]`、`#[list]` 或 `#[key]`，`#[ecml::bind] impl` 块里的方法标注 `#[bind]`、`#[model(set = f)]`、`#[on]` 或 `#[validator]`，再在 builder 上调用 `.derived()`。在列表的行类型里，`self` 就是那一行；持有列表的类型用 `#[on("todos.remove")]` 为行提供 handler。原有的注册写法不变；见 ECML_DESIGN.zh.md 的“派生注册”。
+- `#[derive(ecml::Bind)]` 和 `#[ecml::bind]`：就在类型旁边把它的字段和方法注册给 ECML 模板，覆盖 builder 的全部功能。字段标注 `#[model]`、`#[bind]`、`#[list]` 或 `#[key]`；`#[ecml::bind] impl` 块里的方法标注 `#[bind]`、`#[model(set = f)]`、`#[on]`、`#[validator]`、`#[list(find = f)]` 或 `#[widget]`；struct 标注 `#[view(package = ...)]`。之后 `ecml::View::<State>::derived()` 返回注册好这一切的 builder。在列表的行类型里，`self` 就是那一行；持有列表的类型用 `#[on("todos.remove")]` 为行提供 handler。builder 没有变化；见 ECML_DESIGN.zh.md 的“派生注册”。
 - `animation::set`、`set_pos2`、`set_vec2` 和 `set_rect`：把动画中的值直接放到某处，之后的 `animate` 从那里开始移动。
 
 ### 修复

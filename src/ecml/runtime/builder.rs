@@ -1,6 +1,6 @@
 //! Registrations: bindings, handlers, lists and widgets, and the builders that collect them.
 use super::late::{Late, RowType};
-use super::{Bind, BindingValue, Value, ValueKind};
+use super::{BindingValue, Value, ValueKind};
 use crate::ecml::package::Package;
 use crate::ecml::widget::{RowWidgetBuilder, Widget, WidgetBuilder};
 use std::{any::Any, collections::HashSet, fmt, hash::Hash, marker::PhantomData, rc::Rc};
@@ -181,15 +181,6 @@ impl<S, T, K> RowBuilder<S, T, K> {
     }
 }
 impl<S: 'static, T: 'static, K: 'static> RowBuilder<S, T, K> {
-    /// Registers everything the row type marks for `#[derive(ecml::Bind)]`; see [`Bind`].
-    /// The rows of a `#[list]` field have it already.
-    pub fn derived(self) -> Self
-    where
-        T: Bind,
-        K: Clone,
-    {
-        T::register(self)
-    }
     /// A writable row value. The getter returns the value (clone a field, or compute it);
     /// the setter receives only the row.
     pub fn model<V: BindingValue>(
@@ -308,14 +299,6 @@ pub struct Builder<S> {
     pub(super) markdown_options: crate::markdown::Options,
 }
 impl<S: 'static> Builder<S> {
-    /// Registers everything the state type marks for `#[derive(ecml::Bind)]`: its fields and
-    /// the methods of its `#[ecml::bind]` block, and those of its lists' rows. See [`Bind`].
-    pub fn derived(self) -> Self
-    where
-        S: Bind,
-    {
-        S::register(self)
-    }
     /// A readable and writable value for `e-model`. The getter returns the value: clone a
     /// field, or compute one (such as "all done", with a setter that applies it to all).
     pub fn model<T: BindingValue>(

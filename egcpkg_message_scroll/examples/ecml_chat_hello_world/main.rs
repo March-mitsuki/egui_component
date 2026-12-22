@@ -21,6 +21,7 @@ struct Message {
 }
 
 #[derive(ecml::Bind)]
+#[view(package = egcpkg_message_scroll::package())]
 struct State {
     #[list]
     messages: Vec<Message>,
@@ -54,9 +55,7 @@ impl State {
 }
 
 fn view() -> ecml::View<State> {
-    ecml::View::<State>::builder()
-        .package(egcpkg_message_scroll::package())
-        .derived()
+    ecml::View::<State>::derived()
         .load(ecml::source!("examples/ecml_chat_hello_world/hello.ecml"))
         .expect("the template is valid")
 }

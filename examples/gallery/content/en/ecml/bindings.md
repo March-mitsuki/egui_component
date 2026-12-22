@@ -50,7 +50,6 @@ impl State {
     }
 }
 
-let view = ecml::View::<State>::builder()
-    .derived()
+let view = ecml::View::<State>::derived()
     .load(ecml::source!("ui/counter.ecml"))?;
 ```

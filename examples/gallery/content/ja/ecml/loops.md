@@ -11,7 +11,7 @@ description: Rust が登録したリストの行ごとに要素を繰り返し�
 
 行の型に印を付けたメソッドは、その行自身に作用します。行の削除のようにそれ以上を変える handler は、状態の側に `#[on("todos.remove")]` として書き、行の key を受け取ります。
 
-並べ替えたい場合や、行が複数のフィールドから来る場合は `.list` で登録します。その読み取り関数は任意のイテレータを返せます。
+並べ替えたい場合や、行が複数のフィールドから来る場合は、イテレータを返すメソッドに印を付け、書き戻す行の探し方を `#[list(find = Self::find_todo)]` で示します。`builder` の `.list` は同じ内容をクロージャで受け取ります。
 
 行は位置ではなく Rust が返す key で識別されるため、行の追加・削除・並べ替えをしても、フォーカスと編集状態は行についていきます。ループ内の `todo.name` はその行の登録項目にだけアクセスでき、行イベントは `@click="todo.remove"` と書きます。
 
@@ -53,7 +53,7 @@ struct Todo {
     done: bool,
 }
 
-ecml::View::<State>::builder().derived()
+ecml::View::<State>::derived()
 
 // The same list by hand: the rows to show, a lookup by key, the key, and the row.
 ecml::View::<State>::builder().list(

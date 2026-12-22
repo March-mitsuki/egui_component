@@ -42,5 +42,5 @@ impl Project {
     }
 }
 
-ecml::View::<State>::builder().derived()
+ecml::View::<State>::derived()
 ```

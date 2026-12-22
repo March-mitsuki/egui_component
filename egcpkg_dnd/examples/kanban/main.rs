@@ -45,6 +45,7 @@ impl Column {
 }
 #[derive(Default, ecml::Bind)]
 #[bind(grip = lucide::GRIP_VERTICAL)]
+#[view(package = egcpkg_dnd::package())]
 struct State {
     #[list]
     columns: Vec<Column>,
@@ -106,9 +107,7 @@ impl State {
 }
 
 fn builder() -> ecml::Builder<State> {
-    ecml::View::<State>::builder()
-        .package(egcpkg_dnd::package())
-        .derived()
+    ecml::View::<State>::derived()
 }
 
 fn initial_state() -> State {

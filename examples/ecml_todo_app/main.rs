@@ -210,7 +210,7 @@ impl State {
 }
 
 pub(crate) fn builder() -> ecml::Builder<State> {
-    ecml::View::<State>::builder().derived()
+    ecml::View::<State>::derived()
 }
 
 struct App {
