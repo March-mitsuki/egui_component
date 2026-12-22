@@ -30,7 +30,7 @@
    补全该版本的 changelog，然后提交。
 2. 创建以 `main` 为目标的版本号更新 PR，使用 **Squash and merge** 合并。
 3. 更新本地 `main`，在 `main` 上按 `publish.py` 文档字符串中的步骤发布
-   （依次为 router、style_macros、主 crate）：
+   （依次为 router、style_macros、主 crate、`egcpkg_*` 包）：
 
    ```sh
    git switch main
@@ -46,7 +46,7 @@
 
 `egcpkg_*` 包的版本号始终与主 crate 相同，即使包本身没有变更也随主 crate 一起发新版本，
 这样只看版本号就知道一个包对应哪个版本的 `egui_component` 和 egui。版本号由 `publish.py bump` 统一更新。
-包发布后，变更记在包自己文件夹的 changelog 里，不写进主 changelog。
+包的变更记在包自己文件夹的 `CHANGELOG.md` 里，不写进主 changelog。
 
 不要在发版分支上发布或打 tag：squash 合并会在 `main` 上生成新的提交，
 crates.io 上的版本（其 `.cargo_vcs_info.json` 记录了提交）和 tag
@@ -111,7 +111,7 @@ cargo test -p egcpkg_grid_layout --all-targets
 cargo test -p egcpkg_message_scroll --all-targets
 ```
 
-`egcpkg_*` 包不随主 crate 发布，但它们像应用一样使用主 crate。它们的示例测试驱动完整的应用，
+`egcpkg_*` 包像应用一样使用主 crate。它们的示例测试驱动完整的应用，
 例如在滚动惯性尚未结束时让聊天回到最新消息，能发现主 crate 自身测试遗漏的回归。
 `cargo test --workspace` 只运行这些包的库测试，因此还需运行最后三条命令测试它们的示例，
 发布前必须运行。这些示例及其测试使用 `examples/assets/NotoSansCJK-VF.otf.ttc` 中的 CJK 字体，

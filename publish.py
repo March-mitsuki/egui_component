@@ -1,7 +1,4 @@
-"""Prepare and manually publish the three crates at a shared version.
-
-The egcpkg_* packages share the version too: bump and check cover them, but they are
-not published yet.
+"""Prepare and manually publish the crates and the egcpkg_* packages at a shared version.
 
 Run from the repository root:
     uv run publish.py bump                       # interactive version selection
@@ -16,9 +13,16 @@ For each package in this order, dry-run first, then publish:
     uv run publish.py publish style_macros --publish
     uv run publish.py publish main
     uv run publish.py publish main --publish
+    uv run publish.py publish egcpkg_dnd
+    uv run publish.py publish egcpkg_dnd --publish
+    uv run publish.py publish egcpkg_message_scroll
+    uv run publish.py publish egcpkg_message_scroll --publish
+    uv run publish.py publish egcpkg_grid_layout
+    uv run publish.py publish egcpkg_grid_layout --publish
 
 Wait until each dependency is available on crates.io before checking/publishing
-main. A main-package dry-run needs the dependencies to have been published too.
+what depends on it: main needs router and style_macros, the packages need main, and
+egcpkg_grid_layout needs egcpkg_dnd. A dry-run needs them to have been published too.
 """
 
 import os
@@ -51,6 +55,10 @@ VERSION_RE = re.compile(
     r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
     r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
 )
+
+# A dependency on a crate of this repository in a package's manifest.
+PACKAGE_DEPENDENCY_RE = re.compile(
+    r'^((?:egui_component|egcpkg_\w+) = \{ version = )"[^"]*"(?=.*\bpath = )', re.MULTILINE)
 
 class ProcessStdIOBroken(Exception):
     pass
@@ -178,12 +186,17 @@ def sync_self_dependency_version():
     ]:
         replace_toml_value(CARGO_TOML_EGUI_COMPONENT, section, name,
                            f'{{ version = "{version}", path = "{path}" }}')
+    for path in CARGO_TOML_PACKAGES:
+        text = path.read_text(encoding="utf-8")
+        text = PACKAGE_DEPENDENCY_RE.sub(rf'\g<1>"{version}"', text)
+        path.write_text(text, encoding="utf-8")
 
 
 def validate_release():
     version = current_version()
     main = load_toml(CARGO_TOML_EGUI_COMPONENT)
-    for path in (CARGO_TOML_EGUI_COMPONENT, CARGO_TOML_STYLE_MACROS, CARGO_TOML_ROUTER):
+    for path in (CARGO_TOML_EGUI_COMPONENT, CARGO_TOML_STYLE_MACROS, CARGO_TOML_ROUTER,
+                 *CARGO_TOML_PACKAGES):
         if load_toml(path)["package"].get("publish") is False:
             raise ValueError(f"Publishing is disabled in {path}")
     for section, name in [("dependencies", "egui_component_style_macros"),
@@ -192,6 +205,13 @@ def validate_release():
         dependency_version = dependency.get("version") if isinstance(dependency, dict) else dependency
         if dependency_version != version:
             raise ValueError(f"{name} dependency version does not match {version}; run bump")
+    for path in CARGO_TOML_PACKAGES:
+        manifest = load_toml(path)
+        for section in ("dependencies", "dev-dependencies"):
+            for name, dependency in manifest.get(section, {}).items():
+                if (isinstance(dependency, dict) and "path" in dependency
+                        and dependency.get("version") != version):
+                    raise ValueError(f"{name} in {path} does not match {version}; run bump")
     return version
 
 
@@ -223,7 +243,7 @@ class Cli:
     def check(self):
         """Check release versions and publish settings without modifying files."""
         require_proj_root()
-        logger.info(f"All three crates are ready at version {validate_release()}")
+        logger.info(f"All crates and packages are ready at version {validate_release()}")
 
     def publish(self, pkg: str, publish: bool = False):
         """Dry-run by default; --publish uploads the selected crate to crates.io."""
@@ -232,9 +252,10 @@ class Cli:
             "router": CWD / "router", "egui_component_router": CWD / "router",
             "style_macros": CWD / "style_macros", "egui_component_style_macros": CWD / "style_macros",
             "main": CWD, "egui_component": CWD,
+            **{path.parent.name: path.parent for path in CARGO_TOML_PACKAGES},
         }
         if pkg not in packages:
-            raise ValueError(f"Unknown package: {pkg}; choose router, style_macros or main")
+            raise ValueError(f"Unknown package: {pkg}; choose router, style_macros, main or an egcpkg_* package")
         version = validate_release()
         command = ["cargo", "publish"]
         if not publish:

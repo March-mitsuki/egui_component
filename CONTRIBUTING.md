@@ -37,7 +37,7 @@ commit and the release tag are the same commit:
    commit the result.
 2. Open a PR for the version bump against `main` and **Squash and merge** it.
 3. Update local `main` and publish from it, following the steps in the docstring
-   of `publish.py` (router, then style_macros, then the main crate):
+   of `publish.py` (router, style_macros, the main crate, then the `egcpkg_*` packages):
 
    ```sh
    git switch main
@@ -54,8 +54,8 @@ commit and the release tag are the same commit:
 
 The `egcpkg_*` packages always have the main crate's version, and are released with it
 even when nothing in them changed, so the version alone tells which `egui_component`
-and egui a package is for. `publish.py bump` sets it. Their changes are recorded in a
-changelog in their own folder once they are published, not in the main one.
+and egui a package is for. `publish.py bump` sets it. Their changes are recorded in the
+`CHANGELOG.md` in their own folder, not in the main one.
 
 Do not publish or tag from the release branch: the squash merge gives `main` a
 new commit, so the crates.io release (its `.cargo_vcs_info.json` records the
@@ -127,8 +127,7 @@ cargo test -p egcpkg_grid_layout --all-targets
 cargo test -p egcpkg_message_scroll --all-targets
 ```
 
-The `egcpkg_*` packages are not published with the main crate, but they use it the
-way an app does. Their example tests drive whole apps, such as the chat returning to
+The `egcpkg_*` packages use the main crate the way an app does. Their example tests drive whole apps, such as the chat returning to
 its latest message while a scroll's momentum is still running, and catch main-crate
 regressions its own tests miss. `cargo test --workspace` runs only the packages'
 library tests, so run the last three commands for their examples too, and always before

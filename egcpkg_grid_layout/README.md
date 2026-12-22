@@ -5,6 +5,16 @@ and from [ECML](../examples/ecml_hello_world/README.md) templates. The width is 
 into as many columns as you like, and each panel covers some of the cells. It works like
 react-grid-layout, and its dragging is [egcpkg_dnd](../egcpkg_dnd/README.md)'s.
 
+## Installation
+
+```sh
+cargo add egcpkg_grid_layout
+```
+
+It has the same version as the `egui_component` it is for: use the two at the same
+version. Its `ecml` feature is on by default; without ECML, add it with
+`--no-default-features`.
+
 ## From Rust
 
 ```rust,ignore

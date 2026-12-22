@@ -266,6 +266,10 @@ and `.handler::<fn()>(name)` props to write the caller's data and run the caller
 handlers, since it cannot know the application's state type. A package that
 builds on another adds `.depends(other::package())`.
 
+Give the package the minor version of the `egui_component` it is built for, such as
+0.6.x for 0.6.x, so users can tell which one it works with. The patch number is yours,
+for fixes at any time; keep breaking changes for the next minor version.
+
 ## Syntax reference
 
 Bindings (`.model`, `.bind`, `.on`), tags, attributes, layout rules and syntax

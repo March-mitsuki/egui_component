@@ -1011,6 +1011,7 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
 
 - 解析：查找、版本选择和编译都由 Cargo 完成，`.package(...)` 再把包的文件交给 View，所以运行时从不搜索磁盘。不以 `./` 或 `../` 开头的 import 路径就是 `package/path`：第一段是包名，其余是包内路径。错误信息里包的文件显示为 `package/path`。
 - 包名：取包 crate 的 `CARGO_CRATE_NAME`，也就是 `use` 时的写法（即使 crate 以 `egcpkg-dnd` 发布，包名也是 `egcpkg_dnd`）。
+- 版本：包的次版本号与它所基于的 `egui_component` 一致，即 0.6.x 对应 0.6.x，这样看版本号就知道它适用于哪个 `egui_component` 和 egui。补丁号由包自己决定，可以随时发修复；破坏性变更等到下一个次版本再发。本仓库的包更进一步，版本始终与主 crate 完全相同。
 - 作用域：包里的文件只能看到自己的 props、本包的控件、依赖包的文件和 `$theme`，看不到应用的 binding、handler、validator、list、enum 和控件，名字找不到时报错会说明这一点。数据由调用方通过 props 传入，校验函数也一样（`Validator` prop，所以包里的输入控件能参与应用的表单），所以包能用在任何应用里；包的控件对状态类型泛型，通过 model 和 handler prop 访问调用方。控件名按包隔离，两个包，或者包和应用，都可以各自注册 `x-droppable`。
 - 可见性：应用的文件可以 import 应用注册的包；包的文件可以 import 包内自己的文件（相对路径不能越出包）和它 `.depends` 的包，就像 Rust 代码只能 `use` 声明过的依赖。
 - 依赖随包一起注册。View 把它们展开，同名的只留一份：文件、控件名和依赖都相同就是同一个包，否则加载时报错，这通常说明 Cargo 编译了它的两个版本。同一个包注册两次也会报错。

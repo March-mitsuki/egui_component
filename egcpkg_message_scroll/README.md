@@ -30,6 +30,16 @@ yourself, or replace the button back to the latest message.
   method's composition, such as picking a word in a Chinese or Japanese IME, only ends
   it. Blank text is not sent. Sending leaves the text as it is: read it, then clear it.
 
+## Installation
+
+```sh
+cargo add egcpkg_message_scroll
+```
+
+It has the same version as the `egui_component` it is for: use the two at the same
+version. Its `ecml` feature is on by default; without ECML, add it with
+`--no-default-features`.
+
 ## From Rust
 
 [examples/chat_hello_world.rs](examples/chat_hello_world.rs) is the smallest chat, from the

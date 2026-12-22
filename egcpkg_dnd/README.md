@@ -28,6 +28,16 @@ A payload has a type and a `group`. An area accepts only payloads of its type an
 group, which defaults to `""`. That is how a board can sort its columns and its cards
 without mixing them up.
 
+## Installation
+
+```sh
+cargo add egcpkg_dnd
+```
+
+It has the same version as the `egui_component` it is for: use the two at the same
+version. Its `ecml` feature is on by default; without ECML, add it with
+`--no-default-features`.
+
 ## From Rust
 
 The components follow `egui_component`'s convention: a builder with settings as
