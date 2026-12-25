@@ -139,6 +139,11 @@ For Web changes, also run `trunk build` and exercise the affected page in a
 browser. For UI changes, check light/dark themes, narrow windows, and relevant
 interaction states; include screenshots or a short recording in the PR.
 
+Name new things with underscores, not hyphens, wherever both work: packages, binaries,
+examples, features, files and folders. The gallery's pages are an exception, as in
+`icon-button.md`: the file name is the page's URL. Leave existing names with hyphens as
+they are.
+
 Follow surrounding Rust style and existing component/styling conventions. Add
 regression tests for behavior fixes and meaningful tests for new logic. Update
 examples and documentation when public APIs or behavior change, and explain
