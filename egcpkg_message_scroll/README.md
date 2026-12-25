@@ -173,8 +173,8 @@ composer and jumps back to the latest message.
 
 ## How the package is built
 
-[src/package.rs](src/package.rs) returns `ecml::package!("ecml")`, the files in
-[ecml/](ecml/), with four Rust widgets: `x-message_scroll`, `x-message`, `x-bubble`
+[src/package.rs](src/package.rs) makes the package with `#[ecml::widgets(dir = "ecml")]`:
+the files in [ecml/](ecml/), and four Rust widgets: `x-message_scroll`, `x-message`, `x-bubble`
 and `x-message_composer`, each calling the Rust function of its module. Each
 `#name` slot of a component is passed on to its widget, which draws it as the part of
 the same name; `Cx::has_slot` tells the widget which ones the caller filled, so an

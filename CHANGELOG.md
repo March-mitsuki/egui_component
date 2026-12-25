@@ -5,6 +5,7 @@ Breaking changes and migration instructions are recorded here.
 ## 0.6.1
 
 - `#[derive(ecml::Bind)]` and `#[ecml::bind]` register a type's own fields and methods for ECML templates, next to where they are written, and cover everything the builder does. Mark fields `#[model]`, `#[bind]`, `#[list]` or `#[key]`; methods of an `#[ecml::bind] impl` block `#[bind]`, `#[model(set = f)]`, `#[on]`, `#[validator]`, `#[list(find = f)]` or `#[widget]`; and the struct `#[view(package = ...)]`. `ecml::View::<State>::derived()` then returns the builder with all of it. In a list's row type `self` is the row, and `#[on("todos.remove")]` names a row's handler from the type holding the list. The builder is unchanged; see "Deriving registrations" in ECML_DESIGN.md.
+- `#[ecml::widgets(dir = "ecml")]` makes an ECML package of an `impl` block whose `#[widget]` functions are its Rust widgets, with their props as parameters. `Package` is unchanged; see "Packages" in ECML_DESIGN.md.
 - `animation::set`, `set_pos2`, `set_vec2` and `set_rect` put an animated value somewhere at once, for the next `animate` to move it from there.
 
 ### Fixed

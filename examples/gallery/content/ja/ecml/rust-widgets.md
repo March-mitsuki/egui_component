@@ -75,7 +75,7 @@ impl State {
     }
 }
 
-// The same by hand, as a package registers its widgets.
+// The same by hand, on the builder.
 .widget("group", |w| {
     w.prop::<Option<String>>("title")
         .slots(["default"])

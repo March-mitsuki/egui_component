@@ -263,21 +263,31 @@ props, as with any component. Its Rust widgets belong to the package, so their
 names never clash with yours. [egcpkg_dnd](../../egcpkg_dnd/README.md) is a
 complete package with a kanban example.
 
-To publish your own, put the `.ecml` files in a folder of the crate and return
-them from a function:
+To publish your own, put the `.ecml` files in a folder of the crate, mark its Rust
+widgets in an `impl` block, and return the package from a function:
 
 ```rust,ignore
+struct Meters;
+
+#[ecml::widgets(dir = "ecml")] // the crate's ecml/ folder, named after the crate
+impl Meters {
+    #[widget]
+    fn meter(ui: &mut egui::Ui, cx: &mut ecml::Cx<impl Any>, value: f32) -> egui::Response {
+        // ...
+    }
+}
+
 pub fn package<S: 'static>() -> ecml::Package<S> {
-    ecml::package!("ecml") // the crate's ecml/ folder, named after the crate
-        .widget("meter", |w| w.prop::<f32>("value").show(|ui, cx| ...))
+    Meters::package()
 }
 ```
 
 Debug builds read the folder and reload it on save; release and WASM builds
-embed every `.ecml` file in it. A package widget declares `.model::<T>(name)`
-and `.handler::<fn()>(name)` props to write the caller's data and run the caller's
-handlers, since it cannot know the application's state type. A package that
-builds on another adds `.depends(other::package())`.
+embed every `.ecml` file in it. The parameters after `cx` are the widget's props. It
+takes a `Cx<impl Any>`, since it cannot know the application's state type: it writes the
+caller's data through `#[model]` parameters, and runs the caller's handlers through
+`#[widget(handlers(on_change: fn()))]`. A package that builds on another adds
+`depends = other::package()` next to `dir`.
 
 Give the package the minor version of the `egui_component` it is built for, such as
 0.6.x for 0.6.x, so users can tell which one it works with. The patch number is yours,

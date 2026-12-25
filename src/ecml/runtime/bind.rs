@@ -133,7 +133,8 @@ use std::{any::Any, fmt, hash::Hash};
 /// `#[list(key = |n| *n)]`, and values by path, `#[bind("numbers.even")]`.
 ///
 /// A widget's parameters after its [`Cx`](crate::ecml::Cx) are its props, by name and type;
-/// one marked `#[model]` is the value of a writable prop, which `cx.set` writes. The mark
+/// one marked `#[model]` is the value of a writable prop, which `cx.set` writes. One the
+/// function does not read may start with `_`, which is not part of the prop's name. The mark
 /// lists its slots and handlers. Widgets go on the state's type, for rows too:
 ///
 /// ```

@@ -1,9 +1,10 @@
-//! `#[derive(ecml::Bind)]` and `#[ecml::bind]`.
+//! `#[derive(ecml::Bind)]`, `#[ecml::bind]` and `#[ecml::widgets]`.
 use proc_macro2::{Span, TokenStream};
 use quote::{quote, quote_spanned};
 use syn::{
-    Attribute, Data, DeriveInput, Error, Expr, Field, Fields, FnArg, GenericParam, Generics, Ident,
-    ImplItem, ImplItemFn, ItemImpl, LitStr, Meta, Pat, PatType, Result, ReturnType, Token, Type,
+    Attribute, Data, DeriveInput, Error, Expr, Field, Fields, FnArg, GenericArgument, GenericParam,
+    Generics, Ident, ImplItem, ImplItemFn, ItemImpl, LitStr, Meta, Pat, PatType, PathArguments,
+    Result, ReturnType, Token, Type,
     ext::IdentExt,
     parse::{Parse, ParseStream},
     punctuated::Punctuated,
@@ -414,8 +415,30 @@ fn add_list(
 
 /// The block without its marks, and with the function that registers them, or with what is
 /// wrong: the methods stay either way, so one wrong mark does not hide them.
-pub(crate) fn methods(args: TokenStream, mut block: ItemImpl) -> TokenStream {
+pub(crate) fn methods(args: TokenStream, block: ItemImpl) -> TokenStream {
     let registered = register_methods(args, &block);
+    without_marks(block, registered)
+}
+/// [`methods`] for a package's widgets.
+pub(crate) fn widgets(args: TokenStream, block: ItemImpl) -> TokenStream {
+    let name = block.self_ty.clone();
+    let package = package(args, &block);
+    let failed = package.is_err();
+    let block = without_marks(block, package);
+    if !failed {
+        return block;
+    }
+    // The error is enough: calls of the package are not wrong too.
+    quote! {
+        #block
+        impl #name {
+            pub fn package<S: 'static>() -> ::egui_component::ecml::Package<S> {
+                ::core::unreachable!()
+            }
+        }
+    }
+}
+fn without_marks(mut block: ItemImpl, registered: Result<TokenStream>) -> TokenStream {
     for item in &mut block.items {
         if let ImplItem::Fn(method) = item {
             let before = method.attrs.len();
@@ -510,7 +533,19 @@ fn method_registration(method: &ImplItemFn, kind: &str, attr: &Attribute) -> Res
         ));
     }
     if kind == "widget" {
-        return widget(method, attr);
+        let Widget {
+            name,
+            path,
+            declare,
+            span,
+        } = widget(method, attr, false)?;
+        let to = registrations(span);
+        return Ok(if path {
+            quote_spanned!(span=> #to::add_row_widget(to, #name, #declare))
+        } else {
+            let mark = format!("#[widget] '{}'", name.value());
+            quote_spanned!(span=> #to::view(to, #mark, |to| to.widget(#name, #declare)))
+        });
     }
     let mut args = args(attr)?;
     if kind == "list" {
@@ -737,16 +772,134 @@ impl Parse for WidgetArgs {
         Ok(args)
     }
 }
-/// `fn(ui: &mut Ui, cx: &mut Cx<Self>, prop: T, ...) -> Response`, or with a path and a `RowCx`.
-fn widget(method: &ImplItemFn, attr: &Attribute) -> Result<TokenStream> {
+/// `#[ecml::widgets(dir = "ecml", depends = ..., enum_type = ...)]`: the function that makes
+/// the package, with the block's widgets.
+fn package(args: TokenStream, block: &ItemImpl) -> Result<TokenStream> {
+    let at = span(&block.self_ty);
+    let mut dir = None;
+    let mut set = vec![];
+    let options = |input: ParseStream| {
+        while !input.is_empty() {
+            let name = Ident::parse_any(input)?;
+            input.parse::<Token![=]>()?;
+            match name.to_string().as_str() {
+                "dir" => {
+                    if dir.replace(input.parse::<LitStr>()?).is_some() {
+                        return Err(Error::new(name.span(), "this option is written twice"));
+                    }
+                }
+                "depends" => {
+                    let value: Expr = input.parse()?;
+                    let span = span(&value);
+                    set.push(quote_spanned!(span=> let package = package.depends(#value);));
+                }
+                "enum_type" => {
+                    let ty: Type = input.parse()?;
+                    let span = span(&ty);
+                    set.push(quote_spanned!(span=> let package = package.enum_type::<#ty>();));
+                }
+                _ => {
+                    return Err(Error::new(
+                        name.span(),
+                        "expected dir, depends or enum_type",
+                    ));
+                }
+            }
+            if !input.is_empty() {
+                input.parse::<Token![,]>()?;
+            }
+        }
+        Ok(())
+    };
+    syn::parse::Parser::parse2(options, args)?;
+    let Some(dir) = dir else {
+        return Err(Error::new(
+            at,
+            "say which folder of the crate has the package's .ecml files, as #[ecml::widgets(dir = \"ecml\")]",
+        ));
+    };
+    if let Some((_, path, _)) = &block.trait_ {
+        return Err(Error::new(
+            path.span(),
+            "#[ecml::widgets] goes on a type's own `impl` block, not a trait's",
+        ));
+    }
+    if !block.generics.params.is_empty() {
+        return Err(Error::new(
+            block.generics.span(),
+            "#[ecml::widgets] goes on a type without generic parameters, which only names the package",
+        ));
+    }
+    for item in &block.items {
+        let ImplItem::Fn(method) = item else {
+            continue;
+        };
+        let mut found = false;
+        for attr in &method.attrs {
+            let Some(kind) = mark(attr) else { continue };
+            if kind != "widget" {
+                return Err(Error::new(
+                    attr.span(),
+                    "a package registers widgets only: it does not know the application's state, which it is passed as props",
+                ));
+            }
+            if found {
+                return Err(Error::new(attr.span(), one_mark("widget")));
+            }
+            found = true;
+            let cfgs = method.attrs.iter().filter(|a| a.path().is_ident("cfg"));
+            let Widget {
+                name,
+                declare,
+                span,
+                ..
+            } = widget(method, attr, true)?;
+            set.push(quote_spanned! {span=>
+                #(#cfgs)*
+                let package = package.widget(#name, #declare);
+            });
+        }
+    }
+    Ok(quote_spanned! {at=>
+        /// The package: its files, and the widgets of this block.
+        pub fn package<S: 'static>() -> ::egui_component::ecml::Package<S> {
+            let package = ::egui_component::ecml::package!(#dir);
+            #(#set)*
+            package
+        }
+    })
+}
+
+/// A `#[widget]` function: `declare` is what `.widget(name, declare)` takes.
+struct Widget {
+    name: LitStr,
+    /// Whether `name` is a path to a list's rows.
+    path: bool,
+    declare: TokenStream,
+    span: Span,
+}
+/// `fn(ui: &mut Ui, cx: &mut Cx<Self>, prop: T, ...) -> Response`, or with a path and a
+/// `RowCx`. A widget of a `package` has a `Cx` of any state.
+fn widget(method: &ImplItemFn, attr: &Attribute, package: bool) -> Result<Widget> {
     let args = match attr.meta {
         Meta::Path(_) => WidgetArgs::default(),
         _ => attr.parse_args()?,
     };
     let ident = &method.sig.ident;
     let (name, path) = method_name(args.name, ident)?;
+    if package && path {
+        return Err(Error::new(
+            name.span(),
+            "a package has no lists: a row's widget belongs to the application",
+        ));
+    }
+    if method.sig.asyncness.is_some() {
+        return Err(Error::new(ident.span(), "a widget cannot be async"));
+    }
     let wrong = |span: Span| {
-        let shape = if path {
+        let shape = if package {
+            "goes on a fn(ui: &mut Ui, cx: &mut Cx<impl Any>, props...) -> Response"
+        } else if path {
             "with a path goes on a fn(ui: &mut Ui, cx: &mut RowCx<Self, Row, Key>, props...) -> Response"
         } else {
             "goes on a fn(ui: &mut Ui, cx: &mut Cx<Self>, props...) -> Response"
@@ -760,7 +913,11 @@ fn widget(method: &ImplItemFn, attr: &Attribute) -> Result<TokenStream> {
             FnArg::Receiver(receiver) => {
                 return Err(Error::new(
                     receiver.span(),
-                    "a widget is given the state by `cx`: read it with cx.state() and change it with cx.update(...)",
+                    if package {
+                        "a package's widget has no self: it is passed what it needs as props"
+                    } else {
+                        "a widget is given the state by `cx`: read it with cx.state() and change it with cx.update(...)"
+                    },
                 ));
             }
         }
@@ -774,7 +931,28 @@ fn widget(method: &ImplItemFn, attr: &Attribute) -> Result<TokenStream> {
     if let Type::Path(ty) = &*cx.elem
         && let Some(last) = ty.path.segments.last()
     {
-        if last.ident == "RowCx" && !path {
+        if package {
+            // `Cx<impl Any>`, or a type parameter of the function.
+            let state = match &last.arguments {
+                PathArguments::AngleBracketed(arguments) => arguments.args.last(),
+                _ => None,
+            };
+            let any = match state {
+                Some(GenericArgument::Type(Type::Path(state))) => method
+                    .sig
+                    .generics
+                    .type_params()
+                    .any(|param| state.path.is_ident(&param.ident)),
+                Some(GenericArgument::Type(Type::ImplTrait(_))) | None => true,
+                Some(_) => false,
+            };
+            if last.ident == "RowCx" || !any {
+                return Err(Error::new(
+                    ty.span(),
+                    "a package does not know the application's state: take a Cx<impl Any>",
+                ));
+            }
+        } else if last.ident == "RowCx" && !path {
             return Err(Error::new(
                 ty.span(),
                 format!("a row's widget names its list, as #[widget(\"todos.{ident}\")]"),
@@ -815,14 +993,11 @@ fn widget(method: &ImplItemFn, attr: &Attribute) -> Result<TokenStream> {
             Self::#ident(ui, cx, #(#props),*)
         })
     };
-    let to = registrations(span);
-    Ok(if path {
-        quote_spanned!(span=> #to::add_row_widget(to, #name, |w| w #(#declared)* .show(#show)))
-    } else {
-        let mark = format!("#[widget] '{}'", name.value());
-        quote_spanned! {span=>
-            #to::view(to, #mark, |to| to.widget(#name, |w| w #(#declared)* .show(#show)))
-        }
+    Ok(Widget {
+        name,
+        path,
+        declare: quote_spanned!(span=> |w| w #(#declared)* .show(#show)),
+        span,
     })
 }
 /// How a parameter is declared as a prop, and how its value is read.
@@ -856,7 +1031,10 @@ fn widget_prop(prop: &PatType) -> Result<(TokenStream, TokenStream)> {
             "a prop is given by value: take a String, or mark a value the widget writes #[model] and write it with cx.set(...)",
         ));
     }
-    let (name, span) = (literal(&pat.ident), span(ty));
+    // `_dropped` is the prop `dropped`, for a value the widget only writes.
+    let name = pat.ident.unraw().to_string();
+    let name = name.strip_prefix('_').unwrap_or(&name);
+    let (name, span) = (LitStr::new(name, pat.ident.span()), span(ty));
     let method = Ident::new(&method.to_string(), span);
     Ok((
         quote_spanned!(span=> .#method::<#ty>(#name)),

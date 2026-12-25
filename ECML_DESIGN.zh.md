@@ -330,7 +330,7 @@ ecml::View::<State>::derived()
 - `#[list]` 字段是 `Vec`，或任何 `iter()` 和 `iter_mut()` 产出行的类型。model 写回时从第一行起逐行比较 key 来定位，也可以用 `find = f` 换一种查找方式。`filter = f`（`f: fn(&Self, &Row) -> bool`）选出要显示的行；在嵌套列表里 `Self` 是父行。行类型不能包含自己的列表。
 - 需要排序，或行不在同一个字段里时，把 `#[list(find = f)]` 标在方法 `fn(&self) -> impl Iterator<Item = &Row>` 上，返回任何产出引用的 `IntoIterator` 都行；`f` 是 `fn(&mut self, &Key) -> Option<&mut Row>`。行类型的方法还可以多接收状态：`fn(&self, &State)`，类型必须就是这个 View 的状态，否则加载时报错。
 - 行没有自己的标注时（例如数字），由列表用 `key = f`（`f: fn(&Row) -> Key`）给出 key，行的值按路径标注：`#[bind("numbers.even")]`。
-- `#[widget]` 标在不带 `self` 的 `fn(ui: &mut Ui, cx: &mut Cx<Self>, ...) -> Response` 上：和所有 Rust 控件一样，它用 `cx.update` 修改状态。`cx` 之后的参数就是 prop，名字和类型只写一次；控件要用 `cx.set` 写入的参数标 `#[model]`。插槽和 handler 没有值可传，所以列在标注里：`#[widget(slots("default"), handlers(on_pick: fn()))]`。带路径时（`#[widget("todos.avatar")]`）接收 `RowCx<Self, Todo, Key>`。行控件也写在状态类型上，因为行类型不知道自己属于哪个状态。
+- `#[widget]` 标在不带 `self` 的 `fn(ui: &mut Ui, cx: &mut Cx<Self>, ...) -> Response` 上：和所有 Rust 控件一样，它用 `cx.update` 修改状态。`cx` 之后的参数就是 prop，名字和类型只写一次；控件要用 `cx.set` 写入的参数标 `#[model]`；函数里不读取的参数可以用 `_` 开头，它不算在 prop 名里。插槽和 handler 没有值可传，所以列在标注里：`#[widget(slots("default"), handlers(on_pick: fn()))]`。带路径时（`#[widget("todos.avatar")]`）接收 `RowCx<Self, Todo, Key>`。行控件也写在状态类型上，因为行类型不知道自己属于哪个状态。
 - `#[view(package = ..., enum_type = ..., error_window = ...)]` 以及其中的 `markdown_options` 和 `markdown_element = (kind, source)`，对应 builder 上作用于整个 View 的方法。
 - 只有状态能注册控件和 `#[view]`。写在作为列表行的类型上会在加载时报错，不会被忽略。
 - derive 接受字段具名的结构体。一个类型只能有一个 `#[ecml::bind]` 块，其他 `impl` 块不受限制。嵌套结构体里的字段不会注册，请为它写一个方法。
@@ -1064,10 +1064,21 @@ View::<State>::builder()
 
 ```rust
 // 包 crate 里：.ecml 文件放在 ecml/ 下。
+struct Dnd;
+
+#[ecml::widgets(dir = "ecml", depends = other_package::package())] // 它的文件可以 import other_package/...
+impl Dnd {
+    #[widget(slots("default"), handlers(on_drop: fn()))]
+    fn droppable(
+        ui: &mut Ui,
+        cx: &mut Cx<impl Any>, // 不知道应用的状态类型
+        #[model] _dropped: String,
+        group: String,
+    ) -> Response { /* ... */ }
+}
+
 pub fn package<S: 'static>() -> Package<S> {
-    ecml::package!("ecml")
-        .widget("draggable", |w| w.prop::<String>("payload").slots(["default"]).show(...))
-        .depends(other_package::package()) // 它的文件可以 import other_package/...
+    Dnd::package()
 }
 
 // 应用里。
@@ -1080,6 +1091,7 @@ View::<State>::builder()
 import Draggable from "egcpkg_dnd/draggable.ecml"
 ```
 
+- `#[ecml::widgets]` 标在一个只用来命名包的类型的 `impl` 上，为它加一个 `package()`：即 `ecml::package!(dir)` 加上块里的 `#[widget]` 函数、`depends = ...` 和 `enum_type = ...`，后两者就是 `Package` 自己的方法。函数写法与“派生注册”一节相同，只是 `Cx` 属于任意状态，写成 `Cx<impl Any>` 或 `fn name<S: 'static>(.., cx: &mut Cx<S>, ..)`。其他标注、行控件和 View 选项在包里没有意义，写了会报错。文件不在 crate 某个文件夹里的包，请用 `Package::inline` 或 `Package::dir` 手写。
 - 解析：查找、版本选择和编译都由 Cargo 完成，`.package(...)` 再把包的文件交给 View，所以运行时从不搜索磁盘。不以 `./` 或 `../` 开头的 import 路径就是 `package/path`：第一段是包名，其余是包内路径。错误信息里包的文件显示为 `package/path`。
 - 包名：取包 crate 的 `CARGO_CRATE_NAME`，也就是 `use` 时的写法（即使 crate 以 `egcpkg-dnd` 发布，包名也是 `egcpkg_dnd`）。
 - 版本：包的次版本号与它所基于的 `egui_component` 一致，即 0.6.x 对应 0.6.x，这样看版本号就知道它适用于哪个 `egui_component` 和 egui。补丁号由包自己决定，可以随时发修复；破坏性变更等到下一个次版本再发。本仓库的包更进一步，版本始终与主 crate 完全相同。

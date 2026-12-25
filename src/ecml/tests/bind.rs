@@ -674,6 +674,8 @@ fn lists_are_computed_by_methods_and_keyed_by_functions() {
 struct Desk {
     #[model]
     volume: f32,
+    #[model]
+    touched: bool,
     #[list]
     cards: Vec<Card>,
     #[list]
@@ -701,6 +703,7 @@ impl Desk {
         max: f32,
         r#type: Option<String>,
         #[model] value: f32,
+        #[model] _touched: bool,
         mood: Mood,
     ) -> egui::Response {
         cx.slot("header", ui);
@@ -713,6 +716,7 @@ impl Desk {
         let response = ui.button("knob");
         if response.clicked() {
             cx.set("value", max);
+            cx.set("touched", true);
             cx.call("on_pick");
         }
         response
@@ -741,7 +745,7 @@ fn widgets_take_their_props_as_parameters() {
             <layout>
                 <Hi />
                 <x-bump />
-                <x-knob id="knob" max="2.0" type="round" :value="volume" :mood="mood" :on_pick="pick">
+                <x-knob id="knob" max="2.0" type="round" :value="volume" :touched="touched" :mood="mood" :on_pick="pick">
                     <template #header><text>head</text></template>
                     <text>body</text>
                 </x-knob>
@@ -772,6 +776,7 @@ fn widgets_take_their_props_as_parameters() {
     let pos = view.response("knob").unwrap().rect.center();
     click_at(&ctx, &mut view, &mut state, pos);
     assert_eq!(state.volume, 2.0);
+    assert!(state.touched);
     assert!(state.seen.contains(&"pick".to_owned()));
     assert!(view.last_error().is_none());
     // A parameter without a default is a prop every tag must pass.

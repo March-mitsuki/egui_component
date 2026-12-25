@@ -178,13 +178,13 @@ example.
 
 ## How the package is built
 
-[src/package.rs](src/package.rs) returns `ecml::package!("ecml")`, the files in
-[ecml/](ecml/), with five Rust widgets that only this package's files can see:
+[src/package.rs](src/package.rs) makes the package with `#[ecml::widgets(dir = "ecml")]`:
+the files in [ecml/](ecml/), and five Rust widgets that only this package's files can see:
 `x-draggable`, `x-drag_handle`, `x-droppable`, `x-sortable` and `x-sortable_item`.
 
 - Each widget calls the Rust function of the same name.
-- A widget writes the caller's data through `.model()` props and runs the caller's
-  handler through `.handler::<fn()>()` props, so it never needs to know the state type.
+- A widget writes the caller's data through `#[model]` props and runs the caller's
+  handler through the props in `handlers(..)`, so it never needs to know the state type.
 - Each widget takes its egui id from `Cx::id()`, so two `Draggable`s with the same
   payload never clash.
 - `disabled` is the attribute every `x-` tag takes: it disables the widget's `Ui`,

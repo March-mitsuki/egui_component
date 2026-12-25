@@ -1,6 +1,8 @@
 //! The ECML package: `GridLayout`, `GridItem` and `GridHandle` over the Rust components.
 use crate::{Compact, GridItem, GridLayout, Layout};
-use egui_component::ecml::{self, Package};
+use egui::{Response, Ui};
+use egui_component::ecml::{self, Cx, Package};
+use std::any::Any;
 
 /// The package, for [`Builder::package`](egui_component::ecml::Builder::package).
 ///
@@ -25,63 +27,69 @@ use egui_component::ecml::{self, Package};
 ///   `max_w` and `max_h` limit it, a maximum of 0 being none.
 /// - `<GridHandle>`: inside a GridItem, only its content starts a drag.
 pub fn package<S: 'static>() -> Package<S> {
-    ecml::package!("ecml")
-        .depends(egcpkg_dnd::package())
-        .widget("grid_layout", |w| {
-            w.model::<String>("layout")
-                .handler::<Option<fn()>>("on_change")
-                .prop::<i32>("columns")
-                .prop::<f32>("row_height")
-                .prop::<f32>("gap")
-                .prop::<bool>("compact")
-                .slots(["default"])
-                .show(|ui, cx| {
-                    // Text that is no layout holds no places to keep.
-                    let mut layout =
-                        Layout::from_json(&cx.prop::<String>("layout")).unwrap_or_default();
-                    let r = GridLayout::new(cx.id(), &mut layout)
-                        .columns(size(cx.prop("columns")))
-                        .row_height(cx.prop("row_height"))
-                        .gap(egui::Vec2::splat(cx.prop("gap")))
-                        .compact(if cx.prop("compact") {
-                            Compact::Vertical
-                        } else {
-                            Compact::None
-                        })
-                        .show(ui, |ui| cx.slot("default", ui));
-                    if r.changed {
-                        cx.set("layout", layout.to_json());
-                        cx.call("on_change");
-                    }
-                    r.response
-                })
-        })
-        .widget("grid_item", |w| {
-            w.prop::<String>("item")
-                .prop::<i32>("default_w")
-                .prop::<i32>("default_h")
-                .prop::<i32>("min_w")
-                .prop::<i32>("min_h")
-                .prop::<i32>("max_w")
-                .prop::<i32>("max_h")
-                .prop::<bool>("movable")
-                .prop::<bool>("resizable")
-                .slots(["default"])
-                .show(|ui, cx| {
-                    let max = |name| match cx.prop::<i32>(name) {
-                        ..=0 => u32::MAX,
-                        max => size(max),
-                    };
-                    GridItem::new(cx.prop::<String>("item"))
-                        .default_size(size(cx.prop("default_w")), size(cx.prop("default_h")))
-                        .min_size(size(cx.prop("min_w")), size(cx.prop("min_h")))
-                        .max_size(max("max_w"), max("max_h"))
-                        .movable(cx.prop("movable"))
-                        .resizable(cx.prop("resizable"))
-                        .show(ui, |ui| cx.slot("default", ui))
-                        .response
-                })
-        })
+    Grid::package()
+}
+
+struct Grid;
+
+#[ecml::widgets(dir = "ecml", depends = egcpkg_dnd::package())]
+impl Grid {
+    #[widget(slots("default"), handlers(on_change: Option<fn()>))]
+    fn grid_layout(
+        ui: &mut Ui,
+        cx: &mut Cx<impl Any>,
+        #[model] layout: String,
+        columns: i32,
+        row_height: f32,
+        gap: f32,
+        compact: bool,
+    ) -> Response {
+        // Text that is no layout holds no places to keep.
+        let mut layout = Layout::from_json(&layout).unwrap_or_default();
+        let r = GridLayout::new(cx.id(), &mut layout)
+            .columns(size(columns))
+            .row_height(row_height)
+            .gap(egui::Vec2::splat(gap))
+            .compact(if compact {
+                Compact::Vertical
+            } else {
+                Compact::None
+            })
+            .show(ui, |ui| cx.slot("default", ui));
+        if r.changed {
+            cx.set("layout", layout.to_json());
+            cx.call("on_change");
+        }
+        r.response
+    }
+
+    #[widget(slots("default"))]
+    fn grid_item(
+        ui: &mut Ui,
+        cx: &mut Cx<impl Any>,
+        item: String,
+        default_w: i32,
+        default_h: i32,
+        min_w: i32,
+        min_h: i32,
+        max_w: i32,
+        max_h: i32,
+        movable: bool,
+        resizable: bool,
+    ) -> Response {
+        let max = |cells| match cells {
+            ..=0 => u32::MAX,
+            max => size(max),
+        };
+        GridItem::new(item)
+            .default_size(size(default_w), size(default_h))
+            .min_size(size(min_w), size(min_h))
+            .max_size(max(max_w), max(max_h))
+            .movable(movable)
+            .resizable(resizable)
+            .show(ui, |ui| cx.slot("default", ui))
+            .response
+    }
 }
 
 /// A number of cells, at least 1.

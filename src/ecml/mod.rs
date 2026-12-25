@@ -14,6 +14,7 @@ mod widget;
 pub use egui_component_style_macros::{EcmlBind as Bind, EcmlEnum as Enum, ecml_bind as bind};
 pub use egui_component_style_macros::{
     ecml_package as package, ecml_source as source, ecml_sources as sources,
+    ecml_widgets as widgets,
 };
 pub use package::Package;
 pub use runtime::{

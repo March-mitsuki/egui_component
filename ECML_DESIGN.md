@@ -598,7 +598,8 @@ ecml::View::<State>::derived()
 - A `#[widget]` is a `fn(ui: &mut Ui, cx: &mut Cx<Self>, ...) -> Response` without `self`:
   it changes the state through `cx.update`, as every Rust widget does. The parameters after
   `cx` are its props, so each is named and typed once; `#[model]` marks one the widget
-  writes with `cx.set`. Slots and handlers have no value to pass, so the mark lists them:
+  writes with `cx.set`, and one it does not read may start with `_`, which is not part of
+  the prop's name. Slots and handlers have no value to pass, so the mark lists them:
   `#[widget(slots("default"), handlers(on_pick: fn()))]`. With a path,
   `#[widget("todos.avatar")]`, it takes a `RowCx<Self, Todo, Key>`. Row widgets go on the
   state's type as well, since a row type does not know the state it is in.
@@ -2108,10 +2109,21 @@ across crates.
 
 ```rust
 // In the package crate: its .ecml files live in ecml/.
+struct Dnd;
+
+#[ecml::widgets(dir = "ecml", depends = other_package::package())] // its files may import other_package/...
+impl Dnd {
+    #[widget(slots("default"), handlers(on_drop: fn()))]
+    fn droppable(
+        ui: &mut Ui,
+        cx: &mut Cx<impl Any>, // it does not know the application's state
+        #[model] _dropped: String,
+        group: String,
+    ) -> Response { /* ... */ }
+}
+
 pub fn package<S: 'static>() -> Package<S> {
-    ecml::package!("ecml")
-        .widget("draggable", |w| w.prop::<String>("payload").slots(["default"]).show(...))
-        .depends(other_package::package()) // its files may import other_package/...
+    Dnd::package()
 }
 
 // In the application.
@@ -2124,6 +2136,13 @@ View::<State>::builder()
 import Draggable from "egcpkg_dnd/draggable.ecml"
 ```
 
+- `#[ecml::widgets]` goes on the `impl` of a type that only names the package, and adds a
+  `package()` to it: `ecml::package!(dir)` with the block's `#[widget]` functions,
+  `depends = ...` and `enum_type = ...`, which are `Package`'s own methods. The functions
+  are those of "Deriving registrations", except that their `Cx` is of any state, as
+  `Cx<impl Any>` or `fn name<S: 'static>(.., cx: &mut Cx<S>, ..)`. No other mark, row
+  widget or view option has a meaning in a package. A package whose files are not a folder
+  of its crate is made by hand, from `Package::inline` or `Package::dir`.
 - Resolution: Cargo already finds, versions and builds the crate, and
   `.package(...)` hands its files to the View, so the runtime never searches the
   disk. An import path that does not start with `./` or `../` is

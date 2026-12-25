@@ -114,3 +114,12 @@ pub fn ecml_bind_derive(input: TokenStream) -> TokenStream {
 pub fn ecml_bind(args: TokenStream, input: TokenStream) -> TokenStream {
     bind::methods(args.into(), parse_macro_input!(input as syn::ItemImpl)).into()
 }
+
+/// Makes an ECML package of a folder of `.ecml` files and an `impl` block of Rust widgets:
+/// it adds a `package()` to the type, which has no other use. Use it as
+/// `#[egui_component::ecml::widgets(dir = "ecml")]`; `egui_component::ecml::Package`
+/// documents it.
+#[proc_macro_attribute]
+pub fn ecml_widgets(args: TokenStream, input: TokenStream) -> TokenStream {
+    bind::widgets(args.into(), parse_macro_input!(input as syn::ItemImpl)).into()
+}
