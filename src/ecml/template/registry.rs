@@ -493,9 +493,9 @@ impl Registry {
         compiler.frames.pop();
         // Check components that are imported but never drawn, as if drawn once with
         // placeholder props, so their mistakes surface before they are used.
-        for unit in 1..bundle.units.len() {
-            if !compiler.used.contains(&unit) && bundle.units[unit].doc.root.is_some() {
-                compiler.check_unused(unit)?;
+        for (index, unit) in bundle.units.iter().enumerate().skip(1) {
+            if !compiler.used.contains(&index) && unit.doc.root.is_some() {
+                compiler.check_unused(index)?;
             }
         }
         Ok(node)

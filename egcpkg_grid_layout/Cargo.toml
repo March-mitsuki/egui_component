@@ -8,7 +8,6 @@ keywords = ["egui", "egui_component", "grid", "dashboard", "ecml"]
 categories = ["gui"]
 description = "A grid of panels for egui_component that the user moves and resizes, from Rust and from ECML templates."
 repository = "https://github.com/March-mitsuki/egui_component"
-homepage = "https://github.com/March-mitsuki/egui_component"
 
 [features]
 default = ["ecml"]

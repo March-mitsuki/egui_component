@@ -8,7 +8,6 @@ keywords = ["egui", "egui_component", "drag-and-drop", "sortable", "ecml"]
 categories = ["gui"]
 description = "Drag, drop and sort for egui_component, from Rust and from ECML templates."
 repository = "https://github.com/March-mitsuki/egui_component"
-homepage = "https://github.com/March-mitsuki/egui_component"
 
 [features]
 default = ["ecml"]

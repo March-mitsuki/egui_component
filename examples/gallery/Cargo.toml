@@ -25,16 +25,16 @@ ehttp = { version = "0.7", features = ["streaming"] }
 egui_component = { path = "../..", features = ["calendar", "code", "ecml", "markdown", "lucide_icon"] }
 egui_component_router = { path = "../../router" }
 egui_extras = { version = "0.37", features = ["syntect", "all_loaders"] }
-log = "0.4"
 tracing = "0.1"
 ttf-parser = "0.25"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow"] }
+log = "0.4"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 console_error_panic_hook = "0.1"
 web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement"] }
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 eframe = "0.37"

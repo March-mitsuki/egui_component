@@ -8,7 +8,6 @@ keywords = ["egui", "egui_component", "chat", "message", "ecml"]
 categories = ["gui"]
 description = "A chat for egui_component: a message list that follows the bottom, messages, bubbles and a composer, from Rust and from ECML templates."
 repository = "https://github.com/March-mitsuki/egui_component"
-homepage = "https://github.com/March-mitsuki/egui_component"
 
 [features]
 default = ["ecml"]
