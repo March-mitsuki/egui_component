@@ -302,8 +302,8 @@ The gallery starts with egui's fonts and switches to Noto Sans CJK in the backgr
 the native build reads it from this repository, and the Web build downloads it from
 GitHub. A toast shows download progress and offers retry on failure.
 
-The gallery is also the library's homepage: Home, Docs, Components, ECML and the
-Theme Generator share a header and use `egui_component_router` on both platforms.
+The gallery is also the library's homepage: Home, Docs, Components, ECML,
+Packages and the Theme Generator share a header and use `egui_component_router` on both platforms.
 Routes are paths with the language first, such as `/en/docs/introduction` or
 `/zh/components/button`; unknown paths show an application 404 page. For production
 hosting, serve assets normally and fall back to `index.html` for page requests;

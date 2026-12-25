@@ -314,46 +314,47 @@ fn check(ok: bool, error: &str) -> Result<(), String> {
     if ok { Ok(()) } else { Err(error.into()) }
 }
 
-pub fn builder() -> ecml::Builder<State> {
-    ecml::View::<State>::derived()
-}
-
-/// The state the examples start from: a few todos and projects, and many rows.
-pub fn initial() -> State {
-    State {
-        enabled: true,
-        page: "introduction".into(),
-        todos: ["Read the ECML guide", "Try e-for", "Hide done rows"]
-            .into_iter()
-            .zip(1..)
-            .map(|(title, id)| Todo {
-                id,
-                title: title.into(),
-                done: id == 1,
-            })
-            .collect(),
-        projects: [
-            ("Website", &["Draft copy", "Pick a font"][..]),
-            ("Release", &["Tag v1"][..]),
-        ]
-        .into_iter()
-        .zip(0..)
-        .map(|((name, tasks), p)| Project {
-            name: name.into(),
-            tasks: tasks
-                .iter()
-                .zip(0..)
-                .map(|(title, t)| Todo {
-                    id: 100 + p * 10 + t,
-                    title: (*title).into(),
-                    done: false,
+impl super::Demo for State {
+    fn builder() -> ecml::Builder<Self> {
+        ecml::View::<Self>::derived()
+    }
+    /// A few todos and projects, and many rows.
+    fn initial() -> Self {
+        State {
+            enabled: true,
+            page: "introduction".into(),
+            todos: ["Read the ECML guide", "Try e-for", "Hide done rows"]
+                .into_iter()
+                .zip(1..)
+                .map(|(title, id)| Todo {
+                    id,
+                    title: title.into(),
+                    done: id == 1,
                 })
                 .collect(),
-        })
-        .collect(),
-        rows: (1..=10_000).collect(),
-        next_id: 200,
-        filter: "all".into(),
-        ..Default::default()
+            projects: [
+                ("Website", &["Draft copy", "Pick a font"][..]),
+                ("Release", &["Tag v1"][..]),
+            ]
+            .into_iter()
+            .zip(0..)
+            .map(|((name, tasks), p)| Project {
+                name: name.into(),
+                tasks: tasks
+                    .iter()
+                    .zip(0..)
+                    .map(|(title, t)| Todo {
+                        id: 100 + p * 10 + t,
+                        title: (*title).into(),
+                        done: false,
+                    })
+                    .collect(),
+            })
+            .collect(),
+            rows: (1..=10_000).collect(),
+            next_id: 200,
+            filter: "all".into(),
+            ..Default::default()
+        }
     }
 }

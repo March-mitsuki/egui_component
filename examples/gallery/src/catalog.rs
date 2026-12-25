@@ -1,4 +1,4 @@
-//! The pages of the sections whose order is set by hand, Docs and ECML, as their
+//! The pages of the sections whose order is set by hand, all but Components, as their
 //! slugs in reading order with the sidebar group each belongs to. It uses only `std`,
 //! so the `export-md` tool can include it too and list the pages in the same order.
 
@@ -25,6 +25,7 @@ pub const DOCS: &[Entry] = &[
     entry("icons", "group:guides"),
     entry("markdown", "group:guides"),
     entry("ecml", "group:guides"),
+    entry("packages", "group:guides"),
     entry("routing", "group:guides"),
     entry("fonts", "group:system"),
     entry("toast", "group:system"),
@@ -75,4 +76,16 @@ pub const ECML: &[Entry] = &[
     entry("text-edit", "group:tags"),
     entry("tooltip", "group:tags"),
     entry("virtual-list", "group:tags"),
+];
+
+/// The Packages pages: how they work, then this repository's, then everyone else's.
+pub const PACKAGES: &[Entry] = &[
+    entry("introduction", "group:basics"),
+    entry("use", "group:basics"),
+    entry("create", "group:basics"),
+    entry("example", "group:basics"),
+    entry("drag-and-drop", "group:official"),
+    entry("grid-layout", "group:official"),
+    entry("message-scroll", "group:official"),
+    entry("community", "group:thirdParty"),
 ];

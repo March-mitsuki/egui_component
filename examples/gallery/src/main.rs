@@ -18,6 +18,7 @@ mod ecml_demos;
 mod font;
 mod home;
 mod i18n;
+mod package_demos;
 mod pages;
 mod player;
 mod reference;

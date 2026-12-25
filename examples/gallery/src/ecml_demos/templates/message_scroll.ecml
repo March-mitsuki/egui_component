@@ -1,0 +1,15 @@
+import MessageScroll from "egcpkg_message_scroll/message_scroll.ecml"
+import Message from "egcpkg_message_scroll/message.ecml"
+import Bubble from "egcpkg_message_scroll/bubble.ecml"
+import MessageComposer from "egcpkg_message_scroll/message_composer.ecml"
+
+<layout width="440.0" height="340.0">
+    <MessageScroll>
+        <Message e-for="m in messages" :mine="m.mine">
+            <Bubble :mine="m.mine"><text>{{ m.text }}</text></Bubble>
+        </Message>
+        <template #footer>
+            <MessageComposer :model="draft" :on_send="send" hint_text="Message" />
+        </template>
+    </MessageScroll>
+</layout>

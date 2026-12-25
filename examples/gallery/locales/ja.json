@@ -99,9 +99,11 @@
   "group:guides": "ガイド",
   "group:inputs": "入力",
   "group:layout": "レイアウト",
+  "group:official": "公式",
   "group:overlays": "オーバーレイ",
   "group:system": "システム",
   "group:tags": "タグ",
+  "group:thirdParty": "サードパーティ",
   "home:coreOnly": "基本のみ",
   "home:featureCore": "丁寧に設計されたモダンな UI コンポーネント",
   "home:featureEcml": "ホットリロード対応の ECML テンプレート言語",
@@ -123,5 +125,6 @@
   "nav:docs": "ドキュメント",
   "nav:ecml": "ECML",
   "nav:home": "ホーム",
+  "nav:packages": "パッケージ",
   "nav:themeGenerator": "テーマ生成"
 }

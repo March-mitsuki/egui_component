@@ -243,7 +243,7 @@ rg -n '^\s*(egui|egui_extras|eframe)\s*=' -g Cargo.toml
 Gallery 先用 egui 自带字体显示页面，再在后台切换到 Noto Sans CJK：原生版从本仓库读取，
 Web 版从 GitHub 下载。Toast 显示下载进度，失败时可重试。
 
-Gallery 也是本库的主页：Home、Docs、Components、ECML 和 Theme Generator
+Gallery 也是本库的主页：Home、Docs、Components、ECML、Packages 和 Theme Generator
 共用一个页头，在两个平台上都使用 `egui_component_router`。路由是以语言开头的路径，
 例如 `/en/docs/introduction` 或 `/zh/components/button`；未知路径显示应用内的 404 页面。
 生产环境部署时，静态资源照常提供，页面请求回退到 `index.html`；Trunk 开发服务器已启用 SPA 回退。

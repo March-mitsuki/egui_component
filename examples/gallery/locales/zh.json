@@ -99,9 +99,11 @@
   "group:guides": "指南",
   "group:inputs": "输入",
   "group:layout": "布局",
+  "group:official": "官方",
   "group:overlays": "浮层",
   "group:system": "系统",
   "group:tags": "标签",
+  "group:thirdParty": "第三方",
   "home:coreOnly": "仅用基础组件",
   "home:featureCore": "一套精心设计的现代 UI 组件",
   "home:featureEcml": "支持热重载的 ECML 模板语言",
@@ -123,5 +125,6 @@
   "nav:docs": "文档",
   "nav:ecml": "ECML",
   "nav:home": "首页",
+  "nav:packages": "包",
   "nav:themeGenerator": "主题生成器"
 }
