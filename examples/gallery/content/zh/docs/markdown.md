@@ -8,7 +8,7 @@ description: 按主题绘制 Markdown 文档，并像 MDX 一样用自己的组�
 Markdown 在 `markdown` feature 后面：
 
 ```toml
-egui_component = { version = "0.6.0", features = ["markdown"] }
+egui_component = { version = "0.6.1", features = ["markdown"] }
 ```
 
 它支持 CommonMark，以及 GitHub 的表格、任务列表、删除线和 `> [!TIP]` 这样的提示块。

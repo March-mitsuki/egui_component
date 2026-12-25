@@ -40,8 +40,8 @@
 4. 在同一个提交上创建并推送 tag，这也会部署 Gallery（见 Gallery 部署）：
 
    ```sh
-   git tag v0.6.0
-   git push origin v0.6.0
+   git tag v0.6.1
+   git push origin v0.6.1
    ```
 
 `egcpkg_*` 包的版本号始终与主 crate 相同，即使包本身没有变更也随主 crate 一起发新版本，

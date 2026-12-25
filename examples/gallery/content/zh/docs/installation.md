@@ -13,7 +13,7 @@ cargo add egui_component
 
 ```toml
 [dependencies]
-egui_component = "0.6.0"
+egui_component = "0.6.1"
 ```
 
 想跟进最新的改动，可以改为依赖 main 分支：
@@ -40,7 +40,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 核心组件不需要任何 feature。用到哪些就打开哪些：
 
 ```toml
-egui_component = { version = "0.6.0", features = ["calendar", "lucide_icon"] }
+egui_component = { version = "0.6.1", features = ["calendar", "lucide_icon"] }
 ```
 
 | Feature | 增加 | 额外依赖 |

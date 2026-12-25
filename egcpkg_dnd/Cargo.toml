@@ -1,6 +1,6 @@
 [package]
 name = "egcpkg_dnd"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 license = "MIT"
 readme = "README.md"
@@ -15,12 +15,12 @@ default = ["ecml"]
 ecml = ["egui_component/ecml"]
 
 [dependencies]
-egui_component = { version = "0.6.0", path = ".." }
+egui_component = { version = "0.6.1", path = ".." }
 egui = "0.37"
 
 [dev-dependencies]
 # The examples draw lucide icons, such as the kanban's grip.
-egui_component = { version = "0.6.0", path = "..", features = ["lucide_icon"] }
+egui_component = { version = "0.6.1", path = "..", features = ["lucide_icon"] }
 egui_extras = { version = "0.37", features = ["svg"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

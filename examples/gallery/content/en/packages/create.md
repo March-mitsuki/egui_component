@@ -24,7 +24,7 @@ egcpkg_rating/
 ```toml
 [package]
 name = "egcpkg_rating"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 description = "Star ratings for egui_component."
 license = "MIT"
@@ -36,7 +36,7 @@ ecml = ["egui_component/ecml"]
 
 [dependencies]
 egui = "0.37"
-egui_component = { version = "0.6.0", features = ["lucide_icon"] }
+egui_component = { version = "0.6.1", features = ["lucide_icon"] }
 ```
 
 - Give it the minor version of the egui_component it is made for. The patch number is yours, for fixes at any time. Keep breaking changes for the next minor version.

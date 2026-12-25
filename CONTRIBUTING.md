@@ -48,8 +48,8 @@ commit and the release tag are the same commit:
    Gallery deployment):
 
    ```sh
-   git tag v0.6.0
-   git push origin v0.6.0
+   git tag v0.6.1
+   git push origin v0.6.1
    ```
 
 The `egcpkg_*` packages always have the main crate's version, and are released with it

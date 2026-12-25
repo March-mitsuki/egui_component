@@ -8,7 +8,7 @@ description: Draw Markdown documents with the theme, and draw chosen elements wi
 Markdown is behind the `markdown` feature:
 
 ```toml
-egui_component = { version = "0.6.0", features = ["markdown"] }
+egui_component = { version = "0.6.1", features = ["markdown"] }
 ```
 
 It reads CommonMark with GitHub's tables, task lists, strikethrough and alerts such as `> [!TIP]`.
