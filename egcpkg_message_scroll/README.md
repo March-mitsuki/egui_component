@@ -30,13 +30,23 @@ yourself, or replace the button back to the latest message.
   method's composition, such as picking a word in a Chinese or Japanese IME, only ends
   it. Blank text is not sent. Sending leaves the text as it is: read it, then clear it.
 
+## Installation
+
+```sh
+cargo add egcpkg_message_scroll
+```
+
+It has the same version as the `egui_component` it is for: use the two at the same
+version. Its `ecml` feature is on by default; without ECML, add it with
+`--no-default-features`.
+
 ## From Rust
 
-[examples/hello_world.rs](examples/hello_world.rs) is the smallest chat, from the
+[examples/chat_hello_world.rs](examples/chat_hello_world.rs) is the smallest chat, from the
 parts as they come: a list of bubbles and a composer.
 
 ```sh
-cargo run -p egcpkg_message_scroll --example hello_world --no-default-features
+cargo run -p egcpkg_message_scroll --example chat_hello_world --no-default-features
 ```
 
 The parts follow `egui_component`'s convention: a builder, `X::new(id_salt)`, with
@@ -102,11 +112,11 @@ cargo run -p egcpkg_message_scroll --example rust_chat --no-default-features
 
 ## From ECML
 
-[examples/ecml_hello_world/](examples/ecml_hello_world/hello.ecml) is the same smallest
+[examples/ecml_chat_hello_world/](examples/ecml_chat_hello_world/hello.ecml) is the same smallest
 chat in a template of a dozen lines.
 
 ```sh
-cargo run -p egcpkg_message_scroll --example ecml_hello_world
+cargo run -p egcpkg_message_scroll --example ecml_chat_hello_world
 ```
 
 ```rust,ignore
@@ -163,8 +173,8 @@ composer and jumps back to the latest message.
 
 ## How the package is built
 
-[src/package.rs](src/package.rs) returns `ecml::package!("ecml")`, the files in
-[ecml/](ecml/), with four Rust widgets: `x-message_scroll`, `x-message`, `x-bubble`
+[src/package.rs](src/package.rs) makes the package with `#[ecml::widgets(dir = "ecml")]`:
+the files in [ecml/](ecml/), and four Rust widgets: `x-message_scroll`, `x-message`, `x-bubble`
 and `x-message_composer`, each calling the Rust function of its module. Each
 `#name` slot of a component is passed on to its widget, which draws it as the part of
 the same name; `Cx::has_slot` tells the widget which ones the caller filled, so an

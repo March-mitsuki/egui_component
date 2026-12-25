@@ -1,0 +1,23 @@
+<!-- A panel of the <GridLayout> around it, in the cells the layout has for `item`, its
+     key. The whole panel starts a drag, unless a <GridHandle> is inside. The user resizes
+     it by its bottom right corner, within `min_w`, `min_h`, `max_w` and `max_h` cells; a
+     maximum of 0 is none. A panel the layout does not know takes `default_w` by
+     `default_h` cells after the others. What does not fit is cut off. -->
+define Props {
+    item: String,
+    default_w: i32 = 4,
+    default_h: i32 = 4,
+    min_w: i32 = 1,
+    min_h: i32 = 1,
+    max_w: i32 = 0,
+    max_h: i32 = 0,
+    movable: bool = true,
+    resizable: bool = true,
+    disabled: bool = false,
+}
+define Slots {
+    default,
+}
+<x-grid_item :item="item" :default_w="default_w" :default_h="default_h" :min_w="min_w" :min_h="min_h" :max_w="max_w" :max_h="max_h" :movable="movable" :resizable="resizable" :disabled="disabled">
+    <slot />
+</x-grid_item>

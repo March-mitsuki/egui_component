@@ -19,6 +19,8 @@ let x = animate(ui.ctx(), ui.scope_id().with("panel"), if open { 240.0 } else { 
 
 The first call starts at its target, so nothing moves when a view first appears. `animate_pos2`, `animate_vec2` and `animate_rect` do the same for points, vectors and rectangles.
 
+`animation::set` puts such a value somewhere at once, at rest, and the next `animate` moves it from there. Use it while something else moves the value, such as the pointer dragging it: let go, it glides to its target from where it was. `set_pos2`, `set_vec2` and `set_rect` match the functions above.
+
 ## Springs
 
 A `Spring` is its stiffness, damping and mass. Three presets cover most uses:

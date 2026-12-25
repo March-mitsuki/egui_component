@@ -1,0 +1,14 @@
+<!-- An item of the <Sortable> of its group around it: a <Draggable> that the list makes
+     room for. Dropped on a <Sortable> or <Droppable> of that group, it hands it `payload`.
+     With a <DragHandle> inside, only the handle starts a drag. -->
+define Props {
+    payload: String,
+    group: String = "",
+    disabled: bool = false,
+}
+define Slots {
+    default,
+}
+<x-sortable_item :payload="payload" :group="group" :disabled="disabled">
+    <slot />
+</x-sortable_item>

@@ -19,7 +19,9 @@ class PublishTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        for filename in ["Cargo.toml", "style_macros/Cargo.toml", "router/Cargo.toml", "README.md", "README.zh.md"]:
+        packages = [path.relative_to(ROOT) for path in release.CARGO_TOML_PACKAGES]
+        for filename in ["Cargo.toml", "style_macros/Cargo.toml", "router/Cargo.toml", "README.md", "README.zh.md",
+                         *packages]:
             target = self.root / filename
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / filename, target)
@@ -28,6 +30,7 @@ class PublishTests(unittest.TestCase):
             "CARGO_TOML_EGUI_COMPONENT": self.root / "Cargo.toml",
             "CARGO_TOML_STYLE_MACROS": self.root / "style_macros/Cargo.toml",
             "CARGO_TOML_ROUTER": self.root / "router/Cargo.toml",
+            "CARGO_TOML_PACKAGES": [self.root / path for path in packages],
         }.items():
             patcher = patch.object(release, name, value)
             patcher.start()
@@ -43,6 +46,11 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(main["dependencies"]["egui_component_style_macros"]["path"], "style_macros")
         self.assertEqual(main["dev-dependencies"]["egui_component_router"]["path"], "router")
         self.assertEqual(main["dependencies"]["egui"]["version"], "0.37")
+        self.assertIn("egcpkg_dnd", [path.parent.name for path in release.CARGO_TOML_PACKAGES])
+        for path in release.CARGO_TOML_PACKAGES:
+            manifest = release.load_toml(path)
+            self.assertEqual(manifest["package"]["version"], version)
+            self.assertEqual(manifest["dependencies"]["egui_component"]["version"], version)
         self.assertIn('branch = "main"', (self.root / "README.zh.md").read_text())
 
     def test_bump_updates_lucide_examples_and_preserves_features(self):
@@ -71,6 +79,12 @@ class PublishTests(unittest.TestCase):
         release.bump_cargo_toml_version(self.root / "router/Cargo.toml", "9.0.0")
         with patch.object(release, "run_cmd") as run, self.assertRaises(ValueError):
             release.Cli().publish("router", publish=True)
+        run.assert_not_called()
+
+    def test_mismatched_package_prevents_any_publish(self):
+        release.bump_cargo_toml_version(self.root / "egcpkg_dnd/Cargo.toml", "9.0.0")
+        with patch.object(release, "run_cmd") as run, self.assertRaises(ValueError):
+            release.Cli().publish("main", publish=True)
         run.assert_not_called()
 
     def test_missing_registry_version_prevents_publish(self):

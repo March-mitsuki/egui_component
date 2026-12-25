@@ -73,7 +73,10 @@ pub fn header(
                 {
                     action = Some(HeaderAction::Go(Page::Home));
                 }
-                version_pill(ui);
+                // In a narrow window the pages come first: the version and GitHub give way.
+                if ui.max_rect().width() > 900.0 {
+                    version_pill(ui);
+                }
                 ui.add_space(20.0);
                 ui.spacing_mut().item_spacing.x = 24.0;
                 let on_home = matches!(page, Page::Home);
@@ -124,7 +127,9 @@ pub fn header(
                         .style(style)
                         .icon_right(lucide::SQUARE_ARROW_OUT_UP_RIGHT)
                         .open(Some(Target::NewTab));
-                    ui.add(github);
+                    if ui.available_width() > 80.0 {
+                        ui.add(github);
+                    }
                 });
             });
         });

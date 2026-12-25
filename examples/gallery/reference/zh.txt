@@ -467,7 +467,7 @@ track_fill = 空轨道的颜色。
 fill = 已填充部分的颜色。
 thumb_fill = 滑钮颜色。
 thumb_stroke = 滑钮边框。
-step = 方向键每次移动的量；拖动不吸附。
+step = 步长，拖动和方向键都只能选到整步的值。
 a11y.role = 滑块，带有值、范围和步长。
 a11y.keyboard = Tab 停靠点。方向键移动一步，Home 和 End 跳到两端。
 a11y.name = `aria_label`，或外层 `Field` 的标签。
@@ -711,7 +711,7 @@ popup_max_height = 长度（`f32`） | `200.0` | 超过这个高度时弹出层�
 e-model = `f32` | 值，用户拖动时写入。
 min = `f32` | 必填 | 最小值。
 max = `f32` | 必填 | 最大值；大于 `min`。
-step = 大于 0 的 `f32` | 无 | 方向键每次移动的量；拖动不对齐步长。
+step = 大于 0 的 `f32` | 无 | 步长，拖动和方向键都只能选到整步的值。
 width = 长度（`f32`） | `160.0` | 宽度。
 
 [ecml text_edit]

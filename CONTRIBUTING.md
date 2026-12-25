@@ -37,7 +37,7 @@ commit and the release tag are the same commit:
    commit the result.
 2. Open a PR for the version bump against `main` and **Squash and merge** it.
 3. Update local `main` and publish from it, following the steps in the docstring
-   of `publish.py` (router, then style_macros, then the main crate):
+   of `publish.py` (router, style_macros, the main crate, then the `egcpkg_*` packages):
 
    ```sh
    git switch main
@@ -48,9 +48,14 @@ commit and the release tag are the same commit:
    Gallery deployment):
 
    ```sh
-   git tag v0.6.0
-   git push origin v0.6.0
+   git tag v0.6.1
+   git push origin v0.6.1
    ```
+
+The `egcpkg_*` packages always have the main crate's version, and are released with it
+even when nothing in them changed, so the version alone tells which `egui_component`
+and egui a package is for. `publish.py bump` sets it. Their changes are recorded in the
+`CHANGELOG.md` in their own folder, not in the main one.
 
 Do not publish or tag from the release branch: the squash merge gives `main` a
 new commit, so the crates.io release (its `.cargo_vcs_info.json` records the
@@ -118,14 +123,14 @@ cargo check --workspace --all-targets --all-features
 cargo test --workspace --all-features
 cargo test -p egui-component-gallery
 cargo test -p egcpkg_dnd --all-targets
+cargo test -p egcpkg_grid_layout --all-targets
 cargo test -p egcpkg_message_scroll --all-targets
 ```
 
-The `egcpkg_*` packages are not published with the main crate, but they use it the
-way an app does. Their example tests drive whole apps, such as the chat returning to
+The `egcpkg_*` packages use the main crate the way an app does. Their example tests drive whole apps, such as the chat returning to
 its latest message while a scroll's momentum is still running, and catch main-crate
 regressions its own tests miss. `cargo test --workspace` runs only the packages'
-library tests, so run the last two commands for their examples too, and always before
+library tests, so run the last three commands for their examples too, and always before
 a release. These examples and their tests use the CJK font in
 `examples/assets/NotoSansCJK-VF.otf.ttc`, so they lay out text as the running apps do;
 without the file, they fall back to egui's fonts.
@@ -133,6 +138,11 @@ without the file, they fall back to egui's fonts.
 For Web changes, also run `trunk build` and exercise the affected page in a
 browser. For UI changes, check light/dark themes, narrow windows, and relevant
 interaction states; include screenshots or a short recording in the PR.
+
+Name new things with underscores, not hyphens, wherever both work: packages, binaries,
+examples, features, files and folders. The gallery's pages are an exception, as in
+`icon-button.md`: the file name is the page's URL. Leave existing names with hyphens as
+they are.
 
 Follow surrounding Rust style and existing component/styling conventions. Add
 regression tests for behavior fixes and meaningful tests for new logic. Update
@@ -292,8 +302,8 @@ The gallery starts with egui's fonts and switches to Noto Sans CJK in the backgr
 the native build reads it from this repository, and the Web build downloads it from
 GitHub. A toast shows download progress and offers retry on failure.
 
-The gallery is also the library's homepage: Home, Docs, Components, ECML and the
-Theme Generator share a header and use `egui_component_router` on both platforms.
+The gallery is also the library's homepage: Home, Docs, Components, ECML,
+Packages and the Theme Generator share a header and use `egui_component_router` on both platforms.
 Routes are paths with the language first, such as `/en/docs/introduction` or
 `/zh/components/button`; unknown paths show an application 404 page. For production
 hosting, serve assets normally and fall back to `index.html` for page requests;

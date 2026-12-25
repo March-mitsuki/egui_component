@@ -2,9 +2,15 @@
 //! and a trash that takes an item away. Runs without the `ecml` feature.
 #[path = "shared/cjk_font.rs"]
 mod cjk_font;
-use egcpkg_dnd::{draggable, droppable, sortable};
+use egcpkg_dnd::{droppable, sortable};
 use egui::{Id, Ui};
-use egui_component::theme::{Theme, UiTheme};
+use egui_component::{
+    components::{
+        card::{Card, CardStyle},
+        text::Text,
+    },
+    theme::{CardSize, UiTheme},
+};
 
 struct State {
     /// Two lists of item names.
@@ -32,7 +38,6 @@ impl State {
 
 /// Draws the lists and the trash, and applies a drop.
 fn show(ui: &mut Ui, state: &mut State) {
-    let theme = &egui_component::theme::current(ui);
     let group = "fruit";
     let mut moved = None;
     ui.horizontal_top(|ui| {
@@ -47,12 +52,12 @@ fn show(ui: &mut Ui, state: &mut State) {
                         ui.set_min_height(120.0);
                         for name in list {
                             // The whole card starts a drag: no handle needed.
-                            draggable::Draggable::new(Id::unique(("item", name)), name.clone())
+                            sortable::SortableItem::new(Id::unique(("item", name)), name.clone())
                                 .group(group)
                                 .show(ui, |ui| {
-                                    item_frame(theme).show(ui, |ui| {
+                                    item_card(ui).show(ui, |ui| {
                                         ui.set_width(ui.available_width());
-                                        ui.label(name);
+                                        ui.add(Text::new(name));
                                     })
                                 });
                         }
@@ -66,7 +71,7 @@ fn show(ui: &mut Ui, state: &mut State) {
     let trash = droppable::Droppable::new()
         .group(group)
         .show::<String, _>(ui, |ui| {
-            ui.label(format!("Trash ({})", state.trashed.len()))
+            ui.add(Text::new(format!("Trash ({})", state.trashed.len())))
         });
     if let Some((to, m)) = moved {
         match m.from {
@@ -81,19 +86,17 @@ fn show(ui: &mut Ui, state: &mut State) {
         }
     }
     if let Some(name) = trash.dropped
-        && let Some(item) = state.take(&name)
+        && let Some(item) = state.take(&name.payload)
     {
         state.trashed.push(item);
     }
 }
 
-/// An item: a bar with rounded corners, matching the draggable's shadow.
-fn item_frame(theme: &Theme) -> egui::Frame {
-    egui::Frame::new()
-        .fill(theme.colors.bg.base)
-        .stroke(egui::Stroke::new(1.0, theme.colors.gray.border()))
-        .corner_radius(theme.corner_radius.md as u8)
-        .inner_margin(egui::Margin::symmetric(10, 8))
+/// An item: a small card, with the draggable's shadow around it.
+fn item_card(ui: &Ui) -> Card {
+    let mut style = CardStyle::builder().size(CardSize::Sm).build(ui);
+    style.frame = style.frame.inner_margin(egui::Margin::symmetric(10, 8));
+    Card::new().style(style)
 }
 
 fn theme() -> UiTheme {
@@ -216,7 +219,7 @@ mod tests {
             let pos = from + (to - from) * (step as f32 / 10.0);
             frame(ctx, state, vec![Event::PointerMoved(pos)]);
         }
-        for _ in 0..30 {
+        for _ in 0..90 {
             frame(ctx, state, vec![]);
         }
         frame(ctx, state, vec![])
@@ -243,7 +246,7 @@ mod tests {
 
         // Away from every list: the gap goes back to where the item came from.
         let away = Pos2::new(410.0, 290.0);
-        for _ in 0..30 {
+        for _ in 0..90 {
             frame(&ctx, &mut state, vec![Event::PointerMoved(away)]);
         }
         let back = frame(&ctx, &mut state, vec![]);
@@ -273,7 +276,7 @@ mod tests {
         let landing = frame(&ctx, &mut state, vec![]);
         assert_eq!(state.lists[0], ["Apple", "Cherry", "Banana"]);
         // Cherry glides from where it was let go into its place.
-        let landed = (0..30)
+        let landed = (0..90)
             .map(|_| frame(&ctx, &mut state, vec![]))
             .last()
             .unwrap();
@@ -360,5 +363,42 @@ mod tests {
         );
         assert_eq!(state.lists[0], ["Apple", "Banana", "Cherry"]);
         assert!(state.trashed.is_empty());
+    }
+
+    #[test]
+    fn escape_glides_the_item_back_and_changes_nothing() {
+        let ctx = egui::Context::default();
+        let mut state = State::default();
+        let rest = frame(&ctx, &mut state, vec![]);
+        let to = at(&rest, "Date");
+        hold(&ctx, &mut state, at(&rest, "Apple"), to);
+        let escape = Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        };
+        frame(&ctx, &mut state, vec![escape]);
+        let gliding = at(&frame(&ctx, &mut state, vec![]), "Apple");
+        let home = at(&rest, "Apple");
+        assert!(gliding.x > home.x && gliding.x <= to.x, "{gliding:?}");
+        frame(&ctx, &mut state, vec![button(to, false)]);
+        for _ in 0..90 {
+            frame(&ctx, &mut state, vec![]);
+        }
+        assert_eq!(at(&frame(&ctx, &mut state, vec![]), "Apple"), home);
+        assert_eq!(state.lists[0], ["Apple", "Banana", "Cherry"]);
+    }
+
+    #[test]
+    fn dragging_an_item_by_its_text_selects_no_text() {
+        let ctx = egui::Context::default();
+        let mut state = State::default();
+        let rest = frame(&ctx, &mut state, vec![]);
+        let from = at(&rest, "Apple");
+        hold(&ctx, &mut state, from, from + egui::vec2(12.0, 30.0));
+        let selection = ctx.plugin::<egui::text_selection::LabelSelectionState>();
+        assert!(!selection.lock().has_selection());
     }
 }

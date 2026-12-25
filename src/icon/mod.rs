@@ -4,7 +4,8 @@ use std::sync::LazyLock;
 #[cfg(feature = "lucide_icon")]
 pub mod lucide;
 
-/// Built-in icons for component behavior and status feedback.
+/// Built-in icons for component behavior and status feedback: a few of the Lucide icons,
+/// there without the `lucide_icon` feature.
 /// Enable `lucide_icon` for general-purpose application icons.
 pub struct Icons {
     pub close: egui::ImageSource<'static>,
@@ -18,12 +19,12 @@ pub struct Icons {
 }
 
 pub static ICONS: LazyLock<Icons> = LazyLock::new(|| Icons {
-    close: egui::include_image!("../../assets/icons/close.svg"),
-    arrow_down: egui::include_image!("../../assets/icons/arrow_down.svg"),
-    eye: egui::include_image!("../../assets/icons/eye.svg"),
-    eye_slash: egui::include_image!("../../assets/icons/eye_slash.svg"),
+    close: egui::include_image!("../../assets/lucide/x.svg"),
+    arrow_down: egui::include_image!("../../assets/lucide/chevron-down.svg"),
+    eye: egui::include_image!("../../assets/lucide/eye.svg"),
+    eye_slash: egui::include_image!("../../assets/lucide/eye-off.svg"),
 
-    success: egui::include_image!("../../assets/icons/success.svg"),
-    warning: egui::include_image!("../../assets/icons/warning.svg"),
-    error: egui::include_image!("../../assets/icons/error.svg"),
+    success: egui::include_image!("../../assets/lucide/circle-check.svg"),
+    warning: egui::include_image!("../../assets/lucide/circle-alert.svg"),
+    error: egui::include_image!("../../assets/lucide/circle-x.svg"),
 });

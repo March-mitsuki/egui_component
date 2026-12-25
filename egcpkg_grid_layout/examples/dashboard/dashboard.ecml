@@ -1,0 +1,26 @@
+<!-- A dashboard: drag a panel by its title, and resize it by its bottom right corner. The
+     grid comes from the egcpkg_grid_layout package; the panels, and the text that says
+     where they are, are this application's. -->
+import GridLayout from "egcpkg_grid_layout/grid_layout.ecml"
+import GridItem from "egcpkg_grid_layout/grid_item.ecml"
+import GridHandle from "egcpkg_grid_layout/grid_handle.ecml"
+<layout item_spacing.y="12.0">
+    <text size="lg" font.weight="semi_bold">Dashboard ({{ saves }} changes)</text>
+    <GridLayout :layout="layout" :columns="columns" row_height="40.0" :on_change="save">
+        <GridItem e-for="panel in panels" :item="panel.key" min_w="2" min_h="2">
+            <frame :fill="$theme.colors.bg.base" stroke.width="1.0"
+                   :stroke.color="$theme.colors.gray.l2" corner_radius="8"
+                   inner_margin.left="12" inner_margin.right="12"
+                   inner_margin.top="8" inner_margin.bottom="8">
+                <layout take_available_width min_height="400.0" item_spacing.y="6.0">
+                    <GridHandle>
+                        <layout main_dir="left_to_right" take_available_width>
+                            <text font.weight="semi_bold">{{ panel.title }}</text>
+                        </layout>
+                    </GridHandle>
+                    <text size="sm" color="$theme.colors.fg.subtle">{{ panel.body }}</text>
+                </layout>
+            </frame>
+        </GridItem>
+    </GridLayout>
+</layout>

@@ -26,7 +26,7 @@ ECML moves the parts that change often into files that reload while the app runs
 
 ## Where it is going
 
-The goal is the loop that web developers take for granted, edit, save and see, for native egui apps, without giving up Rust's types. Templates can already be split into components with `import` and `define`, shared as packages, and mixed with Rust widgets of your own. Markdown pages can hold ECML too: the pages of this site are Markdown files with ECML in them.
+The goal is the loop that web developers take for granted, edit, save and see, for native egui apps, without giving up Rust's types. Templates can already be split into components with `import` and `define`, shared as [packages](../packages/introduction.md), and mixed with Rust widgets of your own. Markdown pages can hold ECML too: the pages of this site are Markdown files with ECML in them.
 
 ## Current status
 

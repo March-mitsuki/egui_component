@@ -1,5 +1,5 @@
 //! A TodoMVC-style application: the acceptance example for ECML lists (`e-for`).
-use egui_component::{ecml, theme::UiTheme};
+use egui_component::{ecml, icon::lucide, theme::UiTheme};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Filter {
@@ -28,23 +28,148 @@ impl Filter {
         }
     }
 }
+#[derive(ecml::Bind)]
 struct Todo {
+    #[key]
     id: u64,
+    #[bind]
     title: String,
+    #[model]
     done: bool,
     /// While editing, the title being typed; `None` when not editing.
     editing: Option<String>,
 }
-#[derive(Default)]
+/// In a row type's methods, `self` is the row.
+#[ecml::bind]
+impl Todo {
+    #[bind]
+    fn editing(&self) -> bool {
+        self.editing.is_some()
+    }
+    #[model(set = Self::set_draft)]
+    fn draft(&self) -> String {
+        self.editing.clone().unwrap_or_else(|| self.title.clone())
+    }
+    fn set_draft(&mut self, draft: String) {
+        self.editing = Some(draft);
+    }
+    #[on]
+    fn cancel(&mut self) {
+        self.editing = None;
+    }
+}
+/// The template sees only the marked fields and methods, and these icons.
+#[derive(Default, ecml::Bind)]
+#[bind(
+    sun = lucide::SUN,
+    moon = lucide::MOON,
+    plus = lucide::PLUS,
+    pencil = lucide::PENCIL,
+    trash = lucide::TRASH,
+    square_check = lucide::SQUARE_CHECK
+)]
 pub(crate) struct State {
+    // Rust filters the rows, and finds them by key, never by position.
+    #[list(filter = Self::shows)]
     todos: Vec<Todo>,
     next_id: u64,
+    #[model]
     draft: String,
     filter: Filter,
     /// Flipped by the template's theme button; the host sets egui's dark or light mode from it.
+    #[bind]
     dark: bool,
 }
+#[ecml::bind]
 impl State {
+    fn shows(&self, todo: &Todo) -> bool {
+        self.filter.shows(todo)
+    }
+    // The segmented control writes the chosen value; Rust maps it to its filter.
+    #[model("filter", set = Self::set_filter)]
+    fn filter_name(&self) -> String {
+        self.filter.name().to_owned()
+    }
+    fn set_filter(&mut self, name: String) {
+        self.filter = Filter::from_name(&name).unwrap_or_default();
+    }
+    #[on]
+    fn toggle_dark(&mut self) {
+        self.dark = !self.dark;
+    }
+
+    #[bind]
+    fn total(&self) -> i64 {
+        self.todos.len() as i64
+    }
+    #[bind]
+    fn done(&self) -> i64 {
+        self.todos.iter().filter(|t| t.done).count() as i64
+    }
+    #[bind]
+    fn remaining(&self) -> i64 {
+        self.total() - self.done()
+    }
+    #[bind]
+    fn has_todos(&self) -> bool {
+        self.total() > 0
+    }
+    #[bind]
+    fn any_done(&self) -> bool {
+        self.done() > 0
+    }
+    #[bind]
+    fn some_done(&self) -> bool {
+        self.any_done() && !self.all_done()
+    }
+    // A computed model: checked when every todo is done; setting it sets them all.
+    #[model(set = Self::set_all_done)]
+    fn all_done(&self) -> bool {
+        self.todos.iter().all(|t| t.done)
+    }
+    fn set_all_done(&mut self, done: bool) {
+        self.todos.iter_mut().for_each(|t| t.done = done);
+    }
+    #[bind]
+    fn done_ratio(&self) -> f32 {
+        self.done() as f32 / self.total().max(1) as f32
+    }
+    #[bind]
+    fn summary(&self) -> String {
+        match self.has_todos() {
+            false => "Nothing planned yet".to_owned(),
+            true => format!("{} left · {} done", self.remaining(), self.done()),
+        }
+    }
+    #[bind]
+    fn remaining_text(&self) -> String {
+        match self.remaining() {
+            1 => "1 item left".to_owned(),
+            n => format!("{n} items left"),
+        }
+    }
+
+    #[bind]
+    fn can_add(&self) -> bool {
+        !self.draft.trim().is_empty()
+    }
+    /// Enter in the entry field and the Add button both add the draft.
+    #[on("add")]
+    fn add_draft(&mut self) {
+        let title = std::mem::take(&mut self.draft);
+        if !title.trim().is_empty() {
+            self.add(title.trim());
+        }
+    }
+    #[on]
+    fn clear_completed(&mut self) {
+        self.todos.retain(|t| !t.done);
+    }
+    // Handlers of a row that change more than the row get its key.
+    #[on("todos.remove")]
+    fn remove(&mut self, id: &u64) {
+        self.todos.retain(|t| t.id != *id);
+    }
     fn add(&mut self, title: &str) {
         self.next_id += 1;
         self.todos.push(Todo {
@@ -55,114 +180,37 @@ impl State {
         });
     }
     /// Starts editing one todo; any other edit in progress is saved first.
-    fn edit(&mut self, id: u64) {
+    #[on("todos.edit")]
+    fn edit(&mut self, id: &u64) {
         let others: Vec<_> = self
             .todos
             .iter()
-            .filter(|t| t.id != id && t.editing.is_some())
+            .filter(|t| t.id != *id && t.editing.is_some())
             .map(|t| t.id)
             .collect();
-        others.into_iter().for_each(|other| self.save(other));
-        if let Some(todo) = self.todos.iter_mut().find(|t| t.id == id) {
+        others.into_iter().for_each(|other| self.save(&other));
+        if let Some(todo) = self.todos.iter_mut().find(|t| t.id == *id) {
             todo.editing = Some(todo.title.clone());
         }
     }
     /// Saves the trimmed title; an empty title deletes the todo, as in TodoMVC.
-    fn save(&mut self, id: u64) {
-        let Some(todo) = self.todos.iter_mut().find(|t| t.id == id) else {
+    #[on("todos.save")]
+    fn save(&mut self, id: &u64) {
+        let Some(todo) = self.todos.iter_mut().find(|t| t.id == *id) else {
             return;
         };
         let Some(title) = todo.editing.take() else {
             return;
         };
         match title.trim() {
-            "" => self.todos.retain(|t| t.id != id),
+            "" => self.remove(id),
             title => todo.title = title.to_owned(),
         }
     }
 }
 
 pub(crate) fn builder() -> ecml::Builder<State> {
-    use egui_component::icon::lucide;
-    let count = |s: &State, done: bool| s.todos.iter().filter(|t| t.done == done).count();
-    ecml::View::<State>::builder()
-        .model("draft", |s| s.draft.clone(), |s, value| s.draft = value)
-        // The segmented control writes the chosen value; Rust maps it to its filter.
-        .model(
-            "filter",
-            |s| s.filter.name().to_owned(),
-            |s, value| s.filter = Filter::from_name(&value).unwrap_or_default(),
-        )
-        .bind("dark", |s| s.dark)
-        .on("toggle_dark", |s| s.dark = !s.dark)
-        // Icons are values the template picks by name.
-        .bind("sun", |_| lucide::SUN)
-        .bind("moon", |_| lucide::MOON)
-        .bind("plus", |_| lucide::PLUS)
-        .bind("pencil", |_| lucide::PENCIL)
-        .bind("trash", |_| lucide::TRASH)
-        .bind("square_check", |_| lucide::SQUARE_CHECK)
-        .bind("can_add", |s| !s.draft.trim().is_empty())
-        .bind("has_todos", |s| !s.todos.is_empty())
-        .bind("total", |s| s.todos.len() as i64)
-        .bind("remaining", move |s| count(s, false) as i64)
-        .bind("done", move |s| count(s, true) as i64)
-        .bind("done_ratio", move |s| {
-            count(s, true) as f32 / s.todos.len().max(1) as f32
-        })
-        .bind("summary", move |s| match s.todos.len() {
-            0 => "Nothing planned yet".to_owned(),
-            _ => format!("{} left · {} done", count(s, false), count(s, true)),
-        })
-        .bind("remaining_text", move |s| match count(s, false) {
-            1 => "1 item left".to_owned(),
-            n => format!("{n} items left"),
-        })
-        .bind("any_done", |s| s.todos.iter().any(|t| t.done))
-        // A computed model: checked when every todo is done; setting it sets them all.
-        .model(
-            "all_done",
-            |s| s.todos.iter().all(|t| t.done),
-            |s, value| s.todos.iter_mut().for_each(|t| t.done = value),
-        )
-        .bind("some_done", move |s| {
-            let done = count(s, true);
-            done > 0 && done < s.todos.len()
-        })
-        // Enter in the entry field and the Add button both add the draft.
-        .on("add", |s| {
-            let title = std::mem::take(&mut s.draft);
-            if !title.trim().is_empty() {
-                s.add(title.trim());
-            }
-        })
-        .on("clear_completed", |s| s.todos.retain(|t| !t.done))
-        // Rust filters the rows; the template sees only these row registrations.
-        // Rows are found by id, never by position.
-        .list(
-            "todos",
-            |s| Box::new(s.todos.iter().filter(move |t| s.filter.shows(t))),
-            |s, id| s.todos.iter_mut().find(|t| t.id == *id),
-            |t| t.id,
-            |row| {
-                row.model("done", |t| t.done, |t, value| t.done = value)
-                    .bind("title", |_, t| t.title.clone())
-                    .bind("editing", |_, t| t.editing.is_some())
-                    .model(
-                        "draft",
-                        |t| t.editing.clone().unwrap_or_else(|| t.title.clone()),
-                        |t, value| t.editing = Some(value),
-                    )
-                    .on("edit", |s, id| s.edit(*id))
-                    .on("save", |s, id| s.save(*id))
-                    .on("cancel", |s, id| {
-                        if let Some(t) = s.todos.iter_mut().find(|t| t.id == *id) {
-                            t.editing = None;
-                        }
-                    })
-                    .on("remove", |s, id| s.todos.retain(|t| t.id != *id))
-            },
-        )
+    ecml::View::<State>::derived()
 }
 
 struct App {
@@ -380,7 +428,7 @@ mod tests {
         }
         assert_eq!(titles(&state), ["milk", "eggs"]);
         // Edit (what the Edit button runs): the edit field takes focus as it appears.
-        state.edit(1);
+        state.edit(&1);
         frame(&ctx, &mut view, &mut state, vec![]);
         assert!(!view.response("draft").unwrap().has_focus());
         let events = vec![Event::Text("!".into()), key(egui::Key::Enter)];
@@ -388,21 +436,21 @@ mod tests {
         assert_eq!(titles(&state), ["milk!", "eggs"]);
         assert!(state.todos[0].editing.is_none());
         // Escape cancels.
-        state.edit(2);
+        state.edit(&2);
         frame(&ctx, &mut view, &mut state, vec![]);
         frame(&ctx, &mut view, &mut state, vec![Event::Text("x".into())]);
         frame(&ctx, &mut view, &mut state, vec![key(egui::Key::Escape)]);
         assert_eq!(titles(&state), ["milk!", "eggs"]);
         assert!(state.todos[1].editing.is_none());
         // Leaving the field saves.
-        state.edit(1);
+        state.edit(&1);
         frame(&ctx, &mut view, &mut state, vec![]);
         frame(&ctx, &mut view, &mut state, vec![Event::Text("?".into())]);
         click(&ctx, &mut view, &mut state, "draft");
         assert_eq!(titles(&state), ["milk!?", "eggs"]);
         assert!(state.todos.iter().all(|t| t.editing.is_none()));
         // Saving an empty title deletes the todo.
-        state.edit(2);
+        state.edit(&2);
         state.todos[1].editing = Some("  ".into());
         frame(&ctx, &mut view, &mut state, vec![]);
         frame(&ctx, &mut view, &mut state, vec![key(egui::Key::Enter)]);

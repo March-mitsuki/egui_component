@@ -61,15 +61,7 @@ impl WindowStyle {
             header_frame,
             header_height: 36.0,
             title: text::TextStyle::of(theme, text::TextVariant::Body),
-            close_button: icon_button::IconButtonStyle {
-                icon_size: 14.0,
-                ..icon_button::IconButtonStyle::of(
-                    theme,
-                    crate::theme::ButtonVariant::Ghost,
-                    None,
-                    crate::theme::ButtonSize::Sm,
-                )
-            },
+            close_button: super::utils::close_button(theme),
         }
     }
 }

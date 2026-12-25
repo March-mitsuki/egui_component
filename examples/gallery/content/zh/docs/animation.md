@@ -19,6 +19,8 @@ let x = animate(ui.ctx(), ui.scope_id().with("panel"), if open { 240.0 } else { 
 
 第一次调用直接从目标值开始，所以界面刚出现时不会有东西在动。`animate_pos2`、`animate_vec2` 和 `animate_rect` 对点、向量和矩形做同样的事。
 
+`animation::set` 把这样的值直接放到某处并让它静止，之后的 `animate` 从那里开始移动。值由别的东西带着走时用它，比如指针正在拖动；松手后它就从放开的地方滑向目标。`set_pos2`、`set_vec2` 和 `set_rect` 与上面的函数对应。
+
 ## 弹簧
 
 `Spring` 由刚度、阻尼和质量组成。三个预设覆盖大多数用途：

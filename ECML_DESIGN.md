@@ -41,6 +41,8 @@ arbitrary fields or callable Rust functions through strings.
 | `src/ecml/runtime/mod.rs` | `Error`, `Builder::load` and the View lifecycle (show per pass, running handlers, the error window) |
 | `src/ecml/runtime/value.rs` | Public value types: `Value`, `ValueKind`, `BindingValue` |
 | `src/ecml/runtime/builder.rs` | Registrations (bindings, handlers, validators, lists) and `Builder`, `RowBuilder` |
+| `src/ecml/runtime/bind.rs` | `Bind` and `Row`, which `#[derive(ecml::Bind)]` and `#[ecml::bind]` (`style_macros/src/bind.rs`) implement |
+| `src/ecml/runtime/late.rs` | Registrations naming a list's rows by path, joined to their lists on load |
 | `src/ecml/runtime/eval.rs` | One pass's interpreter state: reading bindings and attribute expressions, buffering model writes in loops, queuing handlers |
 | `src/ecml/runtime/render.rs` | The tree walk: branches, fragments, loops and layout containers |
 | `src/ecml/runtime/controls.rs` | Built-in controls, one function per tag |
@@ -65,7 +67,7 @@ arbitrary fields or callable Rust functions through strings.
 | `src/ecml/template/markdown.rs` | With `markdown`: compiling a `.md` root's ECML and the instances of mapped components |
 | `src/ecml/runtime/markdown.rs` | With `markdown`: drawing the document with its ECML in place |
 | `style_macros/src/ecml.rs` | `ecml::source!`, `ecml::sources!` and `ecml::package!`: find the files at compile time and embed them in release and WASM builds |
-| `src/ecml/tests.rs` | Grammar, binding, layout, interaction, identity and reload regression tests |
+| `src/ecml/tests.rs` | Grammar, binding, layout, interaction, identity and reload regression tests; `tests/bind.rs` has the derive's |
 
 The pipeline is source → parsed files (a bundle: the root and everything it
 imports) → schema/binding validation with components expanded → renderable nodes →
@@ -504,6 +506,117 @@ to that registration exactly as `group.name` resolves to a row binding.
   same child key may appear under different parents. Row identity chains: loop
   identity + outer key hash + inner loop identity + inner key hash.
 
+## Deriving registrations
+
+`#[derive(ecml::Bind)]` with an `#[ecml::bind]` block on the type's `impl` puts what
+templates can use next to the type itself. `View::<State>::derived()` returns a `Builder`
+with it all registered.
+
+The derive is a layer over the builder: whatever the builder can register, a mark can, and
+the builder has nothing for the derive's sake. What the marks cannot say, the builder it
+returns still can.
+
+```rust
+#[derive(Default, ecml::Bind)]
+#[bind(trash = lucide::TRASH)] // constants, such as icons
+struct State {
+    #[model]
+    draft: String,
+    #[list(filter = Self::shows)]
+    todos: Vec<Todo>,
+    next_id: u64, // not marked, so templates do not see it
+}
+
+#[ecml::bind]
+impl State {
+    #[bind]
+    fn can_add(&self) -> bool { !self.draft.trim().is_empty() }
+    #[model(set = Self::set_all_done)]
+    fn all_done(&self) -> bool { self.todos.iter().all(|t| t.done) }
+    #[on]
+    fn add(&mut self) { /* ... */ }
+    #[on("todos.remove")] // todo.remove in the template
+    fn remove(&mut self, id: &u64) { self.todos.retain(|t| t.id != *id) }
+
+    fn shows(&self, todo: &Todo) -> bool { /* ... */ }
+    fn set_all_done(&mut self, done: bool) { /* ... */ }
+}
+
+#[derive(ecml::Bind)]
+struct Todo {
+    #[key]
+    id: u64,
+    #[model]
+    done: bool,
+    editing: Option<String>,
+}
+
+#[ecml::bind]
+impl Todo {
+    #[bind]
+    fn editing(&self) -> bool { self.editing.is_some() }
+    #[on]
+    fn cancel(&mut self) { self.editing = None }
+}
+
+ecml::View::<State>::derived()
+    .load(ecml::source!("todos.ecml"))?;
+```
+
+- Only what is marked is registered, so a template still reaches nothing Rust did not
+  name. The marks are the builder's methods: `#[model]`, `#[bind]` and `#[list]` on
+  fields; `#[model(set = f)]`, `#[bind]`, `#[on]`, `#[validator]`, `#[list(find = f)]` and
+  `#[widget]` on methods; and `#[bind(name = CONSTANT)]` and `#[view(...)]` on the struct.
+  A field or method has at most one, and its string, `#[model("title")]`, is another name
+  to register it under. `set = f` on a field's `#[model]` replaces the assignment.
+- A method's `self` is what its `impl` is for. In a row type's, it is the row: an `#[on]`
+  method there changes only its row, which is found by key once the pass is over, as
+  model writes find theirs. If the row was removed by then, the handler does not run.
+- A row's method that needs more than its row goes on the type holding the list, named
+  by path: `#[on("todos.remove")] fn(&mut self, &Key)`,
+  `#[bind("todos.selected")] fn(&self, &Todo) -> V`, and `#[validator("todos.title_ok")]`.
+  That type can be a row type too. The state reaches rows of rows,
+  `"projects.tasks.remove"`, whose handler receives the key path `&(ProjectKey, TaskKey)`;
+  a row type reaches its own lists' rows only.
+- Paths are resolved when the template loads, after every registration, so a list
+  registered by hand can be named too. A path to no list, or a method that takes another
+  row or key type, is a load error.
+- `#[key]` marks what identifies a row and implements `ecml::Row`; a type that is not a
+  list's row needs none. Several fields make a tuple, in their order. It is not a
+  registration: add `#[bind]` for templates to read it. It cannot be a `#[model]`, as
+  editing it would make it another row.
+- A `#[list]` field is a `Vec`, or anything else whose `iter()` and `iter_mut()` yield its
+  rows. Model writes find the row by comparing keys from the first row on, unless `find = f`
+  finds it another way. `filter = f`, with `f: fn(&Self, &Row) -> bool`, picks the rows to
+  show; in a nested list `Self` is the parent row. A row type cannot hold a list of itself.
+- A `#[list(find = f)]` method, `fn(&self) -> impl Iterator<Item = &Row>`, is a list that
+  is sorted or not in one field; any `IntoIterator` of references does. `f` is a
+  `fn(&mut self, &Key) -> Option<&mut Row>`. A row type's may also take the state,
+  `fn(&self, &State)`, which must be the view's own, or loading fails.
+- `key = f` on a list is for rows that have no marks, such as numbers: `f: fn(&Row) -> Key`
+  is their key, and their values are marked by path, `#[bind("numbers.even")]`.
+- A `#[widget]` is a `fn(ui: &mut Ui, cx: &mut Cx<Self>, ...) -> Response` without `self`:
+  it changes the state through `cx.update`, as every Rust widget does. The parameters after
+  `cx` are its props, so each is named and typed once; `#[model]` marks one the widget
+  writes with `cx.set`, and one it does not read may start with `_`, which is not part of
+  the prop's name. Slots and handlers have no value to pass, so the mark lists them:
+  `#[widget(slots("default"), handlers(on_pick: fn()))]`. With a path,
+  `#[widget("todos.avatar")]`, it takes a `RowCx<Self, Todo, Key>`. Row widgets go on the
+  state's type as well, since a row type does not know the state it is in.
+- `#[view(package = ..., enum_type = ..., error_window = ...)]`, with `markdown_options` and
+  `markdown_element = (kind, source)`, are the builder's methods for the whole view.
+- Only the state can register widgets and `#[view]`. On a type that is a list's row they
+  are a load error, rather than ignored.
+- The derive takes a struct with named fields. A type has one `#[ecml::bind]` block and any
+  number of others. A field of a nested struct is not registered; give it a method.
+- A method captures nothing, so a handler that needs more than the state, such as a
+  channel, keeps it in the state, or is registered with `.on()`.
+- How the two find each other: the block adds an associated function
+  `__ecml_bind_block`, which the derive calls. Without a block, that name resolves to the
+  trait `NoMethods`, which registers nothing. A block with bounds its struct lacks would be
+  passed over the same way, without an error, so a type with generic parameters does not
+  get that fallback: it needs a block, if only an empty one, and its bounds on the struct.
+
 ## Conditionals (e-if) and templates
 
 ```html
@@ -742,6 +855,12 @@ define Props {
   uses its caller's chain, so a caller may nest a component inside its own slot.
   Recursive components wait for recursive list registrations, since registered
   list depth is finite. Expansion is bounded to 32 nested and 4096 instances.
+- Nesting is bounded, and past a bound is a load error, never a stack overflow: 64
+  levels in one file, and 128 in all once components are expanded. Compiling and
+  drawing recurse per level and move to a new piece of stack (`stacker`) when little is
+  left. The Web cannot grow its stack: release builds hold 128 levels in the default
+  1 MB, but debug builds overflow at about 70 to 90. Give those more with
+  `-C link-arg=-zstack-size=4194304` in the target's `rustflags`.
 - Errors inside a component point at its file and append each enclosing instance:
   `(in <TodoRow> at todos.ecml:12:9)`. Components no file draws are compiled once
   with placeholder props, so their mistakes surface before first use.
@@ -1518,11 +1637,11 @@ segmented_control and select share these rules for their choices:
   load; bound values that are not are reported through `last_error()`, and the
   slider then does not respond, as in Rust. Drawing clamps the model into the
   range and writes it back, as Rust does.
-- `step` maps to `Slider::step`, the keyboard increment: an f32 greater than 0
-  (a bound 0 is reported and falls back to one hundredth of the range). As in
-  Rust, dragging is not snapped to it. `width` maps to `SliderStyle::width`, which is
-  not an `Option`, so it does not take `none`; left out it keeps the style's
-  default.
+- `step` maps to `Slider::step`, the distance between the values that dragging and
+  the arrow keys can pick: an f32 greater than 0 (a bound 0 is reported, and the
+  slider draws as without a step). As in Rust, a model set elsewhere is not
+  snapped to it. `width` maps to `SliderStyle::width`, which is not an `Option`, so
+  it does not take `none`; left out it keeps the style's default.
 - `disabled` adds it with `ui.add_enabled`, and `aria_label` maps to
   `Slider::aria_label`. The slider fires no
   events: like switch and checkbox it only writes its model. Show the value with
@@ -1990,10 +2109,21 @@ across crates.
 
 ```rust
 // In the package crate: its .ecml files live in ecml/.
+struct Dnd;
+
+#[ecml::widgets(dir = "ecml", depends = other_package::package())] // its files may import other_package/...
+impl Dnd {
+    #[widget(slots("default"), handlers(on_drop: fn()))]
+    fn droppable(
+        ui: &mut Ui,
+        cx: &mut Cx<impl Any>, // it does not know the application's state
+        #[model] _dropped: String,
+        group: String,
+    ) -> Response { /* ... */ }
+}
+
 pub fn package<S: 'static>() -> Package<S> {
-    ecml::package!("ecml")
-        .widget("draggable", |w| w.prop::<String>("payload").slots(["default"]).show(...))
-        .depends(other_package::package()) // its files may import other_package/...
+    Dnd::package()
 }
 
 // In the application.
@@ -2006,6 +2136,13 @@ View::<State>::builder()
 import Draggable from "egcpkg_dnd/draggable.ecml"
 ```
 
+- `#[ecml::widgets]` goes on the `impl` of a type that only names the package, and adds a
+  `package()` to it: `ecml::package!(dir)` with the block's `#[widget]` functions,
+  `depends = ...` and `enum_type = ...`, which are `Package`'s own methods. The functions
+  are those of "Deriving registrations", except that their `Cx` is of any state, as
+  `Cx<impl Any>` or `fn name<S: 'static>(.., cx: &mut Cx<S>, ..)`. No other mark, row
+  widget or view option has a meaning in a package. A package whose files are not a folder
+  of its crate is made by hand, from `Package::inline` or `Package::dir`.
 - Resolution: Cargo already finds, versions and builds the crate, and
   `.package(...)` hands its files to the View, so the runtime never searches the
   disk. An import path that does not start with `./` or `../` is
@@ -2013,6 +2150,11 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
   it. Error names show package files as `package/path`.
 - Names: a package is named after its crate's `CARGO_CRATE_NAME`, the spelling
   `use` takes (`egcpkg_dnd`, even when the crate is published as `egcpkg-dnd`).
+- Versions: a package has the minor version of the `egui_component` it is built for,
+  0.6.x for 0.6.x, so its version tells which `egui_component` and egui it works with.
+  The patch number is the package's own, for fixes at any time; breaking changes wait
+  for the next minor version. This repository's packages go further and always have
+  exactly the main crate's version.
 - Scope: a package's files see their own props, the package's own widgets, its
   dependencies' files and `$theme`; never the application's bindings, handlers,
   validators, lists, enums or widgets, which an unknown-name error points out. Callers

@@ -3,8 +3,8 @@
 use super::builder::{List, list_at};
 use super::eval::{Access, Frame, Runtime};
 use super::{Error, controls, form, modal, rust_widget};
-use crate::ecml::style;
 use crate::ecml::template::{self, Kind, Node, Ref};
+use crate::ecml::{stack, style};
 use crate::{
     components::{card, scroll_area, separator, virtual_list},
     theme::Theme,
@@ -20,8 +20,17 @@ pub(super) fn render<S: 'static>(
     rt: &mut Runtime<'_, S>,
     access: &mut Access<'_, S>,
 ) -> Option<egui::Response> {
+    stack::grow(|| draw(node, ui, theme, rt, access))
+}
+fn draw<S: 'static>(
+    node: &Node,
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    rt: &mut Runtime<'_, S>,
+    access: &mut Access<'_, S>,
+) -> Option<egui::Response> {
     // Chains and fragments are transparent: they draw straight into the parent Ui.
-    match &node.kind {
+    match &*node.kind {
         Kind::If { branches } => {
             let chosen = branches.iter().find(|(condition, _)| {
                 condition
@@ -57,7 +66,7 @@ pub(super) fn render<S: 'static>(
     }
     let focus_before = std::mem::take(&mut rt.focus_inside);
     // A loop stays in reach of its `<virtual_list>`; any other element closes it off.
-    let window_open = if matches!(node.kind, Kind::For { .. }) {
+    let window_open = if matches!(*node.kind, Kind::For { .. }) {
         rt.window_open
     } else {
         std::mem::take(&mut rt.window_open)
@@ -76,7 +85,7 @@ pub(super) fn render<S: 'static>(
             {
                 ui.set_invisible();
             }
-            let response = match &node.kind {
+            let response = match &*node.kind {
                 Kind::If { .. } | Kind::Fragment { .. } | Kind::Modal(_) => {
                     unreachable!("drawn above")
                 }
@@ -144,7 +153,7 @@ pub(super) fn render<S: 'static>(
         wrap_after(ui, size_id, scope.response.rect.size());
     }
     // A loop's element records each row's area itself, under the row's identity.
-    if node.explicit_id.is_some() && !matches!(node.kind, Kind::For { .. }) {
+    if node.explicit_id.is_some() && !matches!(*node.kind, Kind::For { .. }) {
         let id = rt.instance.with(&node.key);
         rt.rects_now
             .insert(id, (scope.response.rect, ui.layer_id()));
@@ -218,7 +227,7 @@ pub(super) fn for_each<S: 'static>(
         file,
         line,
         column,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -297,7 +306,7 @@ pub(super) fn layout<S: 'static>(
     rt: &mut Runtime<'_, S>,
     access: &mut Access<'_, S>,
 ) -> Option<egui::Response> {
-    let Kind::Layout(layout_node) = &node.kind else {
+    let Kind::Layout(layout_node) = &*node.kind else {
         unreachable!()
     };
     let template::LayoutNode {
@@ -429,7 +438,7 @@ pub(super) fn frame<S: 'static>(
     rt: &mut Runtime<'_, S>,
     access: &mut Access<'_, S>,
 ) -> Option<egui::Response> {
-    let Kind::Frame { children } = &node.kind else {
+    let Kind::Frame { children } = &*node.kind else {
         unreachable!()
     };
     let frame = rt.style(
@@ -454,7 +463,7 @@ pub(super) fn card<S: 'static>(
     rt: &mut Runtime<'_, S>,
     access: &mut Access<'_, S>,
 ) -> Option<egui::Response> {
-    let Kind::Card { size, children } = &node.kind else {
+    let Kind::Card { size, children } = &*node.kind else {
         unreachable!()
     };
     // Like a block element: in a vertical parent the card spans the width;
@@ -489,7 +498,7 @@ pub(super) fn scroll_area<S: 'static>(
         auto_shrink,
         stick_to_bottom,
         children,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -555,7 +564,7 @@ pub(super) fn virtual_list<S: 'static>(
         estimated_height,
         anchor,
         children,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };
@@ -589,7 +598,7 @@ pub(super) fn separator<S: 'static>(
     rt: &mut Runtime<'_, S>,
     access: &mut Access<'_, S>,
 ) -> Option<egui::Response> {
-    let Kind::Separator { ratio } = &node.kind else {
+    let Kind::Separator { ratio } = &*node.kind else {
         unreachable!()
     };
     let ratio = ratio.as_ref().map_or(1.0, |r| rt.float(access, r));

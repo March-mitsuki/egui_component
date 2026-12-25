@@ -2,6 +2,24 @@
 
 在此记录 breaking changes 及对应的迁移方式。
 
+## 0.6.1
+
+### 新增
+
+- `#[derive(ecml::Bind)]` 和 `#[ecml::bind]`：就在类型旁边把它的字段和方法注册给 ECML 模板，覆盖 builder 的全部功能。字段标注 `#[model]`、`#[bind]`、`#[list]` 或 `#[key]`；`#[ecml::bind] impl` 块里的方法标注 `#[bind]`、`#[model(set = f)]`、`#[on]`、`#[validator]`、`#[list(find = f)]` 或 `#[widget]`；struct 标注 `#[view(package = ...)]`。之后 `ecml::View::<State>::derived()` 返回注册好这一切的 builder。在列表的行类型里，`self` 就是那一行；持有列表的类型用 `#[on("todos.remove")]` 为行提供 handler。builder 没有变化；见 ECML_DESIGN.zh.md 的“派生注册”。
+- `#[ecml::widgets(dir = "ecml")]`：用一个 `impl` 块写出 ECML 包，其中标注 `#[widget]` 的函数就是包的 Rust 控件，参数就是 props。`Package` 没有变化；见 ECML_DESIGN.zh.md 的“包”。
+- `animation::set`、`set_pos2`、`set_vec2` 和 `set_rect`：把动画中的值直接放到某处，之后的 `animate` 从那里开始移动。
+
+### 变更
+
+- 设置 `Slider::step`（以及 ECML `<slider>` 的 `step`）后，拖动和点击现在也只会落在整步上，不再只有方向键遵守步长；值在两步之间时，方向键会走到相邻的一步。步长从范围的起点算起，范围的终点始终可以选到。用代码设置的值不会被吸附。想要自由拖动、同时自定义方向键，就不要设置 `step`，并在添加滑块之前取走按键：`if ui.memory(|m| m.has_focus(ui.next_auto_id())) { ui.input_mut(|i| i.count_and_consume_key(..)) }`。
+
+### 修复
+
+- 组件层层嵌套的 ECML 模板不再栈溢出；此前在 Windows 的 debug 构建里可能发生，因为主线程只有 1 MB 栈。组件展开后元素最多嵌套 128 层，在任何线程的栈上都能加载，更深则加载报错。Web 的 debug 构建超过大约 70 层时可能需要更大的栈，见 ECML_DESIGN.zh.md。`ecml` feature 现在依赖 `stacker`，Web 除外。
+- `Dialog` 和 `Drawer` 关闭按钮的图标比 `Window` 的小。现在三者都是小号按钮配主题里中号按钮的图标大小，默认是 `14.0`。想要原来的大小，把 `ModalHeaderStyle` 的 `close_button.icon_size` 设为 `12.0`。
+- 帧率低、同一帧收到多次方向键时，`Slider` 只移动一次。现在每次按键都算数。
+
 ## 0.6.0
 
 ### 不兼容变更

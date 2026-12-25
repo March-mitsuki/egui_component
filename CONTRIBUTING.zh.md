@@ -30,7 +30,7 @@
    补全该版本的 changelog，然后提交。
 2. 创建以 `main` 为目标的版本号更新 PR，使用 **Squash and merge** 合并。
 3. 更新本地 `main`，在 `main` 上按 `publish.py` 文档字符串中的步骤发布
-   （依次为 router、style_macros、主 crate）：
+   （依次为 router、style_macros、主 crate、`egcpkg_*` 包）：
 
    ```sh
    git switch main
@@ -40,9 +40,13 @@
 4. 在同一个提交上创建并推送 tag，这也会部署 Gallery（见 Gallery 部署）：
 
    ```sh
-   git tag v0.6.0
-   git push origin v0.6.0
+   git tag v0.6.1
+   git push origin v0.6.1
    ```
+
+`egcpkg_*` 包的版本号始终与主 crate 相同，即使包本身没有变更也随主 crate 一起发新版本，
+这样只看版本号就知道一个包对应哪个版本的 `egui_component` 和 egui。版本号由 `publish.py bump` 统一更新。
+包的变更记在包自己文件夹的 `CHANGELOG.md` 里，不写进主 changelog。
 
 不要在发版分支上发布或打 tag：squash 合并会在 `main` 上生成新的提交，
 crates.io 上的版本（其 `.cargo_vcs_info.json` 记录了提交）和 tag
@@ -103,17 +107,22 @@ cargo check --workspace --all-targets --all-features
 cargo test --workspace --all-features
 cargo test -p egui-component-gallery
 cargo test -p egcpkg_dnd --all-targets
+cargo test -p egcpkg_grid_layout --all-targets
 cargo test -p egcpkg_message_scroll --all-targets
 ```
 
-`egcpkg_*` 包不随主 crate 发布，但它们像应用一样使用主 crate。它们的示例测试驱动完整的应用，
+`egcpkg_*` 包像应用一样使用主 crate。它们的示例测试驱动完整的应用，
 例如在滚动惯性尚未结束时让聊天回到最新消息，能发现主 crate 自身测试遗漏的回归。
-`cargo test --workspace` 只运行这些包的库测试，因此还需运行最后两条命令测试它们的示例，
+`cargo test --workspace` 只运行这些包的库测试，因此还需运行最后三条命令测试它们的示例，
 发布前必须运行。这些示例及其测试使用 `examples/assets/NotoSansCJK-VF.otf.ttc` 中的 CJK 字体，
 从而与实际运行的应用以相同方式排版文字；缺少该文件时回退到 egui 自带字体。
 
 Web 相关修改还需运行 `trunk build`，并在浏览器中验证受影响页面。
 UI 修改应检查明暗主题、窄窗口和相关交互状态，并在 PR 中附截图或简短录屏。
+
+新起的名字只要能用下划线就用下划线，不用连字符，包括包、可执行程序、example、feature、
+文件和目录。Gallery 的页面除外，例如 `icon-button.md`，它的文件名就是网址。
+已有的带连字符的名字保持不变。
 
 遵循周围 Rust 代码的风格以及现有组件和样式约定。
 行为修复应添加回归测试，新逻辑应有有意义的测试。
@@ -234,7 +243,7 @@ rg -n '^\s*(egui|egui_extras|eframe)\s*=' -g Cargo.toml
 Gallery 先用 egui 自带字体显示页面，再在后台切换到 Noto Sans CJK：原生版从本仓库读取，
 Web 版从 GitHub 下载。Toast 显示下载进度，失败时可重试。
 
-Gallery 也是本库的主页：Home、Docs、Components、ECML 和 Theme Generator
+Gallery 也是本库的主页：Home、Docs、Components、ECML、Packages 和 Theme Generator
 共用一个页头，在两个平台上都使用 `egui_component_router`。路由是以语言开头的路径，
 例如 `/en/docs/introduction` 或 `/zh/components/button`；未知路径显示应用内的 404 页面。
 生产环境部署时，静态资源照常提供，页面请求回退到 `index.html`；Trunk 开发服务器已启用 SPA 回退。

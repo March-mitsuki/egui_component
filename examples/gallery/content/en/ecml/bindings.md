@@ -11,6 +11,8 @@ description: Rust registers values, models and handlers; a template reaches only
 
 Supported value types are `String`, `bool`, `i32`, `i64` and icons (`egui::ImageSource`, such as `icon::lucide::HEART`), which button's `:icon_left` uses. `true` and `false` are reserved for literals and cannot be registered. Templates reach nothing that is not registered, and calculations belong in `bind` getters rather than template expressions.
 
+Derive `ecml::Bind` to write this next to the state itself: mark fields `#[model]` or `#[bind]`, and the methods of an `#[ecml::bind]` block `#[bind]`, `#[model(set = f)]` or `#[on]`. `derived()` registers them under their names, and what has no mark stays out of reach. The builder's own `model`, `bind` and `on` take closures instead, and both can be used together.
+
 Edits write back while drawing; click handlers run after the traversal and see those edits. All ECML demos share the state below, so the name you type appears in every demo.
 
 ## In Rust
@@ -18,22 +20,36 @@ Edits write back while drawing; click handlers run after the traversal and see t
 ```rust
 use egui_component::ecml;
 
-#[derive(Default)]
+#[derive(Default, ecml::Bind)]
 struct State {
+    // Readable and writable: e-model, interpolation, :disabled.
+    #[model]
     name: String,
+    // Read-only.
+    #[bind]
     count: i32,
+    #[model]
     enabled: bool,
 }
 
-let view = ecml::View::<State>::builder()
-    // Readable and writable: e-model, interpolation, :disabled.
-    .model("name", |s| s.name.clone(), |s, value| s.name = value)
-    .model("enabled", |s| s.enabled, |s, value| s.enabled = value)
-    // Read-only values and calculations.
-    .bind("count", |s| s.count)
-    .bind("can_increment", |s| s.enabled && s.count < 10)
+#[ecml::bind]
+impl State {
+    // Calculations.
+    #[bind]
+    fn can_increment(&self) -> bool {
+        self.enabled && self.count < 10
+    }
     // Handlers for @click.
-    .on("increment", |s| s.count += 1)
-    .on("reset", |s| s.count = 0)
+    #[on]
+    fn increment(&mut self) {
+        self.count += 1;
+    }
+    #[on]
+    fn reset(&mut self) {
+        self.count = 0;
+    }
+}
+
+let view = ecml::View::<State>::derived()
     .load(ecml::source!("ui/counter.ecml"))?;
 ```

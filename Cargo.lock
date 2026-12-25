@@ -198,6 +198,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
+name = "ar_archive_writer"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "523e5e187fff36fcb8d1d19ccf0ca4ca43ec3d158316057f66dc6f72716bc5ec"
+dependencies = [
+ "object",
+]
+
+[[package]]
 name = "arboard"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -987,7 +996,7 @@ dependencies = [
 
 [[package]]
 name = "egcpkg_dnd"
-version = "0.1.0"
+version = "0.6.1"
 dependencies = [
  "eframe",
  "egui",
@@ -996,8 +1005,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "egcpkg_grid_layout"
+version = "0.6.1"
+dependencies = [
+ "eframe",
+ "egcpkg_dnd",
+ "egui",
+ "egui_component",
+ "egui_extras",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "egcpkg_message_scroll"
-version = "0.1.0"
+version = "0.6.1"
 dependencies = [
  "eframe",
  "egui",
@@ -1032,9 +1054,13 @@ version = "0.1.0"
 dependencies = [
  "console_error_panic_hook",
  "eframe",
+ "egcpkg_dnd",
+ "egcpkg_grid_layout",
+ "egcpkg_message_scroll",
  "egui_component",
  "egui_component_router",
  "egui_extras",
+ "egui_plot",
  "ehttp",
  "log",
  "serde",
@@ -1108,7 +1134,7 @@ dependencies = [
 
 [[package]]
 name = "egui_component"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -1123,6 +1149,7 @@ dependencies = [
  "pulldown-cmark",
  "serde",
  "serde_json",
+ "stacker",
  "time",
  "tracing",
  "ttf-parser",
@@ -1134,7 +1161,7 @@ dependencies = [
 
 [[package]]
 name = "egui_component_router"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "form_urlencoded",
  "percent-encoding",
@@ -1144,7 +1171,7 @@ dependencies = [
 
 [[package]]
 name = "egui_component_style_macros"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1182,6 +1209,18 @@ dependencies = [
  "log",
  "profiling",
  "winit",
+]
+
+[[package]]
+name = "egui_plot"
+version = "0.38.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c34f8fe086d7e69ce558dcc85f7c7be593092525d01cb30caa560044bc2bbaa"
+dependencies = [
+ "ahash",
+ "egui",
+ "emath",
+ "nohash-hasher",
 ]
 
 [[package]]
@@ -2790,6 +2829,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "object"
+version = "0.39.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3212,6 +3260,16 @@ name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
+
+[[package]]
+name = "psm"
+version = "0.1.32"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4dcd034599e63b970727f70d79e02d62390a4a84f7c6b827c27c46d5ac3fa622"
+dependencies = [
+ "ar_archive_writer",
+ "cc",
+]
 
 [[package]]
 name = "pulldown-cmark"
@@ -3807,6 +3865,19 @@ name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+
+[[package]]
+name = "stacker"
+version = "0.1.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "707f49d46706bacf8a2b00d51dace3f9de527c13eec3778f570c411f89e69967"
+dependencies = [
+ "cc",
+ "cfg-if",
+ "libc",
+ "psm",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "static_assertions"

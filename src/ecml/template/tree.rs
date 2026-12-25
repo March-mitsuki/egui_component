@@ -3,6 +3,7 @@ use super::*;
 
 impl<'r> Compiler<'r> {
     /// Compiles `<x e-for="alias in list">` as a loop whose body is the element itself.
+    #[inline(never)]
     pub(super) fn repeat(
         &mut self,
         mut e: Element,
@@ -67,13 +68,13 @@ impl<'r> Compiler<'r> {
             explicit_id: None,
             visible: None,
             style: vec![],
-            kind: Kind::For {
+            kind: Box::new(Kind::For {
                 list,
                 body: Box::new(body),
                 file: self.file(),
                 line: at.line,
                 column: at.column,
-            },
+            }),
         })
     }
     pub(super) fn root(&mut self, e: Element) -> Result<Node, Error> {
@@ -149,11 +150,7 @@ impl<'r> Compiler<'r> {
                     }
                     open = d == "e-else-if";
                     let branch = self.branch(child, child_path)?;
-                    let Some(Node {
-                        kind: Kind::If { branches },
-                        ..
-                    }) = nodes.last_mut()
-                    else {
+                    let Some(Kind::If { branches }) = nodes.last_mut().map(|n| &mut *n.kind) else {
                         unreachable!("an open chain ends the node list")
                     };
                     branches.push(branch);
@@ -187,7 +184,25 @@ impl<'r> Compiler<'r> {
         e.attrs.remove(directive);
         Ok((condition, self.node(e, path, false)?))
     }
-    pub(super) fn node(&mut self, mut e: Element, path: String, root: bool) -> Result<Node, Error> {
+    /// Compiles an element and everything in it.
+    pub(super) fn node(&mut self, e: Element, path: String, root: bool) -> Result<Node, Error> {
+        if self.nesting == MAX_NESTING {
+            return Err(self.error(
+                &e,
+                "",
+                format!(
+                    "elements nest more than {MAX_NESTING} deep, counting those inside components"
+                ),
+            ));
+        }
+        self.nesting += 1;
+        let node = stack::grow(|| self.element(e, path, root));
+        self.nesting -= 1;
+        node
+    }
+    /// Elements recurse through here, so the checks are in functions of their own: see
+    /// [`built_in`](Self::built_in).
+    fn element(&mut self, mut e: Element, path: String, root: bool) -> Result<Node, Error> {
         #[cfg(feature = "markdown")]
         if e.tag == crate::ecml::markdown::CONTENT_TAG {
             return Ok(self.markdown_content(&e, path));
@@ -207,11 +222,32 @@ impl<'r> Compiler<'r> {
             e.attrs.remove("e-pre");
             e.text = escape_interpolation(&e.text);
         }
+        self.check_place(&e)?;
+        if e.attrs.contains_key("e-for") {
+            return self.repeat(e, path, root);
+        }
+        if let Some(&unit) = self.units[self.current().unit].tags.get(&e.tag) {
+            return self.instance(e, path, unit);
+        }
+        if e.tag == "slot" {
+            return self.slot(e, path);
+        }
+        let mut node = self.shared(&e, &path)?;
+        *node.kind = if e.tag.starts_with("x-") {
+            self.widget(e, &path)?
+        } else {
+            self.built_in(e, path, &node.key)?
+        };
+        Ok(node)
+    }
+    /// Whether the element may stand where it is written: choices only among choices.
+    #[inline(never)]
+    fn check_place(&self, e: &Element) -> Result<(), Error> {
         match self.choices {
             Some(owner) if e.tag != "template" && e.tag != super::containers::item_tag(owner) => {
                 let item = super::containers::item_tag(owner);
                 return Err(self.error(
-                    &e,
+                    e,
                     "",
                     format!(
                         "<{owner}> holds only <{item}> and <template> elements holding them, not <{}>",
@@ -227,7 +263,7 @@ impl<'r> Compiler<'r> {
                         .find(|a| e.attrs.contains_key(*a))
                 {
                     return Err(self.error(
-                        &e,
+                        e,
                         attr,
                         format!(
                             "<choice> in <select> takes no {attr}; select's choices show text only"
@@ -239,42 +275,39 @@ impl<'r> Compiler<'r> {
                     .find(|a| e.attrs.contains_key(*a))
                 {
                     return Err(self.error(
-                        &e,
+                        e,
                         attr,
                         format!("<{}> among choices takes no {attr}", e.tag),
                     ));
                 }
             }
             None if e.tag == "nav_item" => {
-                return Err(self.error(&e, "", "<nav_item> belongs in <navigation>"));
+                return Err(self.error(e, "", "<nav_item> belongs in <navigation>"));
             }
             None if e.tag == "choice" => {
                 return Err(self.error(
-                    &e,
+                    e,
                     "",
                     "<choice> belongs in <segmented_control> or <select>",
                 ));
             }
             None => {}
         }
-        if e.attrs.contains_key("e-for") {
-            return self.repeat(e, path, root);
-        }
-        if let Some(&unit) = self.units[self.current().unit].tags.get(&e.tag) {
-            return self.instance(e, path, unit);
-        }
-        if e.tag == "slot" {
-            return self.slot(e, path);
-        }
+        Ok(())
+    }
+    /// What every element that draws itself shares: its attributes checked, and its id,
+    /// key, visibility and style. The kind is empty, for the caller to fill in.
+    #[inline(never)]
+    fn shared(&mut self, e: &Element, path: &str) -> Result<Node, Error> {
         if let Some(name) = e.attrs.keys().find(|name| name.starts_with('#')) {
             return Err(self.error(
-                &e,
+                e,
                 name,
                 format!("{name} names a slot to fill, so it belongs on a <template> directly inside a component's tag"),
             ));
         }
         if e.tag == "markdown" && !cfg!(feature = "markdown") {
-            return Err(self.error(&e, "", "<markdown> needs egui_component's markdown feature"));
+            return Err(self.error(e, "", "<markdown> needs egui_component's markdown feature"));
         }
         let allowed: &[&str] = if e.tag.starts_with("x-") {
             // Widgets check their own attributes, which depend on their declaration.
@@ -282,7 +315,7 @@ impl<'r> Compiler<'r> {
         } else {
             match tag_attributes(&e.tag) {
                 Some(allowed) => allowed,
-                None => return Err(self.error(&e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, virtual_list, separator, text, button, badge, icon_button, link, icon, avatar, progress, segmented_control, select, navigation, slider, text_edit, switch, checkbox, field, tooltip, form, dialog, drawer, markdown (no aliases), and the names this file imports", e.tag))),
+                None => return Err(self.error(e, "", format!("unknown component '{}'; prototype supports built-in layout, frame, template and slot, components card, scroll_area, virtual_list, separator, text, button, badge, icon_button, link, icon, avatar, progress, segmented_control, select, navigation, slider, text_edit, switch, checkbox, field, tooltip, form, dialog, drawer, markdown (no aliases), and the names this file imports", e.tag))),
             }
         };
         if matches!(e.tag.as_str(), "dialog" | "drawer")
@@ -291,7 +324,7 @@ impl<'r> Compiler<'r> {
                 .find(|a| e.attrs.contains_key(*a))
         {
             return Err(self.error(
-                &e,
+                e,
                 attr,
                 format!("<{}> takes no space to hide, so it takes no {attr}; e-model opens and closes it, and e-if removes it", e.tag),
             ));
@@ -306,7 +339,7 @@ impl<'r> Compiler<'r> {
                 && !schema.is_some_and(|s| s.find(name.trim_start_matches(':')).is_some())
             {
                 return Err(self.error(
-                    &e,
+                    e,
                     name,
                     format!("unknown attribute '{name}' on <{}>", e.tag),
                 ));
@@ -314,10 +347,10 @@ impl<'r> Compiler<'r> {
         }
         if !widget {
             let bools = bool_attrs(&e.tag);
-            self.bare(&e, &|name| name == "visible" || bools.contains(&name))?;
+            self.bare(e, &|name| name == "visible" || bools.contains(&name))?;
         }
         let visible = if e.attrs.contains_key("visible") || e.attrs.contains_key(":visible") {
-            Some(self.flag(&e, "visible")?)
+            Some(self.flag(e, "visible")?)
         } else {
             None
         };
@@ -325,7 +358,7 @@ impl<'r> Compiler<'r> {
         if let Some(id) = &own_id
             && (id.trim().is_empty() || !self.frames[self.frame].ids.insert(id.clone()))
         {
-            return Err(self.error(&e, "id", "id must be nonempty and unique within its file"));
+            return Err(self.error(e, "id", "id must be nonempty and unique within its file"));
         }
         // A component's root takes the id written on the instance, so the caller's
         // `$contains_pointer` and View::response see it.
@@ -364,14 +397,14 @@ impl<'r> Compiler<'r> {
             && !e.children.is_empty()
         {
             return Err(self.error(
-                &e,
+                e,
                 "",
                 "only layout, frame, template, slot, card, scroll_area, virtual_list, form, dialog, drawer and components accept child elements, segmented_control and select accept choice, navigation accepts nav_item, field accepts one control, and tooltip wraps one element",
             ));
         }
         if !TEXT_TAGS.contains(&e.tag.as_str()) && !e.text.trim().is_empty() {
             return Err(self.error(
-                &e,
+                e,
                 "",
                 format!(
                     "text content is only allowed inside {}",
@@ -380,20 +413,15 @@ impl<'r> Compiler<'r> {
             ));
         }
         let style = match schema {
-            Some(schema) => self.style_sets(&e, schema)?,
+            Some(schema) => self.style_sets(e, schema)?,
             None => vec![],
-        };
-        let kind = if widget {
-            self.widget(e, &path)?
-        } else {
-            self.built_in(e, path, &key)?
         };
         Ok(Node {
             key,
             explicit_id,
             visible,
             style,
-            kind,
+            kind: Box::new(Kind::Fragment { children: vec![] }),
         })
     }
 }

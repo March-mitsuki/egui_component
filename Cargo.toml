@@ -1,6 +1,6 @@
 [package]
 name = "egui_component"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 authors = ["Zehua Yang <march772827981@gmail.com>"]
 license = "MIT"
@@ -9,7 +9,6 @@ keywords = ["egui", "ui", "component", "ui-kit", "gui"]
 description = "Unstyled, headless egui components with granular styling. Includes a fully-customizable styling system with optional pre-configured dark and light themes."
 categories = ["gui"]
 repository = "https://github.com/March-mitsuki/egui_component"
-homepage = "https://github.com/March-mitsuki/egui_component"
 # Keep library assets and runnable examples; omit the full downloadable CJK font
 # and repository-only publishing/tooling files.
 include = [
@@ -38,7 +37,7 @@ include = [
 ]
 
 [workspace]
-members = ["style_macros", "examples/gallery", "router", "examples/router", "egcpkg_dnd", "egcpkg_message_scroll", "e2e/ecml_packages"]
+members = ["style_macros", "examples/gallery", "router", "examples/router", "egcpkg_dnd", "egcpkg_grid_layout", "egcpkg_message_scroll", "e2e/ecml_packages"]
 resolver = "3"
 
 [features]
@@ -46,7 +45,7 @@ default = []
 # Enables every optional feature.
 full = ["lucide_icon", "ecml", "calendar", "code", "markdown"]
 lucide_icon = []
-ecml = []
+ecml = ["dep:stacker"]
 # Instrumentation for the repository's ECML benchmarks.
 ecml-bench = ["ecml"]
 # Calendar and date picker components; pulls in the `time` date library.
@@ -67,7 +66,7 @@ harness = false
 required-features = ["ecml"]
 
 [dependencies]
-egui_component_style_macros = { version = "0.6.0", path = "style_macros" } # internal
+egui_component_style_macros = { version = "0.6.1", path = "style_macros" } # internal
 
 anyhow = "1"
 tracing = "0.1"
@@ -89,6 +88,8 @@ serde_json = "1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 font-kit = "0.14"
+# Lets ECML nest to its limit on any thread's stack. The Web cannot grow its stack.
+stacker = { version = "0.1", optional = true }
 
 # Where font-kit reads system fonts through fontconfig, load it with dlopen as
 # eframe does: eframe's fontique turns on yeslogic-fontconfig-sys's `dlopen`,
@@ -99,7 +100,7 @@ font-kit = { version = "0.14", features = ["source-fontconfig-dlopen"] }
 [dev-dependencies]
 egui_component = { path = ".", features = ["full"] }
 egui_extras = { version = "0.37", features = ["all_loaders"] }
-egui_component_router = { version = "0.6.0", path = "router" }
+egui_component_router = { version = "0.6.1", path = "router" }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4.72"
 console_error_panic_hook = "0.1.7"

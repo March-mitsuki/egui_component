@@ -2,6 +2,7 @@ use proc_macro::TokenStream;
 use quote::quote;
 use syn::{Data, DeriveInput, Fields, parse_macro_input, spanned::Spanned};
 
+mod bind;
 mod ecml;
 
 /// The default ECML source for a template path relative to the calling crate's
@@ -89,4 +90,36 @@ pub fn ecml_enum_derive(input: TokenStream) -> TokenStream {
         }
     }
     .into()
+}
+
+/// Implements `egui_component::ecml::Bind` for a struct: `View::derived` then registers the
+/// fields marked `#[model]`, `#[bind]` or `#[list]`, and fields marked `#[key]` make the
+/// struct a list's row, `egui_component::ecml::Row`. Use it as
+/// `#[derive(egui_component::ecml::Bind)]`.
+#[proc_macro_derive(
+    EcmlBind,
+    attributes(model, bind, list, key, on, validator, widget, view)
+)]
+pub fn ecml_bind_derive(input: TokenStream) -> TokenStream {
+    bind::derive(parse_macro_input!(input as DeriveInput))
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// Registers the methods an `impl` block marks `#[bind]`, `#[model(set = f)]`, `#[on]`,
+/// `#[validator]`, `#[list(find = f)]` or `#[widget]`, with the fields of the type, which
+/// derives `egui_component::ecml::Bind`. Use it as `#[egui_component::ecml::bind]`; that
+/// trait documents the marks.
+#[proc_macro_attribute]
+pub fn ecml_bind(args: TokenStream, input: TokenStream) -> TokenStream {
+    bind::methods(args.into(), parse_macro_input!(input as syn::ItemImpl)).into()
+}
+
+/// Makes an ECML package of a folder of `.ecml` files and an `impl` block of Rust widgets:
+/// it adds a `package()` to the type, which has no other use. Use it as
+/// `#[egui_component::ecml::widgets(dir = "ecml")]`; `egui_component::ecml::Package`
+/// documents it.
+#[proc_macro_attribute]
+pub fn ecml_widgets(args: TokenStream, input: TokenStream) -> TokenStream {
+    bind::widgets(args.into(), parse_macro_input!(input as syn::ItemImpl)).into()
 }

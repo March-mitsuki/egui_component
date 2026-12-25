@@ -3,27 +3,66 @@
 #[path = "../shared/cjk_font.rs"]
 mod cjk_font;
 use egcpkg_dnd::sortable::move_within;
-use egui_component::{ecml, theme::UiTheme};
+use egui_component::{ecml, icon::lucide, theme::UiTheme};
 
+#[derive(ecml::Bind)]
 struct Card {
+    #[key]
     id: u32,
+    #[bind]
     title: String,
 }
+#[ecml::bind]
+impl Card {
+    #[bind]
+    fn payload(&self) -> String {
+        self.id.to_string()
+    }
+}
+#[derive(ecml::Bind)]
 struct Column {
+    #[key]
     id: u32,
+    #[bind]
     title: String,
+    #[list]
     cards: Vec<Card>,
 }
-#[derive(Default)]
+#[ecml::bind]
+impl Column {
+    #[bind]
+    fn payload(&self) -> String {
+        self.id.to_string()
+    }
+    #[bind]
+    fn count(&self) -> i32 {
+        self.cards.len() as i32
+    }
+    #[bind]
+    fn empty(&self) -> bool {
+        self.cards.is_empty()
+    }
+}
+#[derive(Default, ecml::Bind)]
+#[bind(grip = lucide::GRIP_VERTICAL)]
+#[view(package = egcpkg_dnd::package())]
 struct State {
+    #[list]
     columns: Vec<Column>,
     archived: Vec<String>,
     /// The payload of the last drop: the dragged card's or column's id.
+    #[model]
     dropped: String,
     /// Where a Sortable placed it, counted without it.
+    #[model]
     index: i32,
 }
+#[ecml::bind]
 impl State {
+    #[bind("archived")]
+    fn archived_count(&self) -> i32 {
+        self.archived.len() as i32
+    }
     /// Takes the card named by `dropped` out of its column.
     fn take_dropped_card(&mut self) -> Option<Card> {
         let card = self.dropped.parse::<u32>().ok()?;
@@ -33,11 +72,12 @@ impl State {
         })
     }
     /// Moves the dropped card into column `to`, at `index`.
-    fn move_card(&mut self, to: u32) {
+    #[on("columns.move_card")]
+    fn move_card(&mut self, to: &u32) {
         let Some(card) = self.take_dropped_card() else {
             return;
         };
-        if let Some(column) = self.columns.iter_mut().find(|c| c.id == to) {
+        if let Some(column) = self.columns.iter_mut().find(|c| c.id == *to) {
             let at = usize::try_from(self.index)
                 .unwrap_or(0)
                 .min(column.cards.len());
@@ -45,6 +85,7 @@ impl State {
         }
     }
     /// Moves the dropped column to `index`.
+    #[on]
     fn move_column(&mut self) {
         let Ok(id) = self.dropped.parse::<u32>() else {
             return;
@@ -57,6 +98,7 @@ impl State {
             );
         }
     }
+    #[on]
     fn archive(&mut self) {
         if let Some(card) = self.take_dropped_card() {
             self.archived.push(card.title);
@@ -65,38 +107,7 @@ impl State {
 }
 
 fn builder() -> ecml::Builder<State> {
-    ecml::View::<State>::builder()
-        .package(egcpkg_dnd::package())
-        .model("dropped", |s| s.dropped.clone(), |s, v| s.dropped = v)
-        .model("index", |s| s.index, |s, v| s.index = v)
-        .bind("archived", |s| s.archived.len() as i32)
-        .bind("grip", |_| egui_component::icon::lucide::GRIP_VERTICAL)
-        .on("move_column", State::move_column)
-        .on("archive", State::archive)
-        .list(
-            "columns",
-            |s| Box::new(s.columns.iter()),
-            |s, id| s.columns.iter_mut().find(|c| c.id == *id),
-            |c| c.id,
-            |column| {
-                column
-                    .bind("title", |_, c| c.title.clone())
-                    .bind("payload", |_, c| c.id.to_string())
-                    .bind("count", |_, c| c.cards.len() as i32)
-                    .bind("empty", |_, c| c.cards.is_empty())
-                    .on("move_card", |s, id: &u32| s.move_card(*id))
-                    .list(
-                        "cards",
-                        |_, c| Box::new(c.cards.iter()),
-                        |c, id| c.cards.iter_mut().find(|card| card.id == *id),
-                        |card| card.id,
-                        |card| {
-                            card.bind("title", |_, c| c.title.clone())
-                                .bind("payload", |_, c| c.id.to_string())
-                        },
-                    )
-            },
-        )
+    ecml::View::<State>::derived()
 }
 
 fn initial_state() -> State {
@@ -394,7 +405,7 @@ mod tests {
             let pos = from + (to - from) * (step as f32 / 10.0);
             frame(&ctx, &mut view, &mut state, vec![Event::PointerMoved(pos)]);
         }
-        for _ in 0..30 {
+        for _ in 0..90 {
             frame(&ctx, &mut view, &mut state, vec![]);
         }
         let held = frame(&ctx, &mut view, &mut state, vec![]);

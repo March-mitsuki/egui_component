@@ -4,20 +4,27 @@ mod package;
 mod parser;
 mod runtime;
 mod source;
+mod stack;
 mod style;
 mod template;
 #[cfg(test)]
 mod tests;
 mod widget;
 
-pub use egui_component_style_macros::EcmlEnum as Enum;
+pub use egui_component_style_macros::{EcmlBind as Bind, EcmlEnum as Enum, ecml_bind as bind};
 pub use egui_component_style_macros::{
     ecml_package as package, ecml_source as source, ecml_sources as sources,
+    ecml_widgets as widgets,
 };
 pub use package::Package;
 pub use runtime::{
-    BindingValue, Builder, Enum, EnumInfo, Error, RowBuilder, Value, ValueKind, View,
+    Bind, BindingValue, Builder, Enum, EnumInfo, Error, Row, RowBuilder, Value, ValueKind, View,
 };
+/// What the code written by `#[derive(ecml::Bind)]` and `#[ecml::bind]` calls.
+#[doc(hidden)]
+pub mod derive {
+    pub use super::runtime::{NoMethods, Registrations, by_key, filtered};
+}
 pub use source::{Source, Sources};
 pub use style::{style_attributes, style_fields};
 pub use template::tag_attributes;

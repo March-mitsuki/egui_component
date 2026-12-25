@@ -1,21 +1,24 @@
-//! A list whose [`draggable`](crate::draggable) items can be reordered, or moved in from
-//! another list of the same group.
+//! A list whose [`SortableItem`]s can be reordered, or moved in from another list of the
+//! same group.
 //!
-//! The items are the draggables of the same group drawn inside it, in drawing order. The
-//! list runs along the `Ui`'s main direction, so put it in a horizontal layout to sort
+//! The list runs along the `Ui`'s main direction, so put it in a horizontal layout to sort
 //! sideways. While an item is dragged, its place closes and the list opens a gap where it
 //! would land, sliding the other items aside. It reports where an item was dropped;
 //! moving the data is the caller's.
-use egui::{Color32, CornerRadius, Id, Margin, Pos2, Rect, Stroke, Ui, Vec2, emath::easing};
+use egui::{Color32, CornerRadius, Id, Margin, Pos2, Rect, Stroke, Ui, Vec2, Vec2b};
+use egui_component::animation::{self, Spring};
 use std::sync::Arc;
 
-use crate::Lifted;
+use crate::{
+    drag::{self, AutoScroll, Drag, DropTarget},
+    draggable::{Draggable, DraggableResponse, DraggableStyle, Place},
+};
 
 /// How a [`Sortable`] looks and moves.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SortableStyle {
-    /// Seconds a gap takes to open or close. `0.0` moves the items at once.
-    pub animation_time: f32,
+    /// How a gap opens and closes; `None` moves the items at once.
+    pub animation: Option<Spring>,
     pub inner_margin: Margin,
     pub corner_radius: CornerRadius,
     pub fill: Color32,
@@ -61,7 +64,7 @@ impl SortableStyleBuilder {
         let theme = egui_component::theme::current(ui);
         let accent = theme.colors.primary.normal();
         let framed_style = SortableStyle {
-            animation_time: 0.15,
+            animation: Some(Spring::SMOOTH),
             inner_margin: Margin::same(8),
             corner_radius: CornerRadius::same(theme.corner_radius.md as u8),
             fill: theme.colors.bg.subtle,
@@ -87,16 +90,6 @@ impl SortableStyleBuilder {
     }
 }
 
-/// What the builder passes to the drawing below.
-#[derive(Clone, Copy, Debug, Default)]
-struct Options<'a> {
-    /// Accepts payloads of this group only, and its items are the draggables of this
-    /// group. Default `""`.
-    group: &'a str,
-    /// Accepts nothing. Its items may still be dragged elsewhere unless they are disabled.
-    disabled: bool,
-}
-
 /// An item dropped on a sortable.
 #[derive(Debug)]
 pub struct Move<P> {
@@ -118,9 +111,8 @@ pub struct SortableResponse<P, R> {
     pub moved: Option<Move<P>>,
 }
 
-/// A list whose [`Draggable`](crate::draggable::Draggable)s of the same
-/// [`group`](Self::group), drawn inside it, are its items, and which accepts a `P` of that
-/// group. `id` tells nested lists apart; give each list its own.
+/// A list whose [`SortableItem`]s of the same [`group`](Self::group), drawn inside it, are
+/// its items, and which accepts a `P` of that group, from any draggable. `id` tells nested lists apart; give each list its own.
 ///
 /// The list is framed by its style and outlined while an item it accepts is dragged, and
 /// more strongly while one is over it. Inside a scroll area, an item held near the edge
@@ -136,8 +128,8 @@ pub struct SortableResponse<P, R> {
 /// ```ignore
 /// let r = Sortable::new(Id::unique("todo")).group("cards").show::<u64, _>(ui, |ui| {
 ///     for card in &cards {
-///         Draggable::new(Id::unique(("card", card.id)), card.id).group("cards")
-///             .show(ui, |ui| ui.label(&card.title));
+///         SortableItem::new(Id::unique(("card", card.id)), card.id).group("cards")
+///             .show(ui, |ui| ui.add(Text::new(&card.title)));
 ///     }
 /// });
 /// if let Some(moved) = r.moved
@@ -159,8 +151,7 @@ impl Sortable {
             style: None,
         }
     }
-    /// Accepts payloads of this group only, and its items are the draggables of this
-    /// group. Default `""`.
+    /// Accepts payloads of this group only, and its items are those of this group. Default `""`.
     pub fn group(mut self, group: impl Into<String>) -> Self {
         self.group = group.into();
         self
@@ -180,163 +171,166 @@ impl Sortable {
     {
         let style = self
             .style
-            .clone()
             .unwrap_or_else(|| SortableStyle::builder().framed(true).build(ui));
-        let options = Options {
-            group: &self.group,
-            disabled: !ui.is_enabled(),
-        };
-        render(ui, self.id, style, options, add_contents)
-    }
-}
-
-fn render<P, R>(
-    ui: &mut Ui,
-    id: Id,
-    style: SortableStyle,
-    options: Options<'_>,
-    add_contents: impl FnOnce(&mut Ui) -> R,
-) -> SortableResponse<P, R>
-where
-    P: Send + Sync + 'static,
-{
-    let ctx = ui.ctx().clone();
-    let axis = Axis::of(ui);
-    ctx.data_mut(|d| {
-        d.get_temp_mut_or_default::<Vec<Collecting>>(stack_id())
-            .push(Collecting {
-                id,
-                group: options.group.to_owned(),
-                enabled: !options.disabled,
-                axis,
-                time: style.animation_time,
-                items: vec![],
-                shift: 0.0,
-                hidden_at: None,
-            })
-    });
-    let egui::InnerResponse { inner, response } = egui::Frame::new()
-        .inner_margin(style.inner_margin)
-        .corner_radius(style.corner_radius)
-        .fill(style.fill)
-        .show(ui, |ui| {
-            // As wide as the space available, so even an empty list is easy to drop on.
-            if !axis.horizontal {
-                ui.set_min_width(ui.available_width());
-            }
-            add_contents(ui)
-        });
-    let items = ctx
-        .data_mut(|d| {
+        let Self { id, group, .. } = self;
+        let ctx = ui.ctx().clone();
+        let axis = Axis::of(ui);
+        ctx.data_mut(|d| {
             d.get_temp_mut_or_default::<Vec<Collecting>>(stack_id())
-                .pop()
-        })
-        .filter(|list| list.id == id)
-        .expect("sortable lists are collected in drawing order")
-        .items;
+                .push(Collecting {
+                    id,
+                    group: group.clone(),
+                    enabled: ui.is_enabled(),
+                    axis,
+                    spring: style.animation,
+                    items: vec![],
+                    shift: 0.0,
+                    hidden_at: None,
+                })
+        });
+        let egui::InnerResponse { inner, response } = egui::Frame::new()
+            .inner_margin(style.inner_margin)
+            .corner_radius(style.corner_radius)
+            .fill(style.fill)
+            .show(ui, |ui| {
+                // As wide as the space available, so even an empty list is easy to drop on.
+                if !axis.horizontal {
+                    ui.set_min_width(ui.available_width());
+                }
+                add_contents(ui)
+            });
+        let items = ctx
+            .data_mut(|d| {
+                d.get_temp_mut_or_default::<Vec<Collecting>>(stack_id())
+                    .pop()
+            })
+            .filter(|list| list.id == id)
+            .expect("sortable lists are collected in drawing order")
+            .items;
 
-    let dragged = (!options.disabled)
-        .then(|| crate::Dragged::<P>::current(&ctx, options.group))
-        .flatten();
-    let drop = dragged.as_ref().and_then(|dragged| {
-        let pointer = ctx.pointer_interact_pos()?;
-        let others = items
-            .iter()
-            .filter(|(item, _)| *item != dragged.source)
-            .count();
-        count(&ctx, id, Some(others));
-        if !response.contains_pointer() {
-            return None;
+        let target = DropTarget::new(id)
+            .group(group)
+            .show::<P>(ui, response.rect);
+        if target.active {
+            let source = drag::current(&ctx).map(|d| d.source);
+            let others = items.iter().filter(|(item, _)| Some(*item) != source);
+            count(&ctx, id, Some(others.count()));
+            drag::auto_scroll(
+                ui,
+                response.rect,
+                &AutoScroll {
+                    edge: style.auto_scroll_edge,
+                    speed: style.auto_scroll_speed,
+                    axes: Vec2b::new(axis.horizontal, !axis.horizontal),
+                },
+            );
         }
         // Counted on the items where they rest, without the gaps, so the index does not
         // change as the items slide.
-        let index = items
-            .iter()
-            .filter(|(item, rect)| *item != dragged.source && axis.before(rect.center(), pointer))
-            .count();
-        targets(&ctx, |t| {
-            t.current.get_or_insert((id, index));
+        let index = target.over.as_ref().map(|over| {
+            items
+                .iter()
+                .filter(|(item, rect)| {
+                    *item != over.source && axis.before(rect.center(), over.pointer)
+                })
+                .count()
         });
-        Some(index)
-    });
-    if dragged.is_some() {
-        auto_scroll(ui, &axis, response.rect, &style);
-    }
-    let stroke = match (&dragged, drop) {
-        (_, Some(_)) => style.hover_stroke,
-        (Some(_), None) => style.active_stroke,
-        (None, None) => style.stroke,
-    };
-    ui.painter().rect_stroke(
-        response.rect,
-        style.corner_radius,
-        stroke,
-        egui::StrokeKind::Inside,
-    );
-    let moved = dragged
-        .zip(drop)
-        .filter(|_| crate::released(&ctx))
-        .map(|(dragged, index)| Move {
-            payload: dragged.value.clone(),
-            from: items.iter().position(|(item, _)| *item == dragged.source),
+        if let Some(index) = index {
+            targets(&ctx, |t| t.current = Some((id, index)));
+        }
+        let stroke = match (target.active, index) {
+            (_, Some(_)) => style.hover_stroke,
+            (true, None) => style.active_stroke,
+            (false, None) => style.stroke,
+        };
+        ui.painter().rect_stroke(
+            response.rect,
+            style.corner_radius,
+            stroke,
+            egui::StrokeKind::Inside,
+        );
+        let moved = target.dropped.zip(index).map(|(dropped, index)| Move {
+            payload: dropped.payload,
+            from: items.iter().position(|(item, _)| *item == dropped.source),
             index,
         });
-    SortableResponse {
-        inner,
-        response,
-        hovered: drop.is_some(),
-        moved,
+        SortableResponse {
+            inner,
+            response,
+            hovered: index.is_some(),
+            moved,
+        }
     }
 }
 
-/// Scrolls the scroll area around the list while an item is held near the edge of its
-/// view, or just past it, toward the part of the list that is hidden there.
-fn auto_scroll(ui: &Ui, axis: &Axis, list: Rect, style: &SortableStyle) {
-    let Some(pointer) = ui.ctx().pointer_interact_pos() else {
-        return;
-    };
-    let view = list.intersect(ui.clip_rect());
-    if style.auto_scroll_speed <= 0.0 || !view.is_positive() {
-        return;
+/// An item of a [`Sortable`]: a [`Draggable`] that the innermost list of its
+/// [`group`](Self::group) around it makes room for. Its settings and its response are a
+/// draggable's, and so is its [`handle`](crate::draggable::handle). Outside such a list it
+/// is a plain draggable.
+///
+/// In a disabled `Ui` it cannot be dragged, and still counts as an item, so indices stay
+/// the list's.
+pub struct SortableItem<P> {
+    id: Id,
+    payload: P,
+    group: String,
+    style: Option<DraggableStyle>,
+}
+impl<P: Send + Sync + 'static> SortableItem<P> {
+    pub fn new(id: Id, payload: P) -> Self {
+        Self {
+            id,
+            payload,
+            group: String::new(),
+            style: None,
+        }
     }
-    // Across the list, the item must be over it.
-    let (across, along) = if axis.horizontal {
-        (view.y_range(), view.x_range())
-    } else {
-        (view.x_range(), view.y_range())
-    };
-    let (list_start, list_end) = if axis.horizontal {
-        (list.min.x, list.max.x)
-    } else {
-        (list.min.y, list.max.y)
-    };
-    let (p_across, p) = if axis.horizontal {
-        (pointer.y, pointer.x)
-    } else {
-        (pointer.x, pointer.y)
-    };
-    if !across.contains(p_across) {
-        return;
+    /// The group of its list: only areas of the same group accept the payload. Default
+    /// `""`.
+    pub fn group(mut self, group: impl Into<String>) -> Self {
+        self.group = group.into();
+        self
     }
-    let edge = style.auto_scroll_edge.min(along.span() / 3.0);
-    // How far into the edge zone, 0 to 1, and which way: up or left is positive.
-    let depth = |into: f32| (into / edge).clamp(0.0, 1.0);
-    let toward = if p < along.min + edge && p > along.min - edge && list_start < along.min {
-        depth(along.min + edge - p)
-    } else if p > along.max - edge && p < along.max + edge && list_end > along.max {
-        -depth(p - (along.max - edge))
-    } else {
-        return;
-    };
-    let dt = ui.ctx().input(|i| i.stable_dt).min(0.1);
-    let delta = toward * style.auto_scroll_speed * dt;
-    let delta = if axis.horizontal {
-        Vec2::new(delta, 0.0)
-    } else {
-        Vec2::new(0.0, delta)
-    };
-    ui.scroll_with_delta_animation(delta, egui::style::ScrollAnimation::none());
-    ui.ctx().request_repaint();
+    /// The look while lifted; from the theme when not set.
+    pub fn style(mut self, style: DraggableStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+    pub fn show<R>(
+        self,
+        ui: &mut Ui,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> DraggableResponse<R> {
+        let Self {
+            id,
+            payload,
+            group,
+            style,
+        } = self;
+        let mut draggable = Draggable::new(id, payload).group(group.clone());
+        if let Some(style) = style {
+            draggable = draggable.style(style);
+        }
+        let ctx = ui.ctx().clone();
+        let lifted =
+            drag::current(&ctx).filter(|d| d.source == id && !d.started && ui.is_enabled());
+        if let Some(lifted) = lifted {
+            // In a list, its place closes: the gaps take over.
+            if hidden(ui, &group, id, &lifted) {
+                draggable = draggable.place(Place::Collapse);
+            }
+            return draggable.show(ui, add_contents);
+        }
+        let item = item_start(ui, &group, id);
+        let response = draggable.show(ui, add_contents);
+        if let Some(item) = item {
+            if response.dragging {
+                set_home(&ctx, (item.list, item.index));
+            }
+            item_end(ui, item, id, response.response.rect);
+        }
+        response
+    }
 }
 
 /// Moves the item at `from` so that it ends up at `index`, as [`Move::index`] counts.
@@ -345,7 +339,7 @@ pub fn move_within<T>(items: &mut Vec<T>, from: usize, index: usize) {
     items.insert(index.min(items.len()), item);
 }
 
-/// A sortable being drawn: its items so far. Draggables report to the innermost list of
+/// A sortable being drawn: its items so far. Items report to the innermost list of
 /// their group.
 #[derive(Clone)]
 struct Collecting {
@@ -353,7 +347,7 @@ struct Collecting {
     group: String,
     enabled: bool,
     axis: Axis,
-    time: f32,
+    spring: Option<Spring>,
     /// Each item's id and where it rests, without the gaps.
     items: Vec<(Id, Rect)>,
     /// How far the items drawn so far have moved from where they rest, along the list.
@@ -384,6 +378,21 @@ fn targets<T>(ctx: &egui::Context, f: impl FnOnce(&mut Targets) -> T) -> T {
         f(t)
     })
 }
+/// The list the lifted item came from and its index there, counted without it: where the
+/// gap opens while no list is under the pointer. Kept with the drag's serial.
+fn home_id() -> Id {
+    Id::unique("egcpkg_dnd::home")
+}
+fn set_home(ctx: &egui::Context, home: (Id, usize)) {
+    if let Some(drag) = drag::current(ctx) {
+        ctx.data_mut(|d| d.insert_temp(home_id(), (drag.serial, home)));
+    }
+}
+fn home(ctx: &egui::Context, lifted: &Drag) -> Option<(Id, usize)> {
+    ctx.data(|d| d.get_temp::<(u64, (Id, usize))>(home_id()))
+        .filter(|(serial, _)| *serial == lifted.serial)
+        .map(|(_, home)| home)
+}
 /// The number of items a list had last frame without the dragged one; sets it when
 /// `set` is given.
 fn count(ctx: &egui::Context, list: Id, set: Option<usize>) -> usize {
@@ -398,12 +407,12 @@ fn count(ctx: &egui::Context, list: Id, set: Option<usize>) -> usize {
 }
 
 /// An item of a list being drawn, between [`item_start`] and [`item_end`].
-pub(crate) struct Item {
-    pub(crate) list: Id,
+struct Item {
+    list: Id,
     /// Its index, counted without the lifted item.
-    pub(crate) index: usize,
+    index: usize,
     /// The lifted item it makes room for, if it belongs in this list.
-    lifted: Option<(Lifted, Option<(Id, usize)>)>,
+    lifted: Option<(Drag, Option<(Id, usize)>)>,
 }
 
 /// The innermost list of `group` being drawn.
@@ -431,25 +440,27 @@ fn list_mut<T>(ctx: &egui::Context, id: Id, f: impl FnOnce(&mut Collecting) -> T
 }
 
 /// The gap a lifted item takes in `ui`: its length and the spacing after it.
-fn gap(ui: &Ui, axis: &Axis, lifted: &Lifted) -> f32 {
-    axis.length(lifted.size) + axis.length(ui.spacing().item_spacing)
+fn gap(ui: &Ui, axis: &Axis, lifted: &Drag) -> f32 {
+    axis.length(lifted.rect.size()) + axis.length(ui.spacing().item_spacing)
 }
-/// Animates a gap of `lifted` at `key` toward open or closed.
-fn animate(ui: &Ui, key: Id, open: bool, time: f32, size: f32) -> f32 {
-    ui.ctx()
-        .animate_bool_with_time_and_easing(key, open, time, easing::cubic_out)
-        * size
+/// Animates a gap of `size` at `key` toward open or closed.
+fn animate(ui: &Ui, key: Id, open: bool, spring: Option<Spring>, size: f32) -> f32 {
+    let to = if open { size } else { 0.0 };
+    match spring {
+        // A bouncy spring must not pull the items together.
+        Some(spring) => animation::animate(ui.ctx(), key, to, spring).max(0.0),
+        None => to,
+    }
 }
 
-/// Called by a draggable before it draws: opens the gap before it, if the lifted item
+/// Called by an item before it draws: opens the gap before it, if the lifted item
 /// lands there.
-pub(crate) fn item_start(ui: &mut Ui, group: &str, id: Id) -> Option<Item> {
+fn item_start(ui: &mut Ui, group: &str, id: Id) -> Option<Item> {
     let ctx = ui.ctx().clone();
     // Not in the frame it is lifted in: its place has not closed yet.
-    let lifted = Lifted::current(&ctx)
-        .filter(|l| l.group == group && l.id != id && l.since < ctx.cumulative_pass_nr());
-    let skip = lifted.as_ref().map(|l| l.id);
-    let (list, index, enabled, axis, time, hidden_at) = innermost(&ctx, group, |list| {
+    let lifted = drag::current(&ctx).filter(|l| l.group == group && l.source != id && !l.started);
+    let skip = lifted.as_ref().map(|l| l.source);
+    let (list, index, enabled, axis, spring, hidden_at) = innermost(&ctx, group, |list| {
         let index = list
             .items
             .iter()
@@ -461,7 +472,7 @@ pub(crate) fn item_start(ui: &mut Ui, group: &str, id: Id) -> Option<Item> {
             index,
             list.enabled,
             list.axis,
-            list.time,
+            list.spring,
             hidden_at,
         )
     })?;
@@ -481,10 +492,10 @@ pub(crate) fn item_start(ui: &mut Ui, group: &str, id: Id) -> Option<Item> {
             ui.add_space(-leftover);
         }
     }
-    let target = targets(&ctx, |t| t.previous).or(lifted.home);
+    let target = targets(&ctx, |t| t.previous).or_else(|| home(&ctx, &lifted));
     let open = target == Some((list, index));
-    let key = id.with(("egcpkg_dnd::gap", lifted.generation));
-    let space = animate(ui, key, open, time, gap(ui, &axis, &lifted));
+    let key = id.with(("egcpkg_dnd::gap", lifted.serial));
+    let space = animate(ui, key, open, spring, gap(ui, &axis, &lifted));
     if space > 0.0 {
         ui.add_space(space);
     }
@@ -495,9 +506,9 @@ pub(crate) fn item_start(ui: &mut Ui, group: &str, id: Id) -> Option<Item> {
         lifted: Some((lifted, target)),
     })
 }
-/// Called by a draggable once it is drawn: records where it rests, and opens the gap
+/// Called by an item once it is drawn: records where it rests, and opens the gap
 /// after it if the lifted item lands at the end of the list.
-pub(crate) fn item_end(ui: &mut Ui, item: Item, id: Id, rect: Rect) {
+fn item_end(ui: &mut Ui, item: Item, id: Id, rect: Rect) {
     let ctx = ui.ctx().clone();
     let Some((axis, shift)) = list_mut(&ctx, item.list, |l| (l.axis, l.shift)) else {
         return;
@@ -507,11 +518,11 @@ pub(crate) fn item_end(ui: &mut Ui, item: Item, id: Id, rect: Rect) {
     let Some((lifted, target)) = item.lifted else {
         return;
     };
-    let time = list_mut(&ctx, item.list, |l| l.time).unwrap_or(0.0);
+    let spring = list_mut(&ctx, item.list, |l| l.spring).flatten();
     let last = item.index + 1 == count(&ctx, item.list, None);
     let open = last && target == Some((item.list, item.index + 1));
-    let key = id.with(("egcpkg_dnd::gap_after", lifted.generation));
-    let space = animate(ui, key, open, time, gap(ui, &axis, &lifted));
+    let key = id.with(("egcpkg_dnd::gap_after", lifted.serial));
+    let space = animate(ui, key, open, spring, gap(ui, &axis, &lifted));
     if space > 0.0 {
         // The cursor is already past the spacing after the item: the gap ends where the
         // lifted item would, so the list grows by exactly the gap.
@@ -520,16 +531,16 @@ pub(crate) fn item_end(ui: &mut Ui, item: Item, id: Id, rect: Rect) {
     list_mut(&ctx, item.list, |l| l.shift += space);
 }
 
-/// Called by the lifted draggable instead of drawing in place. Closes its place in its
+/// Called by the lifted item before it draws. Closes its place in its
 /// list, and tells whether it is in one.
-pub(crate) fn hidden(ui: &mut Ui, group: &str, id: Id, lifted: &Lifted) -> bool {
+fn hidden(ui: &mut Ui, group: &str, id: Id, lifted: &Drag) -> bool {
     let ctx = ui.ctx().clone();
     let found = innermost(&ctx, group, |list| {
         let index = list.items.iter().filter(|(item, _)| *item != id).count();
         let axis = list.axis;
         let rest = Rect::from_min_size(
             axis.start(ui.cursor()) - axis.vector(list.shift),
-            lifted.size,
+            lifted.rect.size(),
         );
         list.items.push((id, rest));
         list.hidden_at = Some(axis.forward(ui.cursor()));
@@ -540,11 +551,7 @@ pub(crate) fn hidden(ui: &mut Ui, group: &str, id: Id, lifted: &Lifted) -> bool 
     };
     let closed = gap(ui, &axis, lifted);
     list_mut(&ctx, list, |l| l.shift -= closed);
-    Lifted {
-        home: Some((list, index)),
-        ..lifted.clone()
-    }
-    .store(&ctx);
+    set_home(&ctx, (list, index));
     true
 }
 

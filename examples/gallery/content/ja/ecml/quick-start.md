@@ -36,23 +36,30 @@ cargo add eframe egui
 
 ## 状態を登録して View を読み込む
 
-状態は Rust が持ちます。`model` はテンプレートが読み書きできる値を、`bind` は読み取り専用の値を、`on` は handler を登録します。テンプレートはそれ以外を使えません。`source!` はパスを `Cargo.toml` からの相対パスとして解決します。
+状態は Rust が持ちます。テンプレートが読み書きできるフィールドには `#[model]` を、読み取り専用のフィールドには `#[bind]` を付けます。`#[ecml::bind]` ブロックで `#[on]` を付けたメソッドは handler になります。`derived` がこれらを登録します。テンプレートはそれ以外を使えません。`source!` はパスを `Cargo.toml` からの相対パスとして解決します。
 
 ネイティブのデバッグビルドはファイルを読み込んで保存時に再読み込みし、リリースビルドと WASM ビルドはテンプレートを埋め込みます。`load` は登録内容と照らしてテンプレートを検査し、エラーにはファイル・行・列が含まれます。
 
 ```rust
 use egui_component::ecml;
 
-#[derive(Default)]
+#[derive(Default, ecml::Bind)]
 struct State {
+    #[model]
     name: String,
+    #[bind]
     count: i64,
 }
 
-let view = ecml::View::<State>::builder()
-    .model("name", |s| s.name.clone(), |s, value| s.name = value)
-    .bind("count", |s| s.count)
-    .on("increment", |s| s.count += 1)
+#[ecml::bind]
+impl State {
+    #[on]
+    fn increment(&mut self) {
+        self.count += 1;
+    }
+}
+
+let view = ecml::View::<State>::derived()
     .load(ecml::source!("ui/counter.ecml"))?;
 ```
 

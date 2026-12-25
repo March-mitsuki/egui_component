@@ -75,7 +75,13 @@ impl<'a> Slider<'a> {
         self
     }
 
-    /// The keyboard increment. Without it, one hundredth of the range.
+    /// The distance between the values the user can pick, counted from the start of the
+    /// range: dragging and clicking go to the nearest one, and an arrow key to the next.
+    /// The end of the range can always be picked. A value set from code stays as it is
+    /// until the user moves the slider.
+    ///
+    /// Without it any value can be picked, and an arrow key moves by one hundredth of the
+    /// range.
     pub fn step(mut self, step: f32) -> Self {
         self.step = Some(step);
         self
@@ -130,28 +136,30 @@ fn draw(ui: &mut Ui, options: Slider<'_>, style: &SliderStyle) -> Response {
     *value = value.clamp(lo, hi);
     let x0 = rect.left() + style.thumb_radius;
     let x1 = (rect.right() - style.thumb_radius).max(x0 + 1.0);
+    let step = step.filter(|s| s.is_finite() && *s > 0.0);
     if enabled {
         if (response.clicked() || response.dragged())
             && let Some(pos) = response.interact_pointer_pos()
         {
-            *value = lo + ((pos.x - x0) / (x1 - x0)).clamp(0.0, 1.0) * (hi - lo);
+            let picked = lo + ((pos.x - x0) / (x1 - x0)).clamp(0.0, 1.0) * (hi - lo);
+            *value = step.map_or(picked, |step| nearest(picked, lo, hi, step));
             response.request_focus();
         }
         super::focus::lock_arrows(ui, &response);
         if response.has_focus() {
-            let step = step
-                .filter(|s| s.is_finite() && *s > 0.0)
-                .unwrap_or((hi - lo) / 100.0);
+            let moved = |value: f32, up: bool| match step {
+                Some(step) => next(value, lo, step, up),
+                None if up => value + (hi - lo) / 100.0,
+                None => value - (hi - lo) / 100.0,
+            };
             ui.input_mut(|input| {
-                if input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight)
-                    || input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
-                {
-                    *value += step;
+                // Counted, since a slow frame may bring several presses of a key.
+                let mut presses = |key| input.count_and_consume_key(egui::Modifiers::NONE, key);
+                for _ in 0..presses(egui::Key::ArrowRight) + presses(egui::Key::ArrowUp) {
+                    *value = moved(*value, true);
                 }
-                if input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft)
-                    || input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)
-                {
-                    *value -= step;
+                for _ in 0..presses(egui::Key::ArrowLeft) + presses(egui::Key::ArrowDown) {
+                    *value = moved(*value, false);
                 }
                 if input.consume_key(egui::Modifiers::NONE, egui::Key::Home) {
                     *value = lo;
@@ -173,7 +181,6 @@ fn draw(ui: &mut Ui, options: Slider<'_>, style: &SliderStyle) -> Response {
             aria_label.as_deref().unwrap_or_default(),
         )
     });
-    let step = step.filter(|s| s.is_finite() && *s > 0.0);
     ui.ctx().accesskit_node_builder(response.id, |node| {
         node.set_min_numeric_value(lo as f64);
         node.set_max_numeric_value(hi as f64);
@@ -223,9 +230,130 @@ fn draw(ui: &mut Ui, options: Slider<'_>, style: &SliderStyle) -> Response {
     })
 }
 
+/// How far from a step a value may be, in steps, and still count as on it.
+const ON_STEP: f64 = 1e-3;
+
+/// The value `steps` steps from `lo`. Counted in `f64`, so 3 steps of 0.05 are 0.15.
+fn on_step(lo: f32, step: f32, steps: f64) -> f32 {
+    (f64::from(lo) + steps * f64::from(step)) as f32
+}
+
+/// The step nearest to `value`, or `hi` if that is nearer, since the last step may fall
+/// short of it.
+fn nearest(value: f32, lo: f32, hi: f32, step: f32) -> f32 {
+    let steps = |value: f32| (f64::from(value) - f64::from(lo)) / f64::from(step);
+    let last = (steps(hi) + ON_STEP).floor();
+    let at = on_step(lo, step, steps(value).round().min(last));
+    if hi - value < (value - at).abs() {
+        hi
+    } else {
+        at
+    }
+}
+
+/// The step after `value`, or before it.
+fn next(value: f32, lo: f32, step: f32, up: bool) -> f32 {
+    let steps = (f64::from(value) - f64::from(lo)) / f64::from(step);
+    let steps = if up {
+        (steps + ON_STEP).floor() + 1.0
+    } else {
+        (steps - ON_STEP).ceil() - 1.0
+    };
+    on_step(lo, step, steps)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_nearest_step_counts_from_the_start_and_the_end_can_be_picked() {
+        assert_eq!(nearest(19.269, 1.0, 24.0, 1.0), 19.0);
+        assert_eq!(nearest(4.4, 0.5, 9.5, 2.0), 4.5);
+        assert_eq!(nearest(0.149, 0.0, 1.0, 0.05), 0.15);
+        assert_eq!(nearest(-9.6, -10.0, 10.0, 1.0), -10.0);
+        // The last step is 9, short of the end.
+        assert_eq!(nearest(9.4, 0.0, 10.0, 3.0), 9.0);
+        assert_eq!(nearest(9.6, 0.0, 10.0, 3.0), 10.0);
+        assert_eq!(nearest(1.0, 0.0, 10.0, 50.0), 0.0);
+        assert_eq!(nearest(8.0, 0.0, 10.0, 50.0), 10.0);
+    }
+
+    #[test]
+    fn an_arrow_key_goes_to_the_step_next_to_a_value_between_two() {
+        assert_eq!(next(2.3, 0.0, 1.0, true), 3.0);
+        assert_eq!(next(2.3, 0.0, 1.0, false), 2.0);
+        assert_eq!(next(2.0, 0.0, 1.0, true), 3.0);
+        assert_eq!(next(2.0, 0.0, 1.0, false), 1.0);
+        // Every step of 0.05 is reached once, up and down.
+        let mut value = 0.0;
+        for i in 1..=20 {
+            value = next(value, 0.0, 0.05, true);
+            assert!((value - i as f32 * 0.05).abs() < 1e-6, "{i}: {value}");
+        }
+        for i in (0..20).rev() {
+            value = next(value, 0.0, 0.05, false);
+            assert!((value - i as f32 * 0.05).abs() < 1e-6, "{i}: {value}");
+        }
+    }
+
+    #[test]
+    fn dragging_lands_on_steps_and_code_may_set_any_value() {
+        let ctx = egui::Context::default();
+        let theme =
+            crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+                .unwrap()
+                .light;
+        let mut value = 19.3;
+        let mut run = |events: Vec<egui::Event>, step: Option<f32>| {
+            let mut result = (0.0, false, egui::Rect::NOTHING);
+            ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let mut slider =
+                        Slider::new(&mut value, 1.0..=24.0).style(SliderStyle::of(&theme));
+                    slider.step = step;
+                    let r = ui.add(slider);
+                    result = (0.0, r.changed(), r.rect);
+                },
+            )
+            .textures_delta
+            .clear();
+            result.0 = value;
+            result
+        };
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        // Drawing does not move a value that code put between two steps.
+        let (value, changed, rect) = run(vec![], Some(1.0));
+        assert_eq!((value, changed), (19.3, false));
+        for (step, whole) in [(Some(1.0), true), (None, false)] {
+            let from = rect.left_center() + egui::vec2(20.0, 0.0);
+            run(
+                vec![egui::Event::PointerMoved(from), button(from, true)],
+                step,
+            );
+            // The first moves are too short to be a drag, and change nothing.
+            let (mut picks, mut off_step) = (0, false);
+            for x in 0..40 {
+                let pos = from + egui::vec2(x as f32 * 1.7, 0.0);
+                let (value, changed, _) = run(vec![egui::Event::PointerMoved(pos)], step);
+                picks += usize::from(changed);
+                off_step |= changed && value.fract() != 0.0;
+            }
+            assert!(picks > 3, "step {step:?} changed {picks} times");
+            assert_eq!(!off_step, whole, "step {step:?}");
+            run(vec![button(from, false)], step);
+        }
+    }
+
     #[test]
     fn pointer_keyboard_and_disabled_slider() {
         let ctx = egui::Context::default();
@@ -288,6 +416,9 @@ mod tests {
             9.0
         );
         run(vec![key(egui::Key::ArrowLeft, false)], false, false);
+        // Two presses in one frame are two steps.
+        let twice = vec![key(egui::Key::ArrowLeft, true); 2];
+        assert_eq!(run(twice, false, false).0, 7.0);
         assert_eq!(run(vec![key(egui::Key::Home, true)], false, false).0, -10.0);
         for pressed in [true, false] {
             run(

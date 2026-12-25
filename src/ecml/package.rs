@@ -11,6 +11,34 @@ use std::collections::HashMap;
 /// A package's files see only their own props, the package's own widgets, its
 /// dependencies and `$theme`: never the application's bindings, handlers, lists or
 /// widgets. Callers pass everything else in as props, so a package works in any app.
+///
+/// `#[ecml::widgets]` registers the functions an `impl` block marks `#[widget]`, as
+/// [`Bind`](crate::ecml::Bind) describes: the parameters after `cx` are the widget's props. A
+/// package does not know the application's state, so its widgets take a `Cx<impl Any>`. The
+/// type only names the package, and gets a `package()` that makes it:
+///
+/// ```ignore
+/// struct Dnd;
+///
+/// #[ecml::widgets(dir = "ecml")] // the crate's folder of .ecml files
+/// impl Dnd {
+///     #[widget(slots("default"), handlers(on_drop: fn()))]
+///     fn droppable(
+///         ui: &mut Ui,
+///         cx: &mut Cx<impl Any>,
+///         #[model] dropped: String,
+///         group: String,
+///     ) -> Response { /* ... */ }
+/// }
+///
+/// pub fn package<S: 'static>() -> Package<S> {
+///     Dnd::package()
+/// }
+/// ```
+///
+/// `depends = other_package::package()` and `enum_type = Status` are the methods below, as
+/// often as needed. A package whose files are not a folder of its crate is made by hand, from
+/// [`Package::inline`] or [`Package::dir`].
 pub struct Package<S> {
     pub(super) name: String,
     pub(super) loader: Loader,

@@ -106,6 +106,18 @@ pub fn show(
             format!("No example `{name}` for {component:?}"),
         );
     };
+    show_with_code(ui, theme, locale, *draw, source, id)
+}
+
+/// What `draw` draws on a canvas, with `source` under it.
+pub fn show_with_code(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    locale: Locale,
+    draw: Draw,
+    source: &str,
+    id: egui::Id,
+) -> egui::Response {
     let line = shell::line(theme);
     let radius = theme.corner_radius.xl as u8;
     egui::Frame::NONE

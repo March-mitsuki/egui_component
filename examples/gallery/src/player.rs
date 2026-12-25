@@ -2,7 +2,7 @@
 //! English in every language, and what it shows follows the features picked beside it:
 //! with ECML its title is a template, with Markdown each track has notes, and the
 //! card's code panel edits both while the track plays on.
-use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke, vec2};
+use eframe::egui::{self, Color32, CornerRadius, Key, Margin, Modifiers, Stroke, vec2};
 use egui_component::font::Font;
 use egui_component::{
     animation::{self, Spring},
@@ -560,9 +560,17 @@ impl Player {
             width: ui.available_width(),
             ..SliderStyle::builder().build(ui)
         };
+        // The slider's own arrow keys move by a hundredth of the track. Taken before it is
+        // drawn, the left and right ones skip 5 seconds instead; dragging stays free.
+        let slider_id = ui.next_auto_id();
+        if ui.memory(|memory| memory.has_focus(slider_id)) {
+            ui.input_mut(|input| {
+                let mut presses = |key| input.count_and_consume_key(Modifiers::NONE, key) as f32;
+                self.position += 5.0 * (presses(Key::ArrowRight) - presses(Key::ArrowLeft));
+            });
+        }
         let slider = Slider::new(&mut self.position, 0.0..=length)
             .style(style)
-            .step(5.0)
             .aria_label("Playback position");
         ui.add(slider);
         ui.horizontal(|ui| {
@@ -894,4 +902,46 @@ pub fn accent_card(
 fn clock(seconds: f32) -> String {
     let seconds = seconds.max(0.0) as u32;
     format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arrow_keys_on_the_position_skip_five_seconds() {
+        let ctx = egui::Context::default();
+        egui_component::set_theme(&ctx, crate::theme());
+        let mut player = Player::new();
+        player.position = 60.0;
+        let mut press = |keys: &[Key]| {
+            let events = keys.iter().map(|&key| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            });
+            let input = egui::RawInput {
+                events: events.collect(),
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                let slider = ui.next_auto_id();
+                player.seek(ui, &theme::current(ui));
+                ui.memory_mut(|memory| memory.request_focus(slider));
+            })
+            .drop_without_applying_deltas();
+            player.position
+        };
+        assert_eq!(press(&[]), 60.0);
+        assert_eq!(press(&[Key::ArrowRight]), 65.0);
+        assert_eq!(press(&[Key::ArrowLeft]), 60.0);
+        // Two presses may arrive in one frame.
+        assert_eq!(press(&[Key::ArrowRight, Key::ArrowRight]), 70.0);
+        for _ in 0..20 {
+            press(&[Key::ArrowLeft]);
+        }
+        assert_eq!(press(&[]), 0.0);
+    }
 }

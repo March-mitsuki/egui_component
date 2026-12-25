@@ -22,6 +22,8 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 | `src/ecml/runtime/mod.rs` | `Error`、`Builder::load` 和 View 生命周期（每个 pass 的 show、执行 handler、错误窗口） |
 | `src/ecml/runtime/value.rs` | 公开的值类型：`Value`、`ValueKind`、`BindingValue` |
 | `src/ecml/runtime/builder.rs` | 注册项（binding、handler、validator、列表）及 `Builder`、`RowBuilder` |
+| `src/ecml/runtime/bind.rs` | `Bind` 和 `Row`，由 `#[derive(ecml::Bind)]` 和 `#[ecml::bind]`（`style_macros/src/bind.rs`）实现 |
+| `src/ecml/runtime/late.rs` | 用路径指明列表行的注册项，加载时并入各自的列表 |
 | `src/ecml/runtime/eval.rs` | 一个 pass 的解释器状态：读取 binding 和属性表达式、循环内缓冲 model 写回、handler 排队 |
 | `src/ecml/runtime/render.rs` | 遍历节点树：分支、片段、循环和布局容器 |
 | `src/ecml/runtime/controls.rs` | 内置控件，每个标签一个函数 |
@@ -46,7 +48,7 @@ ECML 是 Vue 风格的自定义标记语言，不承诺 XML/HTML/Vue 兼容，�
 | `src/ecml/template/markdown.rs` | 开启 `markdown` 时：编译 `.md` 根文件中的 ECML 和映射组件的实例 |
 | `src/ecml/runtime/markdown.rs` | 开启 `markdown` 时：绘制文档，并在原位绘制其中的 ECML |
 | `style_macros/src/ecml.rs` | `ecml::source!`、`ecml::sources!` 和 `ecml::package!`：编译期找到文件，在 release 和 WASM 构建中嵌入 |
-| `src/ecml/tests.rs` | 语法、绑定、布局、交互、身份及热更新回归测试 |
+| `src/ecml/tests.rs` | 语法、绑定、布局、交互、身份及热更新回归测试；derive 的测试在 `tests/bind.rs` |
 
 流程为：来源 → 解析文件（根文件及其引入的全部文件）→ 展开组件并做 schema/绑定校验 → 可渲染节点 → 现有组件调用。仅在加载或替换模板时解析，不逐帧解析。校验时将 binding 和 handler 名称解析为索引，绘制时直接使用。重组内部文件时应保留公开的 `egui_component::ecml::*` 路径。
 
@@ -267,6 +269,74 @@ justify 决定的是子元素的槽位。与 egui 自己的控件一样，button
 - `别名.列表` 可以引用作用域内任意别名，不限于最内层。内层循环仍可访问外层别名（如在 item 循环内使用 `group.name`）；内层别名不得与外层别名重名。
 - 最外层循环内任意位置的写回都缓冲到该循环结束。重复 key 只在同一父行的子行之间检查，同一子 key 可出现在不同父行下。行身份逐层叠加：循环身份 + 外层 key 哈希 + 内层循环身份 + 内层 key 哈希。
 
+## 派生注册
+
+`#[derive(ecml::Bind)]` 加上类型 `impl` 块上的 `#[ecml::bind]`，让模板能用的东西就写在类型旁边。`View::<State>::derived()` 返回一个已经全部注册好的 `Builder`。
+
+derive 是 builder 之上的一层：builder 能注册的，标注都能写；builder 不为 derive 增加任何东西。标注表达不了的，仍可在它返回的 builder 上手写。
+
+```rust
+#[derive(Default, ecml::Bind)]
+#[bind(trash = lucide::TRASH)] // 常量，例如图标
+struct State {
+    #[model]
+    draft: String,
+    #[list(filter = Self::shows)]
+    todos: Vec<Todo>,
+    next_id: u64, // 没有标注，模板看不到
+}
+
+#[ecml::bind]
+impl State {
+    #[bind]
+    fn can_add(&self) -> bool { !self.draft.trim().is_empty() }
+    #[model(set = Self::set_all_done)]
+    fn all_done(&self) -> bool { self.todos.iter().all(|t| t.done) }
+    #[on]
+    fn add(&mut self) { /* ... */ }
+    #[on("todos.remove")] // 模板里的 todo.remove
+    fn remove(&mut self, id: &u64) { self.todos.retain(|t| t.id != *id) }
+
+    fn shows(&self, todo: &Todo) -> bool { /* ... */ }
+    fn set_all_done(&mut self, done: bool) { /* ... */ }
+}
+
+#[derive(ecml::Bind)]
+struct Todo {
+    #[key]
+    id: u64,
+    #[model]
+    done: bool,
+    editing: Option<String>,
+}
+
+#[ecml::bind]
+impl Todo {
+    #[bind]
+    fn editing(&self) -> bool { self.editing.is_some() }
+    #[on]
+    fn cancel(&mut self) { self.editing = None }
+}
+
+ecml::View::<State>::derived()
+    .load(ecml::source!("todos.ecml"))?;
+```
+
+- 只注册标注过的内容，所以模板仍然只能访问 Rust 点名的东西。标注与 builder 的方法同名：字段用 `#[model]`、`#[bind]`、`#[list]`；方法用 `#[model(set = f)]`、`#[bind]`、`#[on]`、`#[validator]`、`#[list(find = f)]`、`#[widget]`；struct 本身用 `#[bind(名字 = 常量)]` 和 `#[view(...)]`。一个字段或方法最多一个标注，其中的字符串（`#[model("title")]`）是注册时用的另一个名字。字段的 `#[model]` 上写 `set = f`，会用它代替直接赋值。
+- 方法的 `self` 就是 `impl` 所属的类型。在行类型里，`self` 是那一行：`#[on]` 方法只改自己这一行，pass 结束后按 key 找到它，和 model 写回一样。如果那时行已被删除，handler 不会执行。
+- 行的方法需要的不止这一行时，写在持有列表的类型上，并用路径指明：`#[on("todos.remove")] fn(&mut self, &Key)`、`#[bind("todos.selected")] fn(&self, &Todo) -> V` 和 `#[validator("todos.title_ok")]`。持有列表的也可以是行类型。状态可以直达更深的行，如 `"projects.tasks.remove"`，handler 收到 key 路径 `&(ProjectKey, TaskKey)`；行类型只能指向自己列表里的行。
+- 路径在加载模板时解析，那时所有注册都已完成，所以也能指向手写注册的列表。路径没有对应的列表，或方法接收的行类型、key 类型不同，都会在加载时报错。
+- `#[key]` 标注用来识别一行的字段，并实现 `ecml::Row`；不作为列表的行的类型不需要它。标注多个字段时，key 是按字段顺序组成的元组。它本身不是注册项，要让模板读取就再加 `#[bind]`。它不能同时是 `#[model]`，因为改了 key 就成了另一行。
+- `#[list]` 字段是 `Vec`，或任何 `iter()` 和 `iter_mut()` 产出行的类型。model 写回时从第一行起逐行比较 key 来定位，也可以用 `find = f` 换一种查找方式。`filter = f`（`f: fn(&Self, &Row) -> bool`）选出要显示的行；在嵌套列表里 `Self` 是父行。行类型不能包含自己的列表。
+- 需要排序，或行不在同一个字段里时，把 `#[list(find = f)]` 标在方法 `fn(&self) -> impl Iterator<Item = &Row>` 上，返回任何产出引用的 `IntoIterator` 都行；`f` 是 `fn(&mut self, &Key) -> Option<&mut Row>`。行类型的方法还可以多接收状态：`fn(&self, &State)`，类型必须就是这个 View 的状态，否则加载时报错。
+- 行没有自己的标注时（例如数字），由列表用 `key = f`（`f: fn(&Row) -> Key`）给出 key，行的值按路径标注：`#[bind("numbers.even")]`。
+- `#[widget]` 标在不带 `self` 的 `fn(ui: &mut Ui, cx: &mut Cx<Self>, ...) -> Response` 上：和所有 Rust 控件一样，它用 `cx.update` 修改状态。`cx` 之后的参数就是 prop，名字和类型只写一次；控件要用 `cx.set` 写入的参数标 `#[model]`；函数里不读取的参数可以用 `_` 开头，它不算在 prop 名里。插槽和 handler 没有值可传，所以列在标注里：`#[widget(slots("default"), handlers(on_pick: fn()))]`。带路径时（`#[widget("todos.avatar")]`）接收 `RowCx<Self, Todo, Key>`。行控件也写在状态类型上，因为行类型不知道自己属于哪个状态。
+- `#[view(package = ..., enum_type = ..., error_window = ...)]` 以及其中的 `markdown_options` 和 `markdown_element = (kind, source)`，对应 builder 上作用于整个 View 的方法。
+- 只有状态能注册控件和 `#[view]`。写在作为列表行的类型上会在加载时报错，不会被忽略。
+- derive 接受字段具名的结构体。一个类型只能有一个 `#[ecml::bind]` 块，其他 `impl` 块不受限制。嵌套结构体里的字段不会注册，请为它写一个方法。
+- 方法不能捕获外部变量。handler 需要状态以外的东西（例如 channel）时，把它存进状态，或用 `.on()` 注册。
+- 两者如何对上：`#[ecml::bind]` 块会加一个关联函数 `__ecml_bind_block`，由 derive 调用；没有这个块时，这个名字解析到 trait `NoMethods`，什么也不注册。如果块的约束比 struct 多，它同样会被无声跳过，所以带泛型参数的类型没有这条退路：必须有一个块（可以是空的），约束也要写在 struct 上。
+
 ## 条件分支（e-if）与 template
 
 ```html
@@ -366,6 +436,7 @@ define Props {
 - 身份：每个实例都会给它内部写的 id 加前缀，所以实例之间不会冲突。标签上写了 id 时，前缀是 `<id>.`，而且组件的根元素使用标签上的 id，因此调用方的 `$contains_pointer.<id>` 和 `View::response("<id>")` 看到的是根元素，`View::response("<id>.<inner>")` 看到的是其中的元素。没有 id 时，前缀是实例的结构路径。结构路径在实例路径之下延伸，所以自动 ID 和其他元素一样跟随它。根元素是 template、slot、循环或这类组件的组件，没有自己的区域。
 - slot：`<slot />` 绘制默认 slot，`<slot name="x">` 绘制 slot `x`，都必须在 `define Slots` 中声明。调用方直接写的子元素填充 `default`；标签里直接写的 `<template #x>` 填充 `x`，并且不能带其他属性。填充未声明的 slot、同一个 slot 填两次、零散内容和 `<template #default>` 混用，都会报错。slot 的内容在调用方的 frame 中编译，使用调用方的名字、别名和 id，循环深度也是调用方的；`<slot>` 的子元素是后备内容，在组件的 frame 中编译。每个 slot 最多绘制一次，且不能在组件的 `e-for` 里，这样调用方的 id 保持唯一，slot 内容也不会按行重复。作用域 slot（组件把数据传给内容）留作未来工作，届时给 `define Slots` 的条目加参数即可。
 - 循环：每个文件只读一次，所以和 TypeScript 一样，import 可以成环。但绘制不能递归：如果一个实例的文件已经在它的绘制链上，就会报错并给出整条链（`a.ecml → b.ecml → a.ecml`）。slot 内容使用调用方的链，所以调用方可以把一个组件嵌套在它自己的 slot 里。递归组件要等支持递归的列表注册，因为已注册列表的深度是有限的。展开深度最多 32 层，实例总数最多 4096 个。
+- 嵌套层数有上限，超过时加载报错，而不是栈溢出：单个文件 64 层，组件展开后总共 128 层。编译和绘制每层递归一次，栈所剩不多时会换到一段新的栈上继续（`stacker`）。Web 的栈不能扩展：release 构建在默认的 1 MB 里容得下 128 层，debug 构建则在大约 70 到 90 层溢出，需要时在该 target 的 `rustflags` 里用 `-C link-arg=-zstack-size=4194304` 加大。
 - 组件内部的错误指向组件自己的文件，并依次附上每一层实例的位置：`(in <TodoRow> at todos.ecml:12:9)`。没有任何文件绘制的组件会用占位 props 编译一次，所以错误在首次使用前就会报出来。
 - 组件的根元素可以写 `e-for`（View 的根仍然不行）；实例可以写 `e-for`、条件指令、`id` 和 `visible`。
 
@@ -753,7 +824,7 @@ segmented_control 和 select 的选项使用同一套规则：
 
 - 它映射到 `Slider`。`e-model` 只接受 `f32` model，因为 `Slider::new` 接受的是 `&mut f32`；其他数值类型请在 model 的 getter 和 setter 里转换。
 - `min` 和 `max` 是必填的 f32 属性，组成 `range` 参数，与 egui 的 `Slider::new` 一样。常量的 `max` 不大于 `min` 时无法加载；binding 的值出现这种情况时通过 `last_error()` 报告，滑块和 Rust 侧一样不再响应。绘制时会把 model 截断到范围内并写回，与 Rust 一致。
-- `step` 对应 `Slider::step`，即键盘每次的增量：必须是大于 0 的 f32（binding 为 0 时报告错误，并退回到范围的百分之一）。与 Rust 一样，拖动不会对齐到 step。`width` 对应 `SliderStyle::width`，它不是 `Option`，所以不接受 `none`；不写时保留样式的默认值。
+- `step` 对应 `Slider::step`，即步长，拖动和方向键都只能选到整步的值：必须是大于 0 的 f32（binding 为 0 时报告错误，并按没有 step 处理）。与 Rust 一样，在别处写入 model 的值不会对齐到 step。`width` 对应 `SliderStyle::width`，它不是 `Option`，所以不接受 `none`；不写时保留样式的默认值。
 - `disabled` 用 `ui.add_enabled` 添加滑块，`aria_label` 映射到 `Slider::aria_label`。滑块不触发事件：与 switch 和 checkbox 一样只写入 model。要显示当前值，用 `{{ }}` 文字。
 
 ## Field
@@ -993,10 +1064,21 @@ View::<State>::builder()
 
 ```rust
 // 包 crate 里：.ecml 文件放在 ecml/ 下。
+struct Dnd;
+
+#[ecml::widgets(dir = "ecml", depends = other_package::package())] // 它的文件可以 import other_package/...
+impl Dnd {
+    #[widget(slots("default"), handlers(on_drop: fn()))]
+    fn droppable(
+        ui: &mut Ui,
+        cx: &mut Cx<impl Any>, // 不知道应用的状态类型
+        #[model] _dropped: String,
+        group: String,
+    ) -> Response { /* ... */ }
+}
+
 pub fn package<S: 'static>() -> Package<S> {
-    ecml::package!("ecml")
-        .widget("draggable", |w| w.prop::<String>("payload").slots(["default"]).show(...))
-        .depends(other_package::package()) // 它的文件可以 import other_package/...
+    Dnd::package()
 }
 
 // 应用里。
@@ -1009,8 +1091,10 @@ View::<State>::builder()
 import Draggable from "egcpkg_dnd/draggable.ecml"
 ```
 
+- `#[ecml::widgets]` 标在一个只用来命名包的类型的 `impl` 上，为它加一个 `package()`：即 `ecml::package!(dir)` 加上块里的 `#[widget]` 函数、`depends = ...` 和 `enum_type = ...`，后两者就是 `Package` 自己的方法。函数写法与“派生注册”一节相同，只是 `Cx` 属于任意状态，写成 `Cx<impl Any>` 或 `fn name<S: 'static>(.., cx: &mut Cx<S>, ..)`。其他标注、行控件和 View 选项在包里没有意义，写了会报错。文件不在 crate 某个文件夹里的包，请用 `Package::inline` 或 `Package::dir` 手写。
 - 解析：查找、版本选择和编译都由 Cargo 完成，`.package(...)` 再把包的文件交给 View，所以运行时从不搜索磁盘。不以 `./` 或 `../` 开头的 import 路径就是 `package/path`：第一段是包名，其余是包内路径。错误信息里包的文件显示为 `package/path`。
 - 包名：取包 crate 的 `CARGO_CRATE_NAME`，也就是 `use` 时的写法（即使 crate 以 `egcpkg-dnd` 发布，包名也是 `egcpkg_dnd`）。
+- 版本：包的次版本号与它所基于的 `egui_component` 一致，即 0.6.x 对应 0.6.x，这样看版本号就知道它适用于哪个 `egui_component` 和 egui。补丁号由包自己决定，可以随时发修复；破坏性变更等到下一个次版本再发。本仓库的包更进一步，版本始终与主 crate 完全相同。
 - 作用域：包里的文件只能看到自己的 props、本包的控件、依赖包的文件和 `$theme`，看不到应用的 binding、handler、validator、list、enum 和控件，名字找不到时报错会说明这一点。数据由调用方通过 props 传入，校验函数也一样（`Validator` prop，所以包里的输入控件能参与应用的表单），所以包能用在任何应用里；包的控件对状态类型泛型，通过 model 和 handler prop 访问调用方。控件名按包隔离，两个包，或者包和应用，都可以各自注册 `x-droppable`。
 - 可见性：应用的文件可以 import 应用注册的包；包的文件可以 import 包内自己的文件（相对路径不能越出包）和它 `.depends` 的包，就像 Rust 代码只能 `use` 声明过的依赖。
 - 依赖随包一起注册。View 把它们展开，同名的只留一份：文件、控件名和依赖都相同就是同一个包，否则加载时报错，这通常说明 Cargo 编译了它的两个版本。同一个包注册两次也会报错。

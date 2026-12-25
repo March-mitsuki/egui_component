@@ -29,7 +29,7 @@ pub(super) fn render_form<S: 'static>(
         submit,
         reset,
         children,
-    } = &node.kind
+    } = &*node.kind
     else {
         unreachable!()
     };

@@ -1,0 +1,37 @@
+import GridLayout from "egcpkg_grid_layout/grid_layout.ecml"
+import GridItem from "egcpkg_grid_layout/grid_item.ecml"
+import GridHandle from "egcpkg_grid_layout/grid_handle.ecml"
+import Draggable from "egcpkg_dnd/draggable.ecml"
+import Droppable from "egcpkg_dnd/droppable.ecml"
+
+<GridLayout :layout="dashboard" columns="12">
+    <GridItem item="chart" default_w="8" default_h="7" min_w="4" min_h="5">
+        <card>
+            <layout take_available_width item_spacing.y="8.0">
+                <GridHandle><text font.weight="semi_bold">Usage</text></GridHandle>
+                <segmented_control e-model="range">
+                    <choice value="10">10 min</choice>
+                    <choice value="30">30 min</choice>
+                    <choice value="60">1 hour</choice>
+                </segmented_control>
+                <Droppable group="usage" :dropped="dropped" :on_drop="chart_dropped">
+                    <!-- egui_plot, registered in Rust as a widget. -->
+                    <x-plot />
+                </Droppable>
+            </layout>
+        </card>
+    </GridItem>
+    <GridItem item="metrics" default_w="4" default_h="7" min_w="3" min_h="4">
+        <card>
+            <layout take_available_width take_available_height item_spacing.y="8.0">
+                <GridHandle><text font.weight="semi_bold">Metrics</text></GridHandle>
+                <layout e-for="metric in metrics" main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
+                    <switch e-model="metric.on" aria_label="{{ metric.name }}" />
+                    <Draggable group="usage" :payload="metric.name">
+                        <badge>{{ metric.name }}</badge>
+                    </Draggable>
+                </layout>
+            </layout>
+        </card>
+    </GridItem>
+</GridLayout>

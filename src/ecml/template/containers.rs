@@ -4,6 +4,7 @@ use super::*;
 impl<'r> Compiler<'r> {
     /// `<dialog>` and `<drawer>`: an `e-model` bool that opens them, the `#header`,
     /// default (body) and `#footer` slots, and a title or aria_label naming them.
+    #[inline(never)]
     pub(super) fn modal(&mut self, mut e: Element, path: &str) -> Result<Kind, Error> {
         let tag = e.tag.clone();
         if !e.attrs.contains_key("e-model") {
@@ -113,6 +114,7 @@ impl<'r> Compiler<'r> {
     /// `$submit` and `$reset` inside it, or `$submit.<id>` anywhere, request a submit
     /// or reset. `@submit` runs once every field passes; `@reset` lets Rust restore
     /// the draft, since the state is the draft.
+    #[inline(never)]
     pub(super) fn form(&mut self, e: Element, path: &str, key: &str) -> Result<Kind, Error> {
         if self.form.is_some() {
             return Err(self.error(
@@ -161,6 +163,7 @@ impl<'r> Compiler<'r> {
     }
     /// `<field label="Name"><text_edit e-model="name" /></field>`: a label and exactly one
     /// control, which is drawn every pass so the field always has its response.
+    #[inline(never)]
     pub(super) fn field(&mut self, mut e: Element, path: &str) -> Result<Kind, Error> {
         let Some(label) = self.text_attr(&e, "label", false)? else {
             return Err(self.error(&e, "", "<field> needs 'label', the text naming its control"));
@@ -243,6 +246,7 @@ impl<'r> Compiler<'r> {
         })
     }
     /// `<tooltip text>` around exactly one element, which it draws in its place.
+    #[inline(never)]
     pub(super) fn tooltip(&mut self, mut e: Element, path: &str) -> Result<Kind, Error> {
         let Some(text) = self.text_attr(&e, "text", true)? else {
             return Err(self.error(

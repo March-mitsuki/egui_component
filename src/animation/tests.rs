@@ -139,3 +139,27 @@ fn a_value_that_rested_long_still_moves_when_its_target_changes() {
     });
     assert!(value > 0.0 && value < 0.5, "{value}");
 }
+
+#[test]
+fn a_value_that_was_set_moves_on_from_there() {
+    let ctx = egui::Context::default();
+    let id = egui::Id::unique("set");
+    let frame = |set: Option<f32>, target: f32| {
+        let mut value = 0.0;
+        ctx.run_ui(Default::default(), |ui| {
+            if let Some(at) = set {
+                super::set(ui.ctx(), id, at);
+            }
+            value = super::animate(ui.ctx(), id, target, Spring::SMOOTH);
+        })
+        .drop_without_applying_deltas();
+        value
+    };
+    assert_eq!(frame(None, 0.0), 0.0);
+    assert_eq!(frame(Some(50.0), 50.0), 50.0, "at once");
+    frame(None, 100.0);
+    let moving = frame(None, 100.0);
+    assert!(moving > 50.0 && moving < 100.0, "{moving}");
+    assert_eq!(frame(Some(20.0), 20.0), 20.0, "and it is at rest there");
+    assert_eq!(frame(None, 20.0), 20.0);
+}

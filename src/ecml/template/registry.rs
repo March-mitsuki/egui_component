@@ -281,6 +281,10 @@ pub(super) const BUILT_INS: &[&str] = &[
 /// Deeper instantiation, or more instances in all, is reported as an error.
 pub(super) const MAX_DEPTH: usize = 32;
 pub(super) const MAX_INSTANCES: usize = 4096;
+/// How deep elements may nest once components are expanded. The Web sets it, as its stack
+/// cannot grow: in its default 1 MB, a release build draws 179 scroll areas inside one
+/// another, and more of anything lighter.
+pub(in crate::ecml) const MAX_NESTING: usize = 128;
 /// The names one set of files sees: the application's registrations, or a package's
 /// widgets alone.
 #[derive(Default)]
@@ -456,6 +460,7 @@ impl Registry {
             frame: 0,
             scopes: vec![],
             instances: 0,
+            nesting: 0,
             used: HashSet::new(),
             choices: None,
             modals: 0,
@@ -488,9 +493,9 @@ impl Registry {
         compiler.frames.pop();
         // Check components that are imported but never drawn, as if drawn once with
         // placeholder props, so their mistakes surface before they are used.
-        for unit in 1..bundle.units.len() {
-            if !compiler.used.contains(&unit) && bundle.units[unit].doc.root.is_some() {
-                compiler.check_unused(unit)?;
+        for (index, unit) in bundle.units.iter().enumerate().skip(1) {
+            if !compiler.used.contains(&index) && unit.doc.root.is_some() {
+                compiler.check_unused(index)?;
             }
         }
         Ok(node)

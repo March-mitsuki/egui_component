@@ -3,8 +3,10 @@
 //! in place. A valid edit is drawn on the next frame; an invalid one keeps the last
 //! valid drawing and says what is wrong.
 //!
-//! Every example reads one shared [`state::State`], as the views of one app would, so
-//! the name typed in one example shows in the others.
+//! The examples read one shared [`state::State`], as the views of one app would, so
+//! the name typed in one example shows in the others. Those of the packages share
+//! [`packages::State`] instead.
+mod packages;
 mod state;
 
 use crate::{i18n::Locale, shell};
@@ -23,17 +25,24 @@ use egui_component::{
 };
 use std::{cell::RefCell, collections::HashMap};
 
+/// A state that examples read.
+trait Demo: Sized + 'static {
+    fn builder() -> ecml::Builder<Self>;
+    /// What it is when the examples start.
+    fn initial() -> Self;
+}
+
 macro_rules! templates {
-    ($($name:literal),* $(,)?) => {
-        /// The example templates, by file name without `.ecml`.
-        const TEMPLATES: &[(&str, &str)] = &[
+    ($all:ident: $($name:literal),* $(,)?) => {
+        /// Example templates, by file name without `.ecml`.
+        const $all: &[(&str, &str)] = &[
             $(($name, include_str!(concat!("templates/", $name, ".ecml"))),)*
         ];
     };
 }
 
 templates!(
-    "avatar",
+    TEMPLATES: "avatar",
     "badge",
     "button",
     "card",
@@ -74,6 +83,8 @@ templates!(
     "widgets",
 );
 
+templates!(PACKAGE_TEMPLATES: "dnd", "grid_layout", "message_scroll", "mix");
+
 /// The template called `name`, as shipped.
 pub fn template(name: &str) -> Option<&'static str> {
     TEMPLATES.iter().find(|(n, _)| *n == name).map(|(_, t)| *t)
@@ -93,31 +104,31 @@ fn imports(name: &str) -> Vec<(String, &'static str)> {
         .collect()
 }
 
-fn load(name: &str, text: &str) -> Result<ecml::View<state::State>, ecml::Error> {
+fn load<S: Demo>(name: &str, text: &str) -> Result<ecml::View<S>, ecml::Error> {
     let mut source = ecml::Source::inline(format!("{name}.ecml"), text.to_owned());
     for (file, text) in imports(name) {
         source = source.with_import(file, text);
     }
-    state::builder()
+    S::builder()
         // Errors show under the editor instead of in a floating window.
         .error_window(false)
         .load(source)
 }
 
-struct Playground {
+struct Playground<S> {
     /// The template as edited.
     text: String,
-    view: Result<ecml::View<state::State>, ecml::Error>,
+    view: Result<ecml::View<S>, ecml::Error>,
 }
 
-struct Examples {
-    state: state::State,
-    playgrounds: HashMap<&'static str, Playground>,
+struct Examples<S> {
+    state: S,
+    playgrounds: HashMap<&'static str, Playground<S>>,
 }
-impl Examples {
+impl<S: Demo> Examples<S> {
     fn new() -> Self {
         Self {
-            state: state::initial(),
+            state: S::initial(),
             playgrounds: HashMap::new(),
         }
     }
@@ -125,7 +136,8 @@ impl Examples {
 
 thread_local! {
     /// The examples' state and their edited templates, kept while the app runs.
-    static EXAMPLES: RefCell<Examples> = RefCell::new(Examples::new());
+    static EXAMPLES: RefCell<Examples<state::State>> = RefCell::new(Examples::new());
+    static PACKAGE_EXAMPLES: RefCell<Examples<packages::State>> = RefCell::new(Examples::new());
 }
 
 pub fn show(
@@ -135,47 +147,60 @@ pub fn show(
     name: &str,
     id: egui::Id,
 ) -> egui::Response {
-    let Some((name, original)) = TEMPLATES.iter().find(|(n, _)| *n == name).copied() else {
-        return ui.colored_label(theme.colors.red.l6, format!("No ECML example `{name}`"));
-    };
-    EXAMPLES.with_borrow_mut(|examples| {
-        let Examples { state, playgrounds } = examples;
-        let playground = playgrounds.entry(name).or_insert_with(|| Playground {
-            text: original.to_owned(),
-            view: load(name, original),
-        });
-        let line = shell::line(theme);
-        let radius = theme.corner_radius.xl as u8;
-        egui::Frame::NONE
-            .stroke(Stroke::new(1.0, line))
-            .corner_radius(CornerRadius::same(radius))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 0.0;
-                crate::demos::canvas(ui, theme, id, |ui| match &mut playground.view {
-                    Ok(view) => view.show(ui, state),
-                    Err(error) => {
-                        ui.colored_label(theme.colors.red.l6, error.to_string());
-                    }
-                });
-                let rect = ui.min_rect();
-                ui.painter()
-                    .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, line));
-                editor(ui, theme, locale, name, original, playground, id, radius);
-            })
-            .response
-    })
+    let find = |all: &[(&'static str, &'static str)]| all.iter().find(|(n, _)| *n == name).copied();
+    if let Some(template) = find(TEMPLATES) {
+        EXAMPLES.with_borrow_mut(|e| show_in(e, ui, theme, locale, template, id))
+    } else if let Some(template) = find(PACKAGE_TEMPLATES) {
+        PACKAGE_EXAMPLES.with_borrow_mut(|e| show_in(e, ui, theme, locale, template, id))
+    } else {
+        ui.colored_label(theme.colors.red.l6, format!("No ECML example `{name}`"))
+    }
+}
+
+fn show_in<S: Demo>(
+    examples: &mut Examples<S>,
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    locale: Locale,
+    (name, original): (&'static str, &'static str),
+    id: egui::Id,
+) -> egui::Response {
+    let Examples { state, playgrounds } = examples;
+    let playground = playgrounds.entry(name).or_insert_with(|| Playground {
+        text: original.to_owned(),
+        view: load(name, original),
+    });
+    let line = shell::line(theme);
+    let radius = theme.corner_radius.xl as u8;
+    egui::Frame::NONE
+        .stroke(Stroke::new(1.0, line))
+        .corner_radius(CornerRadius::same(radius))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            crate::demos::canvas(ui, theme, id, |ui| match &mut playground.view {
+                Ok(view) => view.show(ui, state),
+                Err(error) => {
+                    ui.colored_label(theme.colors.red.l6, error.to_string());
+                }
+            });
+            let rect = ui.min_rect();
+            ui.painter()
+                .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, line));
+            editor(ui, theme, locale, name, original, playground, id, radius);
+        })
+        .response
 }
 
 /// The template under the drawing: its file name, Reset and Copy, then the code to edit.
 #[allow(clippy::too_many_arguments)]
-fn editor(
+fn editor<S: Demo>(
     ui: &mut egui::Ui,
     theme: &Theme,
     locale: Locale,
     name: &str,
     original: &str,
-    playground: &mut Playground,
+    playground: &mut Playground<S>,
     id: egui::Id,
     radius: u8,
 ) {
@@ -298,7 +323,12 @@ mod tests {
             .iter()
             .filter(|(n, _)| !["panel", "todo_item"].contains(n))
         {
-            load(name, text).unwrap_or_else(|e| panic!("{name}.ecml is invalid: {e}"));
+            load::<state::State>(name, text)
+                .unwrap_or_else(|e| panic!("{name}.ecml is invalid: {e}"));
+        }
+        for (name, text) in PACKAGE_TEMPLATES {
+            load::<packages::State>(name, text)
+                .unwrap_or_else(|e| panic!("{name}.ecml is invalid: {e}"));
         }
     }
 

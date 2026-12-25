@@ -6,7 +6,8 @@
 //! what they import, so the Rust widgets they need come from the `gallery` package in
 //! `ui/`. Pages show live demos with `<x-demo of="Component::Button" />`, and pick
 //! one of a component's examples with `example="sizes"`. ECML pages show an editable
-//! template with `<x-ecml of="button" />`.
+//! template with `<x-ecml of="button" />`, and Packages pages show a Rust file with
+//! `<x-package of="dnd" />`.
 use crate::{catalog, i18n::Locale};
 use eframe::egui::{self, vec2};
 use egui_component::{
@@ -218,14 +219,16 @@ pub enum Section {
     Docs,
     Components,
     Ecml,
+    Packages,
 }
 impl Section {
-    pub const ALL: [Self; 3] = [Self::Docs, Self::Components, Self::Ecml];
+    pub const ALL: [Self; 4] = [Self::Docs, Self::Components, Self::Ecml, Self::Packages];
     pub fn dir(self) -> &'static str {
         match self {
             Self::Docs => "docs",
             Self::Components => "components",
             Self::Ecml => "ecml",
+            Self::Packages => "packages",
         }
     }
     /// The key of its name in the header.
@@ -234,6 +237,7 @@ impl Section {
             Self::Docs => "nav:docs",
             Self::Components => "nav:components",
             Self::Ecml => "nav:ecml",
+            Self::Packages => "nav:packages",
         }
     }
     /// The pages listed in [`catalog`], for the sections whose order is set by hand.
@@ -241,6 +245,7 @@ impl Section {
         match self {
             Self::Docs => catalog::DOCS,
             Self::Ecml => catalog::ECML,
+            Self::Packages => catalog::PACKAGES,
             Self::Components => &[],
         }
     }
@@ -280,7 +285,7 @@ impl Section {
     }
 }
 
-/// A page with a sidebar: a component, or a page of Docs or ECML.
+/// A page with a sidebar: a component, or a page of another section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Doc {
     /// A page of a section listed in [`catalog`], by its place there.
@@ -437,6 +442,14 @@ fn builder() -> Result<ecml::Builder<DocState>, ecml::Error> {
                 let locale = cx.state().locale;
                 let theme = egui_component::theme::current(ui);
                 crate::ecml_demos::show(ui, &theme, locale, &of, cx.id())
+            })
+        })
+        .widget("package", |w| {
+            w.prop::<String>("of").show(|ui, cx| {
+                let of = cx.prop::<String>("of");
+                let locale = cx.state().locale;
+                let theme = egui_component::theme::current(ui);
+                crate::package_demos::show(ui, &theme, locale, &of, cx.id())
             })
         })
         // One or two buttons that go to other pages, as `[label](href)` links do.
@@ -647,6 +660,7 @@ mod tests {
         );
         assert_eq!(Section::Docs.first(), Doc::Guide(Section::Docs, 0));
         assert_eq!(Section::Ecml.first(), Doc::Guide(Section::Ecml, 0));
+        assert_eq!(Section::Packages.first(), Doc::Guide(Section::Packages, 0));
     }
 
     /// Every page loads in every language with the gallery's builder, so ECML errors,

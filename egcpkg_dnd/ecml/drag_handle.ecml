@@ -1,4 +1,4 @@
-<!-- Inside a <Draggable>: only this content starts a drag. The rest of the Draggable
+<!-- Inside a <Draggable> or <SortableItem>: only this content starts a drag. The rest
      stays usable, so it may hold other Draggables, such as a column holding its cards. -->
 define Slots {
     default,

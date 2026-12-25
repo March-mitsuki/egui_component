@@ -119,7 +119,9 @@ impl<'t> Lookup<'t> {
     }
 }
 
-/// Whether `markdown` has an `<x-api>` or `<x-attrs>` to write out.
+/// Whether `markdown` has an `<x-api>` or `<x-attrs>` to write out. Only native builds
+/// read pages from disk, where one without is kept as a file.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn has_tables(markdown: &str) -> bool {
     markdown.contains("<x-api ") || markdown.contains("<x-attrs ")
 }

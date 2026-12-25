@@ -1,6 +1,6 @@
 [package]
 name = "egui_component_style_macros"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 authors = ["Zehua Yang <march772827981@gmail.com>"]
 license = "MIT"
@@ -9,7 +9,6 @@ keywords = ["egui_component"]
 description = "Internal procedural macros for egui_component."
 categories = ["gui"]
 repository = "https://github.com/March-mitsuki/egui_component"
-homepage = "https://github.com/March-mitsuki/egui_component"
 
 [lib]
 proc-macro = true

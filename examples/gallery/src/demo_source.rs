@@ -12,3 +12,11 @@ pub fn function_source<'a>(file: &'a str, name: &str) -> Option<&'a str> {
     let end = file[start..].find("\n}\n")? + start + 2;
     Some(&file[start..end])
 }
+
+/// What a page shows of a whole `file`: all of it but its tests.
+pub fn shown(file: &str) -> &str {
+    file.split("\n#[cfg(test)]\n")
+        .next()
+        .unwrap_or(file)
+        .trim_end()
+}

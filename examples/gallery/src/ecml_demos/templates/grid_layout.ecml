@@ -1,0 +1,19 @@
+import GridLayout from "egcpkg_grid_layout/grid_layout.ecml"
+import GridItem from "egcpkg_grid_layout/grid_item.ecml"
+import GridHandle from "egcpkg_grid_layout/grid_handle.ecml"
+
+<!-- `layout` holds where the panels are, as JSON to save with your data. -->
+<GridLayout :layout="layout" columns="12">
+    <GridItem e-for="panel in panels" :item="panel.name" default_w="4" default_h="3" min_w="2" min_h="2">
+        <card size="sm">
+            <layout take_available_width take_available_height item_spacing.y="6.0">
+                <GridHandle>
+                    <layout main_dir="left_to_right" take_available_width>
+                        <text font.weight="semi_bold">{{ panel.name }}</text>
+                    </layout>
+                </GridHandle>
+                <text>Drag the title.</text>
+            </layout>
+        </card>
+    </GridItem>
+</GridLayout>

@@ -13,6 +13,10 @@ description: Rust が値、model、handler を登録し、テンプレートは�
 
 アイコンは `button` の `:icon_left` などで使います。`true` と `false` はリテラル用に予約されており、名前として登録できません。テンプレートは登録された名前にしかアクセスできず、計算はテンプレート式ではなく `bind` の getter に書きます。
 
+`ecml::Bind` を derive すると、これらを状態のすぐ隣に書けます。フィールドには `#[model]` か `#[bind]` を、`#[ecml::bind]` ブロックのメソッドには `#[bind]`、`#[model(set = f)]`、`#[on]` を付けます。
+
+`derived()` がそれぞれの名前で登録し、印のないものにはテンプレートから触れません。`builder` 自身の `model`、`bind`、`on` はクロージャを受け取り、両方を組み合わせて使えます。
+
 編集は描画中に書き戻され、クリック handler は走査の後に実行されるため、その編集を読み取れます。ECML のデモはすべて下の状態を共有しているので、入力した名前はすべてのデモに表示されます。
 
 ## Rust 側
@@ -20,22 +24,36 @@ description: Rust が値、model、handler を登録し、テンプレートは�
 ```rust
 use egui_component::ecml;
 
-#[derive(Default)]
+#[derive(Default, ecml::Bind)]
 struct State {
+    // Readable and writable: e-model, interpolation, :disabled.
+    #[model]
     name: String,
+    // Read-only.
+    #[bind]
     count: i32,
+    #[model]
     enabled: bool,
 }
 
-let view = ecml::View::<State>::builder()
-    // Readable and writable: e-model, interpolation, :disabled.
-    .model("name", |s| s.name.clone(), |s, value| s.name = value)
-    .model("enabled", |s| s.enabled, |s, value| s.enabled = value)
-    // Read-only values and calculations.
-    .bind("count", |s| s.count)
-    .bind("can_increment", |s| s.enabled && s.count < 10)
+#[ecml::bind]
+impl State {
+    // Calculations.
+    #[bind]
+    fn can_increment(&self) -> bool {
+        self.enabled && self.count < 10
+    }
     // Handlers for @click.
-    .on("increment", |s| s.count += 1)
-    .on("reset", |s| s.count = 0)
+    #[on]
+    fn increment(&mut self) {
+        self.count += 1;
+    }
+    #[on]
+    fn reset(&mut self) {
+        self.count = 0;
+    }
+}
+
+let view = ecml::View::<State>::derived()
     .load(ecml::source!("ui/counter.ecml"))?;
 ```

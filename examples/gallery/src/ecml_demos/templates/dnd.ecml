@@ -1,0 +1,29 @@
+import Sortable from "egcpkg_dnd/sortable.ecml"
+import SortableItem from "egcpkg_dnd/sortable_item.ecml"
+import DragHandle from "egcpkg_dnd/drag_handle.ecml"
+import Droppable from "egcpkg_dnd/droppable.ecml"
+
+<layout width="400.0" item_spacing.y="8.0">
+    <layout main_dir="left_to_right" item_spacing.x="8.0">
+        <layout e-for="list in lists" width="196.0">
+            <!-- A drop writes the payload to `dropped` and its place to `index`, then runs
+                 the handler, which moves the item in Rust. -->
+            <Sortable group="fruit" :dropped="dropped" :index="index" :on_drop="list.move_item">
+                <layout min_height="150.0" item_spacing.y="8.0">
+                    <SortableItem e-for="item in list.items" group="fruit" :payload="item.name">
+                        <card size="sm">
+                            <layout main_dir="left_to_right" item_spacing.x="6.0" cross_align="center" take_available_width>
+                                <!-- Only the grip starts a drag. -->
+                                <DragHandle><icon :icon="grip" icon_size="16.0" /></DragHandle>
+                                <text>{{ item.name }}</text>
+                            </layout>
+                        </card>
+                    </SortableItem>
+                </layout>
+            </Sortable>
+        </layout>
+    </layout>
+    <Droppable group="fruit" :dropped="dropped" :on_drop="trash">
+        <text>Trash ({{ trashed }})</text>
+    </Droppable>
+</layout>

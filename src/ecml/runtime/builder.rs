@@ -1,4 +1,5 @@
 //! Registrations: bindings, handlers, lists and widgets, and the builders that collect them.
+use super::late::{Late, RowType};
 use super::{BindingValue, Value, ValueKind};
 use crate::ecml::package::Package;
 use crate::ecml::widget::{RowWidgetBuilder, Widget, WidgetBuilder};
@@ -19,7 +20,7 @@ pub(in crate::ecml) struct Action<S> {
     pub(super) handler: Handler<S>,
 }
 type Check<S> = Box<dyn Fn(&S) -> Result<(), String>>;
-type RowCheck<S> = Box<dyn Fn(&S, &dyn Any) -> Result<(), String>>;
+type RowCheck<S> = Box<dyn Fn(&S, RowRef) -> Result<(), String>>;
 /// A validator for `<field validate="name">`: the field's error, if any.
 pub(in crate::ecml) struct Validator<S> {
     pub(in crate::ecml) name: String,
@@ -28,6 +29,12 @@ pub(in crate::ecml) struct Validator<S> {
 pub(in crate::ecml) struct RowValidator<S> {
     pub(in crate::ecml) name: String,
     pub(super) check: RowCheck<S>,
+}
+/// A row being drawn, type-erased, and what its list is in: another row, or the state.
+#[derive(Clone, Copy)]
+pub(super) struct RowRef<'a> {
+    pub(super) item: &'a dyn Any,
+    pub(super) parent: &'a dyn Any,
 }
 /// A row's key, type-erased so loops of different row and key types share one runtime.
 /// `own` locates the row in its parent; `path` is what row handlers receive.
@@ -53,9 +60,20 @@ type Rows<S> = Box<
 >;
 /// Locates a row by its own key in its parent (the state, or the parent row).
 type Find = Box<dyn for<'s> Fn(&'s mut dyn Any, &dyn Any) -> Option<&'s mut dyn Any>>;
-type RowGetter<S> = Box<dyn Fn(&S, &dyn Any) -> Value>;
+type RowGetter<S> = Box<dyn Fn(&S, RowRef) -> Value>;
 type RowSetter = Box<dyn Fn(&mut dyn Any, Value)>;
-type RowHandler<S> = Box<dyn FnMut(&mut S, &dyn Any)>;
+type StateHandler<S> = Box<dyn FnMut(&mut S, &dyn Any)>;
+type OwnHandler = Box<dyn FnMut(&mut dyn Any)>;
+type ParentHandler = Box<dyn FnMut(&mut dyn Any, &dyn Any)>;
+/// A row handler, by what it changes.
+pub(super) enum RowHandler<S> {
+    /// The state; it is given the row's key path.
+    State(StateHandler<S>),
+    /// The row itself.
+    Row(OwnHandler),
+    /// The row that the row's list is in; it is given the row's own key.
+    Parent(ParentHandler),
+}
 pub(in crate::ecml) struct RowBinding<S> {
     pub(in crate::ecml) name: String,
     pub(in crate::ecml) kind: ValueKind,
@@ -78,6 +96,10 @@ pub(in crate::ecml) struct List<S> {
     pub(in crate::ecml) widgets: Vec<Widget<S>>,
     pub(super) rows: Rows<S>,
     pub(super) find: Find,
+    /// What `late` registrations on this list are checked against.
+    pub(super) row_type: RowType,
+    /// Registrations for rows of this list's own child lists, made on its row type.
+    pub(super) late: Vec<Late<S>>,
 }
 impl<S: 'static> List<S> {
     /// Erases a list whose rows `T` live in a parent `P` and are handled with key path `Path`.
@@ -96,6 +118,8 @@ impl<S: 'static> List<S> {
             validators: row.validators,
             lists: row.lists,
             widgets: row.widgets,
+            row_type: RowType::of::<T, K, Path>(),
+            late: row.late,
             rows: Box::new(move |s, parent, parent_path, each| {
                 // Duplicates are checked among the rows of one parent only.
                 let mut seen = HashSet::new();
@@ -137,9 +161,10 @@ pub(super) fn list_at<'a, S>(lists: &'a [List<S>], path: &[usize]) -> &'a List<S
 pub struct RowBuilder<S, T, K> {
     pub(super) bindings: Vec<RowBinding<S>>,
     pub(super) actions: Vec<RowAction<S>>,
-    validators: Vec<RowValidator<S>>,
+    pub(super) validators: Vec<RowValidator<S>>,
     pub(super) lists: Vec<List<S>>,
     pub(super) widgets: Vec<Widget<S>>,
+    pub(super) late: Vec<Late<S>>,
     _row: PhantomData<fn(&T, &K)>,
 }
 impl<S, T, K> RowBuilder<S, T, K> {
@@ -150,6 +175,7 @@ impl<S, T, K> RowBuilder<S, T, K> {
             validators: vec![],
             lists: vec![],
             widgets: vec![],
+            late: vec![],
             _row: PhantomData,
         }
     }
@@ -167,7 +193,7 @@ impl<S: 'static, T: 'static, K: 'static> RowBuilder<S, T, K> {
             name: name.into(),
             kind: V::KIND,
             optional: V::OPTIONAL,
-            get: Box::new(move |_, row| get(downcast(row)).into_value()),
+            get: Box::new(move |_, row| get(downcast(row.item)).into_value()),
             set: Some(Box::new(move |row, v| {
                 set(row.downcast_mut().expect("row type"), V::from_value(v))
             })),
@@ -184,7 +210,7 @@ impl<S: 'static, T: 'static, K: 'static> RowBuilder<S, T, K> {
             name: name.into(),
             kind: V::KIND,
             optional: V::OPTIONAL,
-            get: Box::new(move |s, row| get(s, downcast(row)).into_value()),
+            get: Box::new(move |s, row| get(s, downcast(row.item)).into_value()),
             set: None,
         });
         self
@@ -235,7 +261,7 @@ impl<S: 'static, T: 'static, K: 'static> RowBuilder<S, T, K> {
     ) -> Self {
         self.actions.push(RowAction {
             name: name.into(),
-            handler: Box::new(move |s, key| handler(s, downcast(key))),
+            handler: RowHandler::State(Box::new(move |s, key| handler(s, downcast(key)))),
         });
         self
     }
@@ -248,7 +274,7 @@ impl<S: 'static, T: 'static, K: 'static> RowBuilder<S, T, K> {
     ) -> Self {
         self.validators.push(RowValidator {
             name: name.into(),
-            check: Box::new(move |s, row| check(s, downcast(row))),
+            check: Box::new(move |s, row| check(s, downcast(row.item))),
         });
         self
     }
@@ -264,6 +290,7 @@ pub struct Builder<S> {
     pub(super) widgets: Vec<Widget<S>>,
     pub(super) packages: Vec<Package<S>>,
     pub(super) enums: Vec<&'static super::EnumInfo>,
+    pub(super) late: Vec<Late<S>>,
     pub(super) error_window: bool,
     /// Markdown elements drawn by ECML components, for `load_markdown`.
     #[cfg(feature = "markdown")]

@@ -99,9 +99,11 @@
   "group:guides": "Guides",
   "group:inputs": "Inputs",
   "group:layout": "Layout",
+  "group:official": "Official",
   "group:overlays": "Overlays",
   "group:system": "System",
   "group:tags": "Tags",
+  "group:thirdParty": "Third party",
   "home:coreOnly": "Core only",
   "home:featureCore": "A set of carefully designed modern UI components",
   "home:featureEcml": "ECML templates with hot reload",
@@ -123,5 +125,6 @@
   "nav:docs": "Docs",
   "nav:ecml": "ECML",
   "nav:home": "Home",
+  "nav:packages": "Packages",
   "nav:themeGenerator": "Theme Generator"
 }

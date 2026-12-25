@@ -26,7 +26,7 @@ ECML 把经常变化的部分放进运行时可以重新加载的文件里。编
 
 ## 愿景
 
-目标是让原生 egui 应用也拥有 Web 开发者习以为常的「编辑、保存、立即看到」，同时不放弃 Rust 的类型。现在模板已经可以用 `import` 和 `define` 拆成组件、打包成 package 共享，也可以和你自己写的 Rust 控件混用。Markdown 页面里也能写 ECML：本站的页面就是写了 ECML 的 Markdown 文件。
+目标是让原生 egui 应用也拥有 Web 开发者习以为常的「编辑、保存、立即看到」，同时不放弃 Rust 的类型。现在模板已经可以用 `import` 和 `define` 拆成组件、做成[包](../packages/introduction.md)共享，也可以和你自己写的 Rust 控件混用。Markdown 页面里也能写 ECML：本站的页面就是写了 ECML 的 Markdown 文件。
 
 ## 当前状态
 

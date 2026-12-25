@@ -38,12 +38,7 @@ impl ModalHeaderStyle {
     pub(crate) fn of(theme: &Theme) -> Self {
         Self {
             title: super::text::TextStyle::of(theme, super::text::TextVariant::Heading),
-            close_button: super::icon_button::IconButtonStyle::of(
-                theme,
-                crate::theme::ButtonVariant::Ghost,
-                None,
-                crate::theme::ButtonSize::Sm,
-            ),
+            close_button: super::utils::close_button(theme),
             item_spacing: 8.0,
         }
     }

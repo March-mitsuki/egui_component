@@ -202,9 +202,9 @@ pub(super) fn chain((condition, node): (Option<BoolExpr>, Node)) -> Node {
         explicit_id: None,
         visible: None,
         style: vec![],
-        kind: Kind::If {
+        kind: Box::new(Kind::If {
             branches: vec![(condition, node)],
-        },
+        }),
     }
 }
 /// A prop default: a literal of the prop's type.
@@ -332,6 +332,8 @@ pub(super) struct Compiler<'r> {
     pub(super) frame: usize,
     pub(super) scopes: Vec<Scope<'r>>,
     pub(super) instances: usize,
+    /// How many elements enclose the one being compiled, those in components included.
+    pub(super) nesting: usize,
     /// Units drawn at least once.
     pub(super) used: HashSet<usize>,
     /// The tag whose choices are being compiled (segmented_control or select), where only
@@ -361,7 +363,7 @@ pub(super) fn leaf_prop<'c, 'r>(
 }
 /// Hides an instance's root while `visible` is false; a chain hides each branch.
 pub(super) fn add_visible(node: &mut Node, visible: BoolExpr) {
-    if let Kind::If { branches } = &mut node.kind {
+    if let Kind::If { branches } = &mut *node.kind {
         for (_, branch) in branches {
             add_visible(branch, visible.clone());
         }

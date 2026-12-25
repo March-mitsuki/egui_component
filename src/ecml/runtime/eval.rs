@@ -1,7 +1,7 @@
 //! One pass's interpreter state: reading bindings and attribute expressions, buffering
 //! model writes inside loops, and queuing handlers.
 use super::BindingValue;
-use super::builder::{Binding, List, RowKey, Validator, list_at};
+use super::builder::{Binding, List, RowHandler, RowKey, RowRef, Validator, list_at};
 use super::{Error, Value};
 use crate::ecml::style::{self, Schema};
 use crate::ecml::template::{
@@ -32,7 +32,9 @@ pub(super) enum Event<S> {
     Row {
         lists: Rc<[usize]>,
         action: usize,
-        key: Rc<dyn Any>,
+        /// The key path its handler may take, and the key of each row down to this one.
+        path: Rc<dyn Any>,
+        keys: Vec<Rc<dyn Any>>,
     },
     /// A Rust widget's `Cx::update`.
     Update(Box<dyn FnOnce(&mut S)>),
@@ -66,7 +68,7 @@ pub(super) enum Access<'s, S> {
         frames: Vec<Frame<'s>>,
     },
 }
-impl<S> Access<'_, S> {
+impl<S: 'static> Access<'_, S> {
     pub(super) fn state(&self) -> &S {
         match self {
             Self::Root(state) => state,
@@ -78,6 +80,73 @@ impl<S> Access<'_, S> {
             Self::Rows { frames, .. } => &frames[depth],
             Self::Root(_) => unreachable!("row names resolve only inside loops"),
         }
+    }
+    /// The row at `depth`, as its registrations read it.
+    fn row(&self, depth: usize) -> RowRef<'_> {
+        let frame = self.frame(depth);
+        RowRef {
+            item: frame.item,
+            parent: match frame.parent {
+                Some(parent) => self.frame(parent).item,
+                None => self.state(),
+            },
+        }
+    }
+    /// The own keys leading from the state to the row at `depth`.
+    fn keys(&self, depth: usize) -> Vec<Rc<dyn Any>> {
+        let mut keys = vec![];
+        let mut at = Some(depth);
+        while let Some(depth) = at {
+            let frame = self.frame(depth);
+            keys.push(frame.key.own.clone());
+            at = frame.parent;
+        }
+        keys.reverse();
+        keys
+    }
+}
+/// The row that `keys` lead to through the lists at `path`, or `None` if it was removed
+/// since it was drawn. With an empty path, `target` itself.
+fn locate<'s, S>(
+    mut lists: &[List<S>],
+    mut target: &'s mut dyn Any,
+    path: &[usize],
+    keys: &[Rc<dyn Any>],
+) -> Option<&'s mut dyn Any> {
+    for (i, key) in path.iter().zip(keys) {
+        let list = &lists[*i];
+        target = (list.find)(target, &**key)?;
+        lists = &list.lists;
+    }
+    Some(target)
+}
+/// Runs a row handler, unless the row it changes was removed since it was drawn.
+pub(super) fn run_row_handler<S: 'static>(
+    lists: &mut [List<S>],
+    state: &mut S,
+    at: &[usize],
+    action: usize,
+    path: &dyn Any,
+    keys: &[Rc<dyn Any>],
+) {
+    let (own, parents) = keys.split_last().expect("nonempty list path");
+    // What the handler changes is found before the handler, which borrows the lists.
+    let to = match list_at(lists, at).actions[action].handler {
+        RowHandler::State(_) => &[],
+        RowHandler::Row(_) => keys,
+        RowHandler::Parent(_) => parents,
+    };
+    let Some(target) = locate(lists, state, &at[..to.len()], to) else {
+        return;
+    };
+    let mut list = &mut lists[at[0]];
+    for i in &at[1..] {
+        list = &mut list.lists[*i];
+    }
+    match &mut list.actions[action].handler {
+        RowHandler::State(handler) => handler(target.downcast_mut().expect("the state"), path),
+        RowHandler::Row(handler) => handler(target),
+        RowHandler::Parent(handler) => handler(target, &**own),
     }
 }
 pub(super) struct Runtime<'a, S> {
@@ -150,7 +219,10 @@ impl<S: 'static> Runtime<'_, S> {
             Ref::Root(i) => (self.bindings[i].get)(access.state()),
             Ref::Row { depth, index } => {
                 let frame = access.frame(depth);
-                (list_at(self.lists, &frame.lists).bindings[index].get)(access.state(), frame.item)
+                (list_at(self.lists, &frame.lists).bindings[index].get)(
+                    access.state(),
+                    access.row(depth),
+                )
             }
             #[cfg(feature = "markdown")]
             Ref::Element(name) => super::markdown::element_prop(self, name),
@@ -165,7 +237,7 @@ impl<S: 'static> Runtime<'_, S> {
                 let frame = access.frame(depth);
                 (list_at(self.lists, &frame.lists).validators[index].check)(
                     access.state(),
-                    frame.item,
+                    access.row(depth),
                 )
             }
             Ref::Close | Ref::Form { .. } => unreachable!("validators are never built-ins"),
@@ -183,17 +255,10 @@ impl<S: 'static> Runtime<'_, S> {
                 (self.bindings[i].set.as_ref().expect("validated model"))(state, value)
             }
             (Ref::Root(i), Access::Rows { .. }) => self.writes.push(Write::Root(i, value)),
-            (Ref::Row { depth, index }, Access::Rows { frames, .. }) => {
-                let mut keys = vec![];
-                let mut at = Some(depth);
-                while let Some(d) = at {
-                    keys.push(frames[d].key.own.clone());
-                    at = frames[d].parent;
-                }
-                keys.reverse();
+            (Ref::Row { depth, index }, access @ Access::Rows { .. }) => {
                 self.writes.push(Write::Row {
-                    lists: frames[depth].lists.clone(),
-                    keys,
+                    lists: access.frame(depth).lists.clone(),
+                    keys: access.keys(depth),
                     binding: index,
                     value,
                 })
@@ -209,7 +274,7 @@ impl<S: 'static> Runtime<'_, S> {
         }
     }
     pub(super) fn commit(&mut self, state: &mut S) {
-        'writes: for write in std::mem::take(&mut self.writes) {
+        for write in std::mem::take(&mut self.writes) {
             match write {
                 Write::Root(i, value) => {
                     (self.bindings[i].set.as_ref().expect("validated model"))(state, value)
@@ -220,24 +285,11 @@ impl<S: 'static> Runtime<'_, S> {
                     binding,
                     value,
                 } => {
-                    let mut target: &mut dyn Any = state;
-                    let mut level = self.lists;
-                    let mut list = None;
-                    for (i, key) in lists.iter().zip(&keys) {
-                        let l = &level[*i];
-                        // A row removed since drawing simply drops the write.
-                        match (l.find)(target, &**key) {
-                            Some(row) => target = row,
-                            None => continue 'writes,
-                        }
-                        level = &l.lists;
-                        list = Some(l);
+                    // A row removed since drawing simply drops the write.
+                    if let Some(row) = locate(self.lists, state, &lists, &keys) {
+                        let model = &list_at(self.lists, &lists).bindings[binding];
+                        (model.set.as_ref().expect("validated model"))(row, value);
                     }
-                    let list = list.expect("nonempty list path");
-                    (list.bindings[binding]
-                        .set
-                        .as_ref()
-                        .expect("validated model"))(target, value);
                 }
             }
         }
@@ -260,7 +312,8 @@ impl<S: 'static> Runtime<'_, S> {
                 Event::Row {
                     lists: frame.lists.clone(),
                     action: index,
-                    key: frame.key.path.clone(),
+                    path: frame.key.path.clone(),
+                    keys: access.keys(depth),
                 }
             }
             #[cfg(feature = "markdown")]
@@ -543,7 +596,7 @@ impl<S: 'static> Runtime<'_, S> {
         duplicate: &mut Option<String>,
     ) {
         for node in nodes {
-            match &node.kind {
+            match &*node.kind {
                 Kind::Choice {
                     value,
                     label,

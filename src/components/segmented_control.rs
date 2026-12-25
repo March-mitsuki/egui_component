@@ -894,7 +894,7 @@ mod tests {
             .light;
         let style = SegmentedControlStyle::of(&theme, None);
         let selected_color = style.selected.palette.text_color;
-        let icon = egui::include_image!("../../assets/icons/close.svg");
+        let icon = egui::include_image!("../../assets/lucide/x.svg");
         let mut rect = egui::Rect::NOTHING;
         let mut shapes = Vec::new();
         for _ in 0..3 {
@@ -948,7 +948,7 @@ mod tests {
             animation: None,
             ..SegmentedControlStyle::of(&theme, None)
         };
-        let icon = egui::include_image!("../../assets/icons/close.svg");
+        let icon = egui::include_image!("../../assets/lucide/x.svg");
         let choices = [
             Choice::new(0, "Home").icon(icon.clone()),
             Choice::icon_only(1, icon.clone(), "Grid view"),
@@ -994,7 +994,7 @@ mod tests {
         let theme = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
             .unwrap()
             .light;
-        let icon = egui::include_image!("../../assets/icons/close.svg");
+        let icon = egui::include_image!("../../assets/lucide/x.svg");
         let mut output = ctx.run_ui(RawInput::default(), |ui| {
             ui.add(
                 SegmentedControl::new(

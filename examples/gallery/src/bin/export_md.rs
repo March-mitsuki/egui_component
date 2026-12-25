@@ -1,5 +1,5 @@
-//! Writes the Docs, component and ECML pages as plain Markdown into a built gallery, so that
-//! AI tools can read a page at its own address with `.md` added, such as
+//! Writes the Docs, component, ECML and package pages as plain Markdown into a built
+//! gallery, so that AI tools can read a page at its own address with `.md` added, such as
 //! `en/docs/introduction.md` or `zh/components/accordion.md`, and writes each
 //! language's `llms.txt`, such as `en/llms.txt`, which lists them by section. English
 //! is also written without a language, as `components/accordion.md` and `llms.txt`, as
@@ -8,7 +8,8 @@
 //! Each `<x-demo of="Component::Button" example="sizes" />` becomes a `rust` code
 //! block holding that example's function, the same code the page shows under the
 //! live demo, each `<x-ecml of="button" />` an `ecml` code block holding the template
-//! the page lets you edit, and the front matter becomes the page's title and
+//! the page lets you edit, each `<x-package of="dnd" />` a `rust` code block holding that
+//! file of `src/package_demos/`, and the front matter becomes the page's title and
 //! description.
 //!
 //! ```sh
@@ -38,21 +39,23 @@ const MANIFEST_DIR: &str = env!("CARGO_MANIFEST_DIR");
 /// The page languages: their folder under `content/` and on the site, the start of
 /// their `llms.txt`, each section's heading there in the order of [`SECTIONS`], and the
 /// note ending a page whose examples call the gallery's `with_state`.
-const LANGUAGES: &[(&str, &str, [&str; 3], &str)] = &[
+const LANGUAGES: &[(&str, &str, [&str; 4], &str)] = &[
     (
         "en",
         "Modern UI components for egui. Each page below is plain Markdown: the guides to \
          the library, for each component what it is for, how to style it, and the Rust \
-         code of every example, and ECML, the markup that describes a UI in templates.",
-        ["Docs", "Components", "ECML"],
+         code of every example, ECML, the markup that describes a UI in templates, and the \
+         packages that add more components.",
+        ["Docs", "Components", "ECML", "Packages"],
         "`with_state` in these examples is the gallery's helper: it keeps a value between \
          frames, as your app would keep it in its own state.",
     ),
     (
         "zh",
         "为 egui 打造的现代 UI 组件。下面每一页都是纯 Markdown：库的使用指南，\
-         每个组件的用途、样式写法和每个示例的 Rust 代码，以及用模板描述界面的标记语言 ECML。",
-        ["文档", "组件", "ECML"],
+         每个组件的用途、样式写法和每个示例的 Rust 代码，用模板描述界面的标记语言 ECML，\
+         以及提供更多组件的包。",
+        ["文档", "组件", "ECML", "包"],
         "示例里的 `with_state` 是 gallery 的辅助函数，用来在帧之间保存一个值，\
          实际应用里这个值放在你自己的状态里。",
     ),
@@ -60,8 +63,9 @@ const LANGUAGES: &[(&str, &str, [&str; 3], &str)] = &[
         "ja",
         "egui のためのモダンな UI コンポーネント。各ページはプレーンな Markdown で、\
          ライブラリのガイド、各コンポーネントの用途、スタイルの指定方法、すべての例の \
-         Rust コード、そしてテンプレートで UI を記述するマークアップ ECML を載せています。",
-        ["ドキュメント", "コンポーネント", "ECML"],
+         Rust コード、テンプレートで UI を記述するマークアップ ECML、そしてコンポーネントを \
+         追加するパッケージを載せています。",
+        ["ドキュメント", "コンポーネント", "ECML", "パッケージ"],
         "例の `with_state` はギャラリーの補助関数で、フレーム間で値を保持します。\
          実際のアプリでは、その値を自分の状態に持ちます。",
     ),
@@ -69,10 +73,11 @@ const LANGUAGES: &[(&str, &str, [&str; 3], &str)] = &[
 
 /// The sections, by their folder under `content/{language}/` and on the site, with
 /// their pages in reading order, or `None` to list a section's files by name.
-const SECTIONS: [(&str, Option<&[catalog::Entry]>); 3] = [
+const SECTIONS: [(&str, Option<&[catalog::Entry]>); 4] = [
     ("docs", Some(catalog::DOCS)),
     ("components", None),
     ("ecml", Some(catalog::ECML)),
+    ("packages", Some(catalog::PACKAGES)),
 ];
 
 /// One page, ready to write.
@@ -217,20 +222,21 @@ fn page(
     let mut markdown = format!("# {title}\n\n{description}\n");
     let mut rest = body;
     let next = |rest: &str| {
-        ["<x-demo ", "<x-ecml ", "<x-actions "]
+        ["<x-demo ", "<x-ecml ", "<x-package ", "<x-actions "]
             .iter()
             .filter_map(|t| rest.find(t))
             .min()
     };
     while let Some(start) = next(rest) {
-        let end = rest[start..]
-            .find("/>")
-            .map(|i| start + i + 2)
-            .ok_or("an `<x-demo`, `<x-ecml` or `<x-actions` that never closes with `/>`")?;
+        let end = rest[start..].find("/>").map(|i| start + i + 2).ok_or(
+            "an `<x-demo`, `<x-ecml`, `<x-package` or `<x-actions` never closes with `/>`",
+        )?;
         let tag = &rest[start..end];
         markdown.push_str(&rest[..start]);
         if tag.starts_with("<x-ecml") {
             markdown.push_str(&ecml_block(tag, read)?);
+        } else if tag.starts_with("<x-package") {
+            markdown.push_str(&package_block(tag, read)?);
         } else if tag.starts_with("<x-actions") {
             markdown.push_str(&actions_links(tag)?);
         } else {
@@ -280,6 +286,16 @@ fn ecml_block(tag: &str, read: &dyn Fn(&str) -> Result<String, String>) -> Resul
     let name = attribute(tag, "of").ok_or(format!("`{tag}` has no `of`"))?;
     let template = read(&format!("ecml_demos/templates/{name}.ecml"))?;
     Ok(format!("```ecml\n{}\n```", template.trim_end()))
+}
+
+/// The `rust` code block of one `<x-package of="dnd" />` tag: the whole file.
+fn package_block(
+    tag: &str,
+    read: &dyn Fn(&str) -> Result<String, String>,
+) -> Result<String, String> {
+    let name = attribute(tag, "of").ok_or(format!("`{tag}` has no `of`"))?;
+    let file = read(&format!("package_demos/{name}.rs"))?;
+    Ok(format!("```rust\n{}\n```", demo_source::shown(&file)))
 }
 
 /// The buttons of one `<x-actions ... />` tag, as links on one line; the second is
@@ -365,10 +381,17 @@ mod tests {
             english.find("\n## Docs\n\n- [Introduction](/egui_component/en/docs/introduction.md)");
         let components = english.find("\n## Components\n");
         assert!(docs.is_some() && docs < components, "{english}");
-        // ECML comes last, the language before the tags.
+        // Then ECML, the language before the tags.
         let ecml =
             english.find("\n## ECML\n\n- [Introduction](/egui_component/en/ecml/introduction.md)");
         assert!(ecml.is_some() && components < ecml, "{english}");
+        // Packages come last, with their demos' whole files.
+        let packages = english
+            .find("\n## Packages\n\n- [Introduction](/egui_component/en/packages/introduction.md)");
+        assert!(packages.is_some() && ecml < packages, "{english}");
+        let dnd = fs::read_to_string(dist.join("ja/packages/drag-and-drop.md")).unwrap();
+        assert!(dnd.contains("```rust\n//! ") && dnd.contains("pub fn preview("));
+        assert!(!dnd.contains("<x-package") && !dnd.contains("#[cfg(test)]"));
         // Buttons that go to other pages become links.
         let guide = fs::read_to_string(dist.join("zh/docs/ecml.md")).unwrap();
         assert!(
