@@ -3,7 +3,7 @@ title: Introduction
 description: What a package is, what it is for, and how it is designed.
 ---
 
-A package is a crate that adds components to egui_component. It can hold Rust widgets, ECML components, or both.
+A package is a crate that adds components to egui_component. It can hold Rust widgets, ECML components, or both. The names of the official packages all start with `egcpkg_`. We hope third-party packages will follow this convention too, so that everyone can find the package they need more easily.
 
 ## Why packages
 

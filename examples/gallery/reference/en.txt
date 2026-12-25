@@ -468,7 +468,7 @@ track_fill = Color of the empty track.
 fill = Color of the filled part.
 thumb_fill = Color of the thumb.
 thumb_stroke = Border of the thumb.
-step = Amount an arrow key moves it; dragging is not snapped.
+step = Distance between the values that dragging and the arrow keys can pick.
 a11y.role = A slider with its value, its range and its step.
 a11y.keyboard = A Tab stop. The arrow keys move one step, and Home and End go to the ends.
 a11y.name = `aria_label`, or the label of a `Field` around it.
@@ -712,7 +712,7 @@ popup_max_height = length (`f32`) | `200.0` | The popup scrolls past this height
 e-model = `f32` | The value, written as the user drags.
 min = `f32` | required | Smallest value.
 max = `f32` | required | Largest value; greater than `min`.
-step = `f32` above 0 | none | Amount an arrow key moves it; dragging is not snapped.
+step = `f32` above 0 | none | Distance between the values that dragging and the arrow keys can pick.
 width = length (`f32`) | `160.0` | Width.
 
 [ecml text_edit]

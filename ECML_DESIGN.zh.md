@@ -824,7 +824,7 @@ segmented_control 和 select 的选项使用同一套规则：
 
 - 它映射到 `Slider`。`e-model` 只接受 `f32` model，因为 `Slider::new` 接受的是 `&mut f32`；其他数值类型请在 model 的 getter 和 setter 里转换。
 - `min` 和 `max` 是必填的 f32 属性，组成 `range` 参数，与 egui 的 `Slider::new` 一样。常量的 `max` 不大于 `min` 时无法加载；binding 的值出现这种情况时通过 `last_error()` 报告，滑块和 Rust 侧一样不再响应。绘制时会把 model 截断到范围内并写回，与 Rust 一致。
-- `step` 对应 `Slider::step`，即键盘每次的增量：必须是大于 0 的 f32（binding 为 0 时报告错误，并退回到范围的百分之一）。与 Rust 一样，拖动不会对齐到 step。`width` 对应 `SliderStyle::width`，它不是 `Option`，所以不接受 `none`；不写时保留样式的默认值。
+- `step` 对应 `Slider::step`，即步长，拖动和方向键都只能选到整步的值：必须是大于 0 的 f32（binding 为 0 时报告错误，并按没有 step 处理）。与 Rust 一样，在别处写入 model 的值不会对齐到 step。`width` 对应 `SliderStyle::width`，它不是 `Option`，所以不接受 `none`；不写时保留样式的默认值。
 - `disabled` 用 `ui.add_enabled` 添加滑块，`aria_label` 映射到 `Slider::aria_label`。滑块不触发事件：与 switch 和 checkbox 一样只写入 model。要显示当前值，用 `{{ }}` 文字。
 
 ## Field

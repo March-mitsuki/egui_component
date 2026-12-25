@@ -29,7 +29,7 @@ description: 用 egui_component、三个包和 egui_plot 拼成一个仪表盘�
 任何在 egui `Ui` 里绘制的库都可以这样用，桌面和 Web 都行。需要注意两点：
 
 - **只用一个版本的 egui。** 选择与你的 egui 对应的版本。对 egui 0.37 来说，就是 egui_plot 0.38。
-- **把颜色交给它。** `set_theme` 只设置我们的组件的主题。其他库的颜色来自 egui 自己的 `Visuals`，所以要像上面的 `plot` 那样，用主题的颜色去设置。
+- **第三方库的颜色可能要单独设置。** egui_component 是非侵入式的，`set_theme` 只管我们自己组件的主题。其他库的颜色要按那个库的约定来设置，例如上面的 `plot` 函数就把主题里的颜色传给了 egui_plot。
 
 ## 用 ECML 写
 

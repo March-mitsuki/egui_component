@@ -765,9 +765,7 @@ pub(super) fn slider<S: 'static>(
                 file: file.to_string(),
                 line: *line,
                 column: *column,
-                message:
-                    "'step' is 0.0, but must be greater than 0; one hundredth of the range is used"
-                        .into(),
+                message: "'step' is 0.0, but must be greater than 0; it is ignored".into(),
             });
         }
         if step > 0.0 {

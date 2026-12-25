@@ -8,10 +8,15 @@ Breaking changes and migration instructions are recorded here.
 - `#[ecml::widgets(dir = "ecml")]` makes an ECML package of an `impl` block whose `#[widget]` functions are its Rust widgets, with their props as parameters. `Package` is unchanged; see "Packages" in ECML_DESIGN.md.
 - `animation::set`, `set_pos2`, `set_vec2` and `set_rect` put an animated value somewhere at once, for the next `animate` to move it from there.
 
+### Changed
+
+- With `Slider::step`, and `step` on ECML's `<slider>`, dragging and clicking now land on whole steps too, not only the arrow keys, and an arrow key goes from a value between two steps to the next one. Steps count from the start of the range, whose end can always be picked. Values set from code are not snapped. For free dragging with arrow keys of your own, leave `step` out and take the keys before adding the slider: `if ui.memory(|m| m.has_focus(ui.next_auto_id())) { ui.input_mut(|i| i.count_and_consume_key(..)) }`.
+
 ### Fixed
 
 - An ECML template that nests components in each other no longer overflows the stack, as it could in debug builds on Windows, whose main thread has 1 MB. Elements may nest 128 deep once components are expanded, on any thread's stack, and deeper is a load error. On the Web, debug builds may need a larger stack for more than about 70 levels; see ECML_DESIGN.md. The `ecml` feature now depends on `stacker`, except on the Web.
 - The close buttons of `Dialog` and `Drawer` had a smaller icon than that of a `Window`. All three now have a small button with the icon size of the theme's medium button, `14.0` by default. For the old size, set `close_button.icon_size` of the `ModalHeaderStyle` to `12.0`.
+- A `Slider` moved only once when a slow frame brought several presses of an arrow key.
 
 ## 0.6.0
 

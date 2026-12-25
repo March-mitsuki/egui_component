@@ -3,7 +3,7 @@ title: 介绍
 description: 包是什么、用来做什么，以及我们是怎么设计的。
 ---
 
-包是给 egui_component 增加组件的 crate，里面可以有 Rust 控件、ECML 组件，或者两者都有。
+包是给 egui_component 增加组件的 crate，里面可以有 Rust 控件、ECML 组件，或者两者都有。官方包的名字都以 `egcpkg_` 开头。我们希望第三方包也遵守这个约定，让大家更容易找到自己需要的包。
 
 ## 为什么要有包
 

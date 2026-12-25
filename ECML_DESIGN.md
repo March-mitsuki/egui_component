@@ -1637,11 +1637,11 @@ segmented_control and select share these rules for their choices:
   load; bound values that are not are reported through `last_error()`, and the
   slider then does not respond, as in Rust. Drawing clamps the model into the
   range and writes it back, as Rust does.
-- `step` maps to `Slider::step`, the keyboard increment: an f32 greater than 0
-  (a bound 0 is reported and falls back to one hundredth of the range). As in
-  Rust, dragging is not snapped to it. `width` maps to `SliderStyle::width`, which is
-  not an `Option`, so it does not take `none`; left out it keeps the style's
-  default.
+- `step` maps to `Slider::step`, the distance between the values that dragging and
+  the arrow keys can pick: an f32 greater than 0 (a bound 0 is reported, and the
+  slider draws as without a step). As in Rust, a model set elsewhere is not
+  snapped to it. `width` maps to `SliderStyle::width`, which is not an `Option`, so
+  it does not take `none`; left out it keeps the style's default.
 - `disabled` adds it with `ui.add_enabled`, and `aria_label` maps to
   `Slider::aria_label`. The slider fires no
   events: like switch and checkbox it only writes its model. Show the value with
