@@ -42,6 +42,20 @@ pub(crate) fn muted_text(theme: &Theme) -> Color32 {
     theme.colors.gray.l6
 }
 
+/// The close button of dialogs, drawers and windows, so they all have the same one: a
+/// small button with a medium one's icon, since a small icon looks cramped in it.
+pub(super) fn close_button(theme: &Theme) -> super::icon_button::IconButtonStyle {
+    super::icon_button::IconButtonStyle {
+        icon_size: theme.button.md.icon_size,
+        ..super::icon_button::IconButtonStyle::of(
+            theme,
+            crate::theme::ButtonVariant::Ghost,
+            None,
+            crate::theme::ButtonSize::Sm,
+        )
+    }
+}
+
 /// The deeper shadow under dialogs and drawers.
 pub(crate) fn dialog_shadow() -> Shadow {
     Shadow {

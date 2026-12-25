@@ -11,6 +11,7 @@ Breaking changes and migration instructions are recorded here.
 ### Fixed
 
 - An ECML template that nests components in each other no longer overflows the stack, as it could in debug builds on Windows, whose main thread has 1 MB. Elements may nest 128 deep once components are expanded, on any thread's stack, and deeper is a load error. On the Web, debug builds may need a larger stack for more than about 70 levels; see ECML_DESIGN.md. The `ecml` feature now depends on `stacker`, except on the Web.
+- The close buttons of `Dialog` and `Drawer` had a smaller icon than that of a `Window`. All three now have a small button with the icon size of the theme's medium button, `14.0` by default. For the old size, set `close_button.icon_size` of the `ModalHeaderStyle` to `12.0`.
 
 ## 0.6.0
 

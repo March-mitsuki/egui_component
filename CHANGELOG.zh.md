@@ -13,6 +13,7 @@
 ### 修复
 
 - 组件层层嵌套的 ECML 模板不再栈溢出；此前在 Windows 的 debug 构建里可能发生，因为主线程只有 1 MB 栈。组件展开后元素最多嵌套 128 层，在任何线程的栈上都能加载，更深则加载报错。Web 的 debug 构建超过大约 70 层时可能需要更大的栈，见 ECML_DESIGN.zh.md。`ecml` feature 现在依赖 `stacker`，Web 除外。
+- `Dialog` 和 `Drawer` 关闭按钮的图标比 `Window` 的小。现在三者都是小号按钮配主题里中号按钮的图标大小，默认是 `14.0`。想要原来的大小，把 `ModalHeaderStyle` 的 `close_button.icon_size` 设为 `12.0`。
 
 ## 0.6.0
 
