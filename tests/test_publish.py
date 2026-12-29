@@ -45,7 +45,7 @@ class PublishTests(unittest.TestCase):
         main = release.load_toml(self.root / "Cargo.toml")
         self.assertEqual(main["dependencies"]["egui_component_style_macros"]["path"], "style_macros")
         self.assertEqual(main["dev-dependencies"]["egui_component_router"]["path"], "router")
-        self.assertEqual(main["dependencies"]["egui"]["version"], "0.37")
+        self.assertEqual(main["dependencies"]["egui"]["version"], "0.38")
         self.assertIn("egcpkg_dnd", [path.parent.name for path in release.CARGO_TOML_PACKAGES])
         for path in release.CARGO_TOML_PACKAGES:
             manifest = release.load_toml(path)

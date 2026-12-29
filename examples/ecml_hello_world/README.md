@@ -46,7 +46,7 @@ egui_component = { path = "../egui_component", features = ["ecml"] }
 ```
 
 Adjust the path to your checkout. Use the same compatible egui version as your
-host integration (this checkout uses egui 0.37).
+host integration (this checkout uses egui 0.38).
 
 Create `ui/counter.ecml` relative to your application's `Cargo.toml`:
 
@@ -290,7 +290,7 @@ caller's data through `#[model]` parameters, and runs the caller's handlers thro
 `depends = other::package()` next to `dir`.
 
 Give the package the minor version of the `egui_component` it is built for, such as
-0.6.x for 0.6.x, so users can tell which one it works with. The patch number is yours,
+0.7.x for 0.7.x, so users can tell which one it works with. The patch number is yours,
 for fixes at any time; keep breaking changes for the next minor version.
 
 ## Syntax reference

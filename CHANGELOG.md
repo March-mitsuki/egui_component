@@ -2,6 +2,13 @@
 
 Breaking changes and migration instructions are recorded here.
 
+## 0.7.0
+
+### Breaking changes
+
+- Starting with `egui_component` 0.7.0, the supported egui version is 0.38. Update your direct `egui`, `eframe` and `egui_extras` dependencies to 0.38 if you use them, and other egui libraries to their release for egui 0.38, such as `egui_plot` 0.39. The API of `egui_component` itself is unchanged.
+- egui 0.38 raises the default `spacing.item_spacing.y` from `3.0` to `4.0`, which its changelog does not mention. Components one below the other are therefore 1 point further apart, so a page gets slightly taller; the components themselves keep their sizes. For the old spacing, set it once at startup: `ctx.global_style_mut(|style| style.spacing.item_spacing.y = 3.0)`.
+
 ## 0.6.1
 
 - `#[derive(ecml::Bind)]` and `#[ecml::bind]` register a type's own fields and methods for ECML templates, next to where they are written, and cover everything the builder does. Mark fields `#[model]`, `#[bind]`, `#[list]` or `#[key]`; methods of an `#[ecml::bind] impl` block `#[bind]`, `#[model(set = f)]`, `#[on]`, `#[validator]`, `#[list(find = f)]` or `#[widget]`; and the struct `#[view(package = ...)]`. `ecml::View::<State>::derived()` then returns the builder with all of it. In a list's row type `self` is the row, and `#[on("todos.remove")]` names a row's handler from the type holding the list. The builder is unchanged; see "Deriving registrations" in ECML_DESIGN.md.

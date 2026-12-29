@@ -1,6 +1,6 @@
 [package]
 name = "egcpkg_message_scroll"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 license = "MIT"
 readme = "README.md"
@@ -15,15 +15,15 @@ default = ["ecml"]
 ecml = ["egui_component/ecml"]
 
 [dependencies]
-egui_component = { version = "0.6.1", path = ".." }
-egui = "0.37"
+egui_component = { version = "0.7.0", path = ".." }
+egui = "0.38"
 
 [dev-dependencies]
-egui_component = { version = "0.6.1", path = "..", features = ["lucide_icon", "markdown"] }
-egui_extras = { version = "0.37", features = ["svg"] }
+egui_component = { version = "0.7.0", path = "..", features = ["lucide_icon", "markdown"] }
+egui_extras = { version = "0.38", features = ["svg"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-eframe = "0.37"
+eframe = "0.38"
 
 [[example]]
 name = "chat_hello_world"

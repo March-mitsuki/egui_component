@@ -13,7 +13,7 @@ cargo add egui_component
 
 ```toml
 [dependencies]
-egui_component = "0.6.1"
+egui_component = "0.7.0"
 ```
 
 最新の変更を追いたい場合は、main ブランチに依存します：
@@ -29,6 +29,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 
 | egui_component | egui |
 | --- | --- |
+| 0.7.x | 0.38 |
 | 0.6.x | 0.37 |
 | 0.5.x | 0.37 |
 | 0.4.x | 0.37 |
@@ -40,7 +41,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 コアのコンポーネントに feature は要りません。使うものだけ有効にします：
 
 ```toml
-egui_component = { version = "0.6.1", features = ["calendar", "lucide_icon"] }
+egui_component = { version = "0.7.0", features = ["calendar", "lucide_icon"] }
 ```
 
 | Feature | 追加されるもの | 追加の依存 |
@@ -65,7 +66,7 @@ egui_extras::install_image_loaders(&cc.egui_ctx);
 egui_component が有効にするのは `egui_extras` の SVG ローダーだけです。URL やファイルから読む `avatar` など、ほかの画像を読み込むには、自分の `egui_extras` 依存で対応するローダーを有効にします：
 
 ```toml
-egui_extras = { version = "0.37", features = ["http", "file", "image"] }
+egui_extras = { version = "0.38", features = ["http", "file", "image"] }
 ```
 
 ## ルーター

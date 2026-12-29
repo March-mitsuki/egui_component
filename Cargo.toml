@@ -1,6 +1,6 @@
 [package]
 name = "egui_component"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 authors = ["Zehua Yang <march772827981@gmail.com>"]
 license = "MIT"
@@ -66,7 +66,7 @@ harness = false
 required-features = ["ecml"]
 
 [dependencies]
-egui_component_style_macros = { version = "0.6.1", path = "style_macros" } # internal
+egui_component_style_macros = { version = "0.7.0", path = "style_macros" } # internal
 
 anyhow = "1"
 tracing = "0.1"
@@ -78,10 +78,10 @@ web-time = "1"
 time = { version = "0.3", default-features = false, features = ["std"], optional = true }
 pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 
-egui = { version = "0.37", features = ["serde"] }
+egui = { version = "0.38", features = ["serde"] }
 # Built-in icons are SVG, so the SVG loader is always enabled. Apps choose any
 # other image loaders (http, file, png, ...) on their own egui_extras dependency.
-egui_extras = { version = "0.37", features = ["svg"] }
+egui_extras = { version = "0.38", features = ["svg"] }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -99,18 +99,18 @@ font-kit = { version = "0.14", features = ["source-fontconfig-dlopen"] }
 
 [dev-dependencies]
 egui_component = { path = ".", features = ["full"] }
-egui_extras = { version = "0.37", features = ["all_loaders"] }
-egui_component_router = { version = "0.6.1", path = "router" }
+egui_extras = { version = "0.38", features = ["all_loaders"] }
+egui_component_router = { version = "0.7.0", path = "router" }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4.72"
 console_error_panic_hook = "0.1.7"
 web-sys = { version = "0.3.99", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-eframe = "0.37"
+eframe = "0.38"
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
-eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow"] }
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow"] }
 
 [[example]]
 name = "ecml_hello_world"

@@ -8,4 +8,4 @@ description = "End-to-end tests of ECML packages across crates: a package depend
 [dependencies]
 egui_component = { path = "../..", features = ["ecml"] }
 egcpkg_dnd = { path = "../../egcpkg_dnd" }
-egui = "0.37"
+egui = "0.38"

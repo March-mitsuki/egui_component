@@ -22,7 +22,7 @@ description: 包是什么、用来做什么，以及我们是怎么设计的。
 
 ## 命名和版本
 
-包的 crate 命名为 `egcpkg_<name>`，在 crates.io 上容易找到。包的次版本号和它对应的 egui_component 相同：0.6.x 配 0.6.x。看版本号也就知道它需要哪个 egui。
+包的 crate 命名为 `egcpkg_<name>`，在 crates.io 上容易找到。包的次版本号和它对应的 egui_component 相同：0.7.x 配 0.7.x。看版本号也就知道它需要哪个 egui。
 
 > [!NOTE]
 > 包的 ECML 部分和 ECML 一样还很新，在次版本之间仍可能变化。
