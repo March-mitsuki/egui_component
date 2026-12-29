@@ -117,6 +117,9 @@ cargo test -p egcpkg_message_scroll --all-targets
 发布前必须运行。这些示例及其测试使用 `examples/assets/NotoSansCJK-VF.otf.ttc` 中的 CJK 字体，
 从而与实际运行的应用以相同方式排版文字；缺少该文件时回退到 egui 自带字体。
 
+CI（`.github/workflows/ci.yml`）会在每个 PR 上用 Linux 运行上面的 `check` 和 `test` 命令。
+它不检查格式，也不构建 Web 版，这两项请自行运行。
+
 Web 相关修改还需运行 `trunk build`，并在浏览器中验证受影响页面。
 UI 修改应检查明暗主题、窄窗口和相关交互状态，并在 PR 中附截图或简短录屏。
 

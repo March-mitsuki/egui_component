@@ -135,6 +135,9 @@ a release. These examples and their tests use the CJK font in
 `examples/assets/NotoSansCJK-VF.otf.ttc`, so they lay out text as the running apps do;
 without the file, they fall back to egui's fonts.
 
+CI (`.github/workflows/ci.yml`) runs the `check` and `test` commands above on Linux for
+every pull request. It does not check formatting or the Web build, so run those yourself.
+
 For Web changes, also run `trunk build` and exercise the affected page in a
 browser. For UI changes, check light/dark themes, narrow windows, and relevant
 interaction states; include screenshots or a short recording in the PR.
