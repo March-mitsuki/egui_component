@@ -5,7 +5,7 @@ const MANIFEST: &str = include_str!("../../../Cargo.toml");
 
 pub struct Versions {
     pub component: &'static str,
-    /// The egui the library builds on, such as `0.37`.
+    /// The egui the library builds on, such as `0.38`.
     pub egui: &'static str,
 }
 
@@ -14,7 +14,7 @@ pub static VERSIONS: LazyLock<Versions> = LazyLock::new(|| Versions {
     egui: inline_version(manifest_value("dependencies", "egui")),
 });
 
-/// The version in `"0.37"` or in `{ version = "0.37", ... }`.
+/// The version in `"0.38"` or in `{ version = "0.38", ... }`.
 fn inline_version(value: &'static str) -> &'static str {
     match value.split_once("version") {
         Some((_, rest)) => rest

@@ -28,7 +28,7 @@ None of them knows about the others. Each draws into the `Ui` it is given and re
 
 Any library that draws into an egui `Ui` can be used in this way, on the desktop and on the web. Mind two things:
 
-- **Use one version of egui.** Pick the release of the library made for your egui. For egui 0.37, that is egui_plot 0.38.
+- **Use one version of egui.** Pick the release of the library made for your egui. For egui 0.38, that is egui_plot 0.39.
 - **Other libraries may need their colors set separately.** egui_component is non-intrusive, so `set_theme` only themes our own components. Set the colors of another library in the way it expects. The `plot` function above, for example, passes colors from the theme to egui_plot.
 
 ## The same in ECML

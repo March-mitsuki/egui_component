@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  # Runs on main save the build cache that pull requests start from.
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Smaller builds: they fit on the runner's disk and in the cache.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  linux:
+    name: Linux build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Cache Rust builds
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ci-${{ runner.os }}-stable-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ci-${{ runner.os }}-stable-
+      - name: Check every target
+        run: cargo check --locked --workspace --all-targets --all-features
+      - name: Test the workspace
+        run: cargo test --locked --workspace --all-features --no-fail-fast
+      - name: Test the gallery and the packages with their examples
+        # The packages' example tests drive whole apps; the workspace run skips them.
+        if: ${{ !cancelled() }}
+        run: >-
+          cargo test --locked --all-targets --no-fail-fast
+          -p egui-component-gallery -p egcpkg_dnd
+          -p egcpkg_grid_layout -p egcpkg_message_scroll

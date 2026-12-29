@@ -2,6 +2,13 @@
 
 在此记录 breaking changes 及对应的迁移方式。
 
+## 0.7.0
+
+### Breaking changes
+
+- 从 `egui_component` 0.7.0 开始，支持的 egui 版本为 0.38。如果项目直接依赖 `egui`、`eframe` 或 `egui_extras`，请将这些依赖同步升级至 0.38；其他 egui 库也要换成对应 egui 0.38 的版本，例如 `egui_plot` 0.39。`egui_component` 自身的 API 没有变化。
+- egui 0.38 把 `spacing.item_spacing.y` 的默认值从 `3.0` 改为 `4.0`，它的更新日志没有提到这一点。因此上下排列的组件之间会多出 1 point，页面会略微变高；组件自身的大小不变。想要原来的间距，在启动时设置一次：`ctx.global_style_mut(|style| style.spacing.item_spacing.y = 3.0)`。
+
 ## 0.6.1
 
 ### 新增

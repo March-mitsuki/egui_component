@@ -24,7 +24,7 @@ egcpkg_rating/
 ```toml
 [package]
 name = "egcpkg_rating"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 description = "Star ratings for egui_component."
 license = "MIT"
@@ -35,8 +35,8 @@ default = ["ecml"]
 ecml = ["egui_component/ecml"]
 
 [dependencies]
-egui = "0.37"
-egui_component = { version = "0.6.1", features = ["lucide_icon"] }
+egui = "0.38"
+egui_component = { version = "0.7.0", features = ["lucide_icon"] }
 ```
 
 - マイナーバージョンは、対応する egui_component と同じにします。パッチ番号は自由で、修正はいつでも出せます。互換性のない変更は次のマイナーバージョンまで待ちます。

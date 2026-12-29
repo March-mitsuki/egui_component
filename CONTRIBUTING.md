@@ -48,8 +48,8 @@ commit and the release tag are the same commit:
    Gallery deployment):
 
    ```sh
-   git tag v0.6.1
-   git push origin v0.6.1
+   git tag v0.7.0
+   git push origin v0.7.0
    ```
 
 The `egcpkg_*` packages always have the main crate's version, and are released with it
@@ -134,6 +134,9 @@ library tests, so run the last three commands for their examples too, and always
 a release. These examples and their tests use the CJK font in
 `examples/assets/NotoSansCJK-VF.otf.ttc`, so they lay out text as the running apps do;
 without the file, they fall back to egui's fonts.
+
+CI (`.github/workflows/ci.yml`) runs the `check` and `test` commands above on Linux for
+every pull request. It does not check formatting or the Web build, so run those yourself.
 
 For Web changes, also run `trunk build` and exercise the affected page in a
 browser. For UI changes, check light/dark themes, narrow windows, and relevant
