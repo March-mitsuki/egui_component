@@ -31,6 +31,7 @@ pub const DOCS: &[Entry] = &[
     entry("toast", "group:system"),
     entry("form", "group:system"),
     entry("animation", "group:system"),
+    entry("path-animation", "group:system"),
 ];
 
 /// The ECML pages: the language first, then one page per tag.

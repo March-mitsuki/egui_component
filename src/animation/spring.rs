@@ -42,7 +42,68 @@ impl Spring {
             mass: 1.0,
         }
     }
+
+    /// Where a value is `time` seconds after this spring started to move it from 0 to 1:
+    /// 0 before that, and past 1 for a moment if it bounces.
+    ///
+    /// It needs no state, so several things can share one [`clock`](super::clock) and
+    /// start at different times. [`Spring::settle_time`] is when it has come to rest.
+    pub fn at(self, time: f64) -> f32 {
+        if time.is_nan() || time <= 0.0 {
+            return 0.0;
+        }
+        let state = self.after(time);
+        if self.swing(state) < SETTLED {
+            1.0
+        } else {
+            state.value
+        }
+    }
+
+    /// Seconds until [`Spring::at`] stays at 1, infinite for a spring that never gets
+    /// there. Run a clock to it with [`Run::Until`](super::Run::Until).
+    pub fn settle_time(self) -> f64 {
+        let settled = |time: f64| self.swing(self.after(time)) < SETTLED;
+        let mut end = 0.125;
+        while !settled(end) {
+            end *= 2.0;
+            if end > 3600.0 {
+                return f64::INFINITY;
+            }
+        }
+        // The swing only ever shrinks, so there is one moment to find.
+        let (mut moving, mut end) = (0.0, end);
+        while end - moving > 1e-3 {
+            let middle = (moving + end) / 2.0;
+            if settled(middle) {
+                end = middle;
+            } else {
+                moving = middle;
+            }
+        }
+        end
+    }
+
+    fn after(self, time: f64) -> SpringState {
+        let mut state = SpringState::default();
+        state.step(self, 1.0, time as f32);
+        state
+    }
+
+    /// How far the spring can still swing from 1: its energy, as a distance.
+    fn swing(self, state: SpringState) -> f32 {
+        let omega = (self.stiffness / self.mass.max(f32::EPSILON)).sqrt();
+        if omega > 0.0 {
+            (state.value - 1.0).hypot(state.velocity / omega)
+        } else {
+            f32::INFINITY
+        }
+    }
 }
+
+/// The part of the way left at which [`Spring::at`] is done: too little to see, a tenth of
+/// a point on a path of 200.
+const SETTLED: f32 = 0.0005;
 
 impl Default for Spring {
     fn default() -> Self {
@@ -128,5 +189,14 @@ impl SpringState {
     /// Whether it is within 0.01 of `target` and moves slower than 0.1 a second.
     pub fn is_at_rest(&self, target: f32) -> bool {
         (self.value - target).abs() < REST_DISTANCE && self.velocity.abs() < REST_SPEED
+    }
+
+    /// Whether it is so close to `target`, after moving `travel` to get there, that it can
+    /// stop. A short way, such as from 0 to 1, needs a smaller distance than
+    /// [`SpringState::is_at_rest`] asks for, or its end would be a visible jump.
+    pub(super) fn is_settled(&self, target: f32, travel: f32) -> bool {
+        let scale = (travel * 0.001 / REST_DISTANCE).clamp(0.01, 1.0);
+        (self.value - target).abs() < REST_DISTANCE * scale
+            && self.velocity.abs() < REST_SPEED * scale
     }
 }

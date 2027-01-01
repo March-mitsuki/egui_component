@@ -34,3 +34,7 @@ A `Spring` is its stiffness, damping and mass. Three presets cover most uses:
 ## Keep the motion yourself
 
 `SpringState` holds a value and its speed, for when the motion belongs in your own state rather than egui's memory. `step(spring, target, dt)` moves it by one frame, and `is_at_rest(target)` says when to stop repainting. The motion is solved exactly, not step by step, so it looks the same at 30 and at 144 frames per second.
+
+## Play something once or in a loop
+
+`animation::clock` counts the seconds something has played, and `Spring::at(time)`, `animation::segment` and `animation::keyframes` turn them into what to draw. [Path Animation](path-animation.md) shows them at work.

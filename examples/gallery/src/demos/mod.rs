@@ -53,6 +53,7 @@ demos! {
     Link => link,
     MenuButton => menu_button,
     Navigation => navigation,
+    PathAnimation => path_animation,
     Progress => progress,
     ScrollArea => scroll_area,
     SegmentedControl => segmented_control,

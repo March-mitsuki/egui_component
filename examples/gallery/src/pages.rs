@@ -54,6 +54,7 @@ pub enum Component {
     Link,
     MenuButton,
     Navigation,
+    PathAnimation,
     Progress,
     ScrollArea,
     SegmentedControl,
@@ -93,6 +94,7 @@ impl Component {
         Self::Link,
         Self::MenuButton,
         Self::Navigation,
+        Self::PathAnimation,
         Self::Progress,
         Self::ScrollArea,
         Self::SegmentedControl,
@@ -132,6 +134,7 @@ impl Component {
             Self::Link => "link",
             Self::MenuButton => "menu-button",
             Self::Navigation => "navigation",
+            Self::PathAnimation => "path-animation",
             Self::Progress => "progress",
             Self::ScrollArea => "scroll-area",
             Self::SegmentedControl => "segmented-control",
@@ -175,7 +178,9 @@ impl Component {
                 Group::Content
             }
             Self::Dialog | Self::Drawer | Self::Tooltip | Self::Window => Group::Overlays,
-            Self::Animation | Self::Font | Self::Form | Self::Toast => Group::System,
+            Self::Animation | Self::Font | Self::Form | Self::PathAnimation | Self::Toast => {
+                Group::System
+            }
         }
     }
 }

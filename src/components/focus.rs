@@ -74,7 +74,7 @@ pub(super) fn keyboard_focus(response: &Response) -> bool {
 /// Rings are drawn inside the control, so they are never clipped and take no
 /// extra space. A thin line in a contrasting color separates the ring from the
 /// control's fill, so the ring stays visible on any fill (WCAG technique C40).
-pub(super) fn ring(
+pub(crate) fn ring(
     ui: &Ui,
     response: &Response,
     rect: egui::Rect,

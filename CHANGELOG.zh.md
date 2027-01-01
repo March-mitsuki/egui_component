@@ -2,6 +2,16 @@
 
 在此记录 breaking changes 及对应的迁移方式。
 
+## 未发布
+
+- 新模块 `vector`，用于 SVG 路径动画：`Path` 读取 SVG 路径数据，可以截取、变换和沿着走（`trim`、`transform`、`point_at`）；`Morph` 把一条路径变成另一条；`VectorImage` 把 SVG 文件或嵌入的图标读成各个部分；`VectorCanvas` 负责绘制，支持 egui 画笔没有的凹图形填充、路径裁剪和渐变。见 Gallery 的“Path Animation”。
+- `animation::clock` 记录动画播放的时间，可以播放一次、循环、走完当前这一圈或暂停，`set_clock` 用来重播。`Spring::at`、`animation::segment` 和 `animation::keyframes` 把时间或其他数字变成需要的值。
+- `vello_cpu` 和 `usvg` 成为直接依赖。egui 0.38 和 `egui_extras` 原本就会编译它们。
+
+### 修复
+
+- `animation::animate` 在距离很短时会跳过最后一小段，从 0 到 1 时约为 0.7%。现在距离小于 10 点时，它会更接近目标才停下；更长的距离和以前一样。
+
 ## 0.7.0
 
 ### Breaking changes

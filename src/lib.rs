@@ -76,6 +76,7 @@ pub mod icon;
 pub mod theme;
 pub mod theme_gen;
 pub mod toast;
+pub mod vector;
 
 #[cfg(feature = "ecml")]
 pub mod ecml;
