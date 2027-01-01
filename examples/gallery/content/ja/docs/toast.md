@@ -54,6 +54,8 @@ Toast::new(ToastKind::Info, "Upload progress")
     .show(ui.ctx());
 ```
 
+Toast が再描画されるのは、動いている間と時間が来たときだけです。ダウンロードの進み具合など、中身が変わったときは、ほかの egui の UI と同じように `ctx.request_repaint()` を呼んでください。
+
 ## 位置
 
 Toast は既定で右下に積み重なります。`toast::set_position` で context 全体の位置を変えられます：

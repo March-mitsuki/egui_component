@@ -54,6 +54,8 @@ Toast::new(ToastKind::Info, "Upload progress")
     .show(ui.ctx());
 ```
 
+Toast 只在移动时和到期时重绘。自定义内容里的东西变了，比如下载进度，请像其他 egui 界面一样调用 `ctx.request_repaint()`。
+
 ## 位置
 
 Toast 默认在右下角堆叠。`toast::set_position` 为整个 context 改变位置：

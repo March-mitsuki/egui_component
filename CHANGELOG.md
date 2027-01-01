@@ -10,6 +10,10 @@ Breaking changes and migration instructions are recorded here.
 - The parts of the library that can take long, such as vector canvases, ECML views, Markdown, highlighted code and virtual lists, are marked with the `profiling` crate, as egui's are. An app that turns on one of its backends, such as `profiling/profile-with-puffin` or `profile-with-tracy`, sees them next to egui's; otherwise the marks are no code at all. egui already depends on `profiling`.
 - The gallery has a `profiling` feature: a window that shows where each frame's time goes, and the same report on the console. See "Measuring performance" in CONTRIBUTING.md.
 
+### Changed
+
+- A toast asks for frames only while it moves or fades, and for one when its time is up, instead of all the time it is shown. If the `content` of a toast shows something that changes, such as the progress of a download, call `ctx.request_repaint()` when it does, as for any egui UI; content that animates itself, such as a `Progress` without a value, already does.
+
 ### Fixed
 
 - A loading button or badge that was scrolled out of view kept the app drawing.

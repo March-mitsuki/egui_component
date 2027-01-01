@@ -173,7 +173,15 @@ impl Performance {
             .filter(|cause| cause.file != file!())
             .map(|cause| format!("{}:{}", short_path(cause.file), cause.line))
             .collect();
-        let asked_for = !causes.is_empty() || ctx.input(|i| !i.raw.events.is_empty());
+        // Something else may be waiting for a later time, such as a toast for its end. That
+        // is a cause too, but this frame is then only the window's own update.
+        let own_update = !continues
+            && ctx
+                .repaint_causes()
+                .iter()
+                .any(|cause| cause.file == file!());
+        let asked_for =
+            (!causes.is_empty() && !own_update) || ctx.input(|i| !i.raw.events.is_empty());
         let causes = std::mem::replace(&mut self.causes, causes);
         let (ui, window) = (
             std::mem::take(&mut self.ui),
@@ -312,6 +320,30 @@ mod tests {
             "src/animation/clock.rs"
         );
         assert_eq!(short_path("main.rs"), "main.rs");
+    }
+
+    #[test]
+    fn the_window_lets_an_app_rest_that_waits_for_later() {
+        let ctx = Context::default();
+        let mut performance = Performance::new();
+        performance.open = false;
+        let later = std::time::Duration::from_secs(60);
+        // Called like this it is not this file that asks, which would be taken for the window.
+        let ask: fn(&Context, std::time::Duration) = Context::request_repaint_after;
+        let mut run = || {
+            let mut output = ctx.run_ui(Default::default(), |ui| {
+                performance.begin(ui.ctx(), None);
+                ask(ui.ctx(), later);
+                performance.end(ui.ctx());
+            });
+            output.textures_delta.clear();
+            output.viewport_output[&egui::ViewportId::ROOT].repaint_delay
+        };
+        for _ in 0..4 {
+            run();
+        }
+        // One update may still be due, but it does not ask for another.
+        assert!(run() == later || run() == later);
     }
 
     /// Draws frames at 60 Hz, each asking for the next if `busy`; returns whether the last

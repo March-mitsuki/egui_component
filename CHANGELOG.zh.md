@@ -10,6 +10,10 @@
 - 库里可能比较耗时的部分，例如矢量画布、ECML 视图、Markdown、代码高亮和虚拟列表，现在和 egui 一样用 `profiling` crate 做了标记。应用启用它的某个后端（例如 `profiling/profile-with-puffin` 或 `profile-with-tracy`）后，就能和 egui 的标记一起看到；不启用时，这些标记不产生任何代码。egui 原本就依赖 `profiling`。
 - Gallery 新增 `profiling` feature：用一个窗口显示每一帧的时间花在哪里，并在控制台输出同样的报告。见 CONTRIBUTING.zh.md 的“测量性能”。
 
+### 变更
+
+- Toast 现在只在移动、淡入淡出时和到期时请求重绘，不再是只要显示就一直重绘。如果 toast 的 `content` 里有会变化的东西，比如下载进度，请在变化时调用 `ctx.request_repaint()`，和其他 egui 界面一样；自己会动的内容（比如没有数值的 `Progress`）不用改。
+
 ### 修复
 
 - 加载中的按钮或徽章滚出视口后，仍会让应用一直重绘。

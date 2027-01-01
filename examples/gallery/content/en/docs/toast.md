@@ -54,6 +54,8 @@ Toast::new(ToastKind::Info, "Upload progress")
     .show(ui.ctx());
 ```
 
+A toast is drawn again only while it moves and when its time is up. When something in your content changes, such as the progress of a download, call `ctx.request_repaint()`, as for any egui UI.
+
 ## Position
 
 Toasts stack in the bottom right corner by default. `toast::set_position` moves them for the whole context:
