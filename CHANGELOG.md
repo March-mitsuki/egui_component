@@ -7,6 +7,8 @@ Breaking changes and migration instructions are recorded here.
 - New module `vector` for SVG path animation: `Path` reads SVG path data and can be trimmed, transformed and followed (`trim`, `transform`, `point_at`); `Morph` turns one path into another; `VectorImage` reads an SVG file or an embedded icon into its parts; `VectorCanvas` draws all of it, with concave fills, path clips and gradients that egui's painter does not have. See "Path Animation" in the gallery.
 - `animation::clock` counts the time an animation has played, once, in a loop, to the end of its turn or paused, and `set_clock` starts it over. `Spring::at`, `animation::segment` and `animation::keyframes` turn a time or any other number into values.
 - `vello_cpu` and `usvg` are now direct dependencies. Both were already compiled for egui 0.38 and `egui_extras`.
+- The parts of the library that can take long, such as vector canvases, ECML views, Markdown, highlighted code and virtual lists, are marked with the `profiling` crate, as egui's are. An app that turns on one of its backends, such as `profiling/profile-with-puffin` or `profile-with-tracy`, sees them next to egui's; otherwise the marks are no code at all. egui already depends on `profiling`.
+- The gallery has a `profiling` feature: a window that shows where each frame's time goes, and the same report on the console. See "Measuring performance" in CONTRIBUTING.md.
 
 ### Fixed
 

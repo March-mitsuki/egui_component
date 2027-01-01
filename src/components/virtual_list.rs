@@ -94,6 +94,7 @@ impl VirtualList {
         key: impl Fn(&T) -> K,
         mut row: impl FnMut(&mut Ui, T),
     ) -> egui::Response {
+        profiling::function_scope!();
         ui.scope_builder(UiBuilder::new().id_salt(self.id_salt), |ui| {
             let mut window = Window::begin(ui, self.options);
             for item in rows {

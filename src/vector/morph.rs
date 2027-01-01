@@ -47,6 +47,7 @@ const SAMPLES: usize = 64;
 
 impl Morph {
     pub fn new(from: &Path, to: &Path) -> Self {
+        profiling::function_scope!();
         let (a, b) = (upright(from), upright(to));
         let (mut a, mut b) = (sides(&a), sides(&b));
         let mut contours = vec![];

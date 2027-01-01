@@ -88,6 +88,7 @@ impl VectorPart {
 impl VectorImage {
     /// Reads the text of an SVG file.
     pub fn parse(svg: impl AsRef<[u8]>) -> Result<Self, VectorImageError> {
+        profiling::function_scope!();
         let options = usvg::Options {
             // Without this `currentColor` is black, which no tint can color.
             style_sheet: Some("svg { color: white }".to_owned()),

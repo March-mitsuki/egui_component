@@ -98,6 +98,7 @@ impl VectorCanvas {
         ui: &mut Ui,
         add_shapes: impl FnOnce(&mut VectorPainter) -> R,
     ) -> VectorCanvasOutput<R> {
+        profiling::function_scope!();
         let view_box = self.view_box;
         let drawable = view_box.is_finite() && view_box.is_positive();
         let size = self.size.unwrap_or(if drawable {

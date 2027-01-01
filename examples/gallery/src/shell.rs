@@ -33,6 +33,8 @@ pub enum HeaderAction {
     Go(Page),
     Locale(Locale),
     ToggleDark,
+    #[cfg(feature = "profiling")]
+    TogglePerformance,
 }
 
 /// The line between regions: the header's bottom, cards' borders.
@@ -113,6 +115,16 @@ pub fn header(
                         IconButton::new(icon, locale.text("common:toggleDark")).style(ghost);
                     if ui.add(toggle).clicked() {
                         action = Some(HeaderAction::ToggleDark);
+                    }
+                    #[cfg(feature = "profiling")]
+                    {
+                        let ghost = IconButtonStyle::builder()
+                            .variant(ButtonVariant::Ghost)
+                            .build(ui);
+                        let toggle = IconButton::new(lucide::ACTIVITY, "Performance").style(ghost);
+                        if ui.add(toggle).clicked() {
+                            action = Some(HeaderAction::TogglePerformance);
+                        }
                     }
                     if let Some(chosen) = language_menu(ui, locale) {
                         action = Some(HeaderAction::Locale(chosen));

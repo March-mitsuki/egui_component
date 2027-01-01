@@ -50,6 +50,8 @@ pub struct GalleryApp {
     /// Whether the color mode was taken from the system's, on the first frame.
     system_mode: bool,
     error: Option<String>,
+    #[cfg(feature = "profiling")]
+    performance: crate::performance::Performance,
 }
 
 impl GalleryApp {
@@ -73,6 +75,8 @@ impl GalleryApp {
             canonical: false,
             system_mode: false,
             error: None,
+            #[cfg(feature = "profiling")]
+            performance: crate::performance::Performance::new(),
         })
     }
 
@@ -147,6 +151,8 @@ impl GalleryApp {
                 self.go(GalleryRoute::new(locale, route.page.clone()))
             }
             Some(HeaderAction::ToggleDark) => self.dark = !self.dark,
+            #[cfg(feature = "profiling")]
+            Some(HeaderAction::TogglePerformance) => self.performance.open ^= true,
             None => {}
         }
         match route.page {
@@ -412,8 +418,16 @@ impl GalleryApp {
 }
 
 impl eframe::App for GalleryApp {
+    #[cfg(not(feature = "profiling"))]
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.render(ui);
+    }
+
+    #[cfg(feature = "profiling")]
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.performance.begin(ui.ctx(), frame.info().cpu_usage);
+        self.render(ui);
+        self.performance.end(ui.ctx());
     }
 }
 

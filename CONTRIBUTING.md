@@ -318,6 +318,34 @@ out reference tables from the code, with descriptions from
 `examples/gallery/reference/*.txt`. The `export-md` binary writes each page as plain
 Markdown, with an `llms.txt` that lists them, next to a built site.
 
+### Measuring performance
+
+The `profiling` feature adds a window that shows where each frame's time goes, and
+prints the same report to the console: every five seconds while the app draws, when it
+comes to rest, and at once when a frame stalls. Measure release builds; a debug build
+is many times slower, and the window says which one it is.
+
+```sh
+cargo run --release -p egui-component-gallery --features profiling
+trunk serve --release --features profiling
+```
+
+- **Interval** is the time from one frame to the next, **CPU** the work in between. A
+  long interval with little CPU time points to the GPU or the display, whose time is not
+  measured. Time at rest does not count as slow.
+- **Late frames** took over 1.5 times what the display gives a frame. That time is taken
+  from the median interval, and is never more than at 60 Hz.
+- **Own** time leaves out the marked parts inside. The window's own time is a stage of its
+  own, and what measuring costs is estimated under "Load".
+- **Record 10 s** collects one report over ten seconds to copy, such as for an issue.
+- A browser's clock has steps of about 0.1 ms, so there compare averages, not single
+  frames.
+
+Mark a new part of the library that can take long with `profiling::function_scope!()`.
+The marks reach the window through `tracing`. `profiling` has room for one backend at a
+time, so another tool has to listen to `tracing` as well. The window is in
+`examples/gallery/src/performance/`.
+
 ## Lucide icon maintenance
 
 Maintainers can run `python3 scripts/update_lucide_icons.py` to reproduce the pinned

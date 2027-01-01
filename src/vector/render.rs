@@ -118,6 +118,7 @@ fn stroke(stroke: &VectorStroke) -> Stroke {
 
 /// Draws `commands` into an image of `size` pixels, with `to_pixels` from their coordinates.
 pub(super) fn rasterize(commands: &[Command], size: [u16; 2], to_pixels: Affine) -> ColorImage {
+    profiling::function_scope!(format!("{}x{}", size[0], size[1]));
     RENDERER.with_borrow_mut(|renderer| {
         let Renderer {
             context,

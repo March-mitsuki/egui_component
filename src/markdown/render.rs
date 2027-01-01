@@ -101,6 +101,7 @@ pub(crate) fn render_with_id(
     options: Options,
     map: &Map<'_>,
 ) -> Response {
+    profiling::function_scope!();
     let scroll_to = request::take::<ScrollToHeading>(ui.ctx(), id).map(|s| s.0);
     // Content drawn apart during this pass, inside mapped elements, scrolls too.
     let shared = id.with("scroll_to");

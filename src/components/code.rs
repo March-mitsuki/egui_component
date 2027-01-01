@@ -104,6 +104,7 @@ impl Widget for Code<'_> {
 }
 
 fn draw(ui: &mut Ui, options: Code<'_>, style: CodeStyle) -> Response {
+    profiling::function_scope!();
     let Code {
         code,
         language,

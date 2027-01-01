@@ -55,6 +55,7 @@ impl Doc {
     /// [`Doc::parse`] with `file=` paths resolved by `include`, whose error message
     /// follows the path in the parse error.
     pub(crate) fn parse_with(source: &str, include: parse::Resolve<'_>) -> Result<Self, Error> {
+        profiling::function_scope!();
         let parsed = parse::parse(source, include)?;
         Ok(Self {
             blocks: parsed.blocks,
