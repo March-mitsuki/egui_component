@@ -1,5 +1,5 @@
 use egui::{
-    Align2, Color32, CornerRadius, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo,
+    Align2, Color32, Context, CornerRadius, Id, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo,
     emath::{GuiRounding as _, RectTransform},
 };
 
@@ -7,7 +7,11 @@ use super::{
     Path, Transform, VectorFill, VectorPart, VectorStroke,
     render::{self, Command},
 };
-use crate::{components::focus, theme};
+use crate::{
+    animation::{self, Run},
+    components::focus,
+    theme,
+};
 
 /// A place to draw paths, in coordinates of its own.
 ///
@@ -116,13 +120,6 @@ impl VectorCanvas {
             response.widget_info(|| WidgetInfo::labeled(role, ui.is_enabled(), label));
         }
 
-        let mut painter = VectorPainter {
-            view_box,
-            transform: Transform::IDENTITY,
-            commands: vec![],
-        };
-        let inner = add_shapes(&mut painter);
-
         let fitted = if drawable {
             let scale = (size / view_box.size()).min_elem().max(0.0);
             Align2::CENTER_CENTER.align_size_within_rect(view_box.size() * scale, rect)
@@ -131,7 +128,19 @@ impl VectorCanvas {
         };
         // On whole pixels, so that each of the drawing's is one on screen.
         let fitted = fitted.round_to_pixels(ui.pixels_per_point());
-        if drawable && fitted.is_positive() && ui.is_rect_visible(fitted) {
+        let in_view = drawable && fitted.is_positive() && ui.is_rect_visible(fitted);
+
+        let mut painter = VectorPainter {
+            view_box,
+            transform: Transform::IDENTITY,
+            commands: vec![],
+            ctx: ui.ctx().clone(),
+            id: response.id,
+            in_view,
+        };
+        let inner = add_shapes(&mut painter);
+
+        if in_view {
             let pixels = pixel_size(ui, fitted.size());
             if !painter.commands.is_empty() {
                 let texture =
@@ -170,12 +179,40 @@ pub struct VectorPainter {
     view_box: Rect,
     transform: Transform,
     commands: Vec<Command>,
+    ctx: Context,
+    id: Id,
+    in_view: bool,
 }
 
 impl VectorPainter {
     /// The part of the drawing that shows.
     pub fn view_box(&self) -> Rect {
         self.view_box
+    }
+
+    /// Seconds that this canvas' animation has played: the
+    /// [`clock`](crate::animation::clock) whose id is that of the canvas' response.
+    ///
+    /// ```
+    /// # egui::__run_test_ui(|ui| {
+    /// # use egui::{Color32, Rect, pos2, vec2};
+    /// # use egui_component::{animation::{self, Run}, vector::{Path, VectorCanvas}};
+    /// # let view_box = Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 100.0));
+    /// # let ring = Path::circle(pos2(50.0, 50.0), 40.0);
+    /// let canvas = VectorCanvas::new(view_box).show(ui, |p| {
+    ///     let turn = (p.clock(Run::Forever) / 1.2).fract() as f32;
+    ///     p.stroke(&ring.trim(turn..turn + 0.25), egui::Stroke::new(8.0, Color32::WHITE));
+    /// });
+    /// if ui.button("Start over").clicked() {
+    ///     animation::set_clock(ui.ctx(), canvas.response.id, 0.0);
+    /// }
+    /// # });
+    /// ```
+    ///
+    /// While the canvas is out of view a [`Run::Forever`] asks for no frames, so that the
+    /// app can rest. Its time goes on, so several that loop together stay together.
+    pub fn clock(&self, run: Run) -> f64 {
+        animation::clock_in_view(&self.ctx, self.id, run, self.in_view)
     }
 
     /// Paints the inside of `path`: with a color, a [`Gradient`](super::Gradient), or a
@@ -274,6 +311,9 @@ pub(super) fn tests_commands(
         view_box,
         transform: Transform::IDENTITY,
         commands: vec![],
+        ctx: Context::default(),
+        id: Id::NULL,
+        in_view: true,
     };
     add_shapes(&mut painter);
     *commands = painter.commands;

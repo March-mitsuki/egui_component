@@ -27,14 +27,13 @@ pub const EXAMPLES: &[(&str, Draw)] = &[
 pub fn preview(ui: &mut egui::Ui) {
     static ICON: LazyLock<VectorImage> = LazyLock::new(|| VectorImage::try_from(lucide::SAILBOAT).unwrap());
 
-    let id = ui.scope_id().with("clock");
-    let time = animation::clock(ui.ctx(), id, Run::Until(1.4));
     let icon = VectorCanvas::new(ICON.view_box())
         .size(vec2(120.0, 120.0))
         .tint(theme::current(ui).colors.primary.l6)
         .sense(Sense::click())
         .aria_label("Draw again")
         .show(ui, |p| {
+            let time = p.clock(Run::Until(1.4));
             for (i, part) in ICON.parts().iter().enumerate() {
                 let start = i as f64 * 0.3;
                 let drawn = segment(time, start..=start + 0.8, Easing::CubicInOut);
@@ -42,19 +41,18 @@ pub fn preview(ui: &mut egui::Ui) {
             }
         });
     if icon.response.clicked() {
-        animation::set_clock(ui.ctx(), id, 0.0);
+        animation::set_clock(ui.ctx(), icon.response.id, 0.0);
     }
 }
 
 pub fn drawing(ui: &mut egui::Ui) {
     let colors = theme::current(ui).colors;
     let palette = [colors.red.l5, colors.green.l5, colors.blue.l5];
-    let id = ui.scope_id().with("clock");
     let spring = Spring::new(1.2, 0.0);
-    let time = animation::clock(ui.ctx(), id, Run::Until(1.5 + spring.settle_time()));
 
     let view_box = Rect::from_min_size(Pos2::ZERO, vec2(300.0, 200.0));
-    VectorCanvas::new(view_box).show(ui, |p| {
+    let canvas = VectorCanvas::new(view_box).show(ui, |p| {
+        let time = p.clock(Run::Until(1.5 + spring.settle_time()));
         for row in 0..2 {
             let y = 50.0 + row as f32 * 100.0;
             let cell = |x: f32| Rect::from_center_size(pos2(x, y), vec2(64.0, 64.0));
@@ -74,7 +72,7 @@ pub fn drawing(ui: &mut egui::Ui) {
         }
     });
     if ui.add(Button::new("Replay")).clicked() {
-        animation::set_clock(ui.ctx(), id, 0.0);
+        animation::set_clock(ui.ctx(), canvas.response.id, 0.0);
     }
 }
 
@@ -122,10 +120,9 @@ pub fn looping(ui: &mut egui::Ui) {
         LazyLock::new(|| Path::parse("M150 60C180 15 270 0 270 60S180 105 150 60S30 0 30 60S120 105 150 60Z").unwrap());
     let colors = theme::current(ui).colors;
     with_state(ui, 0.25, |ui, length: &mut f32| {
-        let turn = animation::clock(ui.ctx(), ui.scope_id().with("clock"), Run::Forever) / 2.0;
-        let start = turn.fract() as f32;
         VectorCanvas::new(Rect::from_min_size(Pos2::ZERO, vec2(300.0, 120.0))).show(ui, |p| {
             p.stroke(&EIGHT, Stroke::new(2.0, colors.gray.l3));
+            let start = (p.clock(Run::Forever) / 2.0).fract() as f32;
             // Past 1 it goes on from the start, as the path is closed.
             let part = EIGHT.trim(start..start + *length);
             p.stroke(&part, VectorStroke::new(6.0, colors.primary.l6).cap(LineCap::Round));
@@ -154,15 +151,17 @@ pub fn morph(ui: &mut egui::Ui) {
     let colors = theme::current(ui).colors;
     let palette = [colors.red, colors.yellow, colors.orange, colors.green, colors.blue];
 
-    let time = animation::clock(ui.ctx(), ui.scope_id().with("clock"), Run::Forever) / 1.2;
-    let shape = time as usize % MORPHS.len();
-    // Each turn rests on a shape for a while, then goes on to the next.
-    let t = segment(time.fract(), 0.3..=1.0, Easing::CubicInOut);
-    let next = palette[(shape + 1) % palette.len()].l4;
-    let color = keyframes(t, &[(0.0, palette[shape].l4), (1.0, next)]);
     VectorCanvas::new(Rect::from_min_size(Pos2::ZERO, vec2(100.0, 100.0)))
         .size(vec2(180.0, 180.0))
-        .show(ui, |p| p.fill(&MORPHS[shape].at(t), color));
+        .show(ui, |p| {
+            let time = p.clock(Run::Forever) / 1.2;
+            let shape = time as usize % MORPHS.len();
+            // Each turn rests on a shape for a while, then goes on to the next.
+            let t = segment(time.fract(), 0.3..=1.0, Easing::CubicInOut);
+            let next = palette[(shape + 1) % palette.len()].l4;
+            let color = keyframes(t, &[(0.0, palette[shape].l4), (1.0, next)]);
+            p.fill(&MORPHS[shape].at(t), color);
+        });
 }
 
 pub fn track(ui: &mut egui::Ui) {
@@ -171,11 +170,9 @@ pub fn track(ui: &mut egui::Ui) {
             .unwrap()
     });
     let colors = theme::current(ui).colors;
-    let time = animation::clock(ui.ctx(), ui.scope_id().with("clock"), Run::Forever) / 5.0;
-    let along = time.fract() as f32;
-    let car = TRACK.point_at(along);
-
     let canvas = VectorCanvas::new(Rect::from_min_size(Pos2::ZERO, vec2(310.0, 150.0))).show(ui, |p| {
+        let along = (p.clock(Run::Forever) / 5.0).fract() as f32;
+        let car = TRACK.point_at(along);
         p.stroke(&TRACK, Stroke::new(3.0, colors.gray.l3));
         p.stroke(&TRACK.trim(0.0..along), Stroke::new(3.0, colors.primary.l6));
         // Drawn around the origin, turned the way the track goes, then put on it.
@@ -183,9 +180,11 @@ pub fn track(ui: &mut egui::Ui) {
             p.rect_filled(Rect::from_center_size(Pos2::ZERO, vec2(20.0, 11.0)), 3.5, colors.fg.base);
             p.rect_filled(Rect::from_center_size(pos2(3.0, 0.0), vec2(5.0, 8.0)), 1.5, colors.bg.base);
         });
+        (along, car.pos)
     });
+    let (along, car) = canvas.inner;
     // Any widget can go along too: the canvas tells where the car is on screen.
-    let above = canvas.to_screen * car.pos - vec2(0.0, 20.0);
+    let above = canvas.to_screen * car - vec2(0.0, 20.0);
     ui.place(Rect::from_center_size(above, vec2(60.0, 20.0)), Badge::new(format!("{:.0}%", along * 100.0)));
 }
 
@@ -204,8 +203,8 @@ pub fn lettering(ui: &mut egui::Ui) {
         )
         .unwrap()
     });
-    let time = animation::clock(ui.ctx(), ui.scope_id().with("clock"), Run::Forever);
     VectorCanvas::new(LETTERS.view_box()).tint(theme::current(ui).colors.fg.base).show(ui, |p| {
+        let time = p.clock(Run::Forever);
         for (i, part) in LETTERS.parts().iter().enumerate() {
             // One second to draw it on, one to take it away from where it started.
             let time = (time - i as f64 * 0.1).max(0.0) % 2.0;
@@ -227,19 +226,20 @@ pub fn stars(ui: &mut egui::Ui) {
             (if i % 2 == 0 { 56.0 } else { inner } * egui::Vec2::angled(angle)).to_pos2()
         }))
     }
-    let time = animation::clock(ui.ctx(), ui.scope_id().with("clock"), Run::Forever) / 0.8;
-    let turn = time as u64;
     with_state(ui, (0, Arc::new(Morph::new(&star(0), &star(1)))), |ui, (of, morph)| {
-        if *of != turn {
-            // The last turn has ended: go on from the shape it came to.
-            *morph = Arc::new(Morph::new(&morph.at(1.0), &star(turn + 1)));
-            *of = turn;
-        }
-        let t = Easing::CircularInOut.apply(time.fract() as f32);
         let line = VectorStroke::new(2.0, theme::current(ui).colors.primary.l6).join(LineJoin::Round);
         VectorCanvas::new(Rect::from_center_size(Pos2::ZERO, vec2(124.0, 124.0)))
             .size(vec2(180.0, 180.0))
-            .show(ui, |p| p.stroke(&morph.at(t), line));
+            .show(ui, |p| {
+                let time = p.clock(Run::Forever) / 0.8;
+                let turn = time as u64;
+                if *of != turn {
+                    // The last turn has ended: go on from the shape it came to.
+                    *morph = Arc::new(Morph::new(&morph.at(1.0), &star(turn + 1)));
+                    *of = turn;
+                }
+                p.stroke(&morph.at(Easing::CircularInOut.apply(time.fract() as f32)), line);
+            });
     });
 }
 
@@ -266,25 +266,27 @@ pub fn loading(ui: &mut egui::Ui) {
 
     ui.horizontal(|ui| {
         for (mark, name) in ["Around the edge", "Along the letter", "Three bars"].into_iter().enumerate() {
-            let (clock, lead) = (ui.scope_id().with(("clock", mark)), ui.scope_id().with(("lead", mark)));
+            let lead = ui.scope_id().with(("lead", mark));
             with_state(ui, true, |ui, busy: &mut bool| {
-                // It leads in, goes around while busy, ends the turn it is in and leads out.
-                let turns = animation::clock(ui.ctx(), clock, Run::Paused) / TURN;
-                let turning = (turns - turns.round()).abs() > 1e-6;
-                let q = ui.ctx().animate_bool_with_time_and_easing(lead, *busy || turning, 0.24, easing::sin_in_out);
-                let run = match *busy {
-                    true if q < 1.0 => Run::Paused,
-                    true => Run::Forever,
-                    false => Run::ToMultipleOf(TURN),
-                };
-                let turn = (animation::clock(ui.ctx(), clock, run) / TURN).fract() as f32;
+                let ctx = ui.ctx().clone();
                 let wave = |turns: f32| 0.5 - 0.5 * (turns * TAU).cos();
 
                 let canvas = VectorCanvas::new(Rect::from_min_size(Pos2::ZERO, vec2(100.0, 100.0)))
                     .size(vec2(72.0, 72.0))
                     .sense(Sense::click())
                     .aria_label(name);
-                let response = canvas.show(ui, |p| {
+                let canvas = canvas.show(ui, |p| {
+                    // It leads in, goes around while busy, ends the turn it is in and leads out.
+                    let turns = p.clock(Run::Paused) / TURN;
+                    let turning = (turns - turns.round()).abs() > 1e-6;
+                    let q = ctx.animate_bool_with_time_and_easing(lead, *busy || turning, 0.24, easing::sin_in_out);
+                    let run = match *busy {
+                        true if q < 1.0 => Run::Paused,
+                        true => Run::Forever,
+                        false => Run::ToMultipleOf(TURN),
+                    };
+                    let turn = (p.clock(run) / TURN).fract() as f32;
+
                     p.rect_filled(p.view_box(), 24.0, INK);
                     let u = U.translate(vec2(if mark == 2 { 0.0 } else { 13.0 * q }, 0.0));
                     p.fill(&u, PAPER);
@@ -316,7 +318,7 @@ pub fn loading(ui: &mut egui::Ui) {
                         }
                     }
                 });
-                if response.response.clicked() {
+                if canvas.response.clicked() {
                     *busy = !*busy;
                 }
             });

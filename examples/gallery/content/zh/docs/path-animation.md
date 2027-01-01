@@ -29,7 +29,9 @@ VectorCanvas::new(view_box).size(vec2(48.0, 48.0)).show(ui, |p| {
 
 ## 播放动画
 
-`animation::clock` 记录动画播放了多少秒。`Run::Until(1.2)` 播放一次，`Run::Forever` 循环，`Run::ToMultipleOf(0.96)` 走完当前这一圈再停，`Run::Paused` 暂停。`animation::set_clock` 用来重播或跳到某个时间。
+在画布里，`p.clock(run)` 给出这个画布的动画播放了多少秒。`Run::Until(1.2)` 播放一次，`Run::Forever` 循环，`Run::ToMultipleOf(0.96)` 走完当前这一圈再停，`Run::Paused` 暂停。`animation::set_clock(ctx, canvas.response.id, 0.0)` 用来重播，换成别的时间就是跳过去。
+
+不在画布上的动画用 `animation::clock`，id 由你自己给。
 
 一起动的东西共用一个时钟。`Spring::at(time)` 和 `animation::segment(time, 0.2..=0.6, Easing::CubicOut)` 把时间变成 0 到 1 的数，晚开始的东西用晚一些的时间就行：
 
@@ -83,4 +85,4 @@ egui 不能旋转控件，所以需要转向的东西要画在画布上。
 
 ## 开销
 
-egui 自带的画笔只能填充凸图形，也只能裁剪成矩形，所以画布在 CPU 上画成纹理，并且只在内容变化时重画。在视口外它什么都不画，但 `Run::Forever` 的时钟仍会请求新的一帧；这时传 `Run::Paused` 可以让应用休息。图标和插图的开销很小。如果内容占满窗口并且一直在动，请用 egui 自带的画笔。
+egui 自带的画笔只能填充凸图形，也只能裁剪成矩形，所以画布在 CPU 上画成纹理，并且只在内容变化时重画。在视口外它什么都不画，`Run::Forever` 的 `p.clock` 也不会请求新的一帧，应用可以休息，而时间照常往前走。`animation::clock` 不知道自己用在哪里：当 `ui.is_rect_visible(rect)` 为 false 时，请给它传 `Run::Paused`。图标和插图的开销很小。如果内容占满窗口并且一直在动，请用 egui 自带的画笔。

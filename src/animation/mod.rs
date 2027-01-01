@@ -46,6 +46,7 @@ mod clock;
 mod curve;
 mod spring;
 
+pub(crate) use clock::clock_in_view;
 pub use clock::{Clock, Run, clock, set_clock};
 pub use curve::{Interpolate, keyframes, segment};
 pub use egui::emath::easing::Easing;

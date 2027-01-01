@@ -1,3 +1,4 @@
+use crate::animation::Run;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use egui::{Color32, Context, ImageSource, Pos2, Rect, Stroke, pos2, vec2};
@@ -485,6 +486,38 @@ fn a_canvas_uploads_only_what_changed_and_lets_go_of_what_is_gone() {
     assert_eq!(render::kept_textures(&ctx), 1);
     assert_eq!(run(0.6, Color32::RED, false), (0, 1));
     assert_eq!(render::kept_textures(&ctx), 0);
+}
+
+#[test]
+fn a_loop_out_of_view_lets_the_app_rest_and_its_time_goes_on() {
+    let ctx = Context::default();
+    // The time of the clock, and whether egui is asked to draw again.
+    let run = |time: f64, run: Run, in_view: bool| {
+        let input = egui::RawInput {
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut played = 0.0;
+        let mut output = ctx.run_ui(input, |ui| {
+            if !in_view {
+                ui.set_clip_rect(Rect::from_min_size(pos2(5000.0, 5000.0), vec2(9.0, 9.0)));
+            }
+            played = VectorCanvas::new(BOX).show(ui, |p| p.clock(run)).inner;
+        });
+        output.textures_delta.clear();
+        let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+        (played, delay.is_zero())
+    };
+    assert_eq!(run(1.0, Run::Forever, true), (0.0, true));
+    assert_eq!(run(1.5, Run::Forever, true), (0.5, true));
+    // Each request draws twice, so the one before still counts here.
+    run(2.0, Run::Forever, false);
+    assert_eq!(run(2.5, Run::Forever, false), (1.5, false));
+    assert_eq!(run(9.0, Run::Forever, true), (8.0, true), "back in view");
+    // An end that code may wait for comes out of view too.
+    assert_eq!(run(9.5, Run::Until(9.0), false), (8.5, true));
+    run(10.5, Run::Until(9.0), false);
+    assert_eq!(run(11.0, Run::Until(9.0), false), (9.0, false));
 }
 
 #[test]

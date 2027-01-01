@@ -5,13 +5,14 @@
 ## 未发布
 
 - 新模块 `vector`，用于 SVG 路径动画：`Path` 读取 SVG 路径数据，可以截取、变换和沿着走（`trim`、`transform`、`point_at`）；`Morph` 把一条路径变成另一条；`VectorImage` 把 SVG 文件或嵌入的图标读成各个部分；`VectorCanvas` 负责绘制，支持 egui 画笔没有的凹图形填充、路径裁剪和渐变。见 Gallery 的“Path Animation”。
-- `animation::clock` 记录动画播放的时间，可以播放一次、循环、走完当前这一圈或暂停，`set_clock` 用来重播。`Spring::at`、`animation::segment` 和 `animation::keyframes` 把时间或其他数字变成需要的值。
+- `animation::clock` 记录动画播放的时间，可以播放一次、循环、走完当前这一圈或暂停，`set_clock` 用来重播。在画布里可以用 `p.clock`，不需要 id，而且循环动画滚出视口后应用可以休息。`Spring::at`、`animation::segment` 和 `animation::keyframes` 把时间或其他数字变成需要的值。
 - `vello_cpu` 和 `usvg` 成为直接依赖。egui 0.38 和 `egui_extras` 原本就会编译它们。
 - 库里可能比较耗时的部分，例如矢量画布、ECML 视图、Markdown、代码高亮和虚拟列表，现在和 egui 一样用 `profiling` crate 做了标记。应用启用它的某个后端（例如 `profiling/profile-with-puffin` 或 `profile-with-tracy`）后，就能和 egui 的标记一起看到；不启用时，这些标记不产生任何代码。egui 原本就依赖 `profiling`。
 - Gallery 新增 `profiling` feature：用一个窗口显示每一帧的时间花在哪里，并在控制台输出同样的报告。见 CONTRIBUTING.zh.md 的“测量性能”。
 
 ### 修复
 
+- 加载中的按钮或徽章滚出视口后，仍会让应用一直重绘。
 - `animation::animate` 在距离很短时会跳过最后一小段，从 0 到 1 时约为 0.7%。现在距离小于 10 点时，它会更接近目标才停下；更长的距离和以前一样。
 - 窗口较窄时，Gallery 的“查看 Markdown 原文”按钮会盖住较长的页面标题，而且这样的标题会把页面撑得比窗口还宽。现在标题会换行，按钮放在标题下面。
 

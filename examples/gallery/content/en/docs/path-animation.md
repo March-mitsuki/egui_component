@@ -29,7 +29,9 @@ The painter also has `fill`, `rect_filled`, `with_clip`, `with_transform` and `w
 
 ## Play an animation
 
-`animation::clock` counts the seconds something has played. `Run::Until(1.2)` plays once, `Run::Forever` loops, `Run::ToMultipleOf(0.96)` ends with the turn it is in, and `Run::Paused` holds. `animation::set_clock` starts it over or seeks.
+In a canvas, `p.clock(run)` gives the seconds its animation has played. `Run::Until(1.2)` plays once, `Run::Forever` loops, `Run::ToMultipleOf(0.96)` ends with the turn it is in, and `Run::Paused` holds. `animation::set_clock(ctx, canvas.response.id, 0.0)` starts it over, and another time seeks.
+
+For anything that is not on a canvas there is `animation::clock`, with an id of your own.
 
 Everything that moves together shares one clock. `Spring::at(time)` and `animation::segment(time, 0.2..=0.6, Easing::CubicOut)` turn it into a number from 0 to 1, and each thing that starts later uses a later time:
 
@@ -83,4 +85,4 @@ Three loading icons. Click one to stop it: it ends its turn, then goes back to r
 
 ## What it costs
 
-egui's painter fills only convex shapes and clips only to rectangles, so the canvas draws on the CPU into a texture, and again only when the drawing changed. Out of view it draws nothing, but a clock on `Run::Forever` still asks for frames; pass `Run::Paused` there to let the app rest. Icons and illustrations are cheap. For something that fills the window and always moves, use egui's painter.
+egui's painter fills only convex shapes and clips only to rectangles, so the canvas draws on the CPU into a texture, and again only when the drawing changed. Out of view it draws nothing, and a `p.clock` on `Run::Forever` asks for no frames, so the app can rest; its time goes on. `animation::clock` does not know where it is used: pass it `Run::Paused` when `ui.is_rect_visible(rect)` is false. Icons and illustrations are cheap. For something that fills the window and always moves, use egui's painter.

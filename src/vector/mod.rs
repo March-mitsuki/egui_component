@@ -11,16 +11,16 @@
 //! a path.
 //!
 //! ```
-//! use egui_component::{animation::{self, Run}, vector::{Path, VectorCanvas, VectorStroke, LineCap}};
+//! use egui_component::{animation::Run, vector::{Path, VectorCanvas, VectorStroke, LineCap}};
 //! use std::sync::LazyLock;
 //!
 //! static CHECK: LazyLock<Path> = LazyLock::new(|| Path::parse("M20 6 9 17l-5-5").unwrap());
 //!
 //! # egui::__run_test_ui(|ui| {
 //! let view_box = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(24.0, 24.0));
-//! let drawn = animation::clock(ui.ctx(), ui.id().with("check"), Run::Until(1.0)) as f32;
 //! let color = ui.visuals().text_color();
 //! VectorCanvas::new(view_box).show(ui, |p| {
+//!     let drawn = p.clock(Run::Until(1.0)) as f32;
 //!     let stroke = VectorStroke::new(2.0, color).cap(LineCap::Round);
 //!     p.stroke(&CHECK.trim(0.0..drawn), stroke);
 //! });

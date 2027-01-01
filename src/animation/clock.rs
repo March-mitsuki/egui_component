@@ -71,6 +71,11 @@ fn memory_id(id: Id) -> Id {
 /// it with [`segment`](super::segment). It starts at 0 on the first call and, as long as
 /// it runs, asks egui to draw again.
 ///
+/// It does not know what it is for, so a loop asks even while it is scrolled out of view.
+/// On a canvas use [`VectorPainter::clock`](crate::vector::VectorPainter::clock), which
+/// lets the app rest then; elsewhere pass [`Run::Paused`] if `ui.is_rect_visible(..)` is
+/// false.
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// use egui_component::animation::{self, Run};
@@ -83,6 +88,12 @@ fn memory_id(id: Id) -> Id {
 /// # });
 /// ```
 pub fn clock(ctx: &Context, id: Id, run: Run) -> f64 {
+    clock_in_view(ctx, id, run, true)
+}
+
+/// [`clock`] for something that may be out of view. A loop then does not ask for frames,
+/// though its time goes on. Anything else has an end that code may wait for, so it asks.
+pub(crate) fn clock_in_view(ctx: &Context, id: Id, run: Run, in_view: bool) -> f64 {
     let (now, predicted_dt) = ctx.input(|i| (i.time, f64::from(i.predicted_dt)));
     let id = memory_id(id);
     let (time, running) = ctx.data_mut(|d| {
@@ -110,7 +121,7 @@ pub fn clock(ctx: &Context, id: Id, run: Run) -> f64 {
         kept.running |= running;
         (kept.clock.time, running)
     });
-    if running {
+    if running && (in_view || run != Run::Forever) {
         ctx.request_repaint();
     }
     time
