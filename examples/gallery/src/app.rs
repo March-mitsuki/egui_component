@@ -512,35 +512,66 @@ fn page_header(ui: &mut egui::Ui, theme: &Theme, locale: Locale, pages: &mut Pag
         ),
     );
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        ui.add(Text::new(title).style(TextStyle {
-            font: Font::new(40.0, FontWeight::Bold),
-            ..TextStyle::builder().build(ui)
-        }));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let markdown = egui::include_image!("../assets/icons/markdown.svg");
-            let mut style = ButtonStyle::builder()
-                .variant(ButtonVariant::Outline)
-                .size(ButtonSize::Sm)
-                .build(ui);
-            // The mark is wide, so a larger square shows it at about text height.
-            style.metrics.icon_size = 18.0;
-            let link = Link::new(
-                locale.text("common:viewAsMarkdown"),
-                routes::markdown_path(locale, doc),
-            )
-            .button(style)
-            .icon_left(markdown)
-            .open(Some(Target::NewTab));
-            ui.add(link);
-        });
-    });
+    title_row(
+        ui,
+        title,
+        locale.text("common:viewAsMarkdown"),
+        routes::markdown_path(locale, doc),
+    );
     ui.add_space(8.0);
     ui.add(Text::new(description).style(TextStyle {
         font: Font::new(18.0, FontWeight::Regular),
         color: theme.colors.fg.subtle,
         ..TextStyle::builder().build(ui)
     }));
+}
+
+/// The title with the link to the page's Markdown at the right of it, or below it where
+/// both do not fit on one line. Returns where each is.
+fn title_row(ui: &mut egui::Ui, title: String, label: &str, href: String) -> [egui::Rect; 2] {
+    let title_style = TextStyle {
+        font: Font::new(40.0, FontWeight::Bold),
+        ..TextStyle::builder().build(ui)
+    };
+    let mut style = ButtonStyle::builder()
+        .variant(ButtonVariant::Outline)
+        .size(ButtonSize::Sm)
+        .build(ui);
+    // The mark is wide, so a larger square shows it at about text height.
+    style.metrics.icon_size = 18.0;
+
+    let text_width = |text: &str, font: &Font| {
+        let font = font.font_id(ui.ctx());
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
+            .size()
+            .x
+    };
+    let metrics = &style.metrics;
+    let link_width = text_width(label, &style.font)
+        + metrics.icon_size
+        + metrics.icon_spacing
+        + metrics.inner_margin.sum().x;
+    let gap = 16.0;
+    let fits = text_width(&title, &title_style.font) + gap + link_width <= ui.available_width();
+
+    let title = Text::new(title).style(title_style);
+    let link = Link::new(label, href)
+        .button(style)
+        .icon_left(egui::include_image!("../assets/icons/markdown.svg"))
+        .open(Some(Target::NewTab));
+    if fits {
+        ui.horizontal(|ui| {
+            let title = ui.add(title).rect;
+            let right = egui::Layout::right_to_left(egui::Align::Center);
+            [title, ui.with_layout(right, |ui| ui.add(link).rect).inner]
+        })
+        .inner
+    } else {
+        let title = ui.add(title).rect;
+        ui.add_space(8.0);
+        [title, ui.add(link).rect]
+    }
 }
 
 /// A template error, shown above the page; the last valid page stays below it.
@@ -586,5 +617,45 @@ mod tests {
         );
         assert_eq!(link_target(Section::Docs, "button.md"), None);
         assert_eq!(link_target(Section::Docs, "../nowhere/button.md"), None);
+    }
+
+    #[test]
+    fn the_markdown_link_never_covers_the_title() {
+        let theme = UiTheme::from_json_bytes(include_bytes!("../../theme.json")).unwrap();
+        let ctx = egui::Context::default();
+        egui_component::set_theme(&ctx, theme);
+        let layout = |width: f32, title: &str| {
+            let mut found = None;
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(Default::default(), |ui| {
+                    ui.set_width(width);
+                    let [text, link] =
+                        title_row(ui, title.to_owned(), "View as Markdown", "/a.md".to_owned());
+                    found = Some((text, link, ui.min_rect()));
+                });
+                output.textures_delta.clear();
+            }
+            found.unwrap()
+        };
+        for title in [
+            "Form",
+            "Segmented Control",
+            "A title too long for a phone's one line",
+        ] {
+            for width in (200..=900).step_by(10) {
+                let (text, link, used) = layout(width as f32, title);
+                assert!(!text.intersects(link), "{title} at {width}: {text} {link}");
+                assert!(
+                    used.width() <= width as f32 + 1.0,
+                    "{title} at {width} takes {}",
+                    used.width()
+                );
+            }
+        }
+        // Next to each other where there is room, one below the other where not.
+        let (text, link, _) = layout(720.0, "Segmented Control");
+        assert!(link.left() > text.right() && link.y_range().contains(text.center().y));
+        let (text, link, _) = layout(342.0, "Segmented Control");
+        assert!(link.top() >= text.bottom() && link.left() == text.left());
     }
 }

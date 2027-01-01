@@ -11,6 +11,7 @@ Breaking changes and migration instructions are recorded here.
 ### Fixed
 
 - `animation::animate` jumped over the last part of a short way, about 0.7% of one from 0 to 1. It now comes to rest closer to its target when the way is shorter than 10 points; longer ways are as before.
+- On a narrow window, the gallery's "View as Markdown" button covered long page titles, and such a title made the page wider than the window. The title now wraps, with the button below it.
 
 ## 0.7.0
 
