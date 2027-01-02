@@ -17,7 +17,7 @@ Rust ウィジェットは、テンプレートがタグとして描画する eg
 
 `cx` の後の引数が、`max: f32` のようにウィジェットの `prop` になります。手書きでは `.prop::<f32>("max")` で宣言し、`cx.prop::<f32>("max")` で読みます。
 
-`Option<T>` の `prop` は省略でき、`none` も書けます。
+`Option<T>` の `prop` は省略でき、`none` も書けます。`egui::Color32` の `prop` は `$theme` の色を受け付け、現在のテーマの色として読めます。
 
 呼び出し側のデータを変えるには、引数を `#[model] value: i32` とし（手書きでは `.model::<i32>("value")`）、`cx.set("value", n)` で書き込みます。
 

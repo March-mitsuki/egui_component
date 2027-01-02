@@ -55,6 +55,7 @@ impl Doc {
     /// [`Doc::parse`] with `file=` paths resolved by `include`, whose error message
     /// follows the path in the parse error.
     pub(crate) fn parse_with(source: &str, include: parse::Resolve<'_>) -> Result<Self, Error> {
+        profiling::function_scope!();
         let parsed = parse::parse(source, include)?;
         Ok(Self {
             blocks: parsed.blocks,
@@ -259,8 +260,9 @@ pub enum ElementKind {
 /// [`Markdown::options`].
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
-    /// Whether text can be selected and copied. Defaults to `true`.
-    pub selectable: bool,
+    /// Whether text can be selected and copied. `None`, the default, leaves it to the
+    /// `ui`'s `style.interaction.selectable_labels`, which egui turns on.
+    pub selectable: Option<bool>,
     /// Whether a clicked `#slug` link scrolls to that heading, as [`scroll_to_heading`]
     /// does. Defaults to `true`. Either way the link is reported in
     /// [`Response::clicked_link`].
@@ -275,10 +277,18 @@ pub struct Options {
     pub open_urls: Option<crate::components::link::Target>,
 }
 
+impl Options {
+    /// Whether text drawn in `ui` can be selected.
+    pub(crate) fn selectable_in(&self, ui: &egui::Ui) -> bool {
+        self.selectable
+            .unwrap_or(ui.style().interaction.selectable_labels)
+    }
+}
+
 impl Default for Options {
     fn default() -> Self {
         Self {
-            selectable: true,
+            selectable: None,
             open_anchors: true,
             open_urls: Some(crate::components::link::Target::SameTab),
         }

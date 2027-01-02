@@ -40,8 +40,8 @@
 4. 在同一个提交上创建并推送 tag，这也会部署 Gallery（见 Gallery 部署）：
 
    ```sh
-   git tag v0.7.0
-   git push origin v0.7.0
+   git tag v0.8.0
+   git push origin v0.8.0
    ```
 
 `egcpkg_*` 包的版本号始终与主 crate 相同，即使包本身没有变更也随主 crate 一起发新版本，
@@ -255,6 +255,30 @@ Gallery 也是本库的主页：Home、Docs、Components、ECML、Packages 和 T
 标签嵌入可运行的 demo 和 ECML。`<x-api>` 和 `<x-attrs>` 根据代码生成参考表，
 说明文字来自 `examples/gallery/reference/*.txt`。`export-md` 程序会把每个页面导出为纯
 Markdown，连同列出它们的 `llms.txt`，放到构建好的站点旁边。
+
+### 测量性能
+
+`profiling` feature 会加上一个窗口，显示每一帧的时间花在哪里，并在控制台输出同样的报告：
+应用持续绘制时每 5 秒一次，停下来时一次，某一帧明显卡住时立刻输出。请测量发布版；
+调试版会慢很多倍，窗口上会标明当前是哪一种。
+
+```sh
+cargo run --release -p egui-component-gallery --features profiling
+trunk serve --release --features profiling
+```
+
+- **Interval** 是一帧到下一帧的时间，**CPU** 是这段时间里做的工作。间隔长而 CPU 时间短，
+  说明时间花在 GPU 或显示器上，这部分目前测不到。应用停下来的时间不算慢。
+- **Late frames** 是耗时超过显示器每帧时间 1.5 倍的帧。每帧时间取间隔的中位数，
+  最多按 60 Hz 计算。
+- **Own** 不包括内部其他有标记的部分。窗口自己的耗时单独列为一个阶段，测量本身的开销
+  估算后写在“Load”里。
+- **Record 10 s** 把 10 秒的数据收成一份报告，可以复制，例如贴到 issue 里。
+- 浏览器时钟的精度约为 0.1 ms，因此在浏览器里要比较平均值，不要看单独一帧。
+
+库里新增可能比较耗时的部分时，用 `profiling::function_scope!()` 标记。标记经由 `tracing`
+到达窗口。`profiling` 同一时间只能有一个后端，所以其他工具也要从 `tracing` 接收。
+窗口的代码在 `examples/gallery/src/performance/`。
 
 ## Lucide 图标维护
 

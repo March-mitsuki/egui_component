@@ -2,6 +2,45 @@
 
 Breaking changes and migration instructions are recorded here.
 
+## 0.8.0
+
+### Breaking changes
+
+- A theme has a new required field, `shadow`, with the shadows that were fixed in the components: `popover`, under popovers, menus, tooltips and toasts, and `dialog`, under dialogs, drawers and windows. A `theme.json` without it does not load. To keep the look, add this to both `light` and `dark`:
+
+  ```json
+  "shadow": {
+      "popover": { "offset": [0, 4], "blur": 16, "spread": 0, "color": [0, 0, 0, 28] },
+      "dialog": { "offset": [0, 8], "blur": 32, "spread": 0, "color": [0, 0, 0, 40] }
+  }
+  ```
+
+- ECML `size="heading"` is now `variant="heading"`, as `TextStyleBuilder::variant` in Rust; likewise `label_style.size` is `label_style.variant`, and a navigation's `text.size` is `text.variant`. `size` takes only `xxs` to `xl`, and may now be written together with `variant`.
+- The struct with the theme's text sizes, `theme::TextSize`, is renamed `theme::TextSizeTokens`, like `ButtonTokens`. `theme::TextSize` is now an enum, `Xxs` to `Xl`.
+- `markdown::Options::selectable` is an `Option<bool>`, `None` by default: write `selectable: Some(false)` for `selectable: false`.
+- `Text`, read-only `Code` and Markdown whose `selectable` is not set follow egui's `style.interaction.selectable_labels`, as egui's own `Label` does; they were always selectable. egui turns it on by default, so only an app that turns it off sees a change; for the old behavior call `.selectable(true)`, or set `Some(true)` for Markdown.
+
+### Added
+
+- New module `vector` for SVG path animation: `Path` reads SVG path data and can be trimmed, transformed and followed (`trim`, `transform`, `point_at`); `Morph` turns one path into another; `VectorImage` reads an SVG file or an embedded icon into its parts; `VectorCanvas` draws all of it, with concave fills, path clips and gradients that egui's painter does not have. See "Path Animation" in the gallery.
+- `animation::clock` counts the time an animation has played, once, in a loop, to the end of its turn or paused, and `set_clock` starts it over. In a canvas, `p.clock` is the same without an id, and lets the app rest while a loop is scrolled out of view. `Spring::at`, `animation::segment` and `animation::keyframes` turn a time or any other number into values.
+- `vello_cpu` and `usvg` are now direct dependencies. Both were already compiled for egui 0.38 and `egui_extras`.
+- The parts of the library that can take long, such as vector canvases, ECML views, Markdown, highlighted code and virtual lists, are marked with the `profiling` crate, as egui's are. An app that turns on one of its backends, such as `profiling/profile-with-puffin` or `profile-with-tracy`, sees them next to egui's; otherwise the marks are no code at all. egui already depends on `profiling`.
+- ECML `<text>` takes `font.size`: any `f32`, or `$theme.text_size.*`; so do `label_style.` and a navigation's `text.`. Every other `font.size` takes `$theme.text_size.*` too. In Rust, `TextStyle::builder().size(TextSize::Sm)` picks a theme size.
+- ECML `<frame>`, and every `Frame` field such as card's `frame.`, takes a shadow: `shadow` is `$theme.shadow.popover`, `$theme.shadow.dialog` or `none`, and `shadow.offset[0]`, `shadow.offset[1]`, `shadow.blur`, `shadow.spread` and `shadow.color` set one field. For this, a segment of an attribute name may be followed by `[digits]`.
+- An ECML Rust widget can declare props of type `egui::Color32` and `Option<egui::Color32>`. Templates pass a `$theme` color, and the widget reads the one of the current theme.
+- The gallery has a `profiling` feature: a window that shows where each frame's time goes, and the same report on the console. See "Measuring performance" in CONTRIBUTING.md.
+
+### Changed
+
+- A toast asks for frames only while it moves or fades, and for one when its time is up, instead of all the time it is shown. If the `content` of a toast shows something that changes, such as the progress of a download, call `ctx.request_repaint()` when it does, as for any egui UI; content that animates itself, such as a `Progress` without a value, already does.
+
+### Fixed
+
+- A loading button or badge that was scrolled out of view kept the app drawing.
+- `animation::animate` jumped over the last part of a short way, about 0.7% of one from 0 to 1. It now comes to rest closer to its target when the way is shorter than 10 points; longer ways are as before.
+- On a narrow window, the gallery's "View as Markdown" button covered long page titles, and such a title made the page wider than the window. The title now wraps, with the button below it.
+
 ## 0.7.0
 
 ### Breaking changes

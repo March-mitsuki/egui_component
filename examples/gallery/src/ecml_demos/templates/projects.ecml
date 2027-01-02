@@ -1,7 +1,7 @@
 <layout item_spacing.y="14.0">
     <layout e-for="project in projects" id="project" item_spacing.y="6.0">
         <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
-            <text size="heading">{{ project.name }}</text>
+            <text variant="heading">{{ project.name }}</text>
             <text>{{ project.open }} open</text>
             <button size="sm" variant="outline" @click="project.add">Add task</button>
         </layout>

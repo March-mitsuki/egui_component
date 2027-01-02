@@ -34,3 +34,7 @@ let x = animate(ui.ctx(), ui.scope_id().with("panel"), if open { 240.0 } else { 
 ## 自己保存运动状态
 
 `SpringState` 保存一个值和它的速度，适合把运动放在你自己的状态里，而不是 egui 的内存里。`step(spring, target, dt)` 推进一帧，`is_at_rest(target)` 告诉你何时停止重绘。运动是精确求解的，不是逐步近似，所以在 30 帧和 144 帧下看起来一样。
+
+## 播放一次或循环播放
+
+`animation::clock` 记录播放了多少秒，`Spring::at(time)`、`animation::segment` 和 `animation::keyframes` 把时间变成要画的内容。用法见[Path Animation](path-animation.md)。

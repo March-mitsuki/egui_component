@@ -1,4 +1,4 @@
-//! Spring animations.
+//! Animation: springs that follow a target, and a clock for what plays by itself.
 //!
 //! A [`Spring`] moves a value toward a target the way a weight on a spring would: it
 //! keeps its speed when the target changes on the way, and can overshoot a little. It
@@ -22,9 +22,34 @@
 //! drag let go of it.
 //!
 //! [`SpringState`] is the same motion without egui, to keep in your own state.
+//!
+//! [`clock`] counts the seconds an animation has played. It loops, plays once, ends with
+//! its turn or pauses; [`set_clock`] starts it over. What is drawn then follows from the
+//! time alone, through [`segment`], [`keyframes`] and [`Spring::at`]:
+//!
+//! ```
+//! # egui::__run_test_ui(|ui| {
+//! use egui_component::animation::{self, Run, Spring};
+//!
+//! let time = animation::clock(ui.ctx(), ui.id().with("intro"), Run::Until(1.0));
+//! for i in 0..3 {
+//!     // Each a tenth of a second after the one before.
+//!     let shown = Spring::SMOOTH.at(time - f64::from(i) * 0.1);
+//!     # let _ = shown;
+//! }
+//! # });
+//! ```
+//!
+//! [`vector`](crate::vector) draws paths with such values.
 
+mod clock;
+mod curve;
 mod spring;
 
+pub(crate) use clock::clock_in_view;
+pub use clock::{Clock, Run, clock, set_clock};
+pub use curve::{Interpolate, keyframes, segment};
+pub use egui::emath::easing::Easing;
 pub use spring::{Spring, SpringState};
 
 use egui::{Context, Id, Pos2, Rect, Vec2};
@@ -92,6 +117,20 @@ pub fn set_rect(ctx: &Context, id: Id, value: Rect) {
 struct Animated<const N: usize> {
     states: [SpringState; N],
     time: f64,
+    /// Where the values are going, and how far that was when it last changed.
+    target: [f32; N],
+    travel: [f32; N],
+}
+
+impl<const N: usize> Animated<N> {
+    fn at_rest(values: [f32; N], time: f64) -> Self {
+        Self {
+            states: values.map(SpringState::new),
+            time,
+            target: values,
+            travel: [0.0; N],
+        }
+    }
 }
 
 fn memory_id(id: Id) -> Id {
@@ -100,18 +139,14 @@ fn memory_id(id: Id) -> Id {
 
 fn set_n<const N: usize>(ctx: &Context, id: Id, value: [f32; N]) {
     let time = ctx.input(|i| i.time);
-    let states = value.map(SpringState::new);
-    ctx.data_mut(|d| d.insert_temp(memory_id(id), Animated { states, time }));
+    ctx.data_mut(|d| d.insert_temp(memory_id(id), Animated::at_rest(value, time)));
 }
 
 fn animate_n<const N: usize>(ctx: &Context, id: Id, target: [f32; N], spring: Spring) -> [f32; N] {
     let (time, predicted_dt) = ctx.input(|i| (i.time, i.predicted_dt));
     let id = memory_id(id);
     let (values, moving) = ctx.data_mut(|d| {
-        let animated = d.get_temp_mut_or_insert_with(id, || Animated {
-            states: target.map(SpringState::new),
-            time,
-        });
+        let animated = d.get_temp_mut_or_insert_with(id, || Animated::at_rest(target, time));
         let mut dt = (time - animated.time).max(0.0) as f32;
         // A value at rest asks for no repaints, so the time since its last call can be
         // long; it starts moving with a frame's worth instead of arriving at once.
@@ -119,10 +154,17 @@ fn animate_n<const N: usize>(ctx: &Context, id: Id, target: [f32; N], spring: Sp
             dt = dt.min(predicted_dt);
         }
         animated.time = time;
+        for i in 0..N {
+            if animated.target[i] != target[i] {
+                animated.target[i] = target[i];
+                animated.travel[i] = (animated.states[i].value - target[i]).abs();
+            }
+        }
         let mut moving = false;
-        for (state, target) in animated.states.iter_mut().zip(target) {
+        for ((state, target), travel) in animated.states.iter_mut().zip(target).zip(animated.travel)
+        {
             state.step(spring, target, dt);
-            if state.is_at_rest(target) {
+            if state.is_settled(target, travel) {
                 *state = SpringState::new(target);
             } else {
                 moving = true;

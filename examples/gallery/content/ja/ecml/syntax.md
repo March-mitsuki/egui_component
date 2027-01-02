@@ -18,7 +18,7 @@ description: どのテンプレートも従うルール：ルートは 1 つ、�
 ```ecml
 <layout item_spacing.y="8.0">
     <!-- one root, quoted values, closed tags -->
-    <text size="heading">Title</text>
+    <text variant="heading">Title</text>
     <text_edit id="name" e-model="name" />
     <button :disabled="!can_save" @click="save">Save &amp; close</button>
 </layout>

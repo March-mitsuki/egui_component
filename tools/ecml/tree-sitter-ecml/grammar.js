@@ -1,6 +1,9 @@
 const identifier = /[A-Za-z_][A-Za-z_0-9]*/;
 const name = /[A-Za-z_][A-Za-z_0-9-]*/;
 const dottedName = /[A-Za-z_][A-Za-z_0-9-]*(\.[A-Za-z_][A-Za-z_0-9-]*)*/;
+// A segment may be indexed, as in shadow.offset[1].
+const attributeName =
+  /[A-Za-z_][A-Za-z_0-9-]*(\[[0-9]+\])?(\.[A-Za-z_][A-Za-z_0-9-]*(\[[0-9]+\])?)*/;
 const path = /[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*/;
 const builtin = /\$[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_0-9-]+)*/;
 const theme = /\$theme(\.[A-Za-z_][A-Za-z_0-9]*)+/;
@@ -80,7 +83,7 @@ module.exports = grammar({
 
     _attribute: $ => choice($.attribute, $.directive, $.bound_attribute, $.event_attribute, $.slot_attribute),
     attribute: $ => seq($.attribute_name, optional(seq("=", $.attribute_value))),
-    attribute_name: _ => dottedName,
+    attribute_name: _ => attributeName,
     attribute_value: $ => choice(
       attributeValue($, '"', /[^"<{&$]+/),
       attributeValue($, "'", /[^'<{&$]+/),
@@ -89,7 +92,7 @@ module.exports = grammar({
     directive: $ => seq($.directive_name, optional(seq("=", $.expression_value))),
     directive_name: _ => token(prec(1, /e-[A-Za-z_0-9-]+(\.[A-Za-z_][A-Za-z_0-9-]*)*/)),
     bound_attribute: $ => seq($.bound_name, "=", $.expression_value),
-    bound_name: _ => token(seq(":", dottedName)),
+    bound_name: _ => token(seq(":", attributeName)),
     event_attribute: $ => seq($.event_name, "=", $.expression_value),
     event_name: _ => token(seq("@", dottedName)),
     slot_attribute: _ => token(seq("#", dottedName)),

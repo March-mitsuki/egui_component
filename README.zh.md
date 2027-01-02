@@ -35,6 +35,7 @@ egui_component 不绑定特定的应用框架。你可以在**任何**支持 egu
 
 | `egui_component` | 支持的 egui 版本 |
 | --- | --- |
+| 0.8.x | 0.38 |
 | 0.7.x | 0.38 |
 | 0.6.x | 0.37 |
 | 0.5.x | 0.37 |
@@ -50,7 +51,7 @@ egui_component 不绑定特定的应用框架。你可以在**任何**支持 egu
 
 ```toml
 [dependencies]
-egui_component = "0.7.0"
+egui_component = "0.8.0"
 ```
 
 ### 开发版（从 main 分支安装）
@@ -73,7 +74,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 | `full` | 以上全部功能 |
 
 ```toml
-egui_component = { version = "0.7.0", features = ["full"] }
+egui_component = { version = "0.8.0", features = ["full"] }
 ```
 
 ### 日历组件（可选）
@@ -81,7 +82,7 @@ egui_component = { version = "0.7.0", features = ["full"] }
 `calendar` 和 `date_picker` 组件依赖日期库 [`time`](https://crates.io/crates/time)，使用时需启用 `calendar` feature：
 
 ```toml
-egui_component = { version = "0.7.0", features = ["calendar"] }
+egui_component = { version = "0.8.0", features = ["calendar"] }
 ```
 
 未启用该 feature 时，`egui_component` 不会编译这两个组件，也不会引入 `time` 依赖。
@@ -91,7 +92,7 @@ egui_component = { version = "0.7.0", features = ["calendar"] }
 `code` 组件通过 `egui_extras` 的 [`syntect`](https://crates.io/crates/syntect) feature 实现语法高亮。由于这项依赖体积较大，使用该组件时需显式启用 `code` feature：
 
 ```toml
-egui_component = { version = "0.7.0", features = ["code"] }
+egui_component = { version = "0.8.0", features = ["code"] }
 ```
 
 ### 图片加载器
@@ -111,7 +112,7 @@ egui_extras = { version = "0.38", features = ["http", "file", "image"] }
 启用 `lucide_icon` feature 即可使用完整的 Lucide SVG 图标集：
 
 ```toml
-egui_component = { version = "0.7.0", features = ["lucide_icon"] }
+egui_component = { version = "0.8.0", features = ["lucide_icon"] }
 ```
 
 ```rust

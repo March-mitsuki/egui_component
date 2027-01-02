@@ -11,7 +11,7 @@ A Rust widget is egui code that a template draws as a tag. It covers anything EC
 
 The function draws into the `Ui` at the tag's position and returns the `Response`, which `@click`, `@double_click`, `@secondary_click`, a wrapping [tooltip](tooltip.md) and `View::response` use. `disabled` wraps the whole widget. `cx.state()` only reads state: queue changes with `cx.update(|s| ...)`, which runs after the traversal with the handlers, once per frame.
 
-The parameters after `cx` are the widget's `props`, such as `max: f32`; an `Option<T>` prop may be left out or set to `none`. By hand, declare one with `.prop::<f32>("max")` and read it with `cx.prop::<f32>("max")`.
+The parameters after `cx` are the widget's `props`, such as `max: f32`; an `Option<T>` prop may be left out or set to `none`. An `egui::Color32` prop takes a `$theme` color and reads as that color in the current theme. By hand, declare one with `.prop::<f32>("max")` and read it with `cx.prop::<f32>("max")`.
 
 To change the caller's data, mark a parameter `#[model] value: i32` (by hand, `.model::<i32>("value")`) and write it with `cx.set("value", n)`, or list `handlers(on_change: fn())` in the mark (by hand, `.handler::<fn()>("on_change")`) and run it with `cx.call("on_change")`; an `Option<fn()>` may be left out or set to `none`, and `cx.has_handler(...)` says whether it was passed; the template passes names, as with a component's `&mut` and `fn()` `props`: `:value="count"` `:on_change="save"`.
 

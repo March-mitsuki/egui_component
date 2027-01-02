@@ -16,7 +16,7 @@ description: 每个模板都遵守的规则：一个根元素、值加引号、�
 ```ecml
 <layout item_spacing.y="8.0">
     <!-- one root, quoted values, closed tags -->
-    <text size="heading">Title</text>
+    <text variant="heading">Title</text>
     <text_edit id="name" e-model="name" />
     <button :disabled="!can_save" @click="save">Save &amp; close</button>
 </layout>

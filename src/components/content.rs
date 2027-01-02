@@ -117,8 +117,15 @@ impl Row<'_> {
     }
 }
 
-/// A spinning arc in a `size` box, as a loading button shows; asks egui to draw again.
+/// A spinning arc in a `size` box, as a loading button shows; while it is in view it asks
+/// egui to draw again.
 pub(crate) fn spinner(ui: &Ui, center: Pos2, size: f32, color: egui::Color32) {
+    if !ui.is_rect_visible(egui::Rect::from_center_size(
+        center,
+        egui::Vec2::splat(size),
+    )) {
+        return;
+    }
     let radius = size / 2.0 - 1.5;
     let time = ui.input(|i| i.time);
     let start_angle = time * std::f64::consts::TAU;

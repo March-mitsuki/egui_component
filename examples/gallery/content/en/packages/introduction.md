@@ -22,7 +22,7 @@ We also do not want to be the only ones who can add components. A package made b
 
 ## Names and versions
 
-Package crates are named `egcpkg_<name>`, so they are easy to find on crates.io. A package has the minor version of the egui_component it is made for: 0.7.x goes with 0.7.x. That also tells you which egui it needs.
+Package crates are named `egcpkg_<name>`, so they are easy to find on crates.io. A package has the minor version of the egui_component it is made for: 0.8.x goes with 0.8.x. That also tells you which egui it needs.
 
 > [!NOTE]
 > The ECML part is as young as ECML itself, and can still change between minor versions.

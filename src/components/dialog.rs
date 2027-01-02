@@ -25,7 +25,7 @@ impl DialogStyle {
         // A card with a soft shadow over a light scrim, like shadcn/ui's dialog.
         let card_frame = super::utils::card_frame(theme, crate::theme::CardSize::Md);
         Self {
-            frame: card_frame.shadow(super::utils::dialog_shadow()),
+            frame: card_frame.shadow(theme.shadow.dialog),
             backdrop_color: egui::Color32::from_black_alpha(48),
             header: ModalHeaderStyle::of(theme),
         }

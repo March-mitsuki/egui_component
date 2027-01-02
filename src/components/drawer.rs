@@ -33,7 +33,7 @@ impl DrawerStyle {
         Self {
             frame: egui::Frame::new()
                 .fill(theme.colors.bg.base)
-                .shadow(super::utils::dialog_shadow())
+                .shadow(theme.shadow.dialog)
                 .inner_margin(16),
             backdrop_color: egui::Color32::from_black_alpha(48),
             animation_duration: 0.2,

@@ -49,7 +49,7 @@ pub struct Code<'t> {
     code: &'t mut dyn TextBuffer,
     language: String,
     style: Option<CodeStyle>,
-    selectable: bool,
+    selectable: Option<bool>,
     rows: usize,
     aria_label: Option<String>,
 }
@@ -61,7 +61,7 @@ impl<'t> Code<'t> {
             code,
             language: language.into(),
             style: None,
-            selectable: true,
+            selectable: None,
             rows: 1,
             aria_label: None,
         }
@@ -73,10 +73,11 @@ impl<'t> Code<'t> {
         self
     }
 
-    /// Whether read-only code can be selected and copied. Defaults to `true`. Editable
-    /// code is always selectable.
+    /// Whether read-only code can be selected and copied. Unless set, the `ui`'s
+    /// `style.interaction.selectable_labels` decides, which egui turns on. Editable code
+    /// is always selectable.
     pub fn selectable(mut self, selectable: bool) -> Self {
-        self.selectable = selectable;
+        self.selectable = Some(selectable);
         self
     }
 
@@ -104,6 +105,7 @@ impl Widget for Code<'_> {
 }
 
 fn draw(ui: &mut Ui, options: Code<'_>, style: CodeStyle) -> Response {
+    profiling::function_scope!();
     let Code {
         code,
         language,
@@ -126,7 +128,11 @@ fn draw(ui: &mut Ui, options: Code<'_>, style: CodeStyle) -> Response {
             language,
         );
         code_fonts(ui.ctx(), &mut job);
-        return ui.add(Label::new(job).selectable(selectable).extend());
+        let mut label = Label::new(job).extend();
+        if let Some(selectable) = selectable {
+            label = label.selectable(selectable);
+        }
+        return ui.add(label);
     }
     let mut layouter = |ui: &Ui, text: &dyn TextBuffer, _wrap_width: f32| {
         let mut job = syntax_highlighting::highlight(
@@ -176,6 +182,33 @@ fn code_fonts(ctx: &egui::Context, job: &mut egui::text::LayoutJob) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_only_code_is_selectable_as_the_ui_says_unless_set() {
+        let theme =
+            crate::theme::UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json"))
+                .unwrap();
+        let drags = |labels: bool, selectable: Option<bool>| {
+            let mut drags = false;
+            egui::Context::default()
+                .run_ui(Default::default(), |ui| {
+                    ui.style_mut().interaction.selectable_labels = labels;
+                    let mut source = "let a = 1;";
+                    let mut code = Code::new(&mut source, "rs").style(CodeStyle::of(&theme.light));
+                    if let Some(selectable) = selectable {
+                        code = code.selectable(selectable);
+                    }
+                    drags = ui.add(code).sense.senses_drag();
+                })
+                .textures_delta
+                .clear();
+            drags
+        };
+        assert!(drags(true, None));
+        assert!(!drags(false, None));
+        assert!(drags(false, Some(true)));
+        assert!(!drags(true, Some(false)));
+    }
 
     #[test]
     fn editable_code_takes_typing_and_tab_and_keeps_its_lines_whole() {

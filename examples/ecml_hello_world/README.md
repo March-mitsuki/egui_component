@@ -52,7 +52,7 @@ Create `ui/counter.ecml` relative to your application's `Cargo.toml`:
 
 ```html
 <layout item_spacing.y="12.0">
-    <text size="heading">Counter</text>
+    <text variant="heading">Counter</text>
     <text_edit id="name" e-model="name" hint_text="Your name" width="280.0" />
     <text>Hello, {{ name }}</text>
     <text>Count: {{ count }}</text>
@@ -290,7 +290,7 @@ caller's data through `#[model]` parameters, and runs the caller's handlers thro
 `depends = other::package()` next to `dir`.
 
 Give the package the minor version of the `egui_component` it is built for, such as
-0.7.x for 0.7.x, so users can tell which one it works with. The patch number is yours,
+0.8.x for 0.8.x, so users can tell which one it works with. The patch number is yours,
 for fixes at any time; keep breaking changes for the next minor version.
 
 ## Syntax reference

@@ -34,3 +34,7 @@ let x = animate(ui.ctx(), ui.scope_id().with("panel"), if open { 240.0 } else { 
 ## 動きを自分で持つ
 
 `SpringState` は値とその速度を持ちます。動きを egui のメモリーではなく自分の状態に置きたいときに使います。`step(spring, target, dt)` で 1 フレーム進め、`is_at_rest(target)` で再描画をやめる時がわかります。動きは少しずつ近似せず厳密に解くので、30 fps でも 144 fps でも同じに見えます。
+
+## 1 回だけ、または繰り返し再生する
+
+`animation::clock` は再生した秒数を数え、`Spring::at(time)`、`animation::segment`、`animation::keyframes` がそれを描く内容に変えます。使い方は[Path Animation](path-animation.md)を見てください。

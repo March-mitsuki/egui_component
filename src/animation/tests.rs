@@ -163,3 +163,213 @@ fn a_value_that_was_set_moves_on_from_there() {
     assert_eq!(frame(Some(20.0), 20.0), 20.0, "and it is at rest there");
     assert_eq!(frame(None, 20.0), 20.0);
 }
+
+#[test]
+fn a_spring_at_a_time_is_where_the_same_spring_would_be() {
+    for spring in [
+        Spring::SMOOTH,
+        Spring::SNAPPY,
+        Spring::BOUNCY,
+        Spring::new(0.3, -0.5),
+    ] {
+        assert_eq!(spring.at(-1.0), 0.0);
+        assert_eq!(spring.at(0.0), 0.0);
+        assert_eq!(spring.at(f64::NAN), 0.0);
+        let mut state = SpringState::new(0.0);
+        for _ in 0..6 {
+            state.step(spring, 1.0, 1.0 / 60.0);
+        }
+        assert!((spring.at(0.1) - state.value).abs() < 1e-3, "{spring:?}");
+        let end = spring.settle_time();
+        assert!((0.1..4.0).contains(&end), "{spring:?} {end}");
+        // At 1 from then on, and next to it just before: no visible jump.
+        for later in [0.0, 0.01, 0.1, 1.0, 100.0] {
+            assert_eq!(spring.at(end + later), 1.0, "{spring:?} {later}");
+        }
+        assert!((spring.at(end - 0.01) - 1.0).abs() < 0.002, "{spring:?}");
+    }
+    let endless = Spring {
+        stiffness: 100.0,
+        damping: 0.0,
+        mass: 1.0,
+    };
+    assert_eq!(endless.settle_time(), f64::INFINITY);
+    let slack = Spring {
+        stiffness: 0.0,
+        damping: 1.0,
+        mass: 1.0,
+    };
+    assert_eq!(slack.settle_time(), f64::INFINITY);
+}
+
+#[test]
+fn a_clock_runs_as_told() {
+    let mut clock = Clock::default();
+    assert!(clock.advance(Run::Forever, 0.7));
+    assert!(!clock.advance(Run::Paused, 1.0));
+    assert_eq!(clock.time, 0.7);
+    // The turn it is in ends, and it stays at its end.
+    assert!(clock.advance(Run::ToMultipleOf(0.3), 0.1));
+    assert!(!clock.advance(Run::ToMultipleOf(0.3), 5.0));
+    assert!((clock.time - 0.9).abs() < 1e-12);
+    for _ in 0..3 {
+        assert!(!clock.advance(Run::ToMultipleOf(0.3), 5.0));
+        assert!((clock.time - 0.9).abs() < 1e-12);
+    }
+    assert!(!clock.advance(Run::Until(1.5), 5.0));
+    assert_eq!(clock.time, 1.5);
+    // It never goes back.
+    assert!(!clock.advance(Run::Until(1.0), 0.1));
+    assert_eq!(clock.time, 1.5);
+    assert!(!clock.advance(Run::ToMultipleOf(0.0), 0.1));
+    assert!(!clock.advance(Run::Until(f64::NAN), 0.1));
+    assert_eq!(Clock::default(), Clock { time: 0.0 });
+    assert!(
+        !Clock::default().advance(Run::ToMultipleOf(1.0), 0.1),
+        "0 is a whole turn"
+    );
+}
+
+#[test]
+fn a_clock_stops_on_every_whole_turn_it_can_reach() {
+    for period in [0.1, 0.3, 0.96, 1.2, 7.0] {
+        for turns in 1..2000 {
+            let mut clock = Clock {
+                time: f64::from(turns) * period,
+            };
+            let before = clock.time;
+            assert!(
+                !clock.advance(Run::ToMultipleOf(period), 1.0),
+                "{period} {turns}"
+            );
+            assert_eq!(clock.time, before);
+        }
+    }
+}
+
+/// Runs one frame at `time` and says whether egui was asked for another soon.
+fn at<R>(ctx: &egui::Context, time: f64, mut f: impl FnMut(&egui::Context) -> R) -> (R, bool) {
+    let input = egui::RawInput {
+        time: Some(time),
+        ..Default::default()
+    };
+    let mut result = None;
+    let mut output = ctx.run_ui(input, |ui| result = Some(f(ui.ctx())));
+    output.textures_delta.clear();
+    let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+    (result.unwrap(), delay < std::time::Duration::from_secs(1))
+}
+
+#[test]
+fn the_clock_of_a_context_repaints_only_while_it_runs() {
+    let ctx = egui::Context::default();
+    let id = egui::Id::unique("clock");
+    let run = |time, run| at(&ctx, time, |ctx| clock(ctx, id, run));
+    assert_eq!(run(10.0, Run::Until(0.5)).0, 0.0);
+    let (time, _) = run(10.1, Run::Until(0.5));
+    assert!((time - 0.1).abs() < 0.02, "{time}");
+    for i in 0..5 {
+        run(10.2 + f64::from(i) * 0.2, Run::Until(0.5));
+    }
+    assert_eq!(run(12.0, Run::Until(0.5)).0, 0.5);
+    for i in 0..4 {
+        run(12.1 + f64::from(i) * 0.1, Run::Paused);
+    }
+    assert!(!run(12.6, Run::Paused).1, "at rest nothing is drawn again");
+    // A minute later it goes on from where it stood, not from a minute on.
+    let (time, repaint) = run(72.0, Run::Forever);
+    assert!(time < 0.6 && repaint, "{time} {repaint}");
+    at(&ctx, 72.1, |ctx| set_clock(ctx, id, 0.0));
+    assert!(run(72.2, Run::Forever).0 < 0.05);
+}
+
+#[test]
+fn a_segment_is_exact_at_its_ends_and_outside() {
+    for easing in Easing::ALL {
+        assert_eq!(segment(-1.0, 0.5..=1.0, easing), 0.0, "{easing:?}");
+        assert_eq!(segment(0.5, 0.5..=1.0, easing), 0.0, "{easing:?}");
+        assert_eq!(segment(1.0, 0.5..=1.0, easing), 1.0, "{easing:?}");
+        assert_eq!(segment(9.0, 0.5..=1.0, easing), 1.0, "{easing:?}");
+    }
+    assert_eq!(segment(0.75, 0.5..=1.0, Easing::Linear), 0.5);
+    assert_eq!(segment(0.5, 1.0..=1.0, Easing::Linear), 0.0);
+    assert_eq!(segment(1.0, 1.0..=1.0, Easing::Linear), 1.0);
+}
+
+#[test]
+fn keyframes_blend_between_neighbors() {
+    use egui::{Color32, pos2};
+    let stops = [(-100.0, 0.0), (0.0, 1.0), (100.0, 5.0)];
+    for (at, value) in [
+        (-200.0, 0.0),
+        (-50.0, 0.5),
+        (0.0, 1.0),
+        (25.0, 2.0),
+        (100.0, 5.0),
+        (1e9, 5.0),
+    ] {
+        assert_eq!(keyframes(at, &stops), value, "{at}");
+    }
+    assert_eq!(keyframes(f32::NAN, &stops), 0.0);
+    assert_eq!(keyframes(3.0, &[(0.0, 7.0)]), 7.0);
+    // Two stops in one place are a jump.
+    let jump = [(0.0, 0.0), (1.0, 1.0), (1.0, 3.0), (2.0, 4.0)];
+    assert_eq!(keyframes(1.0, &jump), 3.0);
+    let gray = keyframes(0.5, &[(0.0, Color32::BLACK), (1.0, Color32::WHITE)]);
+    assert!(gray.r().abs_diff(128) <= 1);
+    assert_eq!(
+        keyframes(0.5, &[(0.0, pos2(0.0, 2.0)), (1.0, pos2(4.0, 4.0))]),
+        pos2(2.0, 3.0)
+    );
+}
+
+#[test]
+fn a_short_way_ends_without_a_jump() {
+    // From 0 to 1, as the part of a path that is drawn: the last step before it rests
+    // must be too small to see.
+    let ctx = egui::Context::default();
+    let id = egui::Id::unique("progress");
+    at(&ctx, 0.0, |ctx| animate(ctx, id, 0.0, Spring::SMOOTH));
+    let mut before = 0.0;
+    for frame in 1..600 {
+        let time = f64::from(frame) / 120.0;
+        let (value, _) = at(&ctx, time, |ctx| animate(ctx, id, 1.0, Spring::SMOOTH));
+        if value == 1.0 {
+            assert!(1.0 - before < 0.001, "{before}");
+            assert!(time < 1.5, "{time}");
+            return;
+        }
+        before = value;
+    }
+    panic!("it never came to rest");
+}
+
+#[test]
+fn a_clock_can_be_read_before_it_runs_in_a_frame() {
+    let ctx = egui::Context::default();
+    let id = egui::Id::unique("clock");
+    let read_first = |time| {
+        at(&ctx, time, |ctx| {
+            let before = clock(ctx, id, Run::Paused);
+            (before, clock(ctx, id, Run::Forever))
+        })
+    };
+    let run_first = |time| {
+        at(&ctx, time, |ctx| {
+            clock(ctx, id, Run::Forever);
+            (clock(ctx, id, Run::Forever), clock(ctx, id, Run::Paused))
+        })
+    };
+    let close = |(a, b): (f64, f64), to: (f64, f64)| {
+        assert!(
+            (a - to.0).abs() < 1e-9 && (b - to.1).abs() < 1e-9,
+            "{a} {b}, not {to:?}"
+        );
+    };
+    close(read_first(1.0).0, (0.0, 0.0));
+    close(read_first(1.1).0, (0.0, 0.1));
+    close(read_first(1.3).0, (0.1, 0.3));
+    // The order does not matter, and it goes on once a frame.
+    close(run_first(1.4).0, (0.4, 0.4));
+    close(run_first(1.6).0, (0.6, 0.6));
+}

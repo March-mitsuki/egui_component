@@ -11,13 +11,13 @@ use super::{
 };
 use crate::theme::{
     self, AvatarSize, ButtonSize, ButtonVariant, SelectSize, SetColor, TextEditSize,
-    TextEditVariant, Theme,
+    TextEditVariant, TextSize, Theme,
 };
 use crate::{
-    components::{drawer::Side, field::FieldDirection},
+    components::{drawer::Side, field::FieldDirection, text::TextVariant},
     font::FontWeight,
 };
-use egui::Color32;
+use egui::{Color32, Shadow};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 

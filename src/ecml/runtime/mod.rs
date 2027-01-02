@@ -33,7 +33,7 @@ use std::{
     fmt,
     sync::atomic::{AtomicU64, Ordering},
 };
-pub use value::{BindingValue, Enum, EnumInfo, Value, ValueKind};
+pub use value::{BindingValue, Enum, EnumInfo, Value, ValueKind, ValueProp};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Error {
@@ -145,6 +145,7 @@ impl<S: 'static> Builder<S> {
         markdown: bool,
         mut stage_finished: impl FnMut(&'static str),
     ) -> Result<View<S>, Error> {
+        profiling::function_scope!();
         #[cfg(not(feature = "markdown"))]
         let _ = markdown;
         let (file, content, app, path) = match source {
@@ -376,6 +377,7 @@ impl<S: 'static> View<S> {
     /// Draws the view into `ui`, reading and writing `state`, in the theme set with
     /// [`set_theme`](crate::set_theme), light or dark as `ui` is.
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut S) {
+        profiling::function_scope!();
         let theme = &crate::theme::current(ui);
         let stamp = (ui.ctx().viewport_id(), ui.ctx().cumulative_frame_nr());
         let first = self.frame != Some(stamp);

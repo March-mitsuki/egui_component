@@ -91,11 +91,13 @@ Keep the public `egui_component::ecml::*` paths stable when reorganizing interna
   it with `ui.add_enabled`. This follows the component API conventions
   in [CONTRIBUTING.md](CONTRIBUTING.md#component-api-conventions).
 - Preserve egui field names and snake_case. Structured properties use dotted
-  paths such as `item_spacing.x`, not `gap_x` or `item_spacing_x`.
+  paths such as `item_spacing.x`, not `gap_x` or `item_spacing_x`. A field that is an
+  array in Rust is indexed as in Rust, such as `shadow.offset[1]`.
 - A component's style fields are attributes named by their Rust field path, such
   as `palette.hover_fill` or `popup_frame.stroke.width` (see Style fields). A nested
   `TextStyle` is the exception: `label_style.size` and `:label_style.color` on
-  field and checkbox take `<text>`'s attributes, with the same values. Written
+  field and checkbox take `<text>`'s attributes, with the same values; their `variant`
+  and `size` are options of `TextStyle::builder()`, which pick a style that `font.*` overrides. Written
   fields apply over the style the component's builder built for the tag; the others keep it.
 - The parser retains the complete attribute name. The schema explicitly defines
   each supported path, value type, default, and mapping. Dotted UI properties do
@@ -126,7 +128,9 @@ supports self-closing elements, text, comments, and five named entities
 content is raw text, as with HTML's `<script>`: it runs to `</markdown>` with no
 elements and no entities. Names use ASCII segments starting with a letter
 or underscore, followed by letters, digits, underscores or hyphens; attribute
-paths may join segments with dots, with optional `:`/`@`/`#` prefixes; among tag
+paths may join segments with dots, with optional `:`/`@`/`#` prefixes. A segment of an
+attribute may be followed by `[digits]`, as in `shadow.offset[1]`; that is part of its
+name, not an expression, so the brackets hold no name or space. Among tag
 names only a Rust widget's `x-alias.name` has dots. `true`, `false` and `none` are
 reserved literals: registered bindings, handlers, lists and widgets, and `e-for`
 aliases, cannot use them. A file is limited to 256 KiB and 64 element levels, and
@@ -231,8 +235,14 @@ that. Each field defaults to `Frame::new()`: no margin, fill, stroke or rounding
 | `fill`, `:fill` | `fill: Color32`, from a `$theme.colors…` path |
 | `stroke.width`, `stroke.color`, `:stroke.color` | `stroke: Stroke`. The width is a finite nonnegative `f32` and egui counts it in the frame's total margin, between the outer and inner margins |
 | `corner_radius`, `corner_radius.nw`/`.ne`/`.sw`/`.se` | `corner_radius: CornerRadius`; integers from 0 to 255, as it uses `u8` |
+| `shadow`, `:shadow` | `shadow: Shadow` as a whole: one of the theme's, `$theme.shadow.popover` or `$theme.shadow.dialog`, or `none`, which is `Shadow::NONE` |
+| `shadow.offset[0]`, `shadow.offset[1]` | `offset: [i8; 2]`, to the right and down; integers from -128 to 127 |
+| `shadow.blur`, `shadow.spread` | Integers from 0 to 255, as they use `u8` |
+| `shadow.color`, `:shadow.color` | `color: Color32`, from a `$theme.colors…` path |
 
-`shadow` is not supported yet. Every field also takes a `:` expression, so a
+A single `shadow.*` overrides the whole `shadow`, wherever each is written. `Frame::new()`
+has no shadow, and a transparent shadow color, so `shadow.blur` alone on a `<frame>` draws
+nothing: pick a whole `shadow` first, or write `shadow.color`. Every field also takes a `:` expression, so a
 margin or radius can come from a binding of its egui type (see Numbers).
 
 `layout`, `frame` and `card` with an `id` report their egui response to
@@ -469,7 +479,7 @@ to that registration exactly as `group.name` resolves to a row binding.
 
 ```html
 <layout e-for="group in groups" id="group">
-    <text size="heading">{{ group.name }}</text>
+    <text variant="heading">{{ group.name }}</text>
     <layout e-for="item in group.items" id="item" main_dir="left_to_right">
         <text>{{ item.label }}</text>
         <button @click="item.remove">Delete</button>
@@ -1061,16 +1071,18 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
   gray, red, green, blue, yellow and orange. Paths are matched against a fixed
   table when the template compiles (no reflection) and looked up in the theme
   the `Ui` draws with, so a light/dark switch restyles without recompiling.
+  `$theme.text_size.<xxs|xs|sm|md|lg|xl>` is an `f32`, which only `font.size` takes, and
+  `$theme.shadow.<popover|dialog>` a whole shadow, which only `shadow` takes.
   Other `Theme` fields are not exposed yet.
 - Every value is type-checked at compile time against its attribute: words must
   be one of the attribute's choices, colors must be color paths and scales must
   be scale paths, numbers must have the attribute's egui type, and a binding must
   have the attribute's value type. Icons, numbers and text can come from
-  bindings; Rust bindings cannot return colors or variants yet.
+  bindings; Rust bindings cannot return colors, shadows or variants yet.
 - Supported now, each as a constant or a `:` expression:
-  - text `size` (the theme text sizes `xxs`–`xl`, or `heading`, the large bold
-    preset), `font.weight` (`thin` … `black`, overriding the preset's weight),
-    `color`, `underline`, `strikethrough`, `truncate`, `selectable`;
+  - text `variant` (`body`, the default, or `heading`, the large bold preset), `size`
+    (the theme text sizes `xxs`–`xl`), `font.size` (an `f32` or `$theme.text_size.*`),
+    `font.weight` (`thin` … `black`), `color`, `underline`, `strikethrough`, `truncate`, `selectable`;
   - button `size`, `variant`, `color`, `disabled`, `loading` (disabled wins when
     both hold), `spinner_side` (`start`, `end`, default `start`: where the loading
     spinner goes, in place of the icon on that side);
@@ -1081,7 +1093,7 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
   - select `size`, `color`, `disabled`, `invalid`; slider `disabled`;
   - icon_button `size`, `variant`, `color`;
   - switch `size`, `color`, `disabled`; checkbox `size`, `color`, `disabled`,
-    `indeterminate`, and `label_style.` with text's `size`, `font.weight`, `color`,
+    `indeterminate`, and `label_style.` with text's `variant`, `size`, `font.size`, `font.weight`, `color`,
     `underline`, `strikethrough`; segmented_control `disabled`;
   - field `direction`, `label_width`, and `label_style.` with the same attributes as
     checkbox's plus `truncate`;
@@ -1108,8 +1120,11 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
     `font.family`;
 
   `color` on button, badge, icon_button, text_edit, switch and checkbox is a color scale, passed to
-  the component's `XStyle::builder()` as `Some(scale)`. A `label_style.size` of `heading` sets the
-  heading preset's size and weight, as on text. Text lines are 1 point wide in the text
+  the component's `XStyle::builder()` as `Some(scale)`. Text's `variant`
+  and `size` are the options of `TextStyle::builder()`: `variant` sets the size and the
+  weight, `size` then overrides the size, and `font.*` the field it names, wherever each is
+  written. `size` takes only the names of the theme's text sizes; any other size goes on
+  `font.size`. The same holds under `label_style.` and `text.`. Text lines are 1 point wide in the text
   color, mapping to `TextStyle::underline`/`strikethrough`. `main_dir`,
   `main_align` and `cross_align` stay constant. In a text attribute a static value is text as
   written, with `{{ }}` interpolation, so it may start with `$` or a digit; in
@@ -1146,18 +1161,19 @@ file `egui_component/markdown.ecml` that holds them (see MARKDOWN_DESIGN.md).
 - egui value types expand the same way everywhere: a `Stroke` is `.width` and
   `.color`; a `CornerRadius` or `Margin` is the whole value (every corner or
   side) and `.nw`/`.ne`/`.sw`/`.se` or `.left`/`.right`/`.top`/`.bottom` for one,
-  where a part overrides the whole wherever each is written; a `Frame` is
-  `inner_margin`, `outer_margin`, `fill`, `stroke` and `corner_radius`, as on
-  `<frame>`. Colors are `$theme` colors or `Color32` props, lengths `f32`, radii
-  `u8`, margins `i8` (see Numbers), and `egui::Align` is `min`, `center` or `max`.
+  where a part overrides the whole wherever each is written; a `Shadow` is likewise the
+  whole (`$theme.shadow.*` or `none`) and `.offset[0]`, `.offset[1]`, `.blur`, `.spread`
+  and `.color`; a `Frame` is `inner_margin`, `outer_margin`, `fill`, `stroke`,
+  `corner_radius` and `shadow`, as on `<frame>`. Colors are `$theme` colors or `Color32` props, lengths `f32`, radii
+  and a shadow's `blur` and `spread` `u8`, margins and a shadow's `offset` `i8` (see Numbers), and `egui::Align` is `min`, `center` or `max`.
   A `font::Font` is `font.family`, `font.size` and `font.weight`: the family is text,
   interpolated as a text attribute is, naming a font as `font::set_default` does
-  (`font.family="Inter"`, `:font.family="family"`), the size a length and the weight a
+  (`font.family="Inter"`, `:font.family="family"`), the size a length or `$theme.text_size.*`, and the weight a
   name such as `semi_bold`. A family not loaded draws with the default fonts.
 - The fields are listed explicitly per component in `src/ecml/style.rs`, and
   `ecml::style_attributes(tag)` returns them; a new Rust field is not exposed
   until it is added there. Left out on purpose: `focus_ring`, which the theme sets
-  for accessibility; select's `popup_align`; `Frame::shadow`; text's `underline`
+  for accessibility; select's `popup_align`; text's `underline`
   and `strikethrough`, which stay bools; and fields a tag already takes under the
   same name with other rules, such as button's `width`, `icon_left` or `variant`.
   Button's `content_align` is a builder method in Rust, written here among its
@@ -1199,9 +1215,9 @@ Rust code would:
 
 | Type | Attributes |
 | --- | --- |
-| `i8` (`egui::Margin`) | every margin among the Style fields and its sides, such as frame `inner_margin` or card `frame.outer_margin.top` |
-| `u8` | every `corner_radius` among the Style fields and its corners (`egui::CornerRadius`); multiline text_edit `desired_rows`, `max_rows` |
-| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider `min`, `max`, `step`, `width`; field `label_width`; dialog `width`, `height`; drawer `width`, `animation_duration`; every length among the Style fields, such as `height`, `gap` or a `stroke.width` |
+| `i8` | every margin among the Style fields and its sides (`egui::Margin`), such as frame `inner_margin` or card `frame.outer_margin.top`; every `shadow.offset[0]` and `shadow.offset[1]` (`egui::Shadow`) |
+| `u8` | every `corner_radius` among the Style fields and its corners (`egui::CornerRadius`), and every `shadow.blur` and `shadow.spread`; multiline text_edit `desired_rows`, `max_rows` |
+| `f32` | layout `width`, `min_width`, `max_width`, `height`, `min_height`, `max_height`, `item_spacing.x`, `item_spacing.y`, `opacity`; button and text_edit `width`; separator `ratio`; progress `value`, `width`, `height`; icon `box_size`, `icon_size`; select `width`, `popup_max_height`; slider `min`, `max`, `step`, `width`; field `label_width`; dialog `width`, `height`; drawer `width`, `animation_duration`; text `font.size`; every length among the Style fields, such as `height`, `gap` or a `stroke.width` |
 
 - Literals are Rust decimal literals: `4`, `-4`, `1_000`, `8.0`, `8.`, `1.5e2`.
   A suffix is optional and must match the field (`4_i8`, `4i8`, `8.0_f32`), so
@@ -1358,8 +1374,10 @@ Rust code would:
   traversal, on the first pass of a frame.
 - A text with either event is drawn with `Text::selectable(false)` and
   `.sense(Sense::click())`, so a double click does not also select a word. Text
-  without events keeps egui's default (selectable, `Sense::hover()`), and
-  `selectable="false"` turns selection off. `selectable` together with an event is
+  without events keeps egui's defaults: `Sense::hover()`, and selectable as the `ui`'s
+  `style.interaction.selectable_labels` says (on by default) unless `selectable` is
+  written. So a Rust widget that turns `selectable_labels` off in its own `Ui` gets the
+  clicks on the text in its slots. `selectable` together with an event is
   a compile-time error, since clickable text is never selectable. ECML exposes no
   `sense` attribute: the events decide it.
 - egui reports the second release of a double click as a click as well, so a double
@@ -1529,8 +1547,8 @@ View::<State>::builder()
   per section, all on the same model.
 - Style fields are `min_height`, `inner_margin`, `corner_radius`, `selected_fill`,
   `hover_fill`, `selected_hover_fill` and `selected_text_color`; the item
-  text takes `<text>`'s attributes under `text.` (`text.size`, `text.font.weight`,
-  `text.color`, `text.font.family`), as `label_style.` does on field.
+  text takes `<text>`'s attributes under `text.` (`text.variant`, `text.size`, `text.font.size`,
+  `text.font.weight`, `text.color`, `text.font.family`), as `label_style.` does on field.
 
 ## Segmented control
 
@@ -1734,7 +1752,7 @@ segmented_control and select share these rules for their choices:
 </dialog>
 
 <drawer e-model="filters_open" side="left" aria_label="Filters">
-    <template #header><text size="heading">Filters</text></template>
+    <template #header><text variant="heading">Filters</text></template>
     <field label="Done"><switch e-model="hide_done" /></field>
 </drawer>
 ```
@@ -2047,7 +2065,10 @@ View::<State>::builder()
 - The borrow returned by `state()` cannot coexist with `slot()`, which the borrow
   checker enforces.
 - A prop type `T` is one of the existing value types or its `Option` (see
-  "Optional values and none"). Theme colors, scales and variants cannot be props;
+  "Optional values and none"). It may also be `egui::Color32` or its `Option`: like a
+  component's `Color32` prop, it takes a `$theme` color path, the caller's `Color32` prop
+  and `cond ? a : b`, and reads as the color in the theme `ui` draws with. Rust bindings
+  cannot return colors, so a `model` cannot be one. Scales and variants cannot be props;
   a widget that needs them reads `egui_component::theme::current(ui)` itself. An `Option<bool>` prop takes
   a condition (`Some` of it), `none`, or an `Option<bool>` name as it is.
 
@@ -2151,7 +2172,7 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
 - Names: a package is named after its crate's `CARGO_CRATE_NAME`, the spelling
   `use` takes (`egcpkg_dnd`, even when the crate is published as `egcpkg-dnd`).
 - Versions: a package has the minor version of the `egui_component` it is built for,
-  0.7.x for 0.7.x, so its version tells which `egui_component` and egui it works with.
+  0.8.x for 0.8.x, so its version tells which `egui_component` and egui it works with.
   The patch number is the package's own, for fixes at any time; breaking changes wait
   for the next minor version. This repository's packages go further and always have
   exactly the main crate's version.

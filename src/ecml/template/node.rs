@@ -1,17 +1,6 @@
 //! The compiled tree the runtime draws: nodes, their kinds, and the expressions in attributes.
 use super::*;
 
-/// A text `size`: a theme text size, or `heading` (the heading preset: large and bold).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(in crate::ecml) enum TextSize {
-    Xxs,
-    Xs,
-    Sm,
-    Md,
-    Lg,
-    Xl,
-    Heading,
-}
 /// The look of a `<link>`: the Rust `link::Style::new`, `new_subtle`, or a button's.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::ecml) enum LinkVariant {
@@ -127,6 +116,8 @@ pub(in crate::ecml) enum Num<T> {
     /// `name.unwrap_or(value)` on an `Option` binding.
     Or(Ref, T),
     None,
+    /// A `$theme` number, which only `font.size` takes; see `Compiler::font_size`.
+    Theme(fn(&Theme) -> T),
 }
 /// An `f32` attribute that egui restricts further, such as a nonnegative width. Literals
 /// are checked when loading; a binding outside `min..=max` is clamped when drawing and
@@ -195,6 +186,8 @@ pub(in crate::ecml) enum StyleExpr {
     I8(Expr<Num<i8>>),
     Color(Expr<ThemeColor>),
     Align(Expr<egui::Align>),
+    Shadow(Expr<ThemeShadow>),
+    FontSize(Float),
     FontWeight(Expr<FontWeight>),
     Text(OptText),
 }
@@ -541,8 +534,10 @@ pub(in crate::ecml) enum ModalKind {
     },
 }
 pub(in crate::ecml) struct TextStyle {
-    /// `heading` also sets the heading preset's weight, which `font.weight` overrides.
+    /// Sets the size and the weight, before the fields below.
+    pub variant: Option<Expr<TextVariant>>,
     pub size: Option<Expr<TextSize>>,
+    pub font_size: Option<Float>,
     pub font_weight: Option<Expr<FontWeight>>,
     pub color: Option<Expr<ThemeColor>>,
     pub underline: BoolExpr,
@@ -571,6 +566,8 @@ pub(in crate::ecml) enum WidgetProp {
     U64(Expr<Num<u64>>),
     F32(Expr<Num<f32>>),
     Icon(OptIcon),
+    /// `None` is `none`, which only an `Option` prop takes.
+    Color(Expr<Option<ThemeColor>>),
     Enum(Operand),
     /// A `&mut` prop: the caller's writable binding.
     Model(Ref),

@@ -14,8 +14,8 @@ Take the package with the same minor version as your egui_component. The officia
 ```toml
 [dependencies]
 egui = "0.38"
-egui_component = { version = "0.7.0", features = ["ecml"] }
-egcpkg_dnd = "0.7.0"
+egui_component = { version = "0.8.0", features = ["ecml"] }
+egcpkg_dnd = "0.8.0"
 ```
 
 > [!WARNING]

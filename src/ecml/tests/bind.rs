@@ -722,7 +722,14 @@ impl Desk {
         response
     }
     #[widget("cards.badge")]
-    fn badge(ui: &mut egui::Ui, cx: &mut RowCx<Self, Card, u32>, large: bool) -> egui::Response {
+    fn badge(
+        ui: &mut egui::Ui,
+        cx: &mut RowCx<Self, Card, u32>,
+        large: bool,
+        tint: egui::Color32,
+        ring: Option<egui::Color32>,
+    ) -> egui::Response {
+        assert_eq!((tint, ring), (theme().colors.red.l6, None));
         let seen = format!("badge {} {} {large}", cx.key(), cx.row().text);
         cx.update(move |s| s.seen.push(seen));
         ui.label("badge")
@@ -749,7 +756,7 @@ fn widgets_take_their_props_as_parameters() {
                     <template #header><text>head</text></template>
                     <text>body</text>
                 </x-knob>
-                <layout e-for="card in cards"><x-card.badge :large="card.done" /></layout>
+                <layout e-for="card in cards"><x-card.badge :large="card.done" tint="$theme.colors.red.l6" /></layout>
                 <layout e-for="column in columns">
                     <layout e-for="card in column.cards"><x-card.badge /></layout>
                 </layout>

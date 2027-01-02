@@ -9,7 +9,7 @@ description: 属性可以写常量，也可以加冒号写成绘制时求值的�
 
 样式属性可以写常量，也可以加冒号写表达式。常量是一个单词，如 `variant="ghost"`，或一个主题路径，如 `color="$theme.colors.gray.l6"`。
 
-`$theme` 是保留关键字，它的路径与 Rust 的 `Theme` 字段一致（`$theme.colors.<色阶>.<foreground|l0..l9>`、`$theme.colors.<bg|fg>.<base|subtle|accent>`，需要整个色阶时用 `$theme.colors.<色阶>`），在编译模板时检查，不做反射。
+`$theme` 是保留关键字，它的路径与 Rust 的 `Theme` 字段一致（`$theme.colors.<色阶>.<foreground|l0..l9>`、`$theme.colors.<bg|fg>.<base|subtle|accent>`，需要整个色阶时用 `$theme.colors.<色阶>`；`font.size` 用 `$theme.text_size.<xxs..xl>`，`shadow` 用 `$theme.shadow.<popover|dialog>`），在编译模板时检查，不做反射。
 
 在 :属性 中，单词要加引号，并可以用 `cond ? 值 : 值` 选择，其中 `cond` 与 `e-if` 的条件相同：`true`、`false` 或已注册的 `bool`，可以用 `!` 取反，并用 `&&` 和 `||` 连接。
 

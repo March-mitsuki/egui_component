@@ -1,4 +1,4 @@
-use egui::{Color32, CornerRadius, Frame, Margin, Shadow, Stroke, Ui};
+use egui::{Color32, CornerRadius, Frame, Margin, Stroke, Ui};
 
 use crate::theme::{CardSize, Theme};
 
@@ -56,26 +56,6 @@ pub(super) fn close_button(theme: &Theme) -> super::icon_button::IconButtonStyle
     }
 }
 
-/// The deeper shadow under dialogs and drawers.
-pub(crate) fn dialog_shadow() -> Shadow {
-    Shadow {
-        offset: [0, 8],
-        blur: 32,
-        spread: 0,
-        color: Color32::from_black_alpha(40),
-    }
-}
-
-/// The soft shadow under popovers and menus.
-pub(crate) fn popover_shadow() -> Shadow {
-    Shadow {
-        offset: [0, 4],
-        blur: 16,
-        spread: 0,
-        color: Color32::from_black_alpha(28),
-    }
-}
-
 /// The frame of a popover, a select's list or a menu: the page's background, a
 /// quiet border, `lg` corners and 4 points of padding.
 pub(crate) fn popover_frame(theme: &Theme) -> Frame {
@@ -84,7 +64,7 @@ pub(crate) fn popover_frame(theme: &Theme) -> Frame {
         .stroke(Stroke::new(1.0_f32, surface_border(theme)))
         .corner_radius(CornerRadius::same(theme.corner_radius.lg as u8))
         .inner_margin(Margin::same(4))
-        .shadow(popover_shadow())
+        .shadow(theme.shadow.popover)
 }
 
 /// The accessibility node of the nearest area around `ui` of one of `kinds`,

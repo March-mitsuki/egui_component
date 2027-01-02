@@ -18,7 +18,20 @@ path = "src/main.rs"
 name = "export-md"
 path = "src/bin/export_md.rs"
 
+[features]
+# A window that shows where each frame's time goes, and the same on the console. Measure
+# release builds: `cargo run --release -p egui-component-gallery --features profiling`.
+# Every crate's marks go through `tracing`, as `profiling` can have only one backend.
+profiling = [
+    "dep:profiling",
+    "dep:tracing-subscriber",
+    "dep:web-time",
+    "profiling/profile-with-tracing",
+]
+
 [dependencies]
+profiling = { version = "1.0.16", default-features = false, optional = true }
+web-time = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ehttp = { version = "0.7", features = ["streaming"] }
@@ -41,6 +54,7 @@ log = "0.4"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 console_error_panic_hook = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"], optional = true }
 web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

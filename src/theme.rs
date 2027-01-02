@@ -10,6 +10,17 @@ pub enum AvatarSize {
     Lg,
 }
 
+/// The theme's text sizes by name; [`TextSizeTokens`] holds their points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextSize {
+    Xxs,
+    Xs,
+    Sm,
+    Md,
+    Lg,
+    Xl,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonSize {
     Xs,
@@ -339,13 +350,27 @@ pub struct CornerRadius {
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
-pub struct TextSize {
+pub struct TextSizeTokens {
     pub xxs: f32,
     pub xs: f32,
     pub sm: f32,
     pub md: f32,
     pub lg: f32,
     pub xl: f32,
+}
+
+impl TextSizeTokens {
+    /// The points of `size`.
+    pub(crate) fn get(&self, size: TextSize) -> f32 {
+        match size {
+            TextSize::Xxs => self.xxs,
+            TextSize::Xs => self.xs,
+            TextSize::Sm => self.sm,
+            TextSize::Md => self.md,
+            TextSize::Lg => self.lg,
+            TextSize::Xl => self.xl,
+        }
+    }
 }
 
 /// The theme's sizes for a button of one size, which [`ButtonMetrics`] and the
@@ -395,6 +420,15 @@ pub struct AvatarTokens {
     pub lg: AvatarToken,
 }
 
+/// The shadows under what floats over the page.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+pub struct ShadowTokens {
+    /// The soft shadow under popovers, menus, tooltips and toasts.
+    pub popover: egui::Shadow,
+    /// The deeper shadow under dialogs, drawers and windows.
+    pub dialog: egui::Shadow,
+}
+
 /// The keyboard focus indicator shared by all components.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 pub struct FocusRing {
@@ -426,7 +460,8 @@ pub struct Theme {
     pub colors: Colors,
     pub focus_ring: FocusRing,
     pub corner_radius: CornerRadius,
-    pub text_size: TextSize,
+    pub shadow: ShadowTokens,
+    pub text_size: TextSizeTokens,
     pub avatar: AvatarTokens,
     pub button: ButtonTokens,
 }
@@ -527,9 +562,9 @@ mod tests {
         }
     }
     #[test]
-    fn theme_json_requires_foreground_and_focus_ring() {
+    fn theme_json_requires_foreground_focus_ring_and_shadow() {
         let theme = serde_json::to_value(brand_theme().light).unwrap();
-        for pointer in ["/colors/primary/foreground", "/focus_ring"] {
+        for pointer in ["/colors/primary/foreground", "/focus_ring", "/shadow"] {
             let mut json = theme.clone();
             let (parent, key) = pointer.rsplit_once('/').unwrap();
             json.pointer_mut(parent)

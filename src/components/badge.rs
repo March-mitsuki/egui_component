@@ -318,6 +318,29 @@ mod tests {
     }
 
     #[test]
+    fn a_spinner_asks_for_frames_only_in_view() {
+        let ctx = egui::Context::default();
+        let run = |in_view: bool| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if !in_view {
+                    let away = egui::pos2(5000.0, 5000.0);
+                    ui.set_clip_rect(egui::Rect::from_min_size(away, egui::vec2(9.0, 9.0)));
+                }
+                ui.add(button::Button::new("Save").loading(true));
+                ui.add(Badge::new("Saving").loading(true));
+            });
+            output.textures_delta.clear();
+            let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+            delay.is_zero()
+        };
+        assert!(run(true));
+        // Each request draws twice, so the one before still counts once.
+        run(false);
+        assert!(!run(false), "out of view");
+        assert!(run(true), "back in view");
+    }
+
+    #[test]
     fn loading_button_without_icons_defaults_to_a_spinner_at_the_start() {
         let ctx = egui::Context::default();
         let theme = theme();

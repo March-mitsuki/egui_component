@@ -1,7 +1,11 @@
 //! The egui_component gallery, rewritten: pages are Markdown files with ECML under
 //! `content/`, drawn by `ecml::View`s, and Rust draws the shell around them (header,
 //! sidebar, outline), the home page and the live demos.
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// With `profiling` a release build keeps its console, to print the report there.
+#![cfg_attr(
+    all(not(debug_assertions), not(feature = "profiling")),
+    windows_subsystem = "windows"
+)]
 
 use egui_component::theme::UiTheme;
 
@@ -20,6 +24,8 @@ mod home;
 mod i18n;
 mod package_demos;
 mod pages;
+#[cfg(feature = "profiling")]
+mod performance;
 mod player;
 mod reference;
 mod routes;
@@ -69,6 +75,8 @@ fn main() {
     use wasm_bindgen::JsCast as _;
     eframe::WebLogger::init(log::LevelFilter::Debug).ok();
     console_error_panic_hook::set_once();
+    #[cfg(feature = "profiling")]
+    performance::init();
     let canvas = web_sys::window()
         .and_then(|window| window.document())
         .and_then(|document| document.get_element_by_id("the_canvas_id"))
