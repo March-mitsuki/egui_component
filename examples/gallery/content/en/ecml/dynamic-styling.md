@@ -9,7 +9,7 @@ description: Attributes take constants or, with a colon, expressions chosen whil
 
 Styling attributes take a constant or, with a colon, an expression. A constant is a word, as in `variant="ghost"`, or a theme path, as in `color="$theme.colors.gray.l6"`.
 
-`$theme` is reserved: its paths mirror the Rust `Theme` fields (`$theme.colors.<scale>.<foreground|l0..l9>`, `$theme.colors.<bg|fg>.<base|subtle|accent>`, and `$theme.colors.<scale>` where a whole scale is wanted) and are checked when the template compiles; nothing is reflected.
+`$theme` is reserved: its paths mirror the Rust `Theme` fields (`$theme.colors.<scale>.<foreground|l0..l9>`, `$theme.colors.<bg|fg>.<base|subtle|accent>`, and `$theme.colors.<scale>` where a whole scale is wanted; `$theme.text_size.<xxs..xl>` on `font.size` and `$theme.shadow.<popover|dialog>` on `shadow`) and are checked when the template compiles; nothing is reflected.
 
 In a `:attribute`, words are quoted and the value can be chosen with `cond ? value : value`, where cond is a condition as in `e-if`: `true`, `false` or registered bools, optionally negated with `!`, joined with `&&` and `||`. Conditions chain, as in `:variant="a ? 'solid' : b ? 'surface' : 'ghost'"`, and the first `true` one wins. Bool attributes such as `:strikethrough` take a condition directly.
 

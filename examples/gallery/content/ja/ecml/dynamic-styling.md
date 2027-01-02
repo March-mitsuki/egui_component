@@ -9,7 +9,7 @@ description: 属性には定数か、コロンを付けて描画時に評価さ�
 
 スタイル属性には定数を書くか、コロンを付けて式を書きます。定数は `variant="ghost"` のような単語か、`color="$theme.colors.gray.l6"` のようなテーマのパスです。
 
-`$theme` は予約語で、そのパスは Rust の `Theme` のフィールドと同じです（`$theme.colors.<スケール>.<foreground|l0..l9>`、`$theme.colors.<bg|fg>.<base|subtle|accent>`、スケール全体が必要な場合は `$theme.colors.<スケール>`）。
+`$theme` は予約語で、そのパスは Rust の `Theme` のフィールドと同じです（`$theme.colors.<スケール>.<foreground|l0..l9>`、`$theme.colors.<bg|fg>.<base|subtle|accent>`、スケール全体が必要な場合は `$theme.colors.<スケール>`。`font.size` には `$theme.text_size.<xxs..xl>`、`shadow` には `$theme.shadow.<popover|dialog>`）。
 
 テンプレートのコンパイル時に検査され、リフレクションは行いません。:属性 では単語を引用符で囲み、`cond ? 値 : 値` で値を選べます。`cond` は `e-if` と同じ条件で、`true`、`false`、登録済みの `bool` を `!` で反転したり `&&` と `||` でつなげたりできます。
 

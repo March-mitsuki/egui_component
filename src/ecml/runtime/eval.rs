@@ -6,7 +6,7 @@ use super::{Error, Value};
 use crate::ecml::style::{self, Schema};
 use crate::ecml::template::{
     BoolExpr, CmpOp, Expr, Float, Kind, Node, Num, Operand, OptIcon, OptText, Ref, StyleExpr,
-    StyleSets, TextExpr, TextPart, TextSize, TextStyle,
+    StyleSets, TextExpr, TextPart, TextStyle,
 };
 use crate::ecml::widget::Widget;
 use crate::{components::text, theme::Theme};
@@ -359,6 +359,10 @@ impl<S: 'static> Runtime<'_, S> {
                     style::Value::Color(self.value(access, color).get(theme))
                 }
                 StyleExpr::Align(align) => style::Value::Align(self.value(access, align)),
+                StyleExpr::Shadow(shadow) => {
+                    style::Value::Shadow((self.value(access, shadow).0)(theme))
+                }
+                StyleExpr::FontSize(size) => style::Value::F32(self.font_size(access, theme, size)),
                 StyleExpr::FontWeight(weight) => {
                     style::Value::FontWeight(self.value(access, weight))
                 }
@@ -481,6 +485,14 @@ impl<S: 'static> Runtime<'_, S> {
                 value => Some(T::from_value(value)),
             },
             Num::None => None,
+            Num::Theme(_) => unreachable!("only font.size takes $theme numbers"),
+        }
+    }
+    /// A `font.size`: an `f32`, or one of `theme`'s text sizes.
+    pub(super) fn font_size(&mut self, access: &Access<'_, S>, theme: &Theme, size: &Float) -> f32 {
+        match self.value(access, &size.expr) {
+            Num::Theme(size) => size(theme),
+            _ => self.float(access, size),
         }
     }
     /// An `f32` attribute; a binding outside the range egui allows is clamped and reported.
@@ -679,28 +691,23 @@ impl<S: 'static> Runtime<'_, S> {
     }
     /// Applies `<text>`'s styling attributes, or a nested `label_style.*`, over `base`.
     pub(super) fn text_style(
-        &self,
+        &mut self,
         access: &Access<'_, S>,
         theme: &Theme,
         mut base: text::TextStyle,
         style: &TextStyle,
     ) -> text::TextStyle {
+        // As `TextStyle::builder()`: the variant, the size over it, then single fields.
+        if let Some(variant) = &style.variant {
+            let preset = text::TextStyle::of(theme, self.value(access, variant)).font;
+            base.font.size = preset.size;
+            base.font.weight = preset.weight;
+        }
         if let Some(size) = &style.size {
-            let sizes = &theme.text_size;
-            match self.value(access, size) {
-                // The heading preset's size and weight; font.weight below overrides it.
-                TextSize::Heading => {
-                    let heading = text::TextStyle::of(theme, text::TextVariant::Heading);
-                    base.font.size = heading.font.size;
-                    base.font.weight = heading.font.weight;
-                }
-                TextSize::Xxs => base.font.size = sizes.xxs,
-                TextSize::Xs => base.font.size = sizes.xs,
-                TextSize::Sm => base.font.size = sizes.sm,
-                TextSize::Md => base.font.size = sizes.md,
-                TextSize::Lg => base.font.size = sizes.lg,
-                TextSize::Xl => base.font.size = sizes.xl,
-            }
+            base.font.size = theme.text_size.get(self.value(access, size));
+        }
+        if let Some(size) = &style.font_size {
+            base.font.size = self.font_size(access, theme, size);
         }
         if let Some(weight) = &style.font_weight {
             base.font.weight = self.value(access, weight);

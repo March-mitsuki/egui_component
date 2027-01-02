@@ -661,7 +661,7 @@ fn popup_frame(theme: &Theme) -> egui::Frame {
         .fill(theme.colors.bg.base)
         .stroke(Stroke::new(1.0_f32, super::utils::surface_border(theme)))
         .corner_radius(theme.corner_radius.lg)
-        .shadow(super::utils::popover_shadow())
+        .shadow(theme.shadow.popover)
         .inner_margin(12)
 }
 

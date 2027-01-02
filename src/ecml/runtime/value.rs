@@ -16,6 +16,8 @@ pub enum ValueKind {
     F32,
     /// An image for icon attributes such as button's `:icon_left`; never shown as text.
     Icon,
+    /// One color, a prop of a Rust widget; never shown as text.
+    Color,
     /// A Rust enum registered with `Builder::enum_type`; never shown as text.
     Enum(&'static EnumInfo),
 }
@@ -31,6 +33,7 @@ impl fmt::Display for ValueKind {
             Self::U64 => "u64",
             Self::F32 => "f32",
             Self::Icon => "icon",
+            Self::Color => "Color32",
             Self::Enum(info) => info.name,
         })
     }
@@ -47,6 +50,7 @@ pub enum Value {
     U64(u64),
     F32(f32),
     Icon(egui::ImageSource<'static>),
+    Color(egui::Color32),
     /// A variant of an enum, by its index in [`EnumInfo::variants`].
     Enum(&'static EnumInfo, usize),
     /// An `Option<T>` binding that holds no value; only optional attributes accept one.
@@ -65,6 +69,7 @@ impl PartialEq for Value {
             (Self::U64(a), Self::U64(b)) => a == b,
             (Self::F32(a), Self::F32(b)) => a == b,
             (Self::Icon(a), Self::Icon(b)) => a.uri().is_some() && a.uri() == b.uri(),
+            (Self::Color(a), Self::Color(b)) => a == b,
             (Self::Enum(a, i), Self::Enum(b, j)) => a == b && i == j,
             (Self::None, Self::None) => true,
             _ => false,
@@ -83,6 +88,7 @@ impl fmt::Display for Value {
             Self::U64(v) => v.fmt(f),
             Self::F32(v) => v.fmt(f),
             Self::Icon(v) => write!(f, "<icon {}>", v.uri().unwrap_or("texture")),
+            Self::Color(v) => v.to_hex().fmt(f),
             Self::Enum(info, i) => write!(f, "{}::{}", info.name, info.variants[*i]),
             Self::None => f.write_str("none"),
         }
@@ -150,6 +156,51 @@ value_type!(i64, I64);
 value_type!(u64, U64);
 value_type!(f32, F32);
 value_type!(egui::ImageSource<'static>, Icon);
+
+/// What a Rust widget's prop may be: one of the [value types](BindingValue),
+/// `egui::Color32`, or an `Option` of either. Colors are props only: a template passes a
+/// `$theme` color, and the widget reads the one of the theme it is drawn with.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a type a Rust widget's prop can have",
+    note = "props are String, bool, i8, u8, i32, i64, u64, f32, egui::ImageSource<'static>, egui::Color32 and enums deriving `ecml::Enum`, and `Option` of any of them"
+)]
+pub trait ValueProp: prop_sealed::Sealed + Sized + 'static {
+    #[doc(hidden)]
+    const PROP_KIND: ValueKind;
+    #[doc(hidden)]
+    const PROP_OPTIONAL: bool = false;
+    #[doc(hidden)]
+    fn from_prop(value: Value) -> Self;
+}
+mod prop_sealed {
+    pub trait Sealed {}
+    impl<T: super::BindingValue> Sealed for T {}
+    impl Sealed for egui::Color32 {}
+    impl Sealed for Option<egui::Color32> {}
+}
+impl<T: BindingValue> ValueProp for T {
+    const PROP_KIND: ValueKind = T::KIND;
+    const PROP_OPTIONAL: bool = T::OPTIONAL;
+    fn from_prop(value: Value) -> Self {
+        T::from_value(value)
+    }
+}
+impl ValueProp for egui::Color32 {
+    const PROP_KIND: ValueKind = ValueKind::Color;
+    fn from_prop(value: Value) -> Self {
+        Option::<Self>::from_prop(value).expect("validated prop type")
+    }
+}
+impl ValueProp for Option<egui::Color32> {
+    const PROP_KIND: ValueKind = ValueKind::Color;
+    const PROP_OPTIONAL: bool = true;
+    fn from_prop(value: Value) -> Self {
+        match value {
+            Value::Color(color) => Some(color),
+            _ => None,
+        }
+    }
+}
 
 /// A Rust enum templates can use: its variants have no fields, and templates write them
 /// as in Rust, `Status::Published`. Derive it with `#[derive(ecml::Enum)]` and register

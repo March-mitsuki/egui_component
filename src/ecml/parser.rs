@@ -637,6 +637,19 @@ impl Parser<'_> {
         self.pos += end;
         Ok((self.source[offset..self.pos].to_owned(), offset))
     }
+    /// The `[1]` after a segment of an attribute, such as `shadow.offset[1]`, if any. It is
+    /// part of the name, so it holds digits alone.
+    fn index(&mut self) -> Result<(), Error> {
+        if !self.take("[") {
+            return Ok(());
+        }
+        let digits = self.rest().bytes().take_while(u8::is_ascii_digit).count();
+        self.pos += digits;
+        if digits == 0 || !self.take("]") {
+            return Err(self.error("expected a number and ']', as in shadow.offset[1]"));
+        }
+        Ok(())
+    }
     fn name(&mut self, attribute: bool) -> Result<String, Error> {
         let start = self.pos;
         if attribute
@@ -662,6 +675,9 @@ impl Parser<'_> {
                 } else {
                     break;
                 }
+            }
+            if attribute {
+                self.index()?;
             }
             if !attribute || !self.take(".") {
                 break;

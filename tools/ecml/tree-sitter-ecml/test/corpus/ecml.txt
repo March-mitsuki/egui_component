@@ -224,3 +224,27 @@ Sibling tags remain visible after unfinished quotes and interpolation
           (directive_name)
           (expression_value (binding)))))
     (end_tag (tag_name))))
+
+==================
+Indexed attribute names
+==================
+
+<frame shadow="$theme.shadow.popover" shadow.offset[0]="-2" :shadow.offset[1]="lift" />
+
+---
+
+(document
+  (element
+    (self_closing_tag
+      (tag_name)
+      (attribute
+        (attribute_name)
+        (attribute_value
+          (builtin_reference)))
+      (attribute
+        (attribute_name)
+        (attribute_value))
+      (bound_attribute
+        (bound_name)
+        (expression_value
+          (binding))))))

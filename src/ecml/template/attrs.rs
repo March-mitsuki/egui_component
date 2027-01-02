@@ -12,8 +12,19 @@ impl<'r> Compiler<'r> {
         check: &dyn Fn(T) -> Result<(), String>,
         optional: bool,
     ) -> Result<Option<Expr<Num<T>>>, Error> {
+        self.optional(e, name, &|leaf| self.number(e, name, check, optional, leaf))
+    }
+    /// One value of a numeric attribute.
+    fn number<T: Numeric>(
+        &self,
+        e: &Element,
+        name: &str,
+        check: &dyn Fn(T) -> Result<(), String>,
+        optional: bool,
+        leaf: Leaf,
+    ) -> Result<Num<T>, String> {
         let dynamic = format!(":{name}");
-        self.optional(e, name, &|leaf| match leaf {
+        match leaf {
             Leaf::Number(n) => {
                 let value = number_literal::<T>(n)?;
                 check(value).map(|()| Num::Lit(value))
@@ -32,10 +43,9 @@ impl<'r> Compiler<'r> {
                 T::KIND,
                 T::EXAMPLE
             )),
-            Leaf::Word(w) | Leaf::Theme(w) => {
-                Err(format!("'{w}' is not a number; write numbers unquoted"))
-            }
-        })
+            Leaf::Word(w) => Err(format!("'{w}' is not a number; write numbers unquoted")),
+            Leaf::Theme(w) => Err(format!("'{w}' is not a number '{name}' takes")),
+        }
     }
     /// An `f32` attribute limited to `min..=max`; an `optional` one also takes `none`.
     pub(super) fn float(
@@ -46,28 +56,18 @@ impl<'r> Compiler<'r> {
         max: f32,
         optional: bool,
     ) -> Result<Option<Float>, Error> {
-        let range = if max == f32::MAX {
-            format!("'{name}' must be at least {min:?}")
-        } else {
-            format!("'{name}' must be from {min:?} to {max:?}")
-        };
-        let check = |v: f32| {
-            if (min..=max).contains(&v) {
-                Ok(())
-            } else {
-                Err(range.clone())
-            }
-        };
-        let Some(expr) = self.numeric::<f32>(e, name, &check, optional)? else {
-            return Ok(None);
-        };
+        let expr = self.numeric::<f32>(e, name, &|v| in_range(name, v, min, max), optional)?;
+        Ok(expr.map(|expr| self.located(e, name, expr, min, max)))
+    }
+    /// `expr` with the range it is clamped to when drawn, and where it is written.
+    fn located(&self, e: &Element, name: &str, expr: Expr<Num<f32>>, min: f32, max: f32) -> Float {
         let attr = if e.attrs.contains_key(name) {
             name.to_owned()
         } else {
             format!(":{name}")
         };
         let at = self.error(e, &attr, "");
-        Ok(Some(Float {
+        Float {
             expr,
             attr,
             min,
@@ -75,7 +75,16 @@ impl<'r> Compiler<'r> {
             file: self.file(),
             line: at.line,
             column: at.column,
-        }))
+        }
+    }
+    /// A font size: a length, which may also be a `$theme.text_size` one.
+    pub(super) fn font_size(&self, e: &Element, name: &str) -> Result<Option<Float>, Error> {
+        let (min, max) = (0.0, f32::MAX);
+        let expr = self.optional(e, name, &|leaf| match leaf {
+            Leaf::Theme(path) => theme_text_size(path).map(Num::Theme),
+            leaf => self.number(e, name, &|v| in_range(name, v, min, max), false, leaf),
+        })?;
+        Ok(expr.map(|expr| self.located(e, name, expr, min, max)))
     }
     /// A nonnegative, finite `f32`, such as a width or spacing.
     pub(super) fn length(&self, e: &Element, name: &str) -> Result<Option<Float>, Error> {
@@ -467,6 +476,8 @@ impl<'r> Compiler<'r> {
                             ),
                         )?
                         .map(StyleExpr::Align),
+                    Ty::Shadow => self.optional(e, name, &shadow)?.map(StyleExpr::Shadow),
+                    Ty::FontSize => self.font_size(e, name)?.map(StyleExpr::FontSize),
                     Ty::FontWeight => self
                         .optional(e, name, &words(name, FONT_WEIGHTS))?
                         .map(StyleExpr::FontWeight),
@@ -482,22 +493,9 @@ impl<'r> Compiler<'r> {
     pub(super) fn text_style(&self, e: &Element, prefix: &str) -> Result<TextStyle, Error> {
         let name = |n: &str| format!("{prefix}{n}");
         Ok(TextStyle {
-            size: self.optional(
-                e,
-                &name("size"),
-                &words(
-                    &name("size"),
-                    &[
-                        ("xxs", TextSize::Xxs),
-                        ("xs", TextSize::Xs),
-                        ("sm", TextSize::Sm),
-                        ("md", TextSize::Md),
-                        ("lg", TextSize::Lg),
-                        ("xl", TextSize::Xl),
-                        ("heading", TextSize::Heading),
-                    ],
-                ),
-            )?,
+            variant: self.optional(e, &name("variant"), &words(&name("variant"), TEXT_VARIANTS))?,
+            size: self.optional(e, &name("size"), &words(&name("size"), TEXT_SIZES))?,
+            font_size: self.font_size(e, &name("font.size"))?,
             font_weight: self.optional(
                 e,
                 &name("font.weight"),
@@ -542,5 +540,15 @@ impl<'r> Compiler<'r> {
             }
             _ => color_scale(leaf),
         }
+    }
+}
+/// Whether the literal `v` of attribute `name` is in `min..=max`, or why it is not.
+fn in_range(name: &str, v: f32, min: f32, max: f32) -> Result<(), String> {
+    if (min..=max).contains(&v) {
+        Ok(())
+    } else if max == f32::MAX {
+        Err(format!("'{name}' must be at least {min:?}"))
+    } else {
+        Err(format!("'{name}' must be from {min:?} to {max:?}"))
     }
 }

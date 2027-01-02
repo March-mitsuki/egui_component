@@ -17,7 +17,7 @@ use egui::{
 
 use crate::{
     font::{Font, FontWeight},
-    theme::Theme,
+    theme::{TextSize, Theme},
 };
 
 /// The kinds of text a theme draws.
@@ -50,14 +50,27 @@ style_builder! {
     TextStyle => TextStyleBuilder {
         /// Which variant; `TextVariant::Body` unless set.
         variant: TextVariant = TextVariant::Body,
+        ? /// One of the theme's text sizes, over the variant's. Set `font.size` on the
+        /// built style for any other.
+        size: TextSize,
         ~ /// The font to draw with, as [`set_default`](crate::font::set_default) names
         /// one; the default fonts unless set.
         font_family: Cow<'static, str>,
     }
-    |theme, b| TextStyle::of(theme, b.variant).with_family(b.font_family)
+    |theme, b| TextStyle::of(theme, b.variant)
+        .with_size(theme, b.size)
+        .with_family(b.font_family)
 }
 
 impl TextStyle {
+    /// Sets the font size when one is given.
+    fn with_size(mut self, theme: &Theme, size: Option<TextSize>) -> Self {
+        if let Some(size) = size {
+            self.font.size = theme.text_size.get(size);
+        }
+        self
+    }
+
     /// Sets the font name when one is given.
     fn with_family(mut self, family: Option<Cow<'static, str>>) -> Self {
         if family.is_some() {
@@ -87,7 +100,7 @@ impl TextStyle {
 pub struct Text {
     text: String,
     style: Option<TextStyle>,
-    selectable: bool,
+    selectable: Option<bool>,
     sense: Sense,
 }
 
@@ -96,7 +109,7 @@ impl Text {
         Self {
             text: text.into(),
             style: None,
-            selectable: true,
+            selectable: None,
             sense: Sense::hover(),
         }
     }
@@ -108,11 +121,11 @@ impl Text {
         self
     }
 
-    /// Whether the text can be selected and copied, as egui's `Label::selectable`;
-    /// `true` by default.
+    /// Whether the text can be selected and copied, as egui's `Label::selectable`. Unless
+    /// set, the `ui`'s `style.interaction.selectable_labels` decides, which egui turns on.
     #[inline]
     pub fn selectable(mut self, selectable: bool) -> Self {
-        self.selectable = selectable;
+        self.selectable = Some(selectable);
         self
     }
 
@@ -134,7 +147,10 @@ impl Widget for Text {
             Some(style) => style,
             None => TextStyle::builder().build(ui),
         };
-        let mut label = Label::new(rich_text(ui, &self.text, &style)).selectable(self.selectable);
+        let mut label = Label::new(rich_text(ui, &self.text, &style));
+        if let Some(selectable) = self.selectable {
+            label = label.selectable(selectable);
+        }
         // Hover is egui's own default; leaving it unset keeps egui's screen reader focus.
         if self.sense != Sense::hover() {
             label = label.sense(self.sense);
@@ -217,12 +233,46 @@ mod tests {
     fn sense_follows_egui_label_and_defaults_to_hover() {
         let text = || Text::new("Double-click me");
         assert_eq!(text().sense, Sense::hover());
-        assert!(text().selectable);
         // Inert text reports no clicks.
         assert!(!double_clicked(|| text().selectable(false)));
         assert!(double_clicked(|| text()
             .selectable(false)
             .sense(Sense::click())));
+    }
+
+    #[test]
+    fn selectable_follows_the_ui_unless_set() {
+        let drags = |labels: bool, text: fn() -> Text| {
+            let mut drags = false;
+            let ctx = egui::Context::default();
+            ctx.run_ui(Default::default(), |ui| {
+                ui.style_mut().interaction.selectable_labels = labels;
+                drags = ui.add(text()).sense.senses_drag();
+            })
+            .textures_delta
+            .clear();
+            drags
+        };
+        assert!(drags(true, || Text::new("a")));
+        assert!(!drags(false, || Text::new("a")));
+        assert!(drags(false, || Text::new("a").selectable(true)));
+        assert!(!drags(true, || Text::new("a").selectable(false)));
+    }
+
+    #[test]
+    fn the_builder_applies_a_size_over_the_variant() {
+        egui::Context::default()
+            .run_ui(Default::default(), |ui| {
+                let theme = crate::theme::current(ui);
+                let style = TextStyle::builder()
+                    .variant(TextVariant::Heading)
+                    .size(TextSize::Xs)
+                    .build(ui);
+                assert_eq!(style.font.size, theme.text_size.xs);
+                assert_eq!(style.font.weight, FontWeight::Bold);
+            })
+            .textures_delta
+            .clear();
     }
 
     #[test]

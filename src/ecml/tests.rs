@@ -353,7 +353,18 @@ fn dotted_attributes_are_strict_and_aliases_are_rejected() {
     .unwrap();
     assert_eq!(parsed.root().attrs["item_spacing.x"].value, "8");
     assert_eq!(parsed.root().attrs["item_spacing.y"].value, "12");
-    for name in [".x", "item_spacing.", "item_spacing..x", "item_spacing.1"] {
+    for name in [
+        ".x",
+        "item_spacing.",
+        "item_spacing..x",
+        "item_spacing.1",
+        "a.b[x]",
+        "a.b[]",
+        "a.b[0",
+        "a.[0]",
+        "a.b[0]c",
+        "a.b[0][1]",
+    ] {
         assert!(
             parser::parse(&format!("<layout {name}=\"8\"/>"), "bad.ecml").is_err(),
             "{name}"
@@ -1526,7 +1537,7 @@ fn styling_expression_errors_have_source_locations() {
         ),
         (
             "<text color=\"$theme.text_size.md\" />",
-            "only $theme.colors",
+            "colors are $theme.colors",
         ),
         (
             "<text color=\"$theme.colors.fg.base\" :color=\"$theme.colors.fg.base\" />",
@@ -2049,7 +2060,7 @@ fn text_takes_theme_sizes_weight_truncate_and_selectable() {
             <text size="sm">Small</text>
             <text :size="enabled ? 'xl' : 'xs'">Toggled</text>
             <text font.weight="bold">Bold</text>
-            <text size="heading" font.weight="regular">Light heading</text>
+            <text variant="heading" font.weight="regular">Light heading</text>
             <text truncate="true">{long}</text>
             <text id="plain">Plain</text>
             <text id="fixed" selectable="false">Fixed</text>
@@ -2081,6 +2092,255 @@ fn text_takes_theme_sizes_weight_truncate_and_selectable() {
         t.text_size.xl
     );
     assert!(v.last_error().is_none());
+}
+
+#[test]
+fn text_sizes_apply_variant_then_size_then_font() {
+    let ctx = light_ctx();
+    let mut v = view(
+        r#"<layout>
+            <text font.size="21.0" size="sm" variant="heading">Number</text>
+            <text font.size="$theme.text_size.xl" size="sm">Token</text>
+            <text :font.size="enabled ? $theme.text_size.xs : 33.0">Either</text>
+            <text size="sm" variant="heading">Small heading</text>
+            <text :variant="enabled ? 'heading' : 'body'">Toggled</text>
+            <field label="Label" label_style.variant="heading" label_style.font.size="19.0">
+                <text_edit e-model="name" />
+            </field>
+            <button font.size="$theme.text_size.xl">Button</button>
+        </layout>"#,
+    );
+    let t = theme();
+    let mut state = State::default();
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    assert!(v.last_error().is_none(), "{:?}", v.last_error());
+    let family = |weight| crate::font::egui_family(&ctx, None, weight, false);
+    let shapes = text_shapes(&out);
+    let font = |text: &str| shapes[text].job.sections[0].format.font_id.clone();
+    assert_eq!(font("Number").size, 21.0);
+    assert_eq!(font("Number").family, family(FontWeight::Bold));
+    assert_eq!(font("Token").size, t.text_size.xl);
+    assert_eq!(font("Either").size, 33.0);
+    assert_eq!(font("Small heading").size, t.text_size.sm);
+    assert_eq!(font("Small heading").family, family(FontWeight::Bold));
+    assert_eq!(font("Toggled").size, t.text_size.md);
+    assert_eq!(font("Label").size, 19.0);
+    assert_eq!(font("Label").family, family(FontWeight::Bold));
+    assert_eq!(font("Button").size, t.text_size.xl);
+    state.enabled = true;
+    let out = output(&ctx, &mut v, &mut state, vec![]);
+    let shapes = text_shapes(&out);
+    let font = |text: &str| shapes[text].job.sections[0].format.font_id.clone();
+    assert_eq!(font("Either").size, t.text_size.xs);
+    assert_eq!(font("Toggled").size, t.text_size.lg);
+
+    for (source, message) in [
+        (r#"<text size="heading" />"#, "must be one of xxs"),
+        (r#"<text size="20.0" />"#, "must be one of xxs"),
+        (r#"<text font.size="20" />"#, "is an integer"),
+        (r#"<text font.size="-1.0" />"#, "at least 0.0"),
+        (r#"<text font.size="sm" />"#, "is not a number"),
+        (
+            r#"<text font.size="$theme.text_size.xxl" />"#,
+            "is not a font size",
+        ),
+        (
+            r#"<layout width="$theme.text_size.md" />"#,
+            "is not a number 'width' takes",
+        ),
+    ] {
+        let error = builder()
+            .load(Source::inline("bad.ecml", source))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+    }
+}
+
+/// Every shadow a frame draws, as its blurred rectangle.
+fn blurred(output: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
+    let mut rects = rect_shapes(output);
+    rects.retain(|rect| rect.blur_width > 0.0);
+    rects
+}
+
+#[test]
+fn frame_shadows_come_from_the_theme_and_single_fields() {
+    let ctx = light_ctx();
+    let t = theme();
+    let draw = |attributes: &str, enabled: bool| {
+        let mut v = view(&format!(
+            r#"<frame id="f" inner_margin="8" {attributes}><text>Framed</text></frame>"#
+        ));
+        let mut state = State {
+            enabled,
+            ..Default::default()
+        };
+        let out = output(&ctx, &mut v, &mut state, vec![]);
+        assert!(v.last_error().is_none(), "{:?}", v.last_error());
+        let frame = v.response("f").unwrap().rect;
+        (blurred(&out).pop(), frame)
+    };
+    let expect = |attributes: &str, enabled: bool, shadow: egui::Shadow| {
+        let (drawn, frame) = draw(attributes, enabled);
+        let drawn = drawn.expect(attributes);
+        let wanted = shadow.as_shape(frame, egui::CornerRadius::ZERO);
+        assert_eq!(drawn.rect, wanted.rect, "{attributes}");
+        assert_eq!(drawn.blur_width, wanted.blur_width, "{attributes}");
+        assert_eq!(drawn.fill, wanted.fill, "{attributes}");
+    };
+    expect(r#"shadow="$theme.shadow.popover""#, false, t.shadow.popover);
+    let pick = r#":shadow="enabled ? $theme.shadow.dialog : none""#;
+    expect(pick, true, t.shadow.dialog);
+    assert!(draw(pick, false).0.is_none(), "none draws no shadow");
+    assert!(draw("", false).0.is_none());
+    // Single fields apply over the whole shadow, wherever each is written.
+    expect(
+        r#"shadow.offset[0]="-3" shadow.offset[1]="6" shadow.blur="9" shadow.spread="2"
+           shadow.color="$theme.colors.red.l6" shadow="$theme.shadow.dialog""#,
+        false,
+        egui::Shadow {
+            offset: [-3, 6],
+            blur: 9,
+            spread: 2,
+            color: t.colors.red.l6,
+        },
+    );
+    expect(
+        r#"shadow="$theme.shadow.dialog" :shadow.blur="enabled ? 4 : 5""#,
+        true,
+        egui::Shadow {
+            blur: 4,
+            ..t.shadow.dialog
+        },
+    );
+
+    for (source, message) in [
+        (r#"<frame shadow="popover" />"#, "is not a shadow"),
+        (
+            r#"<frame shadow="$theme.shadow.card" />"#,
+            "is not a shadow",
+        ),
+        (r#"<frame :shadow="count" />"#, "is not a shadow"),
+        (r#"<frame shadow.offset[2]="1" />"#, "unknown attribute"),
+        (r#"<frame shadow.offset="1" />"#, "unknown attribute"),
+        (r#"<frame shadow.offset[0]="200" />"#, "200"),
+        (r#"<frame shadow.spread="-1" />"#, "-1"),
+        (
+            r#"<frame fill="$theme.shadow.popover" />"#,
+            "is not a color",
+        ),
+    ] {
+        let error = builder()
+            .load(Source::inline("bad.ecml", source))
+            .err()
+            .expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+    }
+    assert!(style_fields("card").contains(&("frame.shadow.offset[1]", "i8")));
+    assert!(style_fields("frame").contains(&("shadow", "shadow")));
+}
+
+#[test]
+fn rust_widgets_take_theme_colors_as_props() {
+    type Seen = std::rc::Rc<std::cell::RefCell<Vec<(egui::Color32, Option<egui::Color32>)>>>;
+    let seen = Seen::default();
+    let load = |template: &str| {
+        let seen = seen.clone();
+        builder()
+            .widget("dot", |w| {
+                w.prop::<egui::Color32>("color")
+                    .prop::<Option<egui::Color32>>("ring")
+                    .show(move |ui, cx| {
+                        seen.borrow_mut()
+                            .push((cx.prop("color"), cx.prop("ring")));
+                        ui.label("dot")
+                    })
+            })
+            .load(
+                Source::inline("main.ecml", template).with_import(
+                    "dot.ecml",
+                    "define Props {\n    tint: Color32,\n}\n<x-dot :color=\"tint\" :ring=\"enabled ? tint : none\" />",
+                ),
+            )
+    };
+    let mut v = load(
+        r#"import Dot from "./dot.ecml"
+<layout>
+    <x-dot color="$theme.colors.red.l6" />
+    <x-dot :color="enabled ? $theme.colors.blue.l6 : $theme.colors.green.l6"
+           ring="$theme.colors.fg.base" />
+    <x-dot color="$theme.colors.red.l6" ring="none" />
+    <Dot tint="$theme.colors.yellow.l6" />
+</layout>"#,
+    )
+    .unwrap();
+    let themes = UiTheme::from_json_bytes(include_bytes!("../../examples/theme.json")).unwrap();
+    for (mode, t) in [
+        (egui::Theme::Light, &themes.light),
+        (egui::Theme::Dark, &themes.dark),
+    ] {
+        let ctx = egui::Context::default();
+        ctx.set_theme(mode);
+        seen.borrow_mut().clear();
+        let mut state = State {
+            enabled: true,
+            ..Default::default()
+        };
+        output(&ctx, &mut v, &mut state, vec![]);
+        assert!(v.last_error().is_none(), "{:?}", v.last_error());
+        let c = &t.colors;
+        assert_eq!(
+            seen.borrow()[..4],
+            [
+                (c.red.l6, None),
+                (c.blue.l6, Some(c.fg.base)),
+                (c.red.l6, None),
+                (c.yellow.l6, Some(c.yellow.l6)),
+            ]
+        );
+    }
+    for (source, message) in [
+        ("<x-dot />", "needs prop 'color' (Color32)"),
+        (r#"<x-dot color="none" />"#, "none"),
+        (r#"<x-dot color="red" />"#, "is not a color"),
+        (
+            r#"<x-dot color="$theme.colors.red" />"#,
+            "unknown theme color",
+        ),
+        (r#"<x-dot :color="count" />"#, "count"),
+    ] {
+        let error = load(source).err().expect(source);
+        assert!(error.message.contains(message), "{source}: {error}");
+    }
+}
+
+#[test]
+fn text_follows_selectable_labels_of_the_widget_around_it() {
+    let ctx = light_ctx();
+    let mut v = builder()
+        .widget("press", |w| {
+            w.slots(["default"]).show(|ui, cx| {
+                ui.scope(|ui| {
+                    ui.style_mut().interaction.selectable_labels = false;
+                    cx.slot("default", ui);
+                })
+                .response
+            })
+        })
+        .load(Source::inline(
+            "main.ecml",
+            r#"<layout>
+                <x-press><layout><text id="in">In</text><text id="on" selectable="true">On</text></layout></x-press>
+                <text id="out">Out</text>
+            </layout>"#,
+        ))
+        .unwrap();
+    output(&ctx, &mut v, &mut State::default(), vec![]);
+    let drags = |id: &str| v.response(id).unwrap().sense.senses_drag();
+    assert!(!drags("in"));
+    assert!(drags("on"));
+    assert!(drags("out"));
 }
 
 #[test]

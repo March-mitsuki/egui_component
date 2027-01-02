@@ -4,7 +4,7 @@
     <drawer e-model="drawer_open" side="right" width="360.0" aria_label="Profile">
         <!-- A #header replaces title's standard header, so aria_label names the drawer. -->
         <template #header>
-            <text size="heading">Profile</text>
+            <text variant="heading">Profile</text>
         </template>
         <layout item_spacing.y="8.0">
             <field label="Name"><text_edit e-model="name" /></field>

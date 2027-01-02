@@ -235,6 +235,14 @@ impl<'r> Compiler<'r> {
                         .expect(written),
                 ),
                 ValueKind::Icon => WidgetProp::Icon(self.icon(e, name, optional)?.expect(written)),
+                ValueKind::Color => WidgetProp::Color(
+                    self.optional(e, name, &|leaf| match leaf {
+                        // `name="none"`, and `none` in a `:` attribute.
+                        Leaf::Word("none") | Leaf::Name("none") if optional => Ok(None),
+                        leaf => self.color(leaf).map(Some),
+                    })?
+                    .expect(written),
+                ),
                 ValueKind::Enum(info) => match self.enum_attr(e, name, info, optional)? {
                     Some(operand) => WidgetProp::Enum(operand),
                     None => {

@@ -427,7 +427,7 @@ fn render_toast_ui(
                 crate::components::utils::surface_border(theme),
             ))
             .corner_radius(egui::CornerRadius::same(theme.corner_radius.lg as u8))
-            .shadow(crate::components::utils::popover_shadow())
+            .shadow(theme.shadow.popover)
             .inner_margin(egui::Margin::symmetric(16, 12));
         // Include padding and border in the shared outer width.
         let content_width = 320.0 - frame.total_margin().sum().x;

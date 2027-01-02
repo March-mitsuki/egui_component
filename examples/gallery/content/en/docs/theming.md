@@ -1,6 +1,6 @@
 ---
 title: Theming
-description: A theme holds the colors, corners, text sizes and control sizes every component reads, in a light and a dark mode.
+description: A theme holds the colors, corners, shadows, text sizes and control sizes every component reads, in a light and a dark mode.
 ---
 
 ## Light and dark in one file
@@ -31,8 +31,11 @@ Set it once, when the app starts. Components read it from egui's context and dra
 | `focus_ring` | The keyboard focus ring's color and width |
 | `corner_radius` | Corner sizes from `xxs` to `xl` |
 | `text_size` | Text sizes from `xxs` to `xl` |
+| `shadow` | The shadow of `popover`s, menus, tooltips and toasts, and of `dialog`s, drawers and windows |
 | `button` | `min_height`, `inner_margin`, `text_size`, `icon_size` and `icon_spacing` of each button size, `xs` to `lg` |
 | `avatar` | The size of each avatar size |
+
+A shadow is an `egui::Shadow`: `offset` to the right and down, `blur`, `spread` and `color`. Colors in the file are `[r, g, b, a]` with the alpha already multiplied in, as egui keeps them, so half-transparent white is `[128, 128, 128, 128]`.
 
 A color scale has ten steps, `l0` (the lightest tint in light mode) to `l9`, and a `foreground` for text drawn on its solid steps `l5` to `l7`. Styles use the same steps in every scale, so a component in `red` looks like the same component in `primary`:
 

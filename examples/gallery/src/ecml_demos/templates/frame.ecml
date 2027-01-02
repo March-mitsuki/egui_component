@@ -22,4 +22,13 @@
             <text>:fill follows the switch</text>
         </layout>
     </frame>
+    <!-- A shadow of the theme, or none; single fields such as shadow.offset[1] go over it. -->
+    <frame inner_margin="12" corner_radius="8" fill="$theme.colors.bg.base"
+           :shadow="enabled ? $theme.shadow.dialog : $theme.shadow.popover">
+        <text>:shadow follows the switch</text>
+    </frame>
+    <frame inner_margin="12" corner_radius="8" fill="$theme.colors.bg.base"
+           shadow.offset[0]="4" shadow.offset[1]="4" shadow.color="$theme.colors.primary.l4">
+        <text>A hard shadow, right and down</text>
+    </frame>
 </layout>

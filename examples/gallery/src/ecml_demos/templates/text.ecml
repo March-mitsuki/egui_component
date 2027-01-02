@@ -1,5 +1,6 @@
 <layout item_spacing.y="8.0">
-    <text size="heading">A heading</text>
+    <text variant="heading">A heading</text>
+    <text font.size="26.0" font.weight="light">Any size with font.size</text>
     <!-- Theme text sizes, a weight and a theme color. -->
     <text size="sm" font.weight="semi_bold" color="$theme.colors.fg.subtle">Small, semi-bold and subtle</text>
     <text truncate="true" selectable="false">One row only: with truncate, a line too long for the available width is cut with an ellipsis instead of wrapping onto the next row of the layout, so the rows below it never move when the text changes.</text>

@@ -1,6 +1,6 @@
 ---
 title: 主题
-description: 主题保存每个组件都会读取的颜色、圆角、字号和控件尺寸，分亮色和暗色两种模式。
+description: 主题保存每个组件都会读取的颜色、圆角、阴影、字号和控件尺寸，分亮色和暗色两种模式。
 ---
 
 ## 一个文件，亮暗两种
@@ -31,8 +31,11 @@ egui_component::set_theme(&cc.egui_ctx, ui_theme);
 | `focus_ring` | 键盘焦点环的颜色和宽度 |
 | `corner_radius` | 从 `xxs` 到 `xl` 的圆角大小 |
 | `text_size` | 从 `xxs` 到 `xl` 的字号 |
+| `shadow` | 阴影：`popover` 用于弹层、菜单、tooltip 和 toast，`dialog` 用于对话框、抽屉和窗口 |
 | `button` | 每种按钮尺寸（`xs` 到 `lg`）的 `min_height`、`inner_margin`、`text_size`、`icon_size` 和 `icon_spacing` |
 | `avatar` | 每种头像尺寸的大小 |
+
+阴影就是 `egui::Shadow`：`offset`（向右、向下）、`blur`、`spread` 和 `color`。文件里的颜色写成 `[r, g, b, a]`，和 egui 内部一样已经乘过透明度，所以半透明的白色是 `[128, 128, 128, 128]`。
 
 一个色阶有十级，从 `l0`（亮色模式下最浅的色调）到 `l9`，另外还有 `foreground`，用于画在实色 `l5` 到 `l7` 上的文字。样式在每个色阶里使用相同的级别，所以 `red` 的组件和 `primary` 的同一个组件看起来一致：
 

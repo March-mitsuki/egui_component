@@ -33,7 +33,7 @@ use std::{
     fmt,
     sync::atomic::{AtomicU64, Ordering},
 };
-pub use value::{BindingValue, Enum, EnumInfo, Value, ValueKind};
+pub use value::{BindingValue, Enum, EnumInfo, Value, ValueKind, ValueProp};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Error {

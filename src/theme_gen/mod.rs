@@ -306,7 +306,11 @@ fn oklch(l: f32, c: f32, h: f32) -> Color32 {
 /// Validate the structural/finite constraints required by gallery theme editing.
 pub fn validate(theme: &UiTheme) -> Result<(), &'static str> {
     for t in [&theme.light, &theme.dark] {
-        let value = serde_json::to_value(t).map_err(|_| "Invalid theme")?;
+        let mut value = serde_json::to_value(t).map_err(|_| "Invalid theme")?;
+        // Shadows hold small integers, whose types keep them in range; offsets may be negative.
+        if let Some(theme) = value.as_object_mut() {
+            theme.remove("shadow");
+        }
         fn check(v: &serde_json::Value) -> bool {
             match v {
                 serde_json::Value::Number(n) => n

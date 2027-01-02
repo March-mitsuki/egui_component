@@ -1,6 +1,6 @@
 //! Rust widgets: application egui code registered with `.widget(name, ...)` and drawn from
 //! templates as `<x-name>` (or `<x-alias.name>` for a row widget).
-use super::{BindingValue, Value, ValueKind};
+use super::{BindingValue, Value, ValueKind, ValueProp};
 use std::{
     any::{Any, TypeId},
     marker::PhantomData,
@@ -62,11 +62,11 @@ struct Decl {
     slots: Vec<String>,
 }
 impl Decl {
-    fn prop<T: BindingValue>(&mut self, name: String, access: PropAccess) {
+    fn prop<T: ValueProp>(&mut self, name: String, access: PropAccess) {
         self.props.push(PropDecl {
             name,
-            kind: T::KIND,
-            optional: T::OPTIONAL,
+            kind: T::PROP_KIND,
+            optional: T::PROP_OPTIONAL,
             access,
             type_id: TypeId::of::<T>(),
             type_name: std::any::type_name::<T>(),
@@ -107,9 +107,10 @@ impl<S: 'static> WidgetBuilder<S> {
             _state: PhantomData,
         }
     }
-    /// A prop of type `T`, one of the value types or an `Option` of one. A plain `T` must
-    /// be written on every tag; an `Option<T>` may be left out (or set to `none`).
-    pub fn prop<T: BindingValue>(mut self, name: impl Into<String>) -> Self {
+    /// A prop of type `T`, one of the value types, `egui::Color32` or an `Option` of one. A
+    /// plain `T` must be written on every tag; an `Option<T>` may be left out (or set to
+    /// `none`). Templates pass a `$theme` color for a `Color32`.
+    pub fn prop<T: ValueProp>(mut self, name: impl Into<String>) -> Self {
         self.decl.prop::<T>(name.into(), PropAccess::Read);
         self
     }
@@ -163,7 +164,7 @@ impl<S: 'static, T: 'static, K: 'static> RowWidgetBuilder<S, T, K> {
         }
     }
     /// See [`WidgetBuilder::prop`].
-    pub fn prop<V: BindingValue>(mut self, name: impl Into<String>) -> Self {
+    pub fn prop<V: ValueProp>(mut self, name: impl Into<String>) -> Self {
         self.decl.prop::<V>(name.into(), PropAccess::Read);
         self
     }
@@ -239,9 +240,9 @@ impl<S: 'static> Cx<'_, S> {
     ///
     /// # Panics
     /// If no such prop `name` is declared, or it is declared with another type.
-    pub fn prop<T: BindingValue>(&self, name: &str) -> T {
+    pub fn prop<T: ValueProp>(&self, name: &str) -> T {
         let index = self.declared::<T>(name, &[PropAccess::Read, PropAccess::Write]);
-        T::from_value(self.inner.prop(index))
+        T::from_prop(self.inner.prop(index))
     }
     /// Writes `value` to the `&mut` prop `name`, declared with [`WidgetBuilder::model`]:
     /// the caller's binding, as an `e-model` control writes it. Writes take effect like a
@@ -301,7 +302,7 @@ impl<S: 'static> Cx<'_, S> {
         index
     }
     /// [`Self::find`], also checking that the prop is declared as `T`.
-    fn declared<T: BindingValue>(&self, name: &str, access: &[PropAccess]) -> usize {
+    fn declared<T: 'static>(&self, name: &str, access: &[PropAccess]) -> usize {
         let index = self.find(name, access);
         let decl = &self.inner.props()[index];
         if decl.type_id != TypeId::of::<T>() {

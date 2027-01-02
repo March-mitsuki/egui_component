@@ -18,7 +18,8 @@ pub use egui_component_style_macros::{
 };
 pub use package::Package;
 pub use runtime::{
-    Bind, BindingValue, Builder, Enum, EnumInfo, Error, Row, RowBuilder, Value, ValueKind, View,
+    Bind, BindingValue, Builder, Enum, EnumInfo, Error, Row, RowBuilder, Value, ValueKind,
+    ValueProp, View,
 };
 /// What the code written by `#[derive(ecml::Bind)]` and `#[ecml::bind]` calls.
 #[doc(hidden)]

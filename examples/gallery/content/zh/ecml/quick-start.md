@@ -21,7 +21,7 @@ cargo add eframe egui
 ```ecml
 <!-- ui/counter.ecml -->
 <layout item_spacing.y="8.0">
-    <text size="heading">Hello, {{ name }}</text>
+    <text variant="heading">Hello, {{ name }}</text>
     <text_edit id="name" e-model="name" hint_text="Your name" />
     <layout main_dir="left_to_right" item_spacing.x="8.0" cross_align="center">
         <button id="increment" @click="increment">Increment</button>

@@ -534,7 +534,7 @@ fn every_kind_draws_without_a_mapping() {
     for options in [
         Options::default(),
         Options {
-            selectable: false,
+            selectable: Some(false),
             ..Default::default()
         },
     ] {

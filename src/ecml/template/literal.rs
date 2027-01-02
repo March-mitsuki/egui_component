@@ -234,9 +234,9 @@ pub(super) fn tone(name: &str) -> Option<fn(&SetColor) -> Color32> {
 }
 /// The part of a theme path after `$theme.colors.`, split at dots.
 pub(super) fn theme_path(path: &str) -> Result<Vec<&str>, String> {
-    let rest = path.strip_prefix("$theme.colors.").ok_or_else(|| {
-        format!("unknown theme value '{path}'; only $theme.colors.… is available")
-    })?;
+    let rest = path
+        .strip_prefix("$theme.colors.")
+        .ok_or_else(|| format!("'{path}' is not a color; colors are $theme.colors.…"))?;
     Ok(rest.split('.').collect())
 }
 pub(super) fn theme_color(path: &str) -> Result<ThemeColor, String> {
@@ -262,6 +262,37 @@ pub(super) fn theme_scale(path: &str) -> Result<ThemeScale, String> {
         format!(
             "unknown color scale '{path}'; use $theme.colors.<scale> with scale one of {SCALES}"
         )
+    })
+}
+/// A whole shadow: one of the theme's, or `none`.
+#[derive(Clone, Copy)]
+pub(in crate::ecml) struct ThemeShadow(pub fn(&Theme) -> Shadow);
+pub(super) fn shadow(leaf: Leaf) -> Result<ThemeShadow, String> {
+    const USE: &str = "use $theme.shadow.popover, $theme.shadow.dialog or none";
+    Ok(ThemeShadow(match leaf {
+        Leaf::Theme("$theme.shadow.popover") => |t| t.shadow.popover,
+        Leaf::Theme("$theme.shadow.dialog") => |t| t.shadow.dialog,
+        // `shadow="none"`, and `none` in a `:` attribute.
+        Leaf::Word("none") | Leaf::Name("none") => |_| Shadow::NONE,
+        Leaf::Theme(w) | Leaf::Word(w) | Leaf::Number(w) | Leaf::Name(w) => {
+            return Err(format!("'{w}' is not a shadow; {USE}"));
+        }
+    }))
+}
+/// A `$theme.text_size.<size>` in points, as `font.size` takes it.
+pub(super) fn theme_text_size(path: &str) -> Result<fn(&Theme) -> f32, String> {
+    Ok(match path.strip_prefix("$theme.text_size.") {
+        Some("xxs") => |t| t.text_size.xxs,
+        Some("xs") => |t| t.text_size.xs,
+        Some("sm") => |t| t.text_size.sm,
+        Some("md") => |t| t.text_size.md,
+        Some("lg") => |t| t.text_size.lg,
+        Some("xl") => |t| t.text_size.xl,
+        _ => {
+            return Err(format!(
+                "'{path}' is not a font size; use $theme.text_size.<xxs|xs|sm|md|lg|xl>"
+            ));
+        }
     })
 }
 /// One value in an attribute: a word (`ghost` statically, `'ghost'` in a `:` attribute),
@@ -302,6 +333,18 @@ pub(super) fn words<T: Copy>(
         Leaf::Name(n) => Err(not_a_name(n)),
     }
 }
+pub(super) const TEXT_VARIANTS: &[(&str, TextVariant)] = &[
+    ("body", TextVariant::Body),
+    ("heading", TextVariant::Heading),
+];
+pub(super) const TEXT_SIZES: &[(&str, TextSize)] = &[
+    ("xxs", TextSize::Xxs),
+    ("xs", TextSize::Xs),
+    ("sm", TextSize::Sm),
+    ("md", TextSize::Md),
+    ("lg", TextSize::Lg),
+    ("xl", TextSize::Xl),
+];
 pub(super) const BUTTON_SIZES: &[(&str, ButtonSize)] = &[
     ("xs", ButtonSize::Xs),
     ("sm", ButtonSize::Sm),

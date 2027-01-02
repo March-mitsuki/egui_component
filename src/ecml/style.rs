@@ -5,11 +5,11 @@
 //!
 //! The lists here are explicit: a new Rust field is not exposed until it is added. Fields
 //! left out on purpose: `focus_ring` (the theme's accessibility setting), select's
-//! `popup_align`, `Frame::shadow`, and fields a tag already takes under the same name, such
+//! `popup_align`, and fields a tag already takes under the same name, such
 //! as button's `width`.
 use std::{borrow::Cow, sync::LazyLock};
 
-use egui::{Align, Color32, CornerRadius, Frame, Margin, Stroke};
+use egui::{Align, Color32, CornerRadius, Frame, Margin, Shadow, Stroke};
 
 use crate::components::{
     avatar, badge, card, checkbox, dialog, drawer, field, icon_button, navigation, progress,
@@ -24,14 +24,18 @@ use crate::theme::{BadgePalette, ButtonMetrics, ButtonPalette, InputPalette};
 pub(super) enum Ty {
     /// A nonnegative `f32`, such as a size or a stroke width.
     Length,
-    /// A `u8`, as in `CornerRadius`.
+    /// A `u8`, as in `CornerRadius` and `Shadow`.
     U8,
-    /// An `i8`, as in `Margin`.
+    /// An `i8`, as in `Margin` and `Shadow`.
     I8,
     /// A `$theme` color, or a `Color32` prop.
     Color,
+    /// A whole `egui::Shadow`: a `$theme.shadow`, or `none`.
+    Shadow,
     /// `egui::Align`: `min`, `center` or `max`.
     Align,
+    /// A nonnegative `f32`, or a `$theme.text_size`.
+    FontSize,
     /// A `FontWeight`, by name: `regular`, `medium`, `bold` and the others.
     FontWeight,
     /// Text, with `{{ }}` interpolation, as a text attribute takes it; a font name.
@@ -45,6 +49,7 @@ pub(super) enum Value {
     U8(u8),
     I8(i8),
     Color(Color32),
+    Shadow(Shadow),
     Align(Align),
     FontWeight(FontWeight),
     Text(String),
@@ -71,6 +76,12 @@ impl Value {
     fn color(self) -> Color32 {
         match self {
             Self::Color(v) => v,
+            _ => unreachable!("checked when loading"),
+        }
+    }
+    fn shadow(self) -> Shadow {
+        match self {
+            Self::Shadow(v) => v,
             _ => unreachable!("checked when loading"),
         }
     }
@@ -108,7 +119,7 @@ impl<S> Field<S> {
     }
 }
 
-/// The settable fields of `S`, in the order they apply: a whole `corner_radius` or margin
+/// The settable fields of `S`, in the order they apply: a whole `corner_radius`, margin or shadow
 /// comes before its parts, so a part written next to it wins.
 pub(super) struct Schema<S> {
     pub fields: Vec<Field<S>>,
@@ -229,6 +240,17 @@ static MARGIN: LazyLock<Schema<Margin>> = LazyLock::new(|| {
         .i8("top", |m| &mut m.top)
         .i8("bottom", |m| &mut m.bottom)
 });
+/// `name` sets the whole shadow; `name.blur` and the others set one field. The offset is an
+/// array in Rust, so its parts are indexed.
+static SHADOW: LazyLock<Schema<Shadow>> = LazyLock::new(|| {
+    Schema::<Shadow>::new()
+        .push("", Ty::Shadow, |s, v| *s = v.shadow())
+        .i8("offset[0]", |s| &mut s.offset[0])
+        .i8("offset[1]", |s| &mut s.offset[1])
+        .u8("blur", |s| &mut s.blur)
+        .u8("spread", |s| &mut s.spread)
+        .color("color", |s| &mut s.color)
+});
 /// `egui::Frame`, as the `<frame>` tag writes it.
 pub(super) static FRAME: LazyLock<Schema<Frame>> = LazyLock::new(|| {
     Schema::<Frame>::new()
@@ -237,6 +259,7 @@ pub(super) static FRAME: LazyLock<Schema<Frame>> = LazyLock::new(|| {
         .color("fill", |f| &mut f.fill)
         .nested("stroke", |f| &mut f.stroke, &STROKE)
         .nested("corner_radius", |f| &mut f.corner_radius, &CORNER_RADIUS)
+        .nested("shadow", |f| &mut f.shadow, &SHADOW)
 });
 
 static BUTTON_PALETTE: LazyLock<Schema<ButtonPalette>> = LazyLock::new(|| {
@@ -280,7 +303,7 @@ pub(super) static SCROLL_AREA: LazyLock<Schema<scroll_area::ScrollAreaStyle>> =
 static FONT: LazyLock<Schema<Font>> = LazyLock::new(|| {
     Schema::<Font>::new()
         .font_family("family", |f| &mut f.family)
-        .length("size", |f| &mut f.size)
+        .push("size", Ty::FontSize, |f, v| f.size = v.f32())
         .font_weight("weight", |f| &mut f.weight)
 });
 /// A `<link>`'s font: its `LinkStyle`'s, or its `ButtonStyle`'s for a button variant.
@@ -470,8 +493,10 @@ pub fn style_attributes(tag: &str) -> Vec<&'static str> {
 
 /// The `Style` field attributes a built-in tag accepts, as [`style_attributes`] lists
 /// them, each with the kind of value it takes: `"length"` (an `f32`), `"u8"` (a corner
-/// radius), `"i8"` (a margin), `"color"` (a `$theme` color), `"align"` (`min`, `center`
-/// or `max`), `"font_weight"` (a weight by name, such as `medium`) or `"text"` (text with
+/// radius, or a shadow's blur or spread), `"i8"` (a margin, or a shadow's offset),
+/// `"color"` (a `$theme` color), `"shadow"` (a whole `$theme.shadow`, or `none`), `"align"` (`min`, `center`
+/// or `max`), `"font_size"` (an `f32` or a `$theme.text_size`), `"font_weight"` (a weight by
+/// name, such as `medium`) or `"text"` (text with
 /// `{{ }}` interpolation, such as a font name).
 pub fn style_fields(tag: &str) -> Vec<(&'static str, &'static str)> {
     for_tag(tag).map_or_else(Vec::new, |schema| {
@@ -485,7 +510,9 @@ pub fn style_fields(tag: &str) -> Vec<(&'static str, &'static str)> {
                     Ty::U8 => "u8",
                     Ty::I8 => "i8",
                     Ty::Color => "color",
+                    Ty::Shadow => "shadow",
                     Ty::Align => "align",
+                    Ty::FontSize => "font_size",
                     Ty::FontWeight => "font_weight",
                     Ty::Text => "text",
                 };

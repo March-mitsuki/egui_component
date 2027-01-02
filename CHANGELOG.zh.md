@@ -8,7 +8,26 @@
 - `animation::clock` 记录动画播放的时间，可以播放一次、循环、走完当前这一圈或暂停，`set_clock` 用来重播。在画布里可以用 `p.clock`，不需要 id，而且循环动画滚出视口后应用可以休息。`Spring::at`、`animation::segment` 和 `animation::keyframes` 把时间或其他数字变成需要的值。
 - `vello_cpu` 和 `usvg` 成为直接依赖。egui 0.38 和 `egui_extras` 原本就会编译它们。
 - 库里可能比较耗时的部分，例如矢量画布、ECML 视图、Markdown、代码高亮和虚拟列表，现在和 egui 一样用 `profiling` crate 做了标记。应用启用它的某个后端（例如 `profiling/profile-with-puffin` 或 `profile-with-tracy`）后，就能和 egui 的标记一起看到；不启用时，这些标记不产生任何代码。egui 原本就依赖 `profiling`。
+- ECML `<text>` 可以写 `font.size`：任意 `f32`，或 `$theme.text_size.*`；`label_style.` 和导航的 `text.` 下也一样。其他标签的 `font.size` 现在也接受 `$theme.text_size.*`。Rust 对应的是 `TextStyle::builder().size(TextSize::Sm)`。
+- ECML 的 `<frame>` 和所有 `Frame` 字段（如 card 的 `frame.`）支持阴影：`shadow` 取 `$theme.shadow.popover`、`$theme.shadow.dialog` 或 `none`，`shadow.offset[0]`、`shadow.offset[1]`、`shadow.blur`、`shadow.spread` 和 `shadow.color` 设置单个字段。为此属性名的段后面可以带 `[数字]`。
+- ECML 的 Rust 控件可以声明 `egui::Color32` 和 `Option<egui::Color32>` 类型的 prop，模板传入 `$theme` 颜色，控件读到当前主题下的颜色。
 - Gallery 新增 `profiling` feature：用一个窗口显示每一帧的时间花在哪里，并在控制台输出同样的报告。见 CONTRIBUTING.zh.md 的“测量性能”。
+
+### 不兼容变更
+
+- 主题新增必填的 `shadow`，里面是 `popover`（弹层、菜单、tooltip 和 toast）和 `dialog`（对话框、抽屉和窗口）两套阴影，原来写死在组件里。没有它的 `theme.json` 无法加载；要保持原来的外观，在 `light` 和 `dark` 里各加上：
+
+  ```json
+  "shadow": {
+      "popover": { "offset": [0, 4], "blur": 16, "spread": 0, "color": [0, 0, 0, 28] },
+      "dialog": { "offset": [0, 8], "blur": 32, "spread": 0, "color": [0, 0, 0, 40] }
+  }
+  ```
+
+- ECML 的 `size="heading"` 改为 `variant="heading"`，与 Rust 的 `TextStyleBuilder::variant` 一致；`label_style.size` 和导航的 `text.size` 同样改为 `label_style.variant` 和 `text.variant`。`size` 只接受 `xxs` 到 `xl`，并且现在可以和 `variant` 一起写。
+- 保存主题字号的结构体 `theme::TextSize` 改名为 `theme::TextSizeTokens`，与 `ButtonTokens` 一致。`theme::TextSize` 现在是枚举，成员为 `Xxs` 到 `Xl`。
+- `markdown::Options::selectable` 改为 `Option<bool>`，默认 `None`：把 `selectable: false` 写成 `selectable: Some(false)`。
+- `Text`、只读的 `Code` 和 Markdown 没有设置 `selectable` 时，跟随 egui 的 `style.interaction.selectable_labels`，和 egui 自己的 `Label` 一样；以前总是可以选中。egui 默认开启它，所以只有关掉它的应用会看到变化；要恢复原样，调用 `.selectable(true)`，Markdown 则设置 `Some(true)`。
 
 ### 变更
 

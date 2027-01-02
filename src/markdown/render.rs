@@ -535,7 +535,7 @@ impl<'a> Renderer<'a> {
                     .family(crate::font::code_family(ui.ctx()))
                     .size(style.code_size)
                     .color(style.html_color);
-                ui.add(egui::Label::new(text).selectable(self.options.selectable));
+                ui.add(egui::Label::new(text).selectable(self.options.selectable_in(ui)));
             }
         }
     }
@@ -624,7 +624,7 @@ impl<'a> Renderer<'a> {
                             ui.add(
                                 Code::new(&mut &*code, lang.unwrap_or(""))
                                     .style(code_style)
-                                    .selectable(self.options.selectable),
+                                    .selectable(self.options.selectable_in(ui)),
                             );
                         }
                         #[cfg(not(feature = "code"))]
@@ -636,7 +636,7 @@ impl<'a> Renderer<'a> {
                                 .color(style.text.color);
                             ui.add(
                                 egui::Label::new(text)
-                                    .selectable(self.options.selectable)
+                                    .selectable(self.options.selectable_in(ui))
                                     .extend(),
                             );
                         }
@@ -900,7 +900,7 @@ impl<'a> Renderer<'a> {
         let galley = layout(ui, None);
 
         let mut sense = Sense::hover();
-        if self.options.selectable {
+        if self.options.selectable_in(ui) {
             sense |= if ui.input(|i| i.has_touch_screen()) {
                 Sense::click()
             } else {
@@ -943,7 +943,7 @@ impl<'a> Renderer<'a> {
                     style.code_fill,
                 );
             }
-            if self.options.selectable {
+            if self.options.selectable_in(ui) {
                 LabelSelectionState::label_text_selection(
                     ui,
                     &response,

@@ -15,7 +15,7 @@ Rust 控件是由模板以标签形式绘制的 egui 代码，用来补上 ECML 
 
 `cx.state()` 只能读取状态，修改要用 `cx.update(|s| ...)` 排队，它和 handler 一起在遍历结束后执行，每帧一次。
 
-`cx` 之后的参数就是控件的 `prop`，例如 `max: f32`；`Option<T>` 类型的 `prop` 可以不写，也可以写 `none`。手写时用 `.prop::<f32>("max")` 声明，用 `cx.prop::<f32>("max")` 读取。
+`cx` 之后的参数就是控件的 `prop`，例如 `max: f32`；`Option<T>` 类型的 `prop` 可以不写，也可以写 `none`。`egui::Color32` 类型的 `prop` 接受 `$theme` 颜色，读到的是当前主题下的颜色。手写时用 `.prop::<f32>("max")` 声明，用 `cx.prop::<f32>("max")` 读取。
 
 要修改调用方的数据，把参数标注为 `#[model] value: i32`（手写用 `.model::<i32>("value")`），再用 `cx.set("value", n)` 写入。
 
