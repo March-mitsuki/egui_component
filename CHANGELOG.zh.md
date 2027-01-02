@@ -2,16 +2,7 @@
 
 在此记录 breaking changes 及对应的迁移方式。
 
-## 未发布
-
-- 新模块 `vector`，用于 SVG 路径动画：`Path` 读取 SVG 路径数据，可以截取、变换和沿着走（`trim`、`transform`、`point_at`）；`Morph` 把一条路径变成另一条；`VectorImage` 把 SVG 文件或嵌入的图标读成各个部分；`VectorCanvas` 负责绘制，支持 egui 画笔没有的凹图形填充、路径裁剪和渐变。见 Gallery 的“Path Animation”。
-- `animation::clock` 记录动画播放的时间，可以播放一次、循环、走完当前这一圈或暂停，`set_clock` 用来重播。在画布里可以用 `p.clock`，不需要 id，而且循环动画滚出视口后应用可以休息。`Spring::at`、`animation::segment` 和 `animation::keyframes` 把时间或其他数字变成需要的值。
-- `vello_cpu` 和 `usvg` 成为直接依赖。egui 0.38 和 `egui_extras` 原本就会编译它们。
-- 库里可能比较耗时的部分，例如矢量画布、ECML 视图、Markdown、代码高亮和虚拟列表，现在和 egui 一样用 `profiling` crate 做了标记。应用启用它的某个后端（例如 `profiling/profile-with-puffin` 或 `profile-with-tracy`）后，就能和 egui 的标记一起看到；不启用时，这些标记不产生任何代码。egui 原本就依赖 `profiling`。
-- ECML `<text>` 可以写 `font.size`：任意 `f32`，或 `$theme.text_size.*`；`label_style.` 和导航的 `text.` 下也一样。其他标签的 `font.size` 现在也接受 `$theme.text_size.*`。Rust 对应的是 `TextStyle::builder().size(TextSize::Sm)`。
-- ECML 的 `<frame>` 和所有 `Frame` 字段（如 card 的 `frame.`）支持阴影：`shadow` 取 `$theme.shadow.popover`、`$theme.shadow.dialog` 或 `none`，`shadow.offset[0]`、`shadow.offset[1]`、`shadow.blur`、`shadow.spread` 和 `shadow.color` 设置单个字段。为此属性名的段后面可以带 `[数字]`。
-- ECML 的 Rust 控件可以声明 `egui::Color32` 和 `Option<egui::Color32>` 类型的 prop，模板传入 `$theme` 颜色，控件读到当前主题下的颜色。
-- Gallery 新增 `profiling` feature：用一个窗口显示每一帧的时间花在哪里，并在控制台输出同样的报告。见 CONTRIBUTING.zh.md 的“测量性能”。
+## 0.8.0
 
 ### 不兼容变更
 
@@ -28,6 +19,17 @@
 - 保存主题字号的结构体 `theme::TextSize` 改名为 `theme::TextSizeTokens`，与 `ButtonTokens` 一致。`theme::TextSize` 现在是枚举，成员为 `Xxs` 到 `Xl`。
 - `markdown::Options::selectable` 改为 `Option<bool>`，默认 `None`：把 `selectable: false` 写成 `selectable: Some(false)`。
 - `Text`、只读的 `Code` 和 Markdown 没有设置 `selectable` 时，跟随 egui 的 `style.interaction.selectable_labels`，和 egui 自己的 `Label` 一样；以前总是可以选中。egui 默认开启它，所以只有关掉它的应用会看到变化；要恢复原样，调用 `.selectable(true)`，Markdown 则设置 `Some(true)`。
+
+### 新增
+
+- 新模块 `vector`，用于 SVG 路径动画：`Path` 读取 SVG 路径数据，可以截取、变换和沿着走（`trim`、`transform`、`point_at`）；`Morph` 把一条路径变成另一条；`VectorImage` 把 SVG 文件或嵌入的图标读成各个部分；`VectorCanvas` 负责绘制，支持 egui 画笔没有的凹图形填充、路径裁剪和渐变。见 Gallery 的“Path Animation”。
+- `animation::clock` 记录动画播放的时间，可以播放一次、循环、走完当前这一圈或暂停，`set_clock` 用来重播。在画布里可以用 `p.clock`，不需要 id，而且循环动画滚出视口后应用可以休息。`Spring::at`、`animation::segment` 和 `animation::keyframes` 把时间或其他数字变成需要的值。
+- `vello_cpu` 和 `usvg` 成为直接依赖。egui 0.38 和 `egui_extras` 原本就会编译它们。
+- 库里可能比较耗时的部分，例如矢量画布、ECML 视图、Markdown、代码高亮和虚拟列表，现在和 egui 一样用 `profiling` crate 做了标记。应用启用它的某个后端（例如 `profiling/profile-with-puffin` 或 `profile-with-tracy`）后，就能和 egui 的标记一起看到；不启用时，这些标记不产生任何代码。egui 原本就依赖 `profiling`。
+- ECML `<text>` 可以写 `font.size`：任意 `f32`，或 `$theme.text_size.*`；`label_style.` 和导航的 `text.` 下也一样。其他标签的 `font.size` 现在也接受 `$theme.text_size.*`。Rust 对应的是 `TextStyle::builder().size(TextSize::Sm)`。
+- ECML 的 `<frame>` 和所有 `Frame` 字段（如 card 的 `frame.`）支持阴影：`shadow` 取 `$theme.shadow.popover`、`$theme.shadow.dialog` 或 `none`，`shadow.offset[0]`、`shadow.offset[1]`、`shadow.blur`、`shadow.spread` 和 `shadow.color` 设置单个字段。为此属性名的段后面可以带 `[数字]`。
+- ECML 的 Rust 控件可以声明 `egui::Color32` 和 `Option<egui::Color32>` 类型的 prop，模板传入 `$theme` 颜色，控件读到当前主题下的颜色。
+- Gallery 新增 `profiling` feature：用一个窗口显示每一帧的时间花在哪里，并在控制台输出同样的报告。见 CONTRIBUTING.zh.md 的“测量性能”。
 
 ### 变更
 

@@ -1,6 +1,6 @@
 [package]
 name = "egcpkg_grid_layout"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 license = "MIT"
 readme = "README.md"
@@ -15,14 +15,14 @@ default = ["ecml"]
 ecml = ["egui_component/ecml", "egcpkg_dnd/ecml"]
 
 [dependencies]
-egcpkg_dnd = { version = "0.7.0", path = "../egcpkg_dnd", default-features = false }
-egui_component = { version = "0.7.0", path = ".." }
+egcpkg_dnd = { version = "0.8.0", path = "../egcpkg_dnd", default-features = false }
+egui_component = { version = "0.8.0", path = ".." }
 egui = "0.38"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]
-egui_component = { version = "0.7.0", path = "..", features = ["lucide_icon"] }
+egui_component = { version = "0.8.0", path = "..", features = ["lucide_icon"] }
 egui_extras = { version = "0.38", features = ["svg"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

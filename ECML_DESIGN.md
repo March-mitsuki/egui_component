@@ -2172,7 +2172,7 @@ import Draggable from "egcpkg_dnd/draggable.ecml"
 - Names: a package is named after its crate's `CARGO_CRATE_NAME`, the spelling
   `use` takes (`egcpkg_dnd`, even when the crate is published as `egcpkg-dnd`).
 - Versions: a package has the minor version of the `egui_component` it is built for,
-  0.7.x for 0.7.x, so its version tells which `egui_component` and egui it works with.
+  0.8.x for 0.8.x, so its version tells which `egui_component` and egui it works with.
   The patch number is the package's own, for fixes at any time; breaking changes wait
   for the next minor version. This repository's packages go further and always have
   exactly the main crate's version.

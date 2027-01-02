@@ -35,6 +35,7 @@ egui_component is framework-agnostic and works with any framework that supports 
 
 | `egui_component` | Supported egui Version |
 | --- | --- |
+| 0.8.x | 0.38 |
 | 0.7.x | 0.38 |
 | 0.6.x | 0.37 |
 | 0.5.x | 0.37 |
@@ -50,7 +51,7 @@ Add the following dependency to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-egui_component = "0.7.0"
+egui_component = "0.8.0"
 ```
 
 ### Development Version (from the main branch)
@@ -73,7 +74,7 @@ egui_component = { git = "https://github.com/March-mitsuki/egui_component", bran
 | `full` | All of the above |
 
 ```toml
-egui_component = { version = "0.7.0", features = ["full"] }
+egui_component = { version = "0.8.0", features = ["full"] }
 ```
 
 ### Optional Calendar Components
@@ -81,7 +82,7 @@ egui_component = { version = "0.7.0", features = ["full"] }
 The `calendar` and `date_picker` components depend on the [`time`](https://crates.io/crates/time) crate and are therefore gated behind the `calendar` feature:
 
 ```toml
-egui_component = { version = "0.7.0", features = ["calendar"] }
+egui_component = { version = "0.8.0", features = ["calendar"] }
 ```
 
 When this feature is disabled, neither component nor the `time` dependency is compiled.
@@ -91,7 +92,7 @@ When this feature is disabled, neither component nor the `time` dependency is co
 The `code` component with syntax highlighting depends on `egui_extras` with its [`syntect`](https://crates.io/crates/syntect) feature enabled. Because this adds a relatively large dependency, the component is gated behind the `code` feature:
 
 ```toml
-egui_component = { version = "0.7.0", features = ["code"] }
+egui_component = { version = "0.8.0", features = ["code"] }
 ```
 
 ### Image Loaders
@@ -111,7 +112,7 @@ egui_extras = { version = "0.38", features = ["http", "file", "image"] }
 Enable the `lucide_icon` feature to access the complete Lucide SVG icon set:
 
 ```toml
-egui_component = { version = "0.7.0", features = ["lucide_icon"] }
+egui_component = { version = "0.8.0", features = ["lucide_icon"] }
 ```
 
 ```rust

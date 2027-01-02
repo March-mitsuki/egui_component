@@ -2,16 +2,7 @@
 
 Breaking changes and migration instructions are recorded here.
 
-## Unreleased
-
-- New module `vector` for SVG path animation: `Path` reads SVG path data and can be trimmed, transformed and followed (`trim`, `transform`, `point_at`); `Morph` turns one path into another; `VectorImage` reads an SVG file or an embedded icon into its parts; `VectorCanvas` draws all of it, with concave fills, path clips and gradients that egui's painter does not have. See "Path Animation" in the gallery.
-- `animation::clock` counts the time an animation has played, once, in a loop, to the end of its turn or paused, and `set_clock` starts it over. In a canvas, `p.clock` is the same without an id, and lets the app rest while a loop is scrolled out of view. `Spring::at`, `animation::segment` and `animation::keyframes` turn a time or any other number into values.
-- `vello_cpu` and `usvg` are now direct dependencies. Both were already compiled for egui 0.38 and `egui_extras`.
-- The parts of the library that can take long, such as vector canvases, ECML views, Markdown, highlighted code and virtual lists, are marked with the `profiling` crate, as egui's are. An app that turns on one of its backends, such as `profiling/profile-with-puffin` or `profile-with-tracy`, sees them next to egui's; otherwise the marks are no code at all. egui already depends on `profiling`.
-- ECML `<text>` takes `font.size`: any `f32`, or `$theme.text_size.*`; so do `label_style.` and a navigation's `text.`. Every other `font.size` takes `$theme.text_size.*` too. In Rust, `TextStyle::builder().size(TextSize::Sm)` picks a theme size.
-- ECML `<frame>`, and every `Frame` field such as card's `frame.`, takes a shadow: `shadow` is `$theme.shadow.popover`, `$theme.shadow.dialog` or `none`, and `shadow.offset[0]`, `shadow.offset[1]`, `shadow.blur`, `shadow.spread` and `shadow.color` set one field. For this, a segment of an attribute name may be followed by `[digits]`.
-- An ECML Rust widget can declare props of type `egui::Color32` and `Option<egui::Color32>`. Templates pass a `$theme` color, and the widget reads the one of the current theme.
-- The gallery has a `profiling` feature: a window that shows where each frame's time goes, and the same report on the console. See "Measuring performance" in CONTRIBUTING.md.
+## 0.8.0
 
 ### Breaking changes
 
@@ -28,6 +19,17 @@ Breaking changes and migration instructions are recorded here.
 - The struct with the theme's text sizes, `theme::TextSize`, is renamed `theme::TextSizeTokens`, like `ButtonTokens`. `theme::TextSize` is now an enum, `Xxs` to `Xl`.
 - `markdown::Options::selectable` is an `Option<bool>`, `None` by default: write `selectable: Some(false)` for `selectable: false`.
 - `Text`, read-only `Code` and Markdown whose `selectable` is not set follow egui's `style.interaction.selectable_labels`, as egui's own `Label` does; they were always selectable. egui turns it on by default, so only an app that turns it off sees a change; for the old behavior call `.selectable(true)`, or set `Some(true)` for Markdown.
+
+### Added
+
+- New module `vector` for SVG path animation: `Path` reads SVG path data and can be trimmed, transformed and followed (`trim`, `transform`, `point_at`); `Morph` turns one path into another; `VectorImage` reads an SVG file or an embedded icon into its parts; `VectorCanvas` draws all of it, with concave fills, path clips and gradients that egui's painter does not have. See "Path Animation" in the gallery.
+- `animation::clock` counts the time an animation has played, once, in a loop, to the end of its turn or paused, and `set_clock` starts it over. In a canvas, `p.clock` is the same without an id, and lets the app rest while a loop is scrolled out of view. `Spring::at`, `animation::segment` and `animation::keyframes` turn a time or any other number into values.
+- `vello_cpu` and `usvg` are now direct dependencies. Both were already compiled for egui 0.38 and `egui_extras`.
+- The parts of the library that can take long, such as vector canvases, ECML views, Markdown, highlighted code and virtual lists, are marked with the `profiling` crate, as egui's are. An app that turns on one of its backends, such as `profiling/profile-with-puffin` or `profile-with-tracy`, sees them next to egui's; otherwise the marks are no code at all. egui already depends on `profiling`.
+- ECML `<text>` takes `font.size`: any `f32`, or `$theme.text_size.*`; so do `label_style.` and a navigation's `text.`. Every other `font.size` takes `$theme.text_size.*` too. In Rust, `TextStyle::builder().size(TextSize::Sm)` picks a theme size.
+- ECML `<frame>`, and every `Frame` field such as card's `frame.`, takes a shadow: `shadow` is `$theme.shadow.popover`, `$theme.shadow.dialog` or `none`, and `shadow.offset[0]`, `shadow.offset[1]`, `shadow.blur`, `shadow.spread` and `shadow.color` set one field. For this, a segment of an attribute name may be followed by `[digits]`.
+- An ECML Rust widget can declare props of type `egui::Color32` and `Option<egui::Color32>`. Templates pass a `$theme` color, and the widget reads the one of the current theme.
+- The gallery has a `profiling` feature: a window that shows where each frame's time goes, and the same report on the console. See "Measuring performance" in CONTRIBUTING.md.
 
 ### Changed
 
